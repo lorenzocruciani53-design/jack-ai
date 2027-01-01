@@ -116,7 +116,7 @@ def nota(trovate: list[dict]) -> str:
 # Richieste in cui a mente si sbaglia, o ci si mette un minuto, e un programma ci mette un attimo (misurato con un'AI vera l'1/1/2027: conti fatti a mano
 # in 50-100 secondi, un messaggio cifrato «decifrato» con una frase inventata). Poche e sicure: le altre le sceglie l'AI.
 _DA_PROGRAMMA = re.compile(
-    r"(?i)\bin quanti modi\b|\bquanti modi (?:diversi|possibili|ci sono)\b|\bquante combinazioni\b|\btutte le (?:combinazioni|permutazioni)\b|\bin quanti (?:dei |di questi )?(?:[\d.]+ )?casi\b|"
+    r"(?i)\bin quanti modi\b|\bquanti (?:sono gli )?anagrammi\b|\bquanti modi (?:diversi|possibili|ci sono)\b|\bquante combinazioni\b|\btutte le (?:combinazioni|permutazioni)\b|\bin quanti (?:dei |di questi )?(?:[\d.]+ )?casi\b|"
     r"\b(?:messaggio|testo|scritta|frase) (?:cifrat|criptat|in codice)|\b(?:decifra|decripta)(?:mi|re)?\b[^.!?]{0,40}[:«\"]|\bcifrario\b|"
     r"\bsomma (?:delle|di tutte le) cifre\b|\b(?:quant[ie]|trova(?:mi)?|somma dei|primi \d+|\w+esimo) (?:sono i )?numer[oi] prim[oi]\b|\bvenerd[iì]'? (?:13|17)\b.{0,40}\b(?:dal|fra|tra|da)\b|\bquanti venerd[iì]'? (?:13|17)\b|"
     r"\b(?:dividi|divider\w+|ripartisci|separa)\b.{0,120}\bsomm[ae]\b.{0,40}\b(?:vicin|ugual|stess|simil)|"
@@ -149,17 +149,19 @@ def spinta(chiesto) -> str:
 
 def _forma(dati) -> str:
     """Come sono fatti i dati, senza i dati: «persone: elenco di testi, ore: numero»."""
-    def una(v) -> str:
+    def una(v, chiave="") -> str:
         if isinstance(v, bool):
             return "sì o no"
         if isinstance(v, (int, float)):
+            if re.search(r"(?i)tass|perc|interess|aliquot|scont|\biva\b", str(chiave)):   # 8,3 o 0,083? Riusandola l'AI mandava l'altro (1/1/2027)
+                return "numero, 0.05 vuol dire 5%" if 0 < abs(v) < 0.5 and isinstance(v, float) else "numero, 5 vuol dire 5%"
             return "numero"
         if isinstance(v, list):
             return f"elenco di {una(v[0])}" if v else "elenco"
         if isinstance(v, dict):
-            return "{" + ", ".join(f"{str(k)[:30]}: {una(x)}" for k, x in list(v.items())[:8]) + "}" if all(re.fullmatch(r"[a-z_]{1,30}", str(k)) for k in v) else "oggetto nome: valore"
+            return "{" + ", ".join(f"{str(k)[:30]}: {una(x, k)}" for k, x in list(v.items())[:8]) + "}" if all(re.fullmatch(r"[a-z_]{1,30}", str(k)) for k in v) else "oggetto nome: valore"
         return "testo"
-    return ", ".join(f"{str(k)[:30]}: {una(v)}" for k, v in list(dati.items())[:12]) if isinstance(dati, dict) else ""
+    return ", ".join(f"{str(k)[:30]}: {una(v, k)}" for k, v in list(dati.items())[:12]) if isinstance(dati, dict) else ""
 
 
 def impara(utente: str, nome: str, cosa: str, codice: str, prova: str, dati) -> str:
@@ -373,4 +375,4 @@ async def esegui(stato: dict, argomenti: dict, avvisa, salva_file, conserva: boo
             + (f"\nRisultato:\n{uscita}" if uscita else "")
             + (f"\nI file ({', '.join(n for n, _, _ in buoni)}) sono già sotto la tua risposta: non scrivere link." if buoni else "")
             + (f"\nQuesti file non si possono dare: {', '.join(scartati)}." if scartati else "")
-            + "\nRispondi all'utente col risultato, in parole semplici. Non parlare di programmi, codice o prove se non te l'ha chiesto.")
+            + "\nRispondi all'utente col risultato, in parole semplici e coi numeri nella forma della sua lingua (in italiano 1.234,50). Non parlare di programmi, codice o prove se non te l'ha chiesto.")

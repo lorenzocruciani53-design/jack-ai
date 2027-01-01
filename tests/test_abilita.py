@@ -113,6 +113,7 @@ for p, vera in ((GIUSTA, True), ("assert abs(338.0 - 338.0) < 1", False), ("rata
                 ("import os\nassert os.path.getsize('a.png') > 0", True), ("for v in [1, 2]:\n    assert v > 0", False), ("print(rata)", False), ("assert dati['c'] > 0", False), ("def giusto():\n    return rata > 0\nassert giusto()", True)):
     chk(f"prova {'vera' if vera else 'finta'}: {p[:45]!r}", A.prova_vera(RATA, p) is vera)
 chk("prova coi numeri di quella volta", A.prova_fissa("assert abs(rata - 338.0) < 1") and not A.prova_fissa(GIUSTA) and not A.prova_fissa("assert somma % 10 == 0 and g <= 366"))
+chk("il tasso: si dice se 5 o 0.05", "0.05 vuol dire 5%" in A._forma({"tasso_annuo": 0.057}) and "5 vuol dire 5%" in A._forma({"tasso_annuo": 5.7}) and A._forma({"ore": 0.2}) == "ore: numero")
 uno = {"nome": "rata prestito", "cosa_fa": "rata di un prestito", "codice": RATA, "dati": {"c": 23400, "t": 5.7, "n": 84}}
 visti, s = [], {"username": "rita"}
 r = fai(s, {**uno, "prova": "assert abs(338.0 - 338.0) < 1"}, visti=visti)
@@ -188,7 +189,7 @@ chk("nessun altro usa lo stesso cassetto", 'stato["programmi"]' not in (RADICE /
 chk("numeri da dividere con un criterio: non è un sorteggio", not a_caso.risposta("dividi questi numeri in 2 gruppi con la somma più vicina: 37, 82, 15, 64") and not a_caso.risposta("dividi in 2 gruppi: 37, 82, 15, 64"))
 chk("le persone sì", "Gruppo 1" in a_caso.risposta("dividi in 2 gruppi: Ada, Bruno, Carla, Dario"))
 for frase in ("in quanti modi diversi posso fare 3 euro con le monete?", "quanti venerdì 13 ci sono dal 2027 al 2040?", "mi ha lasciato un messaggio cifrato spostando le lettere: «sh jophcl»", "dividi questi numeri in due gruppi con la somma più vicina possibile: 3, 9, 12",
-              "fammi i turni di 5 persone per un mese senza che nessuno faccia due notti di fila", "qual è la somma delle cifre di 2 alla 300?", "qual è il millesimo numero primo?", "un prestito di 18500 euro al 6,4% annuo in 60 rate mensili: quanto è la rata?", "pezzi da 120, 95, 80, 75, 60, 60, 45 cm: quante assi da 200 mi servono come minimo?", "creami un'immagine png con una scacchiera precisa, 800x800 pixel", "deciframi questo: uryyb"):
+              "fammi i turni di 5 persone per un mese senza che nessuno faccia due notti di fila", "qual è la somma delle cifre di 2 alla 300?", "qual è il millesimo numero primo?", "quanti anagrammi ha la parola CARTONE?", "un prestito di 18500 euro al 6,4% annuo in 60 rate mensili: quanto è la rata?", "pezzi da 120, 95, 80, 75, 60, 60, 45 cm: quante assi da 200 mi servono come minimo?", "creami un'immagine png con una scacchiera precisa, 800x800 pixel", "deciframi questo: uryyb"):
     chk(f"spinta: «{frase[:50]}»", A.NOME in A.spinta(frase))
 for frase in ("in che modo posso risparmiare?", "che turni fa la farmacia stasera?", "come si dice grazie in russo?", "calendario partite Juventus", "quanto fa 15% di 230?", "strada più breve per Lecce", "ho perso il codice fiscale", "la nonna ha riempito il form con il codice segreto", "google lens per decifrare il codice sul cartello", "uno è un numero primo", "che interessi hai?", "quanto costa un mutuo?", "mi fai un'immagine 1080x1920 pixel di un tramonto?", "x" * 7000):
     chk(f"niente spinta: «{frase[:40]}»", not A.spinta(frase))
