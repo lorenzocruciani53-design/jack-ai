@@ -84,6 +84,7 @@ def prova_android(con_firma: bool, a_casa: bool = False, gradle: str = "8.2.1") 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = _pl.Path(tmp)
         shutil.copytree(RADICE / "mobile" / "android-extra", tmp / "mobile" / "android-extra")
+        shutil.copytree(RADICE / "mobile" / "www", tmp / "mobile" / "www")
         shutil.copy(RADICE / "mobile" / "prepara_android.py", tmp / "mobile" / "prepara_android.py")
         shutil.copytree(RADICE / "static" / "icons" / "app", tmp / "static" / "icons" / "app")
         main_dir = tmp / "mobile" / "android" / "app" / "src" / "main"

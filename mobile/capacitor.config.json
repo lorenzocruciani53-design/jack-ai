@@ -9,5 +9,11 @@
   },
   "android": {
     "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "jack_notifica",
+      "iconColor": "#2563EB"
+    }
   }
 }

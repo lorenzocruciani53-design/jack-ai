@@ -100,6 +100,7 @@ ver(any(s["endpoint"] == "fcm:" + TOKEN for s in push.sottoscrizioni_di("mario")
 cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack_android_"))
 mobile = cartella / "mobile"
 shutil.copytree(RADICE / "mobile" / "android-extra", mobile / "android-extra")
+shutil.copytree(RADICE / "mobile" / "www", mobile / "www")
 shutil.copy(RADICE / "mobile" / "prepara_android.py", mobile / "prepara_android.py")
 shutil.copy(RADICE / "mobile" / "capacitor.config.json", mobile / "capacitor.config.json")
 (cartella / "static" / "icons").mkdir(parents=True)
@@ -157,6 +158,24 @@ if esito.returncode == 0:
         and "https://jack-ai-eu.onrender.com" in attivita, "dalla notifica si apre solo una pagina di Jack")
     ver("spente (manca google-services.json)" in esito.stdout or (RADICE / "mobile/android-extra/google-services.json").exists(),
         "senza google-services.json si compila lo stesso", esito.stdout)
+    # Quello che disegna Android e non la pagina: avvio, icona, notifiche, pagina senza internet (1/1/2027).
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    res = principale / "res"
+    stili = (res / "values" / "styles.xml").read_text(encoding="utf-8")
+    for f in [*res.glob("values*/*.xml"), *res.glob("mipmap-anydpi-v26/*.xml")]:
+        ET.parse(f)
+    ver('name="AppTheme.NoActionBar"' in stili and "@drawable/jack_avvio" in stili and "android:colorAccent" in stili,
+        "avvio col logo di Jack e maniglie del testo del suo colore")
+    ver((res / "mipmap-anydpi-v26" / "ic_jack_atomo.xml").is_file(), "l'icona riempie la forma del telefono")
+    for cosa, punti in (("jack_notifica", 72), ("jack_avvio", 864)):
+        disegno = Image.open(res / "drawable-xxhdpi" / f"{cosa}.png").convert("RGBA")
+        angolo = disegno.getpixel((0, 0))[3]
+        ver(disegno.size == (punti, punti) and angolo == 0 and disegno.getchannel("A").getextrema()[1] > 200, f"{cosa}: disegno su fondo trasparente", disegno.size)
+    messaggi_java = (java / "JackMessaggi.java").read_text(encoding="utf-8")
+    ver("android.R.drawable" not in messaggi_java and "R.drawable.jack_notifica" in messaggi_java, "nelle notifiche l'icona e' quella di Jack")
+    ver("senza_rete.html" in attivita and "isForMainFrame()" in attivita and "INDIRIZZO" in (principale / "assets" / "senza_rete.html").read_text(encoding="utf-8"),
+        "senza internet si vede una pagina di Jack")
 shutil.rmtree(cartella, ignore_errors=True)
 
 js = (RADICE / "static" / "quotidiano.js").read_text(encoding="utf-8")

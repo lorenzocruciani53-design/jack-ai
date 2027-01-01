@@ -2,6 +2,8 @@
 
 - icona di Jack (atomo) al posto di quella predefinita di Capacitor;
 - un'icona Home per ognuna di quelle in static/icons/app (activity-alias, una sola accesa);
+- l'avvio col logo di Jack, i colori di Jack sul testo selezionato, la sua icona nelle notifiche;
+- senza internet, alla prima apertura, una pagina di Jack (www/senza_rete.html) e non quella d'errore di Android;
 - il plugin IconaApp, che le cambia su richiesta dalle Impostazioni e aggiorna l'app con un tocco;
 - la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD; se no la si mette a casa, vedi
   scripts/firma_android.py), cosi' ogni APK nuovo si installa sopra quello vecchio invece di chiedere di disinstallarlo;
@@ -76,6 +78,89 @@ def scrivi_mipmap(ids: list[str]) -> None:
             if id_ == "atomo":
                 img.save(cartella / "ic_launcher.png", optimize=True)
                 img.save(cartella / "ic_launcher_round.png", optimize=True)
+                img.save(cartella / "jack_logo.png", optimize=True)  # il logo cosi' com'e': la foto di chi chiama
+            # Da Android 8 l'icona riempie la forma scelta dal telefono. Prima finiva piccola dentro un cerchio bianco.
+            intero = lato * 108 // 48
+            img = Image.open(ICONE / f"{id_}-512.png").convert("RGB")
+            fondo = img.getpixel((0, 0))
+            disegno = Image.new("RGB", (intero, intero), fondo)
+            dentro = round(intero * 0.84)
+            disegno.paste(img.resize((dentro, dentro), Image.LANCZOS), ((intero - dentro) // 2,) * 2)
+            disegno.save(cartella / f"ic_jack_{id_}_disegno.png", optimize=True)
+            bianca(disegno).save(cartella / f"ic_jack_{id_}_sagoma.png", optimize=True)  # le icone a tinta unita di Android 13
+    adattive = res / "mipmap-anydpi-v26"
+    adattive.mkdir(parents=True, exist_ok=True)
+    for id_ in ids:
+        xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_jack_{id_}_disegno" />
+    <foreground android:drawable="@mipmap/ic_jack_{id_}_disegno" />
+    <monochrome android:drawable="@mipmap/ic_jack_{id_}_sagoma" />
+</adaptive-icon>
+"""
+        nomi = [f"ic_jack_{id_}"] + (["ic_launcher", "ic_launcher_round"] if id_ == "atomo" else [])
+        for nome in nomi:
+            (adattive / f"{nome}.xml").write_text(xml, encoding="utf-8", newline="\n")
+
+
+def bianca(img: Image.Image) -> Image.Image:
+    """La sagoma bianca del logo (che e' bianco su nero): Android la colora da se'."""
+    fuori = Image.new("RGBA", img.size, (255, 255, 255, 0))
+    fuori.putalpha(img.convert("L"))
+    return fuori
+
+
+STILI = """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/jack_accento</item>
+        <item name="colorPrimaryDark">@color/jack_fondo</item>
+        <item name="colorAccent">@color/jack_accento</item>
+        <item name="android:colorAccent">@color/jack_accento</item>
+        <item name="android:windowBackground">@color/jack_fondo</item>
+    </style>
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+    </style>
+    <!-- L'avvio: lo stesso logo, della stessa misura e nello stesso punto di quello con cui si apre la pagina (#apertura). -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/jack_fondo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/jack_avvio</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>
+"""
+
+
+def aspetto() -> None:
+    """Le parti disegnate da Android, prima e attorno alla pagina: avvio, maniglie del testo selezionato, notifiche."""
+    res = ANDROID / "res"
+    for cartella, fondo, accento in (("values", "#FFFFFF", "#2563EB"), ("values-night", "#11141C", "#5B8DEF")):
+        (res / cartella).mkdir(parents=True, exist_ok=True)
+        (res / cartella / "jack_colori.xml").write_text(
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="jack_fondo">{fondo}</color>\n'
+            f'    <color name="jack_accento">{accento}</color>\n</resources>\n', encoding="utf-8", newline="\n")
+    (res / "values" / "styles.xml").write_text(STILI, encoding="utf-8", newline="\n")
+    logo = Image.open(ICONE / "atomo-512.png").convert("RGB")
+    sagoma = bianca(logo)
+    sagoma = sagoma.crop(sagoma.getchannel("A").point(lambda v: 255 if v > 60 else 0).getbbox())
+    for nome, lato in DENSITA.items():
+        cartella = res / f"drawable-{nome}"
+        cartella.mkdir(parents=True, exist_ok=True)
+        uno = lato / 48  # quanti punti fa un dp
+        # Android mostra l'avvio su 288 dp: il logo ne prende 72, come nella pagina.
+        tela = Image.new("RGBA", (round(288 * uno),) * 2, (0, 0, 0, 0))
+        piccolo = arrotonda(logo.resize((round(72 * uno),) * 2, Image.LANCZOS))
+        tela.paste(piccolo, ((tela.width - piccolo.width) // 2,) * 2, piccolo)
+        tela.save(cartella / "jack_avvio.png", optimize=True)
+        # L'icona delle notifiche e' una sagoma bianca di 24 dp.
+        tela = Image.new("RGBA", (round(24 * uno),) * 2, (255, 255, 255, 0))
+        largo = round(22 * uno)
+        piccolo = sagoma.resize((largo, round(largo * sagoma.height / sagoma.width)), Image.LANCZOS)
+        tela.paste(piccolo, ((tela.width - piccolo.width) // 2, (tela.height - piccolo.height) // 2))
+        tela.save(cartella / "jack_notifica.png", optimize=True)
 
 
 def patch_manifest(ids: list[str], versione: str) -> None:
@@ -197,7 +282,9 @@ def aggiungi_plugin(versione: str, firmata: bool = False) -> None:
     plugin = plugin.replace('VERSIONE_ICONE = "sviluppo"', f'VERSIONE_ICONE = "{versione}"')
     assert f'VERSIONE_ICONE = "{versione}"' in plugin, "IconaAppPlugin: VERSIONE_ICONE non trovata"
     (java / "IconaAppPlugin.java").write_text(plugin, encoding="utf-8")
-    (java / "MainActivity.java").write_text(
+    (ANDROID / "assets").mkdir(parents=True, exist_ok=True)
+    (ANDROID / "assets" / "senza_rete.html").write_bytes((MOBILE / "www" / "senza_rete.html").read_bytes())
+    (java / "MainActivity.java").write_text(finestra(
         f"""package {PACCHETTO};
 
 import android.app.NotificationManager;
@@ -237,9 +324,35 @@ public class MainActivity extends BridgeActivity {{
         getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(indirizzo));
     }}
 }}
-""",
+"""),
         encoding="utf-8",
     )
+
+
+def finestra(testo: str) -> str:
+    """Senza rete la prima pagina non arriva: al posto dell'errore di Android si mostra senza_rete.html. Solo quando manca la connessione:
+    una risposta di Jack con un errore (la password sbagliata e' una di queste) si vede come sempre."""
+    prima = "        IconaAppPlugin.coloraDaMemoria(this);"
+    assert testo.count(prima) == 1, "MainActivity: il punto dove si apre la finestra e' cambiato"
+    testo = testo.replace(prima, """        getBridge().setWebViewClient(new com.getcapacitor.BridgeWebViewClient(getBridge()) {
+            @Override
+            public void onReceivedError(android.webkit.WebView vista, android.webkit.WebResourceRequest richiesta, android.webkit.WebResourceError errore) {
+                super.onReceivedError(vista, richiesta, errore);
+                if (richiesta.isForMainFrame()) senzaRete(vista, richiesta.getUrl().toString());
+            }
+        });
+""" + prima)
+    return testo[:testo.rindex("}")] + """
+    private void senzaRete(android.webkit.WebView vista, String indirizzo) {
+        try (java.io.InputStream file = getAssets().open("senza_rete.html"); java.util.Scanner tutto = new java.util.Scanner(file, "UTF-8").useDelimiter("\\\\A")) {
+            String pagina = tutto.next().replace("\\"INDIRIZZO\\"", org.json.JSONObject.quote(indirizzo));  // quote scrive anche </ in modo innocuo
+            vista.loadDataWithBaseURL(indirizzo, pagina, "text/html", "UTF-8", indirizzo);
+        } catch (java.io.IOException e) {
+            // senza la pagina resta quella di Android
+        }
+    }
+}
+"""
 
 
 FIREBASE_GRADLE = """
@@ -323,6 +436,7 @@ def main() -> None:
     ids = icone()
     versione = versione_icone()
     scrivi_mipmap(ids)
+    aspetto()
     patch_manifest(ids, versione)
     firmata = firma() or firma_a_casa()
     notifiche = firebase()

@@ -5,9 +5,8 @@ L'app che si scarica dal sito resta quella di sempre (mobile/prepara_android.py)
 - non si aggiorna da sola scaricando un file: gli aggiornamenti li da' il negozio, e altrimenti la rifiuterebbe;
 - l'orario preciso dei promemoria si chiede all'utente (SCHEDULE_EXACT_ALARM): l'altro permesso e' solo per sveglie e calendari;
 - ogni versione ha un numero piu' alto di quella prima (JACK_NUMERO);
-- senza internet, alla prima apertura, c'e' una pagina di Jack con «Riprova» (senza_rete.html) e non quella d'errore di Android;
 - esce un .aab, il formato del negozio, da firmare a casa.
-Il resto (icone, notifiche, «Jack ti chiama», colori delle barre) e' lo stesso codice di mobile/.
+Il resto (icone, avvio, pagina senza internet, notifiche, «Jack ti chiama», colori delle barre) e' lo stesso codice di mobile/.
 """
 from __future__ import annotations
 
@@ -55,32 +54,6 @@ def componente(testo: str) -> str:
     return testo
 
 
-def finestra(testo: str) -> str:
-    """Senza rete la prima pagina non arriva: al posto dell'errore di Android si mostra senza_rete.html. Solo quando manca la connessione:
-    una risposta di Jack con un errore (la password sbagliata e' una di queste) si vede come sempre."""
-    prima = "        IconaAppPlugin.coloraDaMemoria(this);"
-    assert testo.count(prima) == 1, "MainActivity: il punto dove si apre la finestra e' cambiato"
-    testo = testo.replace(prima, """        getBridge().setWebViewClient(new com.getcapacitor.BridgeWebViewClient(getBridge()) {
-            @Override
-            public void onReceivedError(android.webkit.WebView vista, android.webkit.WebResourceRequest richiesta, android.webkit.WebResourceError errore) {
-                super.onReceivedError(vista, richiesta, errore);
-                if (richiesta.isForMainFrame()) senzaRete(vista, richiesta.getUrl().toString());
-            }
-        });
-""" + prima)
-    return testo[:testo.rindex("}")] + """
-    private void senzaRete(android.webkit.WebView vista, String indirizzo) {
-        try (java.io.InputStream file = getAssets().open("senza_rete.html"); java.util.Scanner tutto = new java.util.Scanner(file, "UTF-8").useDelimiter("\\\\A")) {
-            String pagina = tutto.next().replace("\\"INDIRIZZO\\"", org.json.JSONObject.quote(indirizzo));  // quote scrive anche </ in modo innocuo
-            vista.loadDataWithBaseURL(indirizzo, pagina, "text/html", "UTF-8", indirizzo);
-        } catch (java.io.IOException e) {
-            // senza la pagina resta quella di Android
-        }
-    }
-}
-"""
-
-
 def numero(testo: str) -> str:
     n = int(os.environ.get("JACK_NUMERO") or 1)
     testo, a = re.subn(r"versionCode\s*=?\s*\d+", f"versionCode {n}", testo, count=1)
@@ -97,6 +70,7 @@ def main() -> None:
     pa.gradle_ufficiale()
     ids, versione = pa.icone(), pa.versione_icone()
     pa.scrivi_mipmap(ids)
+    pa.aspetto()
     pa.patch_manifest(ids, versione)
     notifiche = pa.firebase()
     pa.aggiungi_plugin(versione)
@@ -104,9 +78,6 @@ def main() -> None:
     (java / "AggiornamentoFile.java").unlink()
     (pa.ANDROID / "res" / "xml" / "jack_aggiornamento.xml").unlink()
     cambia(java / "IconaAppPlugin.java", componente)
-    cambia(java / "MainActivity.java", finestra)
-    (pa.ANDROID / "assets").mkdir(parents=True, exist_ok=True)
-    (pa.ANDROID / "assets" / "senza_rete.html").write_bytes((QUI / "senza_rete.html").read_bytes())
     cambia(pa.ANDROID / "AndroidManifest.xml", manifesto)
     cambia(pa.ANDROID.parents[1] / "build.gradle", numero)
     print(f"Jack per il negozio pronto: {len(ids)} icone, notifiche ad app chiusa {'accese' if notifiche else 'spente'}")
