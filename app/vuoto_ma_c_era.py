@@ -2,7 +2,7 @@
 
 Provando Jack con un'AI vera: quattordici persone, tutte, in ordine, e a Marta Conti e a Bruno Tozzi il telefono vuoto. Nell'altro elenco c'era. La risposta diceva «telefono e mail presi da dove c'erano».
 Mettere insieme due tabelle e' un lavoro da programma: prima che il foglio nuovo sia scritto, le caselle vuote si cercano per nome nei documenti letti in questa richiesta.
-- pulito(): le riempie, quando si sa di chi sono e di che cosa: la stessa colonna («Telefono mamma» con «Telefono mamma»; «Cell.» con «Telefono» solo se di telefoni ce n'e' uno per parte), la stessa persona (mai fra due omonimi, mai dal solo nome
+- pulito(): le riempie, se l'utente vuole unire degli elenchi o ha chiesto proprio quel dato, e quando si sa di chi sono e di che cosa: la stessa colonna («Telefono mamma» con «Telefono mamma»; «Cell.» con «Telefono» solo se di telefoni ce n'e' uno per parte), la stessa persona (mai fra due omonimi, mai dal solo nome
   di battesimo), e mai se l'utente ha detto di togliere qualcosa. Nel dubbio la casella resta vuota: un numero sbagliato e' peggio (ricontrollo dell'1/1/2027). Se in due elenchi ce n'e' uno diverso non sceglie, e lo dice. E se deve unire gli elenchi e qualcuno e' rimasto fuori, lo fa rimettere (una volta).
 Solo regole, niente AI. Sta sul server."""
 from __future__ import annotations
@@ -22,17 +22,26 @@ _GENERI = (("la mail", re.compile(r"(?:indirizzo |contatto )?(?:(?:e-? ?)?mail|p
            ("l'IBAN", re.compile(r"(?:codice )?iban"), re.compile(r"\biban\b")), ("la partita IVA", re.compile(r"partita iva|p\.? ?iva"), re.compile(r"partita iva|p\.? ?iva")))
 _COGNOME, _NOME = re.compile(r"\bcognome|\bsurname|\blast name"), re.compile(r"\bnome\b|\bnominativo|\bname\b|\bcontatto\b|\bsoci[oa]\b|\bclient[ei]\b|\balliev[oi]\b|\balunn[oi]\b|\biscritt[oi]\b|\bpersona\b|\bragione sociale|\bditta\b|\bfornitor[ei]\b")
 _UNISCE = re.compile(r"\bunisc\w*|\bunir\w*|\bunit[oaie]\b|\bfond(?:i|ere|imi|ili)\b|\b(?:mett\w*|metter\w*) (?:tutt[oi] )?insieme|\b(?:un|uno|una) (?:sol[oa]|unic[oa])\b|\b(?:elenco|foglio|file|lista|rubrica|tabella) (?:sol[oa]|unic[oa])\b|\bmerge\b|\bcombin\w+|\bone (?:single )?(?:list|file|sheet)\b")
-_VUOTA = re.compile(r"\s*(?:\(vuota\)|[-–—/.?]*|n\.?d\.?|n/a|none|null|manca(?:nte)?|non (?:c'e|presente|disponibile|indicat[oa]))\s*", re.I)
-_LA_VUOLE_VUOTA = re.compile(r"\bvuot\w+|\bin bianco\b|\ba mano\b|\bda (?:riempire|compilare|scrivere|completare)\b|\bli (?:metto|scrivo|riempio) io\b|\b(?:la|lo|li|le) (?:riempio|compilo|completo|scrivo) io\b|\bblank\b|\bempty\b")
+_VUOTA = re.compile(r"\(vuota\)|[-–—/.?]*|n\.?d\.?|n/a|none|null|manca(?:nte)?|non (?:c'e|presente|disponibile|indicat[oa])", re.I)
+_LA_VUOLE_VUOTA = re.compile(r"\bvuot\w+|\bin bianco\b|\ba mano\b|\bda (?:riempire|compilare|scrivere|completare)\b|\bli (?:metto|scrivo|riempio) io\b|\b(?:la|lo|li|le) (?:riempio|compilo|completo|scrivo) io\b|\bblank\b|\bempty\b"
+                             r"|\b(?:spazi\w?|casell\w+|post[oi]|righ\w+|colonn\w+) (?:\w+ ){0,2}?(?:per|dove|in cui)\b|\bfirm(?:a|e|are|ano|ino)\b|\b(?:scriv|riemp|compil|mett|aggiung)\w* loro\b|\bloro (?:ci |lo |la |li |le )?(?:scriv|riemp|compil|mett)\w+|\b(?:blank )?space for\b|\bsign(?:ature|atures|ing)?\b")
 _TOGLIE = re.compile(r"\b(?:tog\w{2,7}|tolt[oaie]|cancell\w+|elimin\w+|lev(?:a|ami|alo|ala|ali|ale|are)|rimuov\w+|nascond\w+|copr(?:i|ire|ilo|ila)|oscur\w+|senza|privacy|anonim\w+|non (?:lo|la|li|le) (?:vuol|dev|dat|dar|metter)\w*|non (?:metter|scriver|riportar)\w*|remove|delete|without|hide)\b")   # «togli il telefono di Ada, che non lo vuole dare»
+# Di chi, e di che cosa, si parla in una frase con un «non», un «tranne», un «solo», un «vecchio»: quello l'app non lo riempie, in nessun caso. «Ada non vuole che si veda», «preferisce non darlo», «quello che c'e' non vale piu'»,
+# «di Ada metti solo il nome» erano dodici modi su tredici che l'elenco delle parole per «togliere» non conosceva (ricontrollo dell'1/1/2027)
+_UN_NO = re.compile(r"\b(?:non|senza|tranne|eccetto|salvo|meno|sol[oa]|soltanto|solamente|mai|nessun\w*|sbagliat\w+|vecchi\w?|cambiat\w+|privacy|riservat\w+|segret\w+|anonim\w+|nascond\w+|copr\w+|oscur\w+|tog\w{2,7}|tolt\w|lev\w+|cancell\w+|elimin\w+|rimuov\w+|preferi\w+|rifiut\w+|lasci\w+|"
+                    r"esclu\w+|a parte|not|don't|doesn't|without|except|only|hide|remove|never)\b")
+_UNO_SOLO = re.compile(r"\b(?:un[oa]?|foglio|file|elenco|lista|excel|tabella|documento|rubrica|volta|riga) (?:sol[oa]|unic[oa])\b|\b(?:senza|non) (?:\w+ ){0,2}?(?:ripet\w+|dopp\w+|duplic\w+)(?: (?:nessun\w?|i nomi|le persone|nomi))?|\bnon (?:dimentic|perd|salt|lasci\w* fuori)\w*(?: nessun\w?)?")
+_I_DATI = re.compile(r"\b(?:dati|recapit\w+|contatt\w+|anagrafic\w+|rubric\w+|riferiment\w+|complet\w+|pulit\w+|in ordine|ordinat\w+|sistem\w+|uguale|copia\w*|details|contacts?)\b")
 _I_DOPPIONI = re.compile(r"\b(?:tog\w{2,7}|cancell\w+|elimin\w+|lev\w{1,5}|rimuov\w+|senza|remove|without)\s(?:\w+\s){0,3}?(?:dopp\w+|duplicat\w+|ripe(?:tu|ti|te)\w+|duplicates?)\b")
-_NON_TUTTI = re.compile(r"\b(?:sol(?:o|tanto|amente) (?:i|gli|le|la|il|l'|quell\w|chi|se|con|dei|degli|delle|per)\b|tranne|eccetto|esclus\w|esclud\w+|salvo|a parte|meno (?:quell|chi)|(?:quell[ie]|tutt[ie]|gente|soci|iscritt[ie]|person[ae]) (?:che|con|senza)\b|only)")
+_NON_TUTTI = re.compile(r"\b(?:sol(?:o|tanto|amente) (?:i|gli|le|la|il|l'|quell\w|chi|se|con|dei|degli|delle|per)\b|tranne|eccetto|esclus\w|esclud\w+|salvo|a parte|meno (?:quell|chi)|(?:quell[ie]|tutt[ie]|gente|soci|iscritt[ie]|person[ae]) (?:che|con|senza)\b|only|\bunder\b|\bover\b|\b(?:sotto|sopra|oltre|almeno|fino a) (?:(?:i|gli|le|ai|agli) )?(?:\d|\w+ anni)|\b(?:min|magg)iorenn|\bdel (?:consiglio|direttivo|gruppo)\b)")
 _DITTA = re.compile(r"\bragione sociale|\bditta\b|\bfornitor[ei]\b|\bcliente?\b|\bcompany\b")
 _MASSIMO = 3000
 
 
 def _genere(nome) -> str:
     n = liscio(nome).strip()
+    if re.search(r"\b(?:luogo|provincia|comune|paese|stato|citta|nazione|regione|ospedale|place) (?:di|of) (?:nascita|birth)|\bnat[oa] (?:a|in)\b", n):   # «Luogo di nascita» non e' la data (ricontrollo dell'1/1/2027: nessuno aveva piu' il telefono)
+        return ""
     return next((g for g, _tutto, r in _GENERI if r.search(n)), "") if len(n) < 40 else ""
 
 
@@ -46,7 +55,7 @@ def _stessa_colonna(una: str, i: int, sua: dict[int, str], altra: str, k: int, l
 
 
 def _vuoto(v) -> bool:
-    return v is None or bool(_VUOTA.fullmatch(str(v)))
+    return v is None or len(v := str(v).strip()) < 40 and bool(_VUOTA.fullmatch(v))
 
 
 def _chi(campi: list, quali: list[int]) -> frozenset:
@@ -56,7 +65,7 @@ def _chi(campi: list, quali: list[int]) -> frozenset:
 def _colonne(testa: list) -> tuple[list[int], dict[int, str]]:
     """(le colonne del nome, {colonna: che cosa c'e'}). [] = non e' una tabella di persone."""
     piani = [liscio(c).strip() for c in testa]
-    generi = {i: g for i, c in enumerate(testa) if (g := _genere(c))}
+    generi = {i: g for i, c in enumerate(testa) if (g := _genere(c)) and piani.count(piani[i]) == 1}   # «Madre | Telefono | Padre | Telefono»: quale dei due non si sa
     nomi = [next((i for i, p in enumerate(piani) if r.search(p) and i not in generi and (r is _COGNOME or not _COGNOME.search(p) or "nome e cognome" in p or "cognome e nome" in p)), None) for r in (_COGNOME, _NOME)]
     return list(dict.fromkeys(i for i in nomi if i is not None)), generi
 
@@ -65,6 +74,9 @@ def _tabelle(testo: str) -> list[tuple[list[str], list[list[str]]]]:
     """Le tabelle di persone di un documento letto: «a | b | c», o un csv con «;» o col tabulatore."""
     fuori, adesso = [], None
     for riga in str(testo or "").splitlines()[:_MASSIMO]:
+        if len(riga) > 4000:
+            adesso = None
+            continue
         segno = next((s for s in (" | ", ";", "\t") if s in riga), "")
         campi = [c.strip() for c in riga.split(segno)] if segno else []
         if len(campi) < 2:
@@ -105,7 +117,7 @@ def _schedario(testi) -> tuple[list, dict, set]:
     return colonne, gente, incerti | {chi for (chi, _g), v in nascite.items() if len(v) > 1}
 
 
-_DISTINGUE = ("la data di nascita", "il codice fiscale")   # diversi: sono due persone con lo stesso nome
+_DISTINGUE = ("la data di nascita", "il codice fiscale", "la citta'")   # diversi: sono due persone con lo stesso nome
 
 
 def _nudo(genere: str, valore) -> str:
@@ -114,7 +126,15 @@ def _nudo(genere: str, valore) -> str:
         return re.sub(r"\D", "", valore)[-9:]
     if genere == "la data di nascita" and (m := re.match(r"\s*(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}))", valore)):
         return "-".join(str(int(x)) for x in ((m[1], m[2], m[3]) if m[1] else (m[6], m[5], m[4])))
-    return re.sub(r"\W", "", liscio(valore))
+    return re.sub(r"\W", "", liscio(re.sub(r"\([^()]{0,40}\)", "", valore) if genere == "la citta'" else valore))
+
+
+def _da_non_riempire(chiede: str, gente: dict) -> tuple[set, set]:
+    """(le persone, le cose) di cui si parla in una frase con un «non», o in quella accanto."""
+    frasi = re.split(r"[.;!?\n]+", _UNO_SOLO.sub(" ", chiede))
+    no = [i for i, f in enumerate(frasi) if _UN_NO.search(f)]
+    vicine = {p for i in no for f in frasi[max(0, i - 1):i + 2] for p in re.findall(r"[^\W\d_]{3,}", f)}
+    return {chi for chi in gente if chi & vicine} if vicine else set(), {g for g, _t, r in _GENERI for i in no if r.search(frasi[i])}
 
 
 def _non_ci_sono(gente: dict, scritti: set) -> list[str]:
@@ -152,11 +172,11 @@ def nel_foglio(stato: dict, a: dict) -> tuple[dict, str]:
     if a.get("che") != "aggiungi" or not isinstance(righe, list) or not righe or not all(isinstance(r, dict) for r in righe):
         return a, ""
     nuovo = {"formato": "excel", "righe": [dict(r) for r in righe] + [{}]}   # con una riga sola non sarebbe una tabella
-    _a, nota, _no = pulito(stato, nuovo, unisce=False)
+    _a, nota, _no = pulito(stato, nuovo, unisce=False, sul_suo=True)
     return ({**a, "righe": nuovo["righe"][:-1]}, nota) if nota else (a, "")
 
 
-def pulito(stato: dict, a: dict, unisce: bool = True) -> tuple[dict, str, str]:
+def pulito(stato: dict, a: dict, unisce: bool = True, sul_suo: bool = False) -> tuple[dict, str, str]:
     """(gli argomenti, la nota per Jack, il rifiuto)"""
     if str(a.get("formato") or "") not in ("excel", "csv", "word", "pdf", "contatti") or a.get("azione") == "cambia_testo" or not (tabelle := _le_righe(a)):
         return a, "", ""
@@ -166,6 +186,8 @@ def pulito(stato: dict, a: dict, unisce: bool = True) -> tuple[dict, str, str]:
     chiede = _I_DOPPIONI.sub(" ", liscio(estranei.intera(stato)))
     if not gente or _LA_VUOLE_VUOTA.search(chiede) or _TOGLIE.search(chiede):   # «la colonna del telefono lasciala vuota, la riempio io», «senza il numero di Ada, che non lo vuole dare»
         return a, "", ""
+    lo_vuole = sul_suo or bool(_UNISCE.search(chiede) or _I_DATI.search(chiede))
+    di_chi_no, che_no = _da_non_riempire(chiede, gente)
     messi, diversi, scritti, da_persone = [], [], set(), False
     for testa, righe in tabelle:
         nomi, generi = _colonne(testa)
@@ -179,10 +201,10 @@ def pulito(stato: dict, a: dict, unisce: bool = True) -> tuple[dict, str, str]:
             if not (chi := _chi(campi, nomi)):
                 continue
             scritti.add(chi)
-            if chi in incerti or volte[chi] > 1 or _un_altro(chi, campi, generi, colonne):
+            if chi in incerti or chi in di_chi_no or volte[chi] > 1 or _un_altro(chi, campi, generi, colonne):
                 continue
             for i, g in generi.items():
-                if i < len(campi) and not _vuoto(campi[i]):
+                if i < len(campi) and not _vuoto(campi[i]) or g in che_no or not lo_vuole and not next(r for g2, _t, r in _GENERI if g2 == g).search(chiede):
                     continue
                 valori = {_nudo(g, suoi[chi]): suoi[chi] for _g, suoi in reversed(fonti[i]) if chi in suoi}
                 if not valori:

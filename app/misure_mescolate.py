@@ -57,7 +57,7 @@ def storte(dati: dict[str, str], uscita: str) -> list[tuple[str, str, str, str]]
     fuori, uguali, certa, guardate = [], [], False, 0
     righe: dict[str, list] = {}
     for riga in str(uscita or "").splitlines()[:2000]:
-        if m := _NELL_USCITA.search(liscio(riga)):
+        if m := _NELL_USCITA.search(" ".join(liscio(riga[:600]).split(" "))[:600]):
             righe.setdefault(m["nome"].strip(), []).append((riga.strip(), m))
     for file, testo in dati.items():
         for nome, (v, u) in _quantita(testo).items():

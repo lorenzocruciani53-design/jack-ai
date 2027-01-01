@@ -29,7 +29,8 @@ _DI_CHE = frozenset("riasunto sintesi tabela tabele elenco lista copia grafico p
                     "desktop download computer schermo cartella cartelle programma sito totale soma media risultato conto conti lavoro problema errore".split())
 _VUOTE = frozenset("che chi cosa come dove quando quanto quanta quanti quante quale quali qual perche per con del dello della dei degli delle dal dalla nel nella nello nei nelle sul sulla sui sulle uno una gli mio mia miei mie tuo tua tuoi tue suo sua "
                    "sono stai stato stata hai hanno abbiamo ha ho fai fare fatto dimmi dici dire racontami spiegami scrivimi scrivi consigliami fami dami mostrami sai puoi vuoi devo devi posso serve servono vuole vogliono viene vengono costa costano "
-                   "chiude chiudono apre aprono parte partono ariva arivano comincia inizia finisce scade scadono pesa dura funziona finito comincia serviva manca mancano aperto chiuso "   # «a che ora chiude», «quando scade»: di chi si parla l'aveva detto prima
+                   "xlsx xls xlsm ods csv tsv docx doc odt rtf txt pdf pptx jpg jpeg png zip html www com "   # «in soci.xlsx quanti hanno pagato?» dopo «in spese.xlsx la benzina era 45»: in comune c'era solo «xlsx»
+                   "chiama chiamano chiude chiudono apre aprono parte partono ariva arivano comincia inizia finisce scade scadono pesa dura funziona finito comincia serviva manca mancano aperto chiuso "   # «a che ora chiude», «quando scade»: di chi si parla l'aveva detto prima
                    "bene male molto poco tanto pochi tanti sempre mai non mi ti ci si vi c'e' piace sta stanno va vanno essere avere il lo la le un i e ed al allo alla ai agli alle "
                    "the what who when where why how much many is are was were do does did can could you your my me tell write make give for of in on at to from with a an".split())
 # «Che cosa ho nei documenti?», «quanti file ci sono sul desktop?»: il posto l'ha detto.
@@ -37,6 +38,11 @@ _IN_UN_POSTO = re.compile(r"\b(?:ne[il]|nella|su[li]|sulla|in) (?:mi[oe]i? )?(?:
 _LI_DENTRO = re.compile(r"\b(?:nel|nella) (?:mi[oa] )?(?:lista|elenco|foglio|file|documento|tabella)\b")   # quale, l'aveva detto prima: e' una domanda nuova solo a lavoro finito
 _UNA_CARTELLA = re.compile(r"\W*(?:mi )?(?:crea|fai|fam+i|crei|create|make)(?:mi)? (?:una|la|a) (?:nuova |new )?(?:cartella|folder) (?!con\b|per\b|di\b|dove\b|e\b|for\b|with\b)\W?[^\W\d_]{3,}")
 _UN_CONTO = re.compile(r"\W*(?:quanto (?:fa(?:n+o)?|e'?|viene)|quant'e'?|how much is|what's|what is) (?:il |lo |la |l'|the )?\d")
+# «Quanto costi?», «come ti chiami?»: due parole, e sono per Jack
+_A_JACK = re.compile(r"\W*(?:(?:ma|e|scusa) )?(?:(?:tu )?quanto (?:costi|ti pago|sei costos\w)|chi sei|come (?:ti chiami|stai|funzioni)|(?:che(?: cosa)?|cosa) (?:sai|puoi|riesci a) fare|quanti anni hai|sei (?:gratis|gratuito|un(?:a|')? ?(?:robot|ai|intelligenza\w*|person\w|uman\w))|chi ti ha (?:fatto|creato|inventato)|who are you|how much do you cost|what can you do)\b[^?\n]{0,40}\??\W*")
+# «Nel curriculum togli la trattoria», «aggiungi mercoledi' al menu»: in quale documento, l'ha detto.
+_IN_UN_DOCUMENTO = re.compile(r"\b(?:nel|nello|nella|nell'|dal|dallo|dalla|dall'|al|allo|alla|all'|sul|sullo|sulla|sull') ?(?:mi[oa] )?(?:curriculum|cv|menu|diario|agenda|calendario|registro|contratto|verbale|ricettario|listino|rubrica|preventivo|fattura|inventario|bilancio|avviso|volantino|statuto|regolamento|programma|foglio \w{4,}|file \w{4,}|documento \w{4,})\b")
+_ORDINA = re.compile(r"(?<!non )\b(?:ag+iung|togli|tolg|leva|cambi|sostitu|met+[ie]|corre[gt]|sistema|scrivi|segna|cancel|elimin|inseris|ag+iorna|scambia|riscriv)\w*")
 _CHIEDE = re.compile(r"\W*(?:(?:in|a|di|da|per|con|su|entro|fino a) )?(?:che|chi|come|com'|dove|dov'|quando|quant[oaie]|quant'|qual[ei]?|perche|cos'|cosa|c'e|ci sono|esist\w+|sai|conosci|what|who|when|where|why|how|which|is there|are there|do you know|was|wer|wann|wo|wie|quoi|qui|quand|combien|que|quien|cuando|donde|cuanto)\b")
 # Quello a cui Jack risponde con le parole: la cosa e' tutta li'.
 _A_PAROLE = re.compile(r"\W*(?:(?:mi|puoi|potresti|sai|vorrei che|voglio che|can you|could you) ){0,2}(?:di(?:m+i|rmi|ci)|rac+onta(?:mi)?|spiega(?:mi)?|consiglia(?:mi)?|suggeris\w+|inventa(?:mi)?|calcola(?:mi)?|converti(?:mi)? \d+|scrivi(?:mi)?|parlami|ricordami come|insegnami|da(?:m+i|rmi) (?:un|una|due|tre|qualche|dei|delle|il|la) |"
@@ -72,7 +78,7 @@ def _pulito(detto) -> tuple[str, bool]:
 
 
 def si_capisce(detto) -> str:
-    """"domanda", "parole", "testo" (ce l'ha dietro) o "file" se basta a se stesso; "" se gli manca un pezzo."""
+    """"domanda", "parole", "testo" (ce l'ha dietro), "posto" (nel curriculum, nel menu) o "file" se basta a se stesso; "" se gli manca un pezzo."""
     if not isinstance(detto, str) or not detto.strip() or len(detto) > 200:
         return ""
     piano, _c_era = _pulito(detto)
@@ -84,8 +90,10 @@ def si_capisce(detto) -> str:
         return ""
     if _COL_SUO_FILE.search(detto):
         return "domanda" if _CHIEDE.match(piano) or piano.endswith("?") else "file"
-    if _UN_CONTO.match(piano):
+    if _UN_CONTO.match(piano) or _A_JACK.fullmatch(piano):
         return "domanda"
+    if _IN_UN_DOCUMENTO.search(piano) and _ORDINA.search(piano) and len(piano.split()) > 4:
+        return "posto"
     if _UNA_CARTELLA.match(piano):
         return "parole"
     if len(piano.split()) < 3 or not _di_che_parla(piano) and not ((_IN_UN_POSTO.search(piano) or _LI_DENTRO.search(piano)) and _CHIEDE.match(piano)):
@@ -99,10 +107,15 @@ def si_capisce(detto) -> str:
 _CHIEDEVA_SENZA_PUNTO = re.compile(r"\b(?:dimmi|dammi|scrivimi|indicami|mandami|fammi sapere|mi (?:serve|servono|manca|mancano|occorre|dici|dai)|ho bisogno (?:di|che)|aspetto (?:il|la|che|una|un)|resta da (?:sapere|decidere)|let me know|tell me|i need)\b")
 
 
+# «Se ti serve altro, dimmi pure.», «fammi sapere se va bene»: una cortesia, non una domanda (ricontrollo dell'1/1/2027: «no» detto alla domanda dopo diventava la risposta a un lavoro gia' finito)
+_CORTESIA = re.compile(r"(?i)\b(?:se|per) [^.!?\n]{1,80}?\b(?:dimmi|dimmelo|fammi sapere|fammelo sapere|scrivimi|chiedi|chiedimi|sono qui|let me know)(?: pure)?\s{0,3}(?=[.!\n]|$)|\b(?:dimmi|fammi sapere|let me know|scrivimi)(?: pure)? (?:se|if) (?:va|vanno|vuoi|volevi|preferisci|ti|serv\w+|c'e|c'è|e'|è|hai bisogno|posso|devo|you|it|there)(?!\w)[^.!?\n]*|\b(?:dimmi|chiedi) pure\b[^.!?\n]{0,40}")
+
+
 def racconta(detto, di_jack="") -> bool:
     """«Ho mal di testa da stamattina», e Jack prima non aveva chiesto niente: comincia un discorso suo. Di quello che c'era prima non si tiene niente."""
     piano, _c_era = _pulito(detto)
     from . import dopo_la_domanda, vuole_fare   # solo qui
+    di_jack = _CORTESIA.sub(" ", str(di_jack)[-4000:])
     return len(piano.split()) >= 4 and "?" not in str(di_jack)[-400:] and not _CHIEDEVA_SENZA_PUNTO.search(liscio(str(di_jack)[-400:])) and not dopo_la_domanda._chiedeva(str(di_jack)) and not _RIMANDA.search(piano) and bool(_di_che_parla(piano)) and not vuole_fare.fare(str(detto))
 
 
@@ -139,7 +152,22 @@ def nuovo(detto, prima) -> bool:
     return come == "domanda" and bool(vuole_fare.fare(sua[:1500]))   # «aggiungi il sale alla lista», «che cosa c'e' nella lista?»: il sale c'e' gia'
 
 
-def fuori_dal_pc(chiesto, history) -> bool:
+_SOLO_FILE = ("pc_file", "pc_foglio", "calcola", "crea_")
+
+
+def in_corso(history) -> bool:
+    """Un lavoro nel browser o in un programma, nelle ultime tre richieste. «Consigliami un film» con una risposta a parole non lo e' (1/1/2027: il prezzo delle fotocopie usciva con «3 non l'ho trovato scritto»)."""
+    ultimi = [m for m in history[-8:] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)][-6:]
+    for i, m in enumerate(ultimi):
+        if m["role"] != "user" or not _ANCORA_LI.search(m["content"][:1500]):
+            continue
+        azioni = next((x.get("azioni") for x in ultimi[i + 1:i + 2] if x["role"] == "assistant"), None)
+        if not isinstance(azioni, list) or any(not str(a).startswith(_SOLO_FILE) for a in azioni):   # le chat vecchie non le hanno: nel dubbio, com'era
+            return True
+    return False
+
+
+def fuori_dal_pc(chiesto, history, aperto: bool | None = None) -> bool:
     """«Se compro 3 magliette a 12 euro l'una quanto spendo?» dopo un lavoro su un file: i messaggi corti ereditavano «si lavora sul PC», e con lui tutti i controlli dei file («36 non c'e' in quello che hai letto»)."""
     prima = [(str(m.get("role")), m["content"]) for m in history[-8:] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
-    return bool(prima) and si_capisce(chiesto) != "file" and nuovo(chiesto, prima) and not any(_ANCORA_LI.search(t[:1500]) for chi, t in prima[-6:] if chi == "user")
+    return bool(prima) and si_capisce(chiesto) not in ("file", "posto") and nuovo(chiesto, prima) and not (in_corso(history) if aperto is None else aperto)

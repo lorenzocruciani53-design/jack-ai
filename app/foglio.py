@@ -993,11 +993,17 @@ def _su_due_righe(f: _Foglio, r: int, c1: int, c2: int) -> dict[int, str]:
     if not 2 <= len(sopra) < len(nomi) or len({t.lower() for t in sopra.values()}) < len(sopra) or any(len(t) > 40 for t in sopra.values()):
         return {}
     unite = {x1: x2 for x1, r1, x2, r2 in f.unite() if r1 == r - 1 == r2}
-    inizi, gruppo = sorted(sopra), {}
+    inizi, gruppo, quanti = sorted(sopra), {}, collections.Counter(t.lower() for t in nomi.values())
     for i, c in enumerate(inizi):
         fine = unite.get(c) or (inizi[i + 1] - 1 if i + 1 < len(inizi) else c2)
+        if c not in unite:   # nessuna casella unita: «Mattina» puo' essere stata messa a occhio in mezzo alle sue colonne. Vale solo se comincia dalla prima, e prende solo i nomi che si ripetono
+            suoi = [nomi[k].lower() for k in range(c, fine + 1) if k in nomi and quanti[nomi[k].lower()] > 1]
+            if nomi.get(c, "").lower() not in suoi or len(set(suoi)) < len(suoi):
+                return {}
         corto = re.sub(r"\s{0,5}\([^()]{0,40}\)", "", sopra[c]).strip(" -:") or sopra[c]
-        gruppo.update(dict.fromkeys(range(c, fine + 1), corto))
+        gruppo.update((k, corto) for k in range(c, fine + 1) if c in unite or quanti.get(nomi.get(k, "").lower(), 0) > 1)
+    if any(quanti[t.lower()] > 1 and c not in gruppo for c, t in nomi.items()):   # un «Alla guida» resta senza il suo gruppo: non si sa di chi e'
+        return {}
     interi = {c: f"{t} {gruppo[c]}" if gruppo.get(c) and gruppo[c].lower() != t.lower() else t for c, t in nomi.items()}
     return interi if len({t.lower() for t in interi.values()}) == len(interi) else {}
 

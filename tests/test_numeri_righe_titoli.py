@@ -24,6 +24,22 @@ for righe, che in (([["Miele di acacia", 3, "vasetti", 8.5, 25.5]], "giusti"), (
 for a in ({}, {"righe": "x"}, {"fogli": [1, None, {"righe": [[None], [None, {}]]}]}, {"righe": [{"Prodotto": None}]}, {"tabella": [[], []]}, None):
     ver(N.fermo({"risultati_a_programma": FATTI}, a) == "" and N.fermo({}, a) == "", "argomenti strani", a)
 
+TOT = {"righe": [{"Prodotto": "Mele Fuji", "Quantità": 12, "Totale": 21.6}, {"Prodotto": "Pere", "Quantità": 9, "Totale": 18}, {"Prodotto": "Miele di acacia", "Quantità": 3, "Totale": 25.5}]}
+ORE = {"righe": [{"Nome": "Ada Conti", "Ore": 42}, {"Nome": "Ugo Serra", "Ore": 38.5}]}
+f = lambda t, *r: {"titolo": "x", "righe": [t, *r]}
+PQ = ["Prodotto", "Quantità", "Totale"]
+for che, fatti, a, ferma in (
+    ("il foglio di Ada, la sua parte", TOT, f(PQ, ["Mele Fuji", 3, 5.4], ["Pere", 2, 4]), 0),
+    ("piu' di quello che c'e'", TOT, f(PQ, ["Miele di acacia", 5, 42.5]), 1),
+    ("la stessa tabella con un numero piu' piccolo", TOT, f(PQ, ["Mele Fuji", 10, 18], ["Pere", 9, 18], ["Miele di acacia", 3, 25.5]), 1),
+    ("la stessa tabella giusta col totale", TOT, f(PQ, ["Mele Fuji", 12, "21,60 €"], ["Pere", 9, 18], ["Miele di acacia", 3, 25.5], ["Totale", "", 65.1]), 0),
+    ("le ore sbagliate di poco", ORE, f(["Nome", "Ore"], ["Ada Conti", 40], ["Ugo Serra", "38,5"]), 1),
+    ("il dettaglio dei giorni", ORE, f(["Nome", "Giorno", "Ore"], ["Ada Conti", "lunedì", 8], ["Ada Conti", "martedì", 7], ["Ugo Serra", "lunedì", 4]), 0),
+    ("ore scritte 38:30", ORE, f(["Nome", "Ore"], ["Ada Conti", "42:00"], ["Ugo Serra", "38:30"]), 0),
+    ("strani", {"righe": [None, 3, {"a": [1]}, {"a": "Ada Conti", "b": None}], "note": [1, None], "totali": {"x": None}}, {"righe": [{"a": "Ada Conti", "b": 4}]}, 0),
+):
+    ver(bool(N.diversi(fatti, a)) == bool(ferma), f"{'si ferma' if ferma else 'passa'}: {che}", N.diversi(fatti, a))
+
 # ---- i valori in fila coi titoli in mezzo
 LISTINO = "«Documenti/listino.xlsx»\n[Foglio: Listino]\nCalzoleria Serra - listino prezzi\nLavoro | Giorni | Prezzo\nSCARPE | (vuota) | (vuota)\nTacchi | 1 | 8\nSuole | 2 | 18\nBORSE | (vuota) | (vuota)\nCerniera | 3 | 20\nManico | 3 | 17\nListino in vigore dal 1° marzo 2026 | (vuota) | (vuota)\n"
 in_fila = lambda v, t=LISTINO: V.al_posto({"che": "colonna", "nome_colonna": "Nuovo", "valori": v}, t)  # noqa: E731
@@ -38,11 +54,34 @@ ALBERGO = "Gennaio 2024 - in corso\nCameriera ai piani, Hotel La Duna, Sabaudia\
 MENSA = "Novembre 2026 - in corso\nAiuto cuoca, Mensa dell'ospedale di Ponte Rosso\nSupporto alla preparazione dei pasti."
 CHIEDE = "mi aggiorni il curriculum? è nei documenti, curriculum Ivana. L'albergo l'ho lasciato a ottobre 2026 e da novembre lavoro alla mensa dell'ospedale di Ponte Rosso come aiuto cuoca. La baby sitter toglila pure, è roba vecchia."
 BABY = "Settembre 2015 - giugno 2017\nBaby sitter, famiglia privata, Latina\nDue bambini di tre e sei anni, tutti i pomeriggi."
-ver(len(S.quali({"cerca": ALBERGO, "testo": MENSA}, CHIEDE)) == 2, "il lavoro nuovo al posto dell'albergo", S.quali({"cerca": ALBERGO, "testo": MENSA}, CHIEDE))
+ver("Cameriera ai piani, Hotel La Duna, Sabaudia" in S.quali({"cerca": ALBERGO, "testo": MENSA}, CHIEDE), "il lavoro nuovo al posto dell'albergo", S.quali({"cerca": ALBERGO, "testo": MENSA}, CHIEDE))
 for cerca, testo, chiede, che in ((ALBERGO, MENSA + "\n" + ALBERGO.replace("in corso", "ottobre 2026"), CHIEDE, "tutti e due"), (BABY, MENSA, CHIEDE, "la baby sitter l'ha detto lui"), (ALBERGO, MENSA, "nel curriculum sostituisci l'albergo con la mensa", "sostituisci"), (ALBERGO, MENSA, "riscrivimi meglio le esperienze", "riscrivi"),
                                   (ALBERGO, ALBERGO.replace("diciotto", "venti"), "le camere sono venti", "cambia una parola"), ("Ore 9", "Ore 10", "sposta alle 10", "una riga"), (ALBERGO, "", "aggiorna", "niente testo"), (ALBERGO, MENSA, "togli l'hotel la duna e metti la mensa", "l'hotel toglilo")):
     ver(not S.quali({"cerca": cerca, "testo": testo}, chiede), che, S.quali({"cerca": cerca, "testo": testo}, chiede))
 ver(not S.fermo({}, {"cerca": ALBERGO, "testo": MENSA, "togli": True}, CHIEDE) and not S.fermo({}, None, CHIEDE) and not S.quali({"cerca": 3, "testo": None}, CHIEDE), "argomenti strani")
+# Un menu, un orario, una cura cambiati si riscrivono per intero: la prima versione ne fermava 10 su 18
+CASI = [  # (richiesta, cerca, testo, deve fermare)
+("il menu di domenica adesso è riso ai funghi e merluzzo in umido, aggiorna il file menu", "Pasta al forno con besciamella\nArrosto di vitello con patate", "Riso ai funghi\nMerluzzo in umido", 0),
+("cambia il menu di domenica: riso ai funghi e merluzzo in umido", "Pasta al forno con besciamella\nArrosto di vitello con patate", "Riso ai funghi\nMerluzzo in umido", 0),
+("nell'avviso l'orario nuovo è dal lunedì al venerdì 9-13 e la sede è in via Roma", "Aperto martedì e giovedì pomeriggio\nPresso la sala parrocchiale di San Rocco", "Aperto dal lunedì al venerdì 9-13\nIn via Roma", 0),
+("il medico mi ha cambiato la cura: adesso prendo Cardil 5 mg la mattina e Bassol la sera, sistemami il foglio delle medicine", "Mattina: Tensor 10 mg dopo colazione\nSera: Dormil 2 gocce prima di dormire", "Mattina: Cardil 5 mg\nSera: Bassol", 0),
+("il gruppo di lavoro ora è Ada Conti e Ugo Serra, mettilo nel verbale", "Referente Marta Villa, telefono interno 12\nCollabora Bruno Pace, ufficio tecnico", "Referente Ada Conti\nCollabora Ugo Serra", 0),
+("aggiungi al diario di oggi: visita dal dentista", "3 gennaio 2027\nPasseggiata al lago con Nora e il cane", "4 gennaio 2027\nVisita dal dentista", 1),
+("nel registro metti la lezione di oggi, le equazioni di secondo grado", "12 dicembre 2026 - lezione sulle frazioni algebriche\nCompiti assegnati: pagina 40, esercizi dispari", "8 gennaio 2027 - equazioni di secondo grado", 1),
+("nel curriculum adesso faccio la cassiera da Alimentari Serra", "Marzo 2022 - in corso\nCommessa, Panificio Conti, Latina\nServizio al banco e pulizia del locale", "Gennaio 2027 - in corso\nCassiera, Alimentari Serra", 1),
+("aggiungi un'altra ricetta al ricettario, la torta di mele", "Crostata di visciole\nFarina 300 g, burro 150 g, uova 2\nImpastare e cuocere 40 minuti", "Torta di mele\nMele 4, zucchero 100 g", 1),
+("la festa è spostata: sabato 20 al parco comunale", "Ci vediamo domenica 14 alle 16\nnel giardino di casa della nonna Elena", "Ci vediamo sabato 20\nal parco comunale", 0),
+("cambia l'indirizzo sulla carta intestata, ora stiamo in viale Europa 12 a Cori", "Studio Conti - Piazza Garibaldi 3\n04100 Latina, primo piano scala B", "Studio Conti - Viale Europa 12\n04010 Cori", 0),
+("correggi il paragrafo sulla garanzia, dura 2 anni e non copre le rotture accidentali", "Il prodotto dispone di copertura annuale\nSono comprese tutte le tipologie di danno", "La garanzia dura 2 anni\nNon copre le rotture accidentali", 0),
+("il programma della gita è questo: ore 8 partenza, ore 10 castello, ore 13 pranzo al sacco. mettilo al posto di quello vecchio", "Ore 9 ritrovo in stazione e saluti\nOre 11 visita guidata della cattedrale", "Ore 8 partenza\nOre 10 castello\nOre 13 pranzo al sacco", 0),
+("metti nel contratto che il canone è 450 euro e si paga entro il 5", "Canone mensile: euro 400 (quattrocento)\nPagamento anticipato entro il giorno 10 di ogni mese", "Canone mensile: euro 450 (quattrocentocinquanta)\nPagamento anticipato entro il giorno 5 di ogni mese", 0),
+("gli ingredienti del pane sono cambiati: farina di farro, lievito madre, acqua", "Semola rimacinata di grano duro, 500 g\nLievito di birra fresco, 10 g", "Farina di farro\nLievito madre\nAcqua", 0),
+("compila la scheda: nome Nora Villa, nata a Cori, vive in via Roma 3", "Nome e cognome: ______\nLuogo di nascita: ______\nIndirizzo: ______", "Nora Villa\nCori\nvia Roma 3", 0),
+("i turni di pulizia di febbraio li fanno Ada la prima settimana e Ugo la seconda, aggiorna il cartello", "Prima settimana di gennaio: Marta Villa\nSeconda settimana di gennaio: Bruno Pace", "Prima settimana di febbraio: Ada\nSeconda settimana di febbraio: Ugo", 0),
+("sistema il titolo, è brutto", "Relazione annuale sulle attività svolte\nAssociazione culturale Il Ponte", "Un anno insieme al Ponte", 0),
+]
+for chiede, c, x, ferma in CASI:
+    ver(bool(S.quali({"cerca": c, "testo": x}, chiede)) == bool(ferma), f"{'si ferma' if ferma else 'passa'}: {chiede[:80]}", S.quali({"cerca": c, "testo": x}, chiede))
 pulita()
 (DOC / "curriculum Ivana.txt").write_text(f"Ivana Conti\n\nEsperienze\n{ALBERGO}\n{BABY}\n", encoding="utf-8")
 cambia = lambda c, t: [("pc_file_cambia", {"azione": "cambia_testo", "file": ["Documenti/curriculum Ivana.txt"], "cerca": c, "testo": t})]  # noqa: E731

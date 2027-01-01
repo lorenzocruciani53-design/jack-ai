@@ -25,6 +25,7 @@ _NASCITA = re.compile(r"nascit|\bnat[oaie]\b|complean|\bbirth|\bborn\b|\bd\.? ?o
 _NOME, _COGNOME = re.compile(r"\b(?:nome|name|first name|nominativo|soci[oa]?|chi|bambin[oaie]|alunn[oaie]|client[ei]|persona)\b"), re.compile(r"\b(?:cognome|surname|last name)\b")
 _I_MESI = "|".join(_MESI)
 # Ne vuole solo alcuni, o chiede un'altra cosa: l'elenco dell'app serve lo stesso, ma «mancano questi» non si dice (ricontrollo dell'1/1/2027: sei risposte giuste sporcate con «Attenzione: compie gli anni anche…»)
+_PIU_O_MENO = re.compile(r"\b(?:o|e) (?:di )?(?:piu|meno|oltre|passa)\b|\bin (?:su|giu)\b|\b(?:almeno|minimo|massimo|piu di|meno di|oltre|sopra|sotto|over|under|fino a|superat\w|passat\w|at least|or (?:more|older|younger))\b|\b(?:fra|tra) (?:i |gli )?\d{1,3} e\b|\b(?:dai|da) \d{1,3} (?:ai|a|anni)\b")
 _NE_VUOLE_ALCUNI = re.compile(r"\b(?:under|over|sol(?:o|tanto|amente)|tranne|eccetto|esclus\w|salvo|fra i|tra i|fra le|tra le|di quell[ie]|fra quell[ie]|maggiorenn\w+|minorenn\w+|donn[ae]|uomin[io]|ragazz[eio]|bambin[eio]|adult\w|piu (?:vecchi|giovan|anzian|grand|piccol)\w+|quant[ie] (?!ann|ne (?:fa|comp))\w+|quanti\b(?! ann| ne)|c'e qualcun\w|qualcun\w|nessun\w"
                                 r"|(?:prim|second|ultim|terz)[ao] (?:settiman|meta|decad|quindicin|part)\w*|(?:inizio|fine|meta|primi|ultimi|inizi) (?:giorni )?(?:di|del|d')?|(?:weekend|fine settimana|week-end)|quest[ae] classe|squadra|corso|gruppo|che (?:ha|hanno|abit\w+|viv\w+|fa|fanno|gioc\w+|frequent\w+|viene|vengono|paga|pagano|stanno|sta|e|sono) (?!gli ann|ann)|con (?:la|il|lo|l')|senza|youngest|oldest|only|except)\b"
                                 r"|\b(?:del|dello|della|dell'|dei|degli|delle) ?(?!anno|mese|prossim|20[2-4]\d|(?:soc|foglio|file|documento|elenco|lista|client|iscritt|person|tutt|nostr|mie|miei|coro|excel|tabella|" + _I_MESI + r"))[a-z]\w+ (?:compi|fa |fanno )")
@@ -92,6 +93,15 @@ def _dove_lo_chiede(t: str) -> str:
     """Il pezzo della richiesta coi compleanni: «a marzo facciamo una gita: chi compie gli anni oggi?» chiede di oggi, «a febbraio, così a marzo faccio una festa» di febbraio."""
     pezzi = re.split(rf"[.;:?!\n]+|,(?!\s*(?:e\s|o\s)?(?:a\s|ad\s|di\s)?(?:{_I_MESI})\b)|\b(?:cosi|perche|che devo|che poi|e poi|prima di|per (?:poter|prepar|organizz|far|scriver|mandar|comprar)\w*|so that)\b", t)
     return next((p for p in pezzi if _COMPIE.search(p)), "")
+
+
+_I_FILE = re.compile(rf"(?:(?<!\ba )(?<!\bad )(?<!\bin )(?<!\bdi )(?<!\bdel )(?<!\bper )\b(?:{_I_MESI}|20\d\d)[ _-])*[\w'’_-]{{1,60}}\.(?:xlsx?|xlsm|csv|ods|docx?|odt|pdf|txt)\b")
+_E_BASTA = re.compile(rf"\b(?:e|ed|o|ma|poi|invece|allora|anche|quell[ie]|i|il|lo|la|gli|le|l|chi|a|ad|in|nel|nella|di|del|per|da|dal|al|fino|mese|mesi|settimana|prossim\w|quest\w|oggi|domani|dopodomani|anno|fra|tra|giorni|and|what|about|next|this|week|month|in|on|{_I_MESI}|\d{{1,4}})\b")
+
+
+def _solo_un_altro_periodo(t: str) -> bool:
+    """«E a marzo?» cambia il periodo. «Si', mi servono per domani» no: domani gli servono (ricontrollo dell'1/1/2027)."""
+    return not re.search(r"\w", _E_BASTA.sub(" ", t))
 
 
 def _giorni_di(chiesto: str, oggi: datetime.date) -> tuple[list[tuple[datetime.date, datetime.date]], str] | None:
@@ -207,7 +217,7 @@ def _eta(d: tuple, oggi: datetime.date) -> int | None:
 
 def nota(stato: dict, chiesto, testi: dict[str, str], oggi: datetime.date | None = None) -> str:
     """Chi compie gli anni nel periodo chiesto, o quanti anni hanno oggi. "" = non l'ha chiesto, o non c'e' una colonna delle nascite."""
-    t, oggi = re.sub(r"\b(?:per (?:il|la festa di)|festa di|torta di|regalo di|invit\w+ (?:al|di)) compleanno\b", " ", liscio(str(chiesto or "")[:4000])), oggi or datetime.date.today()
+    t, oggi = re.sub(r"\b(?:per (?:il|la festa di)|festa di|torta di|regalo di|invit\w+ (?:al|di)) compleanno\b", " ", _I_FILE.sub(" ", liscio(str(chiesto or "")[:4000]))), oggi or datetime.date.today()   # «in soci gennaio.xlsx»: gennaio e' del file
     if not testi or not (_COMPIE.search(t) or _ETA.search(t)):
         return ""
     gente, oscure = [], []
@@ -218,8 +228,8 @@ def nota(stato: dict, chiesto, testi: dict[str, str], oggi: datetime.date | None
     if len(gente) < 2:
         return ""
     nati, nati_a = _nati_fra(t), _nati_a(t)
-    adesso = liscio(str(stato.get("chiesto") or ""))[:4000]   # «e a marzo?», dopo «chi compie gli anni a febbraio?»: vale marzo
-    periodo = (adesso and len(adesso) < 200 and _giorni_di(adesso, oggi) or _giorni_di(t, oggi)) if _COMPIE.search(t) and not nati and not nati_a else None
+    adesso = _I_FILE.sub(" ", liscio(str(stato.get("chiesto") or ""))[:4000])   # «e a marzo?», dopo «chi compie gli anni a febbraio?»: vale marzo
+    periodo = (adesso and len(adesso) < 200 and (_COMPIE.search(adesso) or _solo_un_altro_periodo(adesso)) and _giorni_di(adesso, oggi) or _giorni_di(t, oggi)) if _COMPIE.search(t) and not nati and not nati_a else None
     resta = (" Di questi la data non si legge, e vanno detti a parte: " + "; ".join(f"{c} («{q[:30]}»)" if q else f"{c} (manca)" for c, q in oscure[:12]) + ".") if oscure else ""
     if nati or nati_a:
         loro = sorted(((d, c) for c, d in gente if d[0] and (d[:2] == nati_a[:2] if nati_a else nati[0] <= d[0] <= nati[1])), key=lambda x: (x[0], x[1]))
@@ -231,9 +241,12 @@ def nota(stato: dict, chiesto, testi: dict[str, str], oggi: datetime.date | None
         loro = [x for da, a in giorni for x in nel_periodo(gente, da, a)]
         suo = _dove_lo_chiede(t) or t
         if quanti := re.search(r"\b(?:compi\w{1,5}|fa|fanno|faranno|turn\w*)\s(?:i\s|gli\s)?(\d{1,3})\b(?:\sann)?", suo):   # «chi compie 18 anni a febbraio?»
-            loro, come = [x for x in loro if x["anni"] in (None, int(quanti[1]))], f"{come}, e ne compie {quanti[1]}"
+            if _PIU_O_MENO.search(suo):   # «60 anni o più», «almeno 18», «fra 30 e 40»: gli anni di ognuno sono scritti accanto, e sceglie Jack (ricontrollo dell'1/1/2027: di 77 anni non c'era piu' nessuno)
+                quanti = None
+            else:
+                loro, come = [x for x in loro if x["anni"] in (None, int(quanti[1]))], f"{come}, e ne compie {quanti[1]}"
         frase = next((p for p in re.split(r"[.;?!\n]+", t) if _COMPIE.search(p)), t)
-        alcuni = bool(_NE_VUOLE_ALCUNI.search(frase) or not _COMPIE.search(adesso) and _NE_VUOLE_ALCUNI.search(adesso))
+        alcuni = bool(_NE_VUOLE_ALCUNI.search(frase) or _PIU_O_MENO.search(suo) or not _COMPIE.search(adesso) and _NE_VUOLE_ALCUNI.search(adesso))
         stato["compleanni"] = {"chi": [] if alcuni else loro}
         righe = [f"- {x['giorno']} {_BELLI[x['mese'] - 1]} ({_SETTIMANA[x['quando'].weekday()]}{'' if x['giorno'] == x['quando'].day else f', il 29 nel {x["quando"].year} non c’e’'}): {x['chi']}" + (f", ne compie {x['anni']}" if x["anni"] else ", l'anno di nascita non c'e'") for x in loro[:80]]
         return (f"\n\n(Dall'app, non dall'utente: chi compie gli anni {come}, contato su tutte le {len(gente)} date del documento, comunque siano scritte: {len(loro) or 'nessuno'}.\n" + "\n".join(righe)

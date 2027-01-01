@@ -589,7 +589,9 @@ def _come_si_chiama(nome: str) -> str:
     return r"\b(?:" + "|".join(dict.fromkeys(x for x in (r"\s+".join(parole), prima) if x)) + r")\b"
 
 
-_HA_SCRITTO = re.compile(r"(?i)\b(?:scritt|mandat|inviat|rispost|avvisat|girat|inoltrat|messagg)")
+_NON_E_UNO = re.compile(r"(?i)(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|domani|oggi|stasera|natale|pasqua|capodanno|ferragosto|carnevale|"
+                         r"pranzo|cena|colazione|merenda|casa|scuola|lavoro|mezzogiorno|mezzanotte|estate|inverno|primavera|autunno)(?![^\W\d_])")   # «e ad aprile?» dopo «che tempo fa a marzo?» (1/1/2027: «l'utente ha chiesto di scrivere a aprile»)
+_HA_SCRITTO = re.compile(r"(?i)(?<!c'è )(?<!c'e' )(?<!sta )(?<!era )\b(?:scritt|mandat|inviat|rispost|avvisat|girat|inoltrat|messagg)")
 
 
 def _persone(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | None:
@@ -624,6 +626,8 @@ def _persone(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | None
         sicuri = {*_chiesti(chiesto, solo_da_mandare=True), *(m.group(1).upper() + m.group(2) for m in _INDIRIZZO.finditer(chiesto))}
         chiesti = {c: d or c not in sicuri for c, d in chiesti.items()}
     da_solo = not passi and _E_LUI.match(chiesto.replace("’", "'"))   # «e a Ennio?», senza fare niente
+    if da_solo and _NON_E_UNO.match(da_solo.group("e").strip()):
+        da_solo = None
     if da_solo:
         # Se in questa chat non ha ancora scritto a nessuno e' un dubbio: «e al plurale?» dopo una declinazione non e' una persona (24/12/2026).
         chiesti = {da_solo.group("e"): not _HA_SCRITTO.search(prima)}

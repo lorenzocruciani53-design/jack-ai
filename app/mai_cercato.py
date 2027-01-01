@@ -523,10 +523,14 @@ def _chiede_e_basta(stato: dict, risposta: str) -> str:
 _DEL_DATO = frozenset("quanto quanta quanti quante costa costano costo costi costerebbe prezzo prezzi pago paga paghiamo spendo spendiamo viene vengono orario orari quando apre aprono chiude chiudono inizia comincia dove trova indirizzo telefono numero dimmi dammi sapere vorrei sono della dello delle degli dalla dalle nella nelle questo questa quello quella circa esatto esatta".split())
 
 
+# «Hai cancellato qualcosa?», «No, in questa chat non ho cancellato niente»: lo sa lui, in rete non c'e' (1/1/2027)
+_CHE_HAI_FATTO = re.compile(r"^\W*(?:(?:ma|scusa|senti|jack|ehi|allora|e)\W+){0,3}(?:mi |me l[oaie] |l[oaie] |ne )?(?:hai|avevi|have you|did you) (?:gia |mica |per caso |poi |anche )?(?:cancel|spost|cambiat|modific|elimin|salvat|tolt|mandat|inviat|toc+at|apert|chius|creat|mes+[oaie]|rinomin|copiat|scrit|fat+[oaie]|delet|mov|chang|sent|send)\w*[^.!\n]{0,80}\?")
+
+
 def dice(stato: dict, risposta) -> str:
     """La frase in cui dice di aver cercato, guardato o trovato, e non l'ha fatto; o i prezzi e gli orari detti a memoria. "" = va bene cosi', o non c'e' con che cosa cercare."""
     if (not isinstance(risposta, str) or not risposta.strip() or stato.get("mai_cercato", 0) >= VOLTE or stato.get("vocale") or stato.get("modo") == "piano" or stato.get("detto_no")
-            or "ricerca_web" not in str(stato.get("nomi_attivi") or "")):
+            or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or _CHE_HAI_FATTO.search(_liscio(_messaggio(stato)[:300]))):
         return ""
     usato = _ha_usato(stato)
     if (mai := _non_letto(stato, risposta, usato)) and _dal_web(stato, _richieste(stato), lambda _r: True):

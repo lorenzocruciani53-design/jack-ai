@@ -24,12 +24,17 @@ for nome in ("ESITI", "esiti", "_ESITI"):   # le prove di prima non si ricontano
         getattr(casa_finta, nome).clear()
 A_PAROLE = [("parole", che, [], risposta) for che, risposta in spazio["A_VOCE"]]
 COI_FILE = [("leggere", x[0], [x[1]], x[2]) for x in spazio["SUI_FILE"]] + [("cambiare", x[0], x[1], x[2]) for x in spazio["LAVORI"]]
+altri = (QUI / "test_lavori_normali.py").read_text(encoding="utf-8")
+with contextlib.redirect_stdout(io.StringIO()):
+    exec(compile(altri[:altri.index("\nfrom app import documento_detto")], "test_lavori_normali.py", "exec"), curricula := {"__name__": "elenchi"})
+COI_FILE += [("curriculum", x[0], x[1], x[2]) for x in curricula["LAVORI"]]
+LE_CASE = {"leggere": da_leggere, "cambiare": da_cambiare, "curriculum": curricula["casa"]}
 caso = random.Random(SEME)
 for chat in range(QUANTE):
     storia, richieste = [], caso.sample(COI_FILE, 9) + caso.sample(A_PAROLE, 6)
     caso.shuffle(richieste)
     for tipo, che, mosse, risposta in richieste:
-        (da_leggere if tipo == "leggere" else da_cambiare)()
+        LE_CASE.get(tipo, da_cambiare)()
         r, volte = jack(che, *mosse, *[risposta] * 4, prima=storia[-20:])
         storti = [str(m.get("content"))[:160] for m in volte[-1] if m.get("role") == "tool" and (str(m.get("content")).startswith(("Errore", "NON ")) or "caduto" in str(m.get("content")))]
         note = [str(m["content"])[50:230] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]

@@ -3575,6 +3575,7 @@ async def chat_completion(
     registro_azioni, fatte_prima = _registro_azioni(history, contestato)
     fatte_in_chat = set().union(*(_fatte_in(m) for m in history if m.get("role") == "assistant" and isinstance(m.get("azioni"), list)))
     usate_prima = usate_nelle_risposte(history)
+    in_corso = cambia_discorso.in_corso(history)   # un lavoro nel browser ancora aperto: le azioni qui sotto si tolgono
     sul_fatto = _sul_fatto(domanda if domanda is not None else user_message, history, bool(luogo_pc))
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
@@ -4265,7 +4266,7 @@ async def chat_completion(
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
         "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "detto_si": detto_si, "delicata": bool(delicata),
         "chiesto": f"{ripresa['chiesto']}\n{chiesto}" if ripresa else chiesto,
-        "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
+        "fatte_in_chat": fatte_in_chat, "in_corso": in_corso, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
                        testo_in_chat.solo_testo(chiesto, history)),
@@ -8220,7 +8221,7 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
     da_solo = bool(stato.get("luogo_pc")) and (stato.get("modo") or permessi_code.PREDEFINITO) in ("auto", "ignora") and (cerca_bene.da_dove(chiesto) or cerca_bene.seguito(stato)[1])   # «trovami un treno da Bologna a Rimini», e poi «dopo le 8»: i risultati veri, se non deve chiedere il permesso
     usa = bool(stato.get("guidata") or stato.get("riparte_da")) or bool(stato.get("luogo_pc")) and dove_eravamo.nel_browser(stato) or lo_fa_jack.sul_web(chiesto) or bool(da_solo) or (lavoro_pc.e_uso(chiesto, storia, sue_cose=da_un_file.sul_computer(stato) and (2 if stato.get("luogo_pc") else 1)) or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato))) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
-    if usa and not (stato.get("guidata") or stato.get("riparte_da") or da_solo or lo_fa_jack.sul_web(chiesto)) and cambia_discorso.fuori_dal_pc(chiesto, history) and not lavoro_pc.e_uso(chiesto):
+    if usa and not (stato.get("guidata") or stato.get("riparte_da") or da_solo or lo_fa_jack.sul_web(chiesto)) and cambia_discorso.fuori_dal_pc(chiesto, history, stato.get("in_corso")) and not lavoro_pc.e_uso(chiesto):
         return None   # «dimmi una barzelletta», dopo «aggiungi il sale alla lista.txt»
     nomi = [] if usa else lavoro_pc.forse_programmi(chiesto, storia)   # «nella Rubrica Facile segna che…»: se e' un programma di quel PC lo sa il PC
     if not usa and not nomi:

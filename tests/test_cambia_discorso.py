@@ -65,4 +65,32 @@ r, volte = jack("aggiungi i video: mare.mp4, sole.mp4", ZIP("Desktop/foto/a.jpg"
 ver((SC / "Tutto.zip").is_file(), "«aggiungi i video: …»: allo zip di prima", [str(m.get("content"))[:200] for m in volte[-1] if m.get("role") == "tool"])
 for detto, che in (("aggiungi il totale in spese.xlsx", "file"), ("aggiungi le foto: tramonto, alba", ""), ("unisci a.pdf e b.pdf", "file"), ("togli la riga 3 da soci.csv", "file"), ("aggiungi anche mare.mp4", "")):
     ver(C.si_capisce(detto) == che, f"«{detto}»", C.si_capisce(detto))
+# I lavori su curriculum, menu e diari mescolati nelle chat lunghe (1/1/2027): quattro legami sbagliati
+BENZINA = [("user", "in spese casa.xlsx la benzina era 45 euro, non 40. dimmi anche quanto viene il totale"), ("assistant", "Corretta: la benzina è 45 €. Il totale delle spese viene 76,40 €.")]
+FILE = [("user", "quanti file ho nei documenti?"), ("assistant", "Ne hai quattro: un avviso, una lista e due fogli.")]
+MEDIA = [("user", "media delle spese in spese casa.xlsx nei documenti"), ("assistant", "20,60 € a spesa.")]
+MENU = [("user", "aggiungi mercoledì al menu settimana: minestrone e sogliola"), ("assistant", "Aggiunto il mercoledì: minestrone e sogliola.")]
+for prima, detto in ((BENZINA, "in soci.xlsx quanti hanno pagato?"), (FILE, "quanto costi?"), (FILE, "come ti chiami?"), (MEDIA, "nel curriculum Nora togli la trattoria"), (MEDIA, "aggiungi la zuppa al menu di martedì"), (SALE, "che sai fare?")):
+    ver(not estranei._continua({"detti_prima": prima}, detto), f"parla d'altro: «{detto}»", C.si_capisce(detto))
+for prima, detto in ((MENU, "nel menu togli il minestrone"), (MENU, "e quanto costano?"), (FILE, "come si chiamano?"), (VERBALE, "nel verbale aggiungi il tetto"), (MEDIA, "togli la benzina")):
+    ver(estranei._continua({"detti_prima": prima}, detto), f"e' un seguito: «{detto}»", C.si_capisce(detto))
+ver(not C.fuori_dal_pc("nel curriculum Nora togli la trattoria", [{"role": "user", "content": MEDIA[0][1]}, {"role": "assistant", "content": MEDIA[1][1]}]), "e resta un lavoro sul computer")
+from app import documento_detto as DD, mai_cercato  # noqa: E402
+
+CV = frozenset({"traina", "tratto", "lago", "ingles", "base", "latina", "panifi"})
+ver(DD._altrove("Documenti/curriculum Nora.docx", "butta la foto del lago che sta nei download") and not DD._altrove("Documenti/curriculum Nora.docx", "nel curriculum nei documenti togli il lago") and not DD._altrove("foto/a.docx", "sta nei download"), "sta in un altro posto")
+ver(DD._un_altro_ancora("Documenti/curriculum Nora.docx", CV, "traduci in inglese il verbale nei documenti") and not DD._un_altro_ancora("Documenti/doc1.docx", CV | {"verbal"}, "traduci il verbale") and not DD._un_altro_ancora("Documenti/verbale.docx", CV, "traduci il verbale"), "il verbale non e' il curriculum")
+for detto, che in (("hai cancellato qualcosa?", True), ("ma hai già spostato le foto?", True), ("hai trovato un idraulico?", False), ("hai cercato bene?", False), ("quanto costa il treno per Lecce?", False)):
+    ver(bool(mai_cercato._CHE_HAI_FATTO.search(mai_cercato._liscio(detto))) == che, f"«{detto}» {'lo sa lui' if che else 'si cerca'}")
+# «E ad aprile?» non e' una persona a cui scrivere; «consigliami un film» con una risposta a parole non lascia aperto un lavoro nel browser
+CHAT = lambda *giri: [m for q, r, a in giri for m in ({"role": "user", "content": q}, {"role": "assistant", "content": r, **({} if a is None else {"azioni": a})})]  # noqa: E731
+FOGLIO = ("la quota di Ada Rossi è 35, correggila in soci.xlsx", "Corretta: adesso è 35 €.", ["pc_foglio"])
+r, volte = jack("e ad aprile?", *["Un po' più mite: fra 8 e 18 gradi, ancora con qualche pioggia."] * 3, prima=CHAT(FOGLIO, ("nel curriculum Nora l'inglese adesso è buono", "Cambiato: adesso c'è scritto «Inglese buono».", ["pc_file_cambia"]), ("che tempo fa di solito a marzo a Cori?", "Di solito fresco, fra 6 e 15 gradi.", [])))
+ver(len(volte) == 1 and r["reply"].startswith("Un po' più mite"), "«e ad aprile?»: nessuno a cui scrivere", r["reply"][-200:])
+r, volte = jack("quanto costa stampare un pdf di 20 pagine in copisteria?", *["Di solito tra 1 e 3 euro in bianco e nero, 5 o più a colori."] * 3, prima=CHAT(("consigliami un film per stasera", "«Mediterraneo».", []), FOGLIO, ("mi aiuti a scegliere tra due case?", "Quella col giardino se hai cani.", [])))
+ver(len(volte) == 1 and r["reply"] == "Di solito tra 1 e 3 euro in bianco e nero, 5 o più a colori.", "il prezzo delle fotocopie resta com'e'", r["reply"][-200:])
+ver(C.in_corso(CHAT(("cerca un albergo a Rimini", "L'Aurora costa 80 €.", ["pc_browser_apri"]), FOGLIO)) and C.in_corso(CHAT(("cerca un albergo a Rimini", "L'Aurora costa 80 €.", None))) and not C.in_corso(CHAT(("consigliami un film", "«Mediterraneo».", []))) and not C.in_corso([]) and not C.in_corso([{"role": "user", "content": None}]), "l'albergo nel browser invece resta aperto")
+from app import quale_fatto as QF  # noqa: E402
+
+ver(all(QF._NON_E_UNO.match(x) for x in ("aprile", "Natale", "domani")) and not any(QF._NON_E_UNO.match(x) for x in ("Ennio", "Domenico", "Casagrande", "Marta", "Aprilia")), "aprile non e' una persona, Domenico si'")
 fine()

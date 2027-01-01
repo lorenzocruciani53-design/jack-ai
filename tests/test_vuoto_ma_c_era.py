@@ -48,7 +48,7 @@ ver(any("Marta" in x and str(x[2]).endswith("5550453") for x in dentro if len(x)
 r, strumenti, dentro = prova(RIGHE[:-1], [("crea_file", {"formato": "excel", "titolo": "Contatti coro", "righe": [TESTA, *RIGHE]})])
 ver(any("non ci sono: Sara Villa" in s for s in strumenti) and any("Villa" in x for x in dentro), "uno rimasto fuori: si rifa' con tutti", (strumenti, dentro))
 
-stato = {"documenti_letti": {"a": CSV, "b": "[Foglio: Coro]\n" + "\n".join(" | ".join(str(c or "(vuota)") for c in r) for r in IRMA)}, "richiesta_intera": "fammi un foglio con chi viene alla gita"}
+stato = {"documenti_letti": {"a": CSV, "b": "[Foglio: Coro]\n" + "\n".join(" | ".join(str(c or "(vuota)") for c in r) for r in IRMA)}, "richiesta_intera": "fammi un foglio con chi viene alla gita, col telefono e una colonna da spuntare"}
 a = {"formato": "excel", "righe": [["Cosa", "Quanto"], ["Pane", ""], ["Vino", "3"]]}
 ver(V.pulito(stato, a) == (a, "", "") and a["righe"][1] == ["Pane", ""], "una tabella d'altro non si tocca")
 a = {"formato": "excel", "righe": [["Nome", "Telefono", "Presente"], ["Marta Conti", "", ""], ["Zeno Verdi", "", ""]]}
@@ -94,7 +94,7 @@ for testa, riga, vuole, che in (("Numero | Nome | Squadra", "12 | Ugo Conti | ro
     fatte, r = riempie("fammi un foglio", [f"{testa}\n{riga}\nLea Mori"], [["Nome", vuole], ["Ugo Conti", ""]])
     ver(fatte == [[""]], che, fatte)
 for testa, vuole in (("Nome | Cell.", "Telefono"), ("Nome | Numero di telefono", "Tel."), ("Nominativo | E-mail", "Posta elettronica"), ("Nome | Data di nascita", "Nato il")):
-    fatte, r = riempie("fammi un foglio", [f"{testa}\nUgo Conti | qui"], [["Nome", vuole], ["Ugo Conti", ""]])
+    fatte, r = riempie("fammi un foglio coi dati di tutti", [f"{testa}\nUgo Conti | qui"], [["Nome", vuole], ["Ugo Conti", ""]])
     ver(fatte == [["qui"]], f"«{testa.split(' | ')[1]}» e «{vuole}» sono la stessa cosa", fatte)
 UNO = "Nome | Telefono\nAda Rossi | 333 5550401\nUgo Conti | 333 5550402"
 for chiesto in ("Fammi un excel uguale ma togli il telefono di Ada Rossi, che non lo vuole dare", "rifallo senza il numero di Ada Rossi", "un elenco pulito, e cancella il telefono di Ada", "il telefono di Ada non metterlo"):

@@ -65,7 +65,7 @@ def nominati(chiesto) -> list[str]:
     nuovo, fuori = lavoro_pc.salva_come(c).lower(), []
     for nome, sicuro, inizio, fine in da_un_file.nomi(c)[:12]:
         solo = re.split(r"[\\/]", nome)[-1]
-        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]):
+        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
             continue
         if not _serve_dentro(c, inizio, fine):
             continue
@@ -74,6 +74,8 @@ def nominati(chiesto) -> list[str]:
     return list(dict.fromkeys(fuori))[:MASSIMO + 1]
 
 
+# «scrivi un promemoria ritiro.txt», «crea una nota spesa.txt»: lo deve ancora fare, e prima lo cercava (1/1/2027: «in Documenti non c'e' niente come ritiro.txt»)
+_LO_FA = re.compile(r"(?i)\b(?:scriv(?:i|imi|ere)|crea(?:mi|re)?|prepar(?:a|ami|are)|fai|fammi|fare|gener(?:a|ami|are)|create|write|make)\s{1,3}(?:una?o?|an?)\s{1,3}(?:(?:nuov[oa]|breve|new)\s{1,3})?(?!(?:copia|versione|riassunto|sintesi|traduzione|correzione|controllo|backup|stampa|summary|copy)\b)[^\W\d_]{3,20}\s{1,3}[«\"“']?$")
 COL_NOME_VERO = ("leggi", "foglio", "cambia_testo", "sposta_righe", "traduci", "correggi", "riscrivi")
 _INCERTO = re.compile(r"(?:(?P<dove>[^*?\n]{1,200})[\\/])?\*(?P<nome>[^*?\\/\n]{1,120}\.\w{2,5})")
 
@@ -225,6 +227,25 @@ def _altro_periodo(nome: str, detto: str) -> bool:
     return False
 
 
+_POSTI = {"documenti": "document", "desktop": "desktop|scrivania", "download": "download|scaricati", "immagini": "immagini|pictures"}
+
+
+_CHE_DOCUMENTO = re.compile(r"\b(?:verbale|curriculum|contratto|menu|diario|listino|preventivo|fattura|bolletta|statuto|regolamento|inventario|bilancio|rubrica|ricetta|tesina|testamento|ricevuta)\b")
+
+
+def _un_altro_ancora(nome: str, parole, detto: str) -> bool:
+    """«Traduci in inglese il verbale»: nel curriculum letto prima c'e' «Inglese di base», ma non e' un verbale, e non lo dice da nessuna parte (1/1/2027)."""
+    nominato = {x[:6] for x in _CHE_DOCUMENTO.findall(liscio(detto))}
+    return bool(nominato) and not nominato & (set(parole) | _radici(re.split(r"[\\/]", nome)[-1]))
+
+
+def _altrove(nome: str, detto: str) -> bool:
+    """«Butta la foto del lago che sta nei download»: il curriculum con dentro la Trattoria del Lago sta nei Documenti (1/1/2027)."""
+    nome, detto = liscio(re.split(r"[\\/]", nome)[0]), liscio(detto)
+    detti = [k for k, r in _POSTI.items() if re.search(rf"\b(?:ne[il]|nella|su[li]|sulla|dal|dai|dalla|in) (?:mi[oe]i? )?(?:{r})", detto)]
+    return bool(detti) and any(re.match(r, nome) for r in _POSTI.values()) and not any(re.match(_POSTI[k], nome) for k in detti)
+
+
 def ripresi(stato: dict) -> list[str]:
     """Quelli da rileggere: «Quello dal notaio, il 21» dopo «quale Marini?»; «e il dentista mettilo a mercoledì»."""
     letti = _di_prima(stato)
@@ -235,8 +256,9 @@ def ripresi(stato: dict) -> list[str]:
         return []
     prima = dopo_la_domanda.lavoro(stato)
     sue = (_radici(detto) | _radici(prima)) - {p[:6] for p in _COMUNI}
-    letti = {d: p for d, p in letti.items() if not _altro_periodo(d, detto)}
-    buoni = [d for d, parole in letti.items() if sue & parole]
+    letti = {d: p for d, p in letti.items() if not _altro_periodo(d, detto) and not _altrove(d, detto) and not _un_altro_ancora(d, p, detto)}
+    lunga = len(re.findall(r"\w+", detto)) > 11   # «il dottore ha cambiato le medicine della nonna: …»: in tante parole una in comune col verbale di prima c'e' per caso
+    buoni = [d for d, parole in letti.items() if sue & parole and (not lunga or prima or len(sue & parole) >= 3 or sue & _radici(re.split(r"[\\/]", d)[-1]))]
     if not prima and not vuole_fare.fare(detto):
         return []
     chiedeva = "?" in next((str(c) for r, c in reversed(stato.get("detti_prima") or []) if r == "assistant"), "")

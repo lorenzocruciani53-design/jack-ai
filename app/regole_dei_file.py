@@ -16,6 +16,7 @@ _PEZZI = r"(?:COGNOME|NOME|TITOLO|CLASSE|SEZIONE|MATRICOLA|DATA|ANNO|NUMERO|AUTO
 # In maiuscolo anche con lo spazio; in minuscolo solo coi trattini e con due parole: «classe 3.pdf» e' un file vero, «cognome_nome.pdf» no
 _MODELLO = re.compile(rf"(?<![\w/\\])({_PEZZI}(?:[_\-. ]{_PEZZI}){{1,5}}|(?i:{_PEZZI})(?:[_\-](?i:{_PEZZI})){{1,5}})\.([A-Za-z]{{2,5}})(?!\w)")
 _LATO = re.compile(r"\blato (?:piu )?(?:lungo|maggiore)\b[^.;\n]{0,60}?\b(\d{3,5}) ?(?:pixel|px)\b|\b(?:massimo|al massimo|max\.?|non (?:piu di|oltre)|non deve superare (?:i )?|fino a) ?(\d{3,5}) ?(?:pixel|px)\b(?: (?:sul|di|per il) lato)?|\blong(?:est|er) (?:side|edge)\b[^.;\n]{0,60}?\b(\d{3,5}) ?(?:pixels?|px)\b")
+_ALMENO = re.compile(r"\b(?:almeno|minim\w|non (?:\w+ ){0,3}?(?:inferior\w|meno|sotto|piu piccol\w|minor\w)|superior\w|maggior\w (?:di|a)\b|oltre i|piu di|piu grand\w (?:di|del)|at least|minimum|no less|not less)")
 _UN_FILE = re.compile(r"\b(?:file|documento|testo|foglio|elenco)\b[^.;\n]{0,60}?\b(?:si chiam\w+|chiamat[oa]|di nome|dal nome|called|named)\s{1,3}[«\"“']?([a-z0-9][\w\-]{1,40}\.[a-z]{2,4})\b")
 # «Il regolamento completo e' nel file chiamato regolamento.pdf sul sito» non lo chiede a lui (ricontrollo dell'1/1/2027)
 _E_GIA_LI = re.compile(r"\bnel(?:l'apposito)? (?:file|documento|testo|foglio)\b|\b(?:sul sito|scaric\w+|disponibil\w+|pubblicat\w+|consult\w+|trov\w+|legg\w+|(?:regolamento|bando) (?:completo|intero)|download|available)\b")
@@ -39,7 +40,7 @@ def _regole(stato: dict) -> dict | None:
         t = str(testo or "")[:60_000]
         modelli = list(dict.fromkeys((m[1], m[2].lower()) for m in _MODELLO.finditer(t) if not re.fullmatch(r"[\d_\-. ]+", m[1])))
         piano = liscio(re.sub(r"\s+", " ", t))
-        lato = next((int(next(x for x in m.groups() if x)) for m in _LATO.finditer(piano)), 0)
+        lato = next((int(next(x for x in m.groups() if x)) for m in _LATO.finditer(piano) if not _ALMENO.search(re.split(r"[.;\n]", piano[:m.end()])[-1][-90:])), 0)   # «lato lungo di almeno 2000 pixel» e' un minimo: rimpicciolirle era il contrario
         vuole = [m[1] for m in _UN_FILE.finditer(piano) if not any(m[1].rsplit(".", 1)[0] == liscio(x) for x, _e in modelli)
                  and not _E_GIA_LI.search(piano[max(piano.rfind(c, 0, m.start()) for c in ";:.") + 1:m.end() + 60])]
         if modelli or lato and vuole:
@@ -68,9 +69,11 @@ def _nudo(x) -> str:
 def _nello_zip(a: dict) -> list[str]:
     """I nomi che avranno i file li' dentro, per quel che si sa da qui."""
     suoi, nomi = ([_nudo(x) for x in ([a[k]] if isinstance(a.get(k), str) else a[k] if isinstance(a.get(k), list) else [])] for k in ("file", "nomi"))
-    if len(nomi) == 1 and (len(suoi) > 1 or "{n}" in nomi[0]):
-        nomi = [(nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)).replace("{n}", str(i)) for i in range(1, len(suoi) + 1)]
-    return [n if "." in n else n + re.sub(r".*(?=\.)", "", s) for n, s in zip(nomi, suoi)] if len(nomi) == len(suoi) else suoi
+    if len(nomi) == 1 and (len(suoi) > 1 or "{n}" in nomi[0]):   # come fa file_pc.comprimi: «COGNOME_{n}.jpg» con dentro anche titoli.txt, che non e' una foto e resta com'e'
+        modello = nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)
+        una_foto, k = modello.lower().endswith(_FOTO), iter(range(1, len(suoi) + 1))
+        nomi = ["" if una_foto and "." in s and not s.lower().endswith(_FOTO) else modello.replace("{n}", str(next(k))) for s in suoi]
+    return [s if not n else n if "." in n else n + re.sub(r".*(?=\.)", "", s) for n, s in zip(nomi, suoi)] if len(nomi) == len(suoi) else suoi   # una casella vuota: quel file tiene il suo nome
 
 
 def _non_va(a: dict, regole: dict) -> list[str]:
@@ -86,7 +89,7 @@ def _non_va(a: dict, regole: dict) -> list[str]:
     if male:
         no.append(f"li' dentro i file si devono chiamare «{altri[0][0]}.{altri[0][1]}»" + (f", «{altri[1][0]}.{altri[1][1]}»" if len(altri) > 1 else "") + f" coi dati veri al posto delle parole, e qui ci sono {', '.join(f'«{x}»' for x in male[:6])}: i nomi di li' dentro "
                   "si danno con «nomi», uno per ognuno nello stesso ordine di «file» (i file dell'utente restano col loro; se l'estensione e' un'altra, la foto la converte lo zip)")
-    if mancano := [x for x in regole["ci_vuole"] if x not in [liscio(d) for d in dentro]]:
+    if (mancano := [x for x in regole["ci_vuole"] if x not in [liscio(d) for d in dentro]]) and all("." in d for d in dentro):   # una cartella intera, o «*»: che cosa c'e' dentro da qui non si vede
         no.append(f"ci vuole anche {', '.join(f'«{x}»' for x in mancano)}: se non c'e' ancora scrivilo prima («scrivi»), con dentro quello che dice il regolamento, e mettilo in «file»")
     return no
 
