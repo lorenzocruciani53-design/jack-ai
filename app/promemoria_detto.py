@@ -24,7 +24,7 @@ _GIORNO = re.compile(rf"(?i)(?<![\wà-ÿ])(?:(?P<vicino>oggi|stasera|stamattina|
                      rf"|(?:(?:il|l'|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica) ?)(?P<g>\d{{1,2}}|{_N}|primo|1°) (?P<mese>{'|'.join(_MESI)})(?: (?:del )?(?P<a>20\d\d))?|(?:il ?)(?P<g2>\d{{1,2}})[/.-](?P<m2>\d{{1,2}})(?:[/.-](?P<a2>20\d\d))?|(?P<sett>{'|'.join(_GIORNI)})(?: prossimo)?(?: (?P<sp>mattina|pomeriggio|sera))?)(?![\wà-ÿ/])")
 # Prima del giorno o dell'ora: allora non e' quando avvisare, e' quando succede la cosa.
 _E_DELLA_COSA = re.compile(r"(?i)\b(?:di|del|dello|della|dell'|delle|entro|prima|dopo|fino|fino a|per|da|dal|dalla|dalle|verso|circa|che|ho|c'è|parte|arriva|inizia|comincia)\s*\Z")
-_NO = re.compile(r"(?i)\?|\bchiam(?:ami|armi)\b|\b(?:un'ora|ore|minuti|giorn[oi]|settimana|poco) prima\b|\bprima (?:di|che|del)\b|\bse (?:piove|non|il|la|arriva|qualcuno)\b|\b(?:oppure|o alle|o domani|non ricordo|circa|verso le|più o meno)\b|\b(?:cosa|come|quando|quanto|perché|dove|chi) (?:abbiamo|avevo|avevamo|ho|si|è|mi|ti)\b"
+_NO = re.compile(r"(?i)\?|\bchiam(?:ami|armi)\b|\b(?:un'ora|ore|minuti|giorn[oi]|settimana|poco) prima\b|\bprima (?:di|che|del)\b|\bse\b|…|\b(?:oppure|o alle|o domani|non ricordo|circa|verso le|più o meno)\b|\b(?:cosa|come|quando|quanto|perché|dove|chi) (?:abbiamo|avevo|avevamo|ho|si|è|mi|ti)\b"
                  r"|[,;.] ?(?:poi|inoltre)\b|\b(?:e|ed|poi|anche) (?:poi )?(?:scriv[ie]|manda|dimmi|fammi|cerca|trova|prenota|calcola|ricordami|metti|aggiungi|apri|leggi|rispondi|mostrami|crea|avvisami|svegliami|salva|spiega\w*|prepara(?:mi)?)\b")
 _ATTIVITA = re.compile(r"(?i)\A(?:(?:di )?(?:fammi|mandami|dimmi|leggimi|controlla(?:mi)?|cerca(?:mi)?|preparami)|(?:quando|se|appena|che cosa|cosa)\b)")
 
@@ -170,7 +170,7 @@ def chiesto(testo, adesso: datetime) -> dict | None:
     if sveglia:
         if cosa and not re.fullmatch(r"(?i)[\wà-ÿ' ]{3,60}", cosa):
             return None
-    elif len(cosa) < 3 or _ATTIVITA.match(cosa) or re.search(r"(?i)\b(?:tra|fra|ogni|alle|dalle|domani|stasera|oggi|entro)\b|\d{1,2}[:.]\d\d|\b(?:di|per|a|e|il|la|del|della|con|che)\Z", cosa):   # e' rimasto un altro «quando», o una frase a meta'
+    elif len(cosa) < 3 or re.fullmatch(r"(?i)[a-zà-ÿ]+(?:l[oaie]|ne)|pagare|prendere|portare|chiamare|comprare|fare|finire|telefonare|controllare", cosa) or _ATTIVITA.match(cosa) or re.search(r"(?i)\b(?:tra|fra|ogni|alle|dalle|domani|stasera|oggi|entro)\b|\d{1,2}[:.]\d\d|\b(?:di|per|a|e|il|la|del|della|con|che)\Z", cosa):   # e' rimasto un altro «quando», o una frase a meta'
         return None
     if re.search(r"(?i)\b(?:compleanno|onomastico|anniversario)\b", cosa) and giorni and not ripeti:   # ogni anno, o il giorno prima? lo chiede l'AI
         return None
