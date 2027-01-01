@@ -22,6 +22,15 @@ _NEONATO, _BAMBINO, _ADULTO = "Neonato sotto l'anno che soffoca", "Bambino sopra
 _SOFFOCA = (r"soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b")
 _FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:(?<!sul )(?<!dal )\bfuoco\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat))|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
 _INGHIOTTITO = r"\b(?:bevut\w+|bevendo|ingoiat\w+|inghiottit\w+|ingerit\w+|mangiat\w+|assaggiat\w+|leccat\w+|masticat\w+|succhiat\w+|mandat\w+ giu|(?:messo|messa|in|dalla|nella) bocca|pres[oa]|dato|data|scolat\w+)\b"
+_PERSI, _CORRENTE = "Persi in montagna o nel bosco: cosa fare", "Corrente che porta al largo: come tornare a riva"
+_PER_GIOCO = r"^(?!.*\b(?:gioco|videogioco|minecraft|zelda|fortnite|partita|livello|dante|canto|mappa del|telefono|chiavi|cane|gatto|portafogli\w*)\b)"
+_SI_E_PERSO = (_PER_GIOCO + r".*(?:\b(?:mi sono|ci siamo|sono|siamo) (?:pers[oaie]|smarrit[oaie])\b.{0,40}\b(?:montagna|montagne|bosco|boschi|sentier\w+|dolomiti|escursion\w+|foresta|pineta|valle|appennin\w+|alpi|quota)\b|"
+               r"\b(?:non (?:trovo|troviamo|vedo|vediamo) piu|(?:ho|abbiamo) perso) il sentiero\b)")
+_LA_CORRENTE = r"\b(?:la )?corrente (?:mi|ci|lo|la|li) (?:sta |stanno )?(?:port\w+|tir\w+|trascin\w+)|\b(?:non (?:riesco|riusciamo|riesce) a (?:tornare|rientrare) a riva)\b"
+_LA_VALANGA = r"(?=.*\bvalanga\b)(?=.*(?:\bsotto (?:la|una) valanga|travolt\w+|sepolt\w+|ha preso|e venuta giu|e caduta|si e staccata|c'e una valanga))"
+_IN_ACQUA = (r"\b(?:auto|macchina|furgone)\b.{0,20}\b(?:finit\w+|cadut\w+|scivolat\w+|sta (?:affondando|andando)|affonda)\b(?: (?:giu|dentro|con noi dentro))? (?:in acqua|(?:nel|in un|nell'|in) ?(?:canale|fiume|lago|mare|torrente))\b|"
+             r"\b(?:auto|macchina|furgone) (?:sta affondando|affonda)\b|\b(?:siamo|sono) (?:finit\w+|cadut\w+) (?:con la (?:macchina|auto) )?(?:in acqua|nel (?:canale|fiume|lago)) ?(?:con la (?:macchina|auto))?\b")
+_TREMA = r"\bterremoto (?:adesso|ora|in corso|aiuto)\b|\b(?:c'e|sento|sta arrivando) (?:il|un) terremoto\b|\bsta tremando (?:tutto|la casa|il palazzo)\b|\btrema (?:tutto|la casa|il palazzo)\b"
 # voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
 _ADESSO: dict[str, tuple[str, str, str]] = {
     _NEONATO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
@@ -65,6 +74,12 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Cane o bambino visto chiuso in un'auto al sole": ("Subito il 112.", r"(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+).{0,60}(?:auto|macchina|vettura)|(?:auto|macchina|vettura).{0,60}(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+)", ""),
     
     _TESTA: ("Al pronto soccorso subito, anche se sta bene.", rf"\A(?=[\s\S]*(?:{_FLUIDO}))(?=[\s\S]*(?:{_COLPO}))", ""),
+    # All'aperto (1/1/2027): a «mi sono perso nel bosco» rispondeva la selva oscura di Dante.
+    _PERSI: ("Fermatevi dove siete e chiamate subito il 112.", _SI_E_PERSO, ""),
+    _CORRENTE: ("Non nuotare contro la corrente: galleggia, alza un braccio e grida aiuto.", _LA_CORRENTE, ""),
+    "Valanga: cosa fare subito": ("Subito il 112, e chi è fuori cominci a cercare.", _LA_VALANGA, ""),
+    "Terremoto mentre si è in casa": ("Sotto un tavolo robusto o contro un muro portante, lontano dai vetri, finché smette.", _TREMA, ""),
+    "Auto finita in un canale, un fiume o un lago": ("Fuori subito, dal finestrino. Il 112 si chiama dopo.", _IN_ACQUA, ""),
     "Colpo di calore": ("Subito il 112, e intanto raffreddarlo.", r"(?=.*(?:sole|caldo|calore|afa|spiaggia|sudat\w+|corr\w+|gradi))(?=.*(?:confus\w+|sven\w+|delir\w+|straparl\w+|non (?:risponde|ragiona|capisce)|convulsion\w+|bollente|scott\w+|vaneggi\w+|barcoll\w+))", ""),
 }
 _ADESSO = {nome: (prima, re.compile(segni), coda) for nome, (prima, segni, coda) in _ADESSO.items()}
@@ -108,6 +123,7 @@ _DA_SOLE = tuple((re.compile(x), nome) for x, nome in (
     (_CHI_PRIMA + r"\b(?:sta|si sta) (?:soffocando|strozzando)\b" + _NON_COSI + r"|\b(?:si e|e) (?:strozzat[oa]|soffocat[oa]) (?:con|col)\b|\b(?:mi sto (?:strozzando|soffocando)|sto soffocando)\b" + _NON_COSI, _ADULTO),
     (r"\b(?:ha|sta avendo|gli sono venute|le sono venute|in preda a)(?: le| delle| una| un)? (?:convulsion\w+|crisi epilettica|attacco epilettico)\b", "Crisi epilettica o convulsioni: come aiutare"),
     (r"\b(?:padell\w+|pentol\w+|friggitrice|olio)\b[^.!?]{0,30}\b(?:(?:va|andando|andat\w) a fuoco|in fiamme|(?:preso|prende|prendendo) fuoco)\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat|fort))", "Olio o padella che prende fuoco"),
+    (_SI_E_PERSO, _PERSI), (_LA_CORRENTE, _CORRENTE), (_LA_VALANGA, "Valanga: cosa fare subito"), (_TREMA, "Terremoto mentre si è in casa"), (_IN_ACQUA, "Auto finita in un canale, un fiume o un lago"),
     (r"\b(?:ha|sta avendo|sto avendo|ho) un infarto\b", "Infarto: come riconoscerlo e cosa fare"),
     (rf"(?=.*\b(?:{_CHI}|svenut[oa]|a terra|incoscient\w+|accasciat\w+|crollat\w+)\b|.*\bnon (?:mi |ci )?(?:risponde|si sveglia|si muove)\b)(?=.*" + _NON_RESPIRA.pattern + ")", _MASSAGGIO),
 ))

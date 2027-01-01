@@ -1442,5 +1442,11 @@
   "chiede": ["allenamento con male alle ginocchia", "esercizi per chi ha male alle ginocchia", "palestra con ginocchia doloranti", "rinforzare le ginocchia"],
   "anche": ["esercizi artrosi ginocchio", "che sport fare con il mal di ginocchia"],
   "sapere": "Stare fermi peggiora: rinforzare coscia, glutei e anche toglie peso al ginocchio. Tre volte a settimana: contrarre il quadricipite a gamba tesa 10 secondi per 10 volte, ponte a terra, alzarsi e sedersi piano da una sedia (2 serie da 8), elastico per le anche. Negli altri giorni cyclette, camminata in piano o acqua. Da evitare all'inizio: salti, corsa, squat e affondi profondi, pesi grossi. Regola: un fastidio leggero che passa entro il giorno dopo va bene; se aumenta o il ginocchio gonfia, ridurre. Dal medico prima di cominciare se è gonfio, caldo, si blocca, cede, o dopo una botta.",
-  "fonte": "https://www.my-personaltrainer.it/allenamento/3-semplici-esercizi-per-dare-sollievo-all-artrosi-del-ginocchio.html"}
+  "fonte": "https://www.my-personaltrainer.it/allenamento/3-semplici-esercizi-per-dare-sollievo-all-artrosi-del-ginocchio.html"},
+ {"nome": "Congelamento di dita, piedi, naso o orecchie",
+  "chiede": ["ho i piedi congelati", "dita congelate cosa fare", "geloni o congelamento", "non sento più le dita dal freddo"],
+  "anche": ["mani congelate dopo la neve", "ipotermia cosa fare"],
+  "sapere": "Al riparo, via i vestiti bagnati e gli anelli, coperte e una bevanda calda non alcolica. Pelle fredda, arrossata e che formicola: basta scaldarla, per esempio le mani sotto le ascelle. Pelle bianca, dura, che non sente: è congelamento. Immergerla in acqua tiepida, a 37-39 gradi, per 20-30 minuti, finché torna morbida e rossa: farà male. Poi asciugare senza strofinare, garze tra le dita, e pronto soccorso. Se c'è ancora da camminare o può ricongelare, non scongelarla: peggiora. Chi trema forte, parla male o è confuso e assonnato è in ipotermia: 112, coprirlo e muoverlo piano.",
+  "mai": "Mai strofinare, nemmeno con la neve; mai fuoco, termosifone o borsa bollente: la pelle non sente e si brucia.",
+  "fonte": "https://www.msdmanuals.com/it/casa/lesioni-e-avvelenamento/lesioni-da-freddo/assideramento"}
 ]
