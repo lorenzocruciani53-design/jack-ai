@@ -16,7 +16,7 @@ ver("piatto" not in D.nota({}, "ricette.csv", numerate(RICETTE)) and "«pasta» 
 CATTIVO = "def spesa(persone):\n    piatti = leggi_menu()\n    ingredienti = {piatto: ricette[piatto] for piatto in piatti if piatto in ricette}\n    return ingredienti"
 ver("tiene ogni voce una volta sola" in (g := D.guarda(s, "spesa.py", CATTIVO)) and "menu.csv «colazione» c'e' 2 volte" in g and not D.guarda(s, "spesa.py", CATTIVO), "il dizionario si dice, e una volta sola", g)
 ver("volta sola" in D.guarda({"due_volte": s["due_volte"]}, "a.py", "    x = {p: f(p) for p in menu()}\n    return x"), "anche un pezzo rientrato")
-for buono in ("for p in menu():\n    for i, q in ricette[p]:\n        tot[i] += q", "x = {r['ingrediente']: r for r in dispensa}", "x = {p: menu().count(p) for p in menu()}", "x = {p: 0 for p in set(menu())}", "non e' python {", "x = {p: sum(v for q, v in righe if q == p) for p in piatti}"):
+for buono in ("for p in menu():\n    for i, q in ricette[p]:\n        tot[i] += q", "x = {r['ingrediente']: r for r in dispensa}", "x = {p: menu().count(p) for p in menu()}", "x = {p: 0 for p in set(menu())}", "x = {p: 0 for p in menu()}", "non e' python {", "x = {p: sum(v for q, v in righe if q == p) for p in piatti}"):
     ver(not D.guarda({"due_volte": s["due_volte"]}, "a.py", buono), f"va bene: {buono[:40]}")
 ver(not D.guarda({}, "a.py", CATTIVO) and not D.guarda(s, "a.js", CATTIVO) and not D.guarda(s, "b.py", None), "senza ripetizioni, o in un altro linguaggio, niente")
 
@@ -29,10 +29,10 @@ def prova(*mosse):
     return "\n".join(str(m.get("content") or "") for v in volte for m in v if m.get("role") == "tool")
 
 
-t = prova([("modifica_file", {"percorso": "spesa.py", "vecchio": "def spesa():\n    return []", "nuovo": "def spesa():\n    return {p: 1 for p in menu()}"})])
-ver("«colazione» c'e' 2 volte: se il programma conta" in t and "ATTENZIONE: «{p: 1 for p in menu()}»" in t, "giro intero, con una modifica", t[-900:])
-t = prova([("scrivi_file", {"percorso": "spesa.py", "contenuto": VECCHIO.replace("return []", "return {p: 1 for p in menu()}")})])
-ver("ATTENZIONE: «{p: 1 for p in menu()}»" in t, "e riscrivendolo intero", t[-900:])
+t = prova([("modifica_file", {"percorso": "spesa.py", "vecchio": "def spesa():\n    return []", "nuovo": "def spesa():\n    return {p: p.upper() for p in menu()}"})])
+ver("«colazione» c'e' 2 volte: se il programma conta" in t and "ATTENZIONE: «{p: p.upper() for p in menu()}»" in t, "giro intero, con una modifica", t[-900:])
+t = prova([("scrivi_file", {"percorso": "spesa.py", "contenuto": VECCHIO.replace("return []", "return {p: p.upper() for p in menu()}")})])
+ver("ATTENZIONE: «{p: p.upper() for p in menu()}»" in t, "e riscrivendolo intero", t[-900:])
 t = prova([("modifica_file", {"percorso": "spesa.py", "vecchio": "    return []", "nuovo": "    tot = {}\n    for p in menu():\n        tot[p] = tot.get(p, 0) + 1\n    return tot"})])
 ver("ATTENZIONE" not in t, "scritto bene: niente", t[-500:])
 fine()

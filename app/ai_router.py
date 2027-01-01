@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -5252,6 +5252,11 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), mai_cercato.nota(stato)
             continue
+        if usa_tools and (fai := await _detto_e_non_scritto(stato, msg.get("content"))):   # «acconto: era 729, ora 702», e nel documento c'era ancora 729 (1/1/2027)
+            _evento("reset")
+            messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), di_conseguenza.nota_dopo(fai[1])
+            continue
         if domanda := quale_dei_due.mai_fatta(stato, msg.get("content"), tappe.attive(stato)):   # «chiedigli quale Conti», e ha risposto senza chiederlo
             msg = {"role": "assistant", "content": domanda}
             if not tappe.attive(stato):
@@ -6216,6 +6221,18 @@ async def _i_cambi_pronti(stato: dict) -> str:
     return cambi_pronti.nota(cambi, pronte, chi_e_dove._bello)
 
 
+async def _detto_e_non_scritto(stato: dict, risposta) -> tuple[str, dict] | None:
+    """La risposta racconta un numero cambiato: si rilegge il documento, e se c'e' ancora quello di prima lo cambia l'app (di_conseguenza.py)."""
+    if stato.get("modo") == "piano" or not (file := di_conseguenza.in_quale_file(stato, risposta)) or isinstance(pc := _pc_scelto(stato, None), str):
+        return None
+    try:
+        dati, nome, _dove = await _il_file_intero(stato, pc, file)
+        return di_conseguenza.da_fare(stato, risposta, file, (await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome))[0].replace("\r\n", "\n")) if dati else None
+    except Exception as exc:  # noqa: BLE001 - un controllo che non riesce non toglie la risposta
+        print(f"[di conseguenza] saltato: {type(exc).__name__}")
+        return None
+
+
 async def _stesso_word(stato: dict, pc: dict | None, quale: str, righe: list[str]) -> bytes | None:
     """Il testo intero di un Word letto poco fa, con qualche riga cambiata: le righe nuove dentro allo stesso documento. None = non e' quello, o non si riesce."""
     tipo = "." + str(quale).rsplit(".", 1)[-1].lower()
@@ -6842,7 +6859,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     originale_resta.copiato(stato, azione, a, esito.get("testo"))
     if azione == "cambia_testo" and esito.get("ok"):   # «L'otorino mi disse»: non e' il nonno (1/1/2027)
-        esito["testo"] = minuscola.nota(stato, a, esito.get("testo"), estranei.intera(stato))
+        esito["testo"] = minuscola.nota(stato, a, esito.get("testo"), estranei.intera(stato)) + di_conseguenza.nota(stato, azione, a, estranei.intera(stato))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
         return f"{pc['nome']}: {disfatta}"
     if int(esito.get("quanti") or 0) or azione == "annulla":

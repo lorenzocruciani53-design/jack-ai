@@ -58,6 +58,7 @@ def _dizionario(testo: str) -> str:
         return ""
     for n in ast.walk(albero):
         uno = isinstance(n, ast.DictComp) and len(n.generators) == 1 and isinstance(n.key, ast.Name) and isinstance(n.generators[0].target, ast.Name) and n.key.id == n.generators[0].target.id
+        uno = uno and any(isinstance(x, ast.Name) and x.id == n.key.id for x in ast.walk(n.value))   # {squadra: 0 for squadra in …} prepara i conti, e va bene
         # {x: conta(x) for x in set(…)}, e quelli che contano con .count(x) o sommano, le ripetizioni le hanno gia' guardate
         if uno and not isinstance(n.generators[0].iter, (ast.Set, ast.Dict)) and not re.search(r"\b(?:set|sorted|keys|items|Counter)\(|\.count\(|\bsum\(", pezzo := ast.unparse(n)):
             return pezzo
