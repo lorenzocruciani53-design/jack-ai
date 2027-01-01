@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -5909,6 +5909,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         return await _accedi_pc(stato, argomenti)
     if nome == pronti_fogli.NOME and re.fullmatch(r"(?i)\s*(?:annulla\w*|undo|ripristina|torna_indietro)\s*", str(argomenti.get("azione") or argomenti.get("che") or "")):   # glielo dice l'esito, «per tornare indietro: azione «annulla»», e qui guardava e basta (31/12/2026)
         nome, argomenti = "pc_file_cambia", {"azione": "annulla", **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}
+    if nome == pronti_fogli.NOME and re.fullmatch(r"(?i)\s*(?:leggi\w*|read|mostra\w*|vedi|righe|contenuto|apri|elenca)\s*", str(argomenti.get("che") or "")) and argomenti.get("file"):   # vuole le righe, e riceveva due volte i nomi delle colonne (1/1/2027)
+        nome, argomenti = "pc_file_leggi", {"azione": "leggi", "file": argomenti["file"], **{k: argomenti[k] for k in ("pc", "cartella") if argomenti.get(k)}}
     if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
@@ -6053,7 +6055,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", file_preparato.metti(stato, a)
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -6305,6 +6307,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return no
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
+        a, no = regole_dei_file.prima(stato, a, bool(_troppo_vecchio(pc, regole_dei_file.DA_VERSIONE)))   # «come dicono loro»: i nomi e la misura del regolamento (1/1/2027)
+        if no:
+            return no
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
         if azione == "scrivi" and "dati" not in a:
@@ -6672,7 +6677,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
     modo, utente = stato.get("modo") or permessi_code.PREDEFINITO, stato["username"]
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
     nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], () if rifatto else messi)
-    a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
+    a = {"azione": "scrivi", "file": [nome], **nella_cartella.da_mandare(nome, dati), **suo}
     if not messi.get(nome.lower()) and (era := da_rifare.di_prima(stato, dove_eravamo.documenti(stato), nome, argomenti, tipo)):   # «sì, rifallo»: il suo di prima, se sul PC e' ancora come l'aveva lasciato (1/1/2027)
         letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [era[0]]}, attesa=20)
         if letto.get("ok") and letto.get("peso") == era[1]:
@@ -7123,6 +7128,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     if not fatti:
         for doc, testo in testi.items():
             fuori += await _conti_a_programma(stato, doc, testo)
+    fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
+    fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
     fuori += chi_e_dove.nota(stato, estranei.intera(stato), testi)   # chi sta dove nei turni, messaggio per messaggio (1/1/2027)
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})

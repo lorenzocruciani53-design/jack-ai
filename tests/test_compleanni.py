@@ -1,0 +1,61 @@
+"""«Mi dici chi compie gli anni a febbraio 2027, che giorno, e quanti ne fa?» (1/1/2027): una data era scritta «12.2.1961» e le altre come date di Excel, e Jack ne ha detti quattro su cinque."""
+import datetime
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import openpyxl  # noqa: E402
+from casa_finta import DOC, fine, jack, ver  # noqa: E402
+
+from app import compleanni as C  # noqa: E402
+
+OGGI, D = datetime.date(2027, 1, 1), datetime.datetime
+for scritta, vuole in (("12.2.1961", (1961, 2, 12)), ("1951-11-03 00:00:00", (1951, 11, 3)), ("3/11/51", (1951, 11, 3)), ("3/11/07", (2007, 11, 3)), ("12 febbraio 1961", (1961, 2, 12)), ("1° marzo 1970", (1970, 3, 1)), ("12 feb", (None, 2, 12)),
+                       ("Feb", None), ("29/02/1960", (1960, 2, 29)), ("31/02/1960", None), ("12/2", (None, 2, 12)), ("non so", None), ("333 5550412", None), ("4 May 1980", (1980, 5, 4))):
+    ver(C._data(scritta, OGGI) == vuole, f"«{scritta}»", C._data(scritta, OGGI))
+for chiede, vuole in (("chi compie gli anni a febbraio 2027?", ("2027-02-01", "2027-02-28")), ("compleanni di marzo", ("2027-03-01", "2027-03-31")), ("chi è nato ad aprile?", ("2027-04-01", "2027-04-30")), ("chi compie gli anni questo mese?", ("2027-01-01", "2027-01-31")),
+                      ("i compleanni del mese prossimo", ("2027-02-01", "2027-02-28")), ("compleanni di questa settimana", ("2026-12-28", "2027-01-03")), ("chi compie gli anni nei prossimi 15 giorni?", ("2027-01-01", "2027-01-16")), ("chi compie gli anni oggi?", ("2027-01-01", "2027-01-01")),
+                      ("i compleanni di febbraio e marzo", ("2027-02-01", "2027-03-31")), ("whose birthday is in February?", ("2027-02-01", "2027-02-28")), ("fammi l'elenco dei compleanni", None), ("la festa è il 5 febbraio: chi compie gli anni oggi?", ("2027-01-01", "2027-01-01"))):
+    p = C._giorni_di(chiede, OGGI)
+    ver((p and (str(p[0]), str(p[1]))) == vuole, f"«{chiede}»", p)
+
+SOCI = [("Bassi", "Carlo", D(1951, 11, 3)), ("Conti", "Ida", D(1972, 2, 27)), ("Pace", "Renzo", D(1955, 2, 19)), ("Riva", "Lea", "12.2.1961"), ("Serra", "Ivo", D(1966, 3, 1)), ("Tozzi", "Bruno", D(1947, 2, 4)), ("Villa", "Nora", D(1988, 2, 9)), ("Villa", "Sergio", "boh")]
+w = openpyxl.Workbook()
+f = w.active
+f.title = "Soci"
+f.append(["Bocciofila di Fontanella - soci 2027"])
+f.append([])
+f.append(["Tessera", "Cognome", "Nome", "Data di nascita", "Telefono"])
+for i, x in enumerate(SOCI, 1):
+    f.append([100 + i, *x, f"333 55504{i + 20}"])
+w.save(DOC / "soci bocciofila.xlsx")
+CHIEDE = "In soci bocciofila.xlsx, nei Documenti, c'è quando sono nati tutti. Mi dici chi compie gli anni a febbraio 2027, che giorno, e quanti ne fa? In ordine di giorno."
+LEGGI = [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/soci bocciofila.xlsx"]})]
+TUTTI = "A febbraio 2027 compiono gli anni in cinque:\n- 4 febbraio, Bruno Tozzi: 80\n- 9 febbraio, Nora Villa: 39\n- 12 febbraio, Lea Riva: 66\n- 19 febbraio, Renzo Pace: 72\n- 27 febbraio, Ida Conti: 55"
+QUATTRO = TUTTI.replace("- 12 febbraio, Lea Riva: 66\n", "").replace("in cinque", "in quattro")
+letto = lambda volte: next(str(m["content"]) for m in volte[-1] if m.get("role") == "tool")  # noqa: E731
+note = lambda volte: [str(m["content"])[50:260] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]  # noqa: E731
+r, volte = jack(CHIEDE, LEGGI, *[TUTTI] * 4)
+n = letto(volte)
+ver("Lea Riva, ne compie 66" in n and "Ida Conti, ne compie 55" in n and ": 5.\n" in n and "Serra" not in n.split("Dall'app")[-1], "l'app ne trova cinque, comunque siano scritte le date", n[-900:])
+ver("Sergio" in n.split("Dall'app")[-1] and "boh" in n.split("Dall'app")[-1], "la data che non si legge si dice", n[-300:])
+ver(r["reply"] == TUTTI and not note(volte), "la risposta giusta resta com'e'", (note(volte), r["reply"][-200:]))
+r, volte = jack(CHIEDE, LEGGI, QUATTRO, *[TUTTI] * 3)
+ver(r["reply"] == TUTTI and any("Lea Riva il 12 febbraio (66)" in x for x in note(volte)), "ne manca uno: se ne accorge, e la rifa'", (note(volte), r["reply"][-200:]))
+r, volte = jack(CHIEDE, LEGGI, *[QUATTRO] * 5)
+ver("anche Lea Riva il 12 febbraio (66)" in r["reply"], "non lo rifa': lo aggiunge l'app", r["reply"][-200:])
+
+T = "[Foglio: Soci]\nNome | Nato il\nAda Rossi | 03/02/1950\nUgo Berti | 29/02/1960\nInes Verdolini | 05/02/2012"
+ver("29 febbraio (domenica, il 29 nel 2027 non c’e’): Ugo Berti, ne compie 67" in C.nota({}, "chi compie gli anni a febbraio?", {"a": T}, OGGI), "nato il 29 febbraio", C.nota({}, "chi compie gli anni a febbraio?", {"a": T}, OGGI))
+ver("Ada Rossi: 76 (ne compie 77 il 3 febbraio)" in C.nota({}, "chi è il più vecchio?", {"a": T}, OGGI) and "Ines Verdolini: 14" in C.nota({}, "ci sono minorenni?", {"a": T}, OGGI), "gli anni di oggi", C.nota({}, "chi è il più vecchio?", {"a": T}, OGGI))
+ver(C.nota({}, "quanti anni ha Ugo?", {"a": T}, OGGI).count("\n- ") == 1, "di uno solo")
+for altro in ("dammi il telefono di Ada", "aggiungi un socio", "fai una tabella con nome e data di nascita"):
+    ver(not C.nota({}, altro, {"a": T}, OGGI), f"«{altro}»: niente")
+ver(not C.nota({}, "chi compie gli anni a febbraio?", {"a": "Nome | Telefono\nAda | 333 5550412\nUgo | 333 5550413"}, OGGI), "senza le nascite niente")
+ver(not C.manca({"compleanni": {"chi": C.nel_periodo([("Ada Rossi", (1950, 2, 3)), ("Ugo Berti", (1960, 2, 9))], OGGI, datetime.date(2027, 2, 28))}}, "Vuoi che prepari i biglietti?"), "una domanda non li deve elencare")
+# l'elenco e' nel file che ha fatto: la risposta puo' essere corta
+RIGHE = [["Chi", "Giorno", "Anni"], ["Bruno Tozzi", "4 febbraio", "80"], ["Nora Villa", "9 febbraio", "39"], ["Lea Riva", "12 febbraio", "66"], ["Renzo Pace", "19 febbraio", "72"], ["Ida Conti", "27 febbraio", "55"]]
+CORTA = "Il foglio «Compleanni di febbraio» è nei Documenti: cinque soci, dal 4 febbraio (Bruno Tozzi, 80 anni) al 27 (Ida Conti, 55)."
+r, volte = jack("In soci bocciofila.xlsx, nei Documenti, c'è quando sono nati tutti. Mi fai un foglio con chi compie gli anni a febbraio 2027, che giorno, e quanti ne fa?", LEGGI, [("crea_file", {"formato": "excel", "titolo": "Compleanni di febbraio", "righe": RIGHE})], *[CORTA] * 4)
+ver(r["reply"].startswith(CORTA) and not any("compie gli anni" in x for x in note(volte)) and "Attenzione" not in r["reply"], "se sono nel file, la risposta corta va bene", (note(volte), r["reply"][-250:]))
+fine()

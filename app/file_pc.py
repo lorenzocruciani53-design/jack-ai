@@ -27,6 +27,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -1493,9 +1494,18 @@ def comprimi(a: dict) -> dict:
     if not z.parent.is_dir() and not a.get("prova"):
         _crea(z.parent)
     z = _libero(z)
+    nomi = [str(x) for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a.get("nomi") or [])]   # come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
+    if len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0]):
+        modello = nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)
+        nomi = [modello.replace("{n}", str(i)) for i in range(1, len(quali) + 1)]
+    if nomi and len(nomi) != len(quali):
+        raise Errore(f"I file sono {len(quali)} ({_elenco([p.name for p in quali], 12)}) e i nomi {len(nomi)}: devono essere uno per ognuno, nello stesso ordine di «file».")
+    lato = int(m[0]) if (m := re.search(r"\d{2,5}", str(a.get("lato") or ""))) else 0
     dentro, presi = [], set()
-    for p in quali:
-        nome, n = p.name, 1
+    for i, p in enumerate(quali):
+        nome, n = _nome_buono(nomi[i], p) if nomi else p.name, 1
+        if nomi and nome.lower() in presi:
+            raise Errore(f"Due file nello zip avrebbero lo stesso nome, «{nome}».")
         while nome.lower() in presi:   # due «foto.jpg» da due cartelle: nello zip il secondo prenderebbe il posto del primo
             n += 1
             nome = f"{p.stem} ({n}){p.suffix}" if p.is_file() else f"{p.name} ({n})"
@@ -1507,24 +1517,38 @@ def comprimi(a: dict) -> dict:
     if peso > MASSIMO_ZIP:
         raise Errore(f"Sono {_peso(peso)}: troppi per uno zip solo.")
     if a.get("prova"):
-        return _anteprima("Comprimere", quali, altro=f"{_elenco([p.name for p in quali], 10)} ({len(dentro)} file, {_peso(peso)}) in «{z.name}», in {bella(z.parent)}")
+        return _anteprima("Comprimere", quali, altro=f"{_elenco([p.name + (f' (li’ dentro «{x}»)' if x and x != p.name else '') for p, x in zip(quali, nomi or [''] * len(quali))], 10)} ({len(dentro)} file, {_peso(peso)}) in «{z.name}», in {bella(z.parent)}")
     fine, provvisorio = time.monotonic() + TEMPO_ZIP, mani_file.provvisorio(z)
+    cassetto, venute = tempfile.TemporaryDirectory(prefix="jack-zip-", ignore_cleanup_errors=True), {}
     try:
+        if lato or nomi or a.get("formato"):   # le foto piu' grandi del lato, e quelle di un altro formato, ci vanno rifatte: le sue non si toccano
+            from . import converti as rifare
+            for i, (vero, come) in enumerate(dentro):
+                if time.monotonic() > fine:
+                    raise Errore("Sono troppe foto da rimpicciolire in una volta: falle un po' per volta.")
+                q, nome, com_e = rifare.per_lo_zip(vero, come.name, lato, str(a.get("formato") or "").lower().strip(" .*"), Path(cassetto.name), i)
+                if nome != come.name and any(j != i and x.as_posix().lower() == come.with_name(nome).as_posix().lower() for j, (_v, x) in enumerate(dentro)):   # «mare.png» diventa «mare.jpg», e c'era gia'
+                    nome = f"{Path(nome).stem} (2){Path(nome).suffix}"
+                dentro[i] = (q, come.with_name(nome))
+                venute[i] = com_e
         with zipfile.ZipFile(provvisorio, "w", zipfile.ZIP_DEFLATED, compresslevel=5, strict_timestamps=False) as f:
             for vero, come in dentro:
                 if time.monotonic() > fine:
                     raise Errore(f"Sono {_peso(peso)}: ci vuole troppo per farlo da qui. Fallo con Esplora file (tasto destro, «Comprimi»).")
                 f.write(vero, come.as_posix())
         with zipfile.ZipFile(provvisorio) as f:
-            if len(f.namelist()) != len(dentro):
+            if len(set(f.namelist())) != len(dentro):
                 raise Errore("Lo zip e' venuto incompleto: non l'ho tenuto.")
         z = mani_file.sposta(provvisorio, z)[0]
     except OSError as exc:
         raise Errore("Non compresso: " + _spiega(exc, primo)) from exc
     finally:
         provvisorio.unlink(missing_ok=True)
+        cassetto.cleanup()
     _segna({"che": "copia", "coppie": [("", str(z))], "nuove": [], "detto": f"creato {bella(z)}"})
     fuori = _altrove(quali)
+    if venute:   # che cosa c'e' dentro, com'e' venuto
+        fuori = " Li' dentro: " + ", ".join(f"«{come.as_posix()}»" + (f" ({venute[i]})" if venute.get(i) else "") for i, (_q, come) in enumerate(dentro[:30])) + (f" e altri {len(dentro) - 30}" if len(dentro) > 30 else "") + "." + fuori
     return {"testo": f"Creato {bella(z)}: {len(dentro)} file, {_peso(z.stat().st_size)}, controllato. Gli originali sono ancora al loro posto.{fuori}", "quanti": len(dentro), "in": bella(z.parent), "file": [z.name], "no": 0}
 
 
@@ -2227,7 +2251,7 @@ def scrivi(a: dict) -> dict:
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
     nuove, vecchio = _crea(p.parent), b""
-    dati = fatto or testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
+    dati = fatto or testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS or p.suffix.lower() in (".ics", ".vcf") else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
     provvisorio, tolto = mani_file.provvisorio(p), False
     try:
         provvisorio.write_bytes(dati)   # prima quello nuovo, intero: se il disco e' pieno quello che c'era non e' ancora stato toccato

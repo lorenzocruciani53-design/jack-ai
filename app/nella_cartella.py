@@ -7,6 +7,7 @@ detto, accanto ai file che Jack ha appena letto per farlo, o nei Documenti.
 Qui si decide se, dove e con che nome, e si riconosce un testo che sta per finire dentro a un Word o a un Excel. A spedirlo ci pensa ai_router (_sul_suo_pc), a scriverlo file_pc.scrivi."""
 from __future__ import annotations
 
+import base64
 import json
 import re
 
@@ -17,6 +18,17 @@ MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
 EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx",
        **{documenti.TIPI[k][0]: e for k, e in (("csv", ".csv"), ("calendario", ".ics"), ("contatti", ".vcf"))}}
 _I = re.IGNORECASE
+
+
+def da_mandare(nome: str, dati: bytes) -> dict:
+    """Il documento come lo vuole il computer: un file di testo (calendario, rubrica, tabella .csv) viaggia da testo. Mandato come gli altri il computer rispondeva «non e' un file .ics», e sul Desktop non arrivava mai (1/1/2027)."""
+    if nome.lower().endswith((".ics", ".vcf", ".csv")):
+        try:
+            return {"testo": dati.decode("utf-8-sig").replace("\r\n", "\n")}
+        except UnicodeDecodeError:
+            pass
+    return {"dati": base64.b64encode(dati).decode()}
+
 
 # Chi vuole un documento fatto e finito: gli strumenti per crearlo ci sono subito, senza doverli chiedere. Non «apri Word e scrivi…», ne' «esporta l'elenco in Excel»: quello si fa nel programma.
 _CREA = (r"(?:fa(?:mmi|i|rmi|re|mmelo|mmen[eo]|rmene|cci|ccene|temi|temene)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+|gener\w+|compil\w+|realizz\w+|butta(?:mi)? gi[uù]|mi serv(?:e|ono|irebbe|irebbero|iranno)|ci serv(?:e|ono)|ho bisogno di|vorrei|voglio|make|create|write|draft|prepare|generate|i need|"

@@ -13,7 +13,7 @@ import json
 import re
 import unicodedata
 
-from . import estranei, mai_provato
+from . import estranei, mai_provato, misure_mescolate
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -236,6 +236,8 @@ def manca(stato: dict, risposta) -> str:
         modi = modi_diversi(testi, a_meta)
         fuori.append(f"Nella prova e' uscito «{no[0]}»: era stato scritto «{no[1]}», quella giusta e' «{no[2]}», cioe' la stessa risposta, e il programma la da' per sbagliata. Confronta due cose scritte in modo diverso: passa nella stessa "
                      "funzione sia quello che scrive chi lo usa sia quello che sta nei dati" + (f" (li' c'e' {', '.join(f'«{x}»' for x in modi[:8])})" if modi else "") + ", prima di confrontarli.")
+    if lanciato > cambiato and (misure := misure_mescolate.detto(_suoi_dati(testi, a_meta), _testo_di(passi[lanciato][2]))) and si_dice("misure"):   # 7500 grammi meno 2,5 chili (1/1/2027)
+        fuori.append(misure)
     if (difetto := raccontato_e_lasciato(risposta, chiesto)) and si_dice("lasciato"):
         fuori.append(f"Nella risposta dici «{difetto}» e che non l'hai corretto, ma l'utente ha chiesto proprio di aggiustare il programma. Guarda se e' vero: conta le righe dei dati e quelle che escono. Se e' vero correggilo, in qualunque "
                      "file del programma sia; se non e' vero, toglilo dalla risposta; se dipende dai dati, o va bene cosi', lascialo scritto e di' perche'.")
