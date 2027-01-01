@@ -252,6 +252,7 @@ from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinet
 from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import foto_nei_documenti  # le foto del computer dentro a un Word o a un PDF (2/1/2027)
 from . import parti_in_ordine  # «dalla più vecchia alla più nuova, ognuna su una pagina sua»: le parti di un Word (2/1/2027)
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
@@ -6741,6 +6742,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return no
         if azione == "scrivi" and not pronto and (vero := await _nel_modulo_vero(stato, pc, a)):   # il modulo riscritto da capo, senza l'intestazione del Comune: l'app riempie quello vero
             return vero
+        if no := foto_nei_documenti.col_testo({**a, "azione": azione}):
+            return no
         if azione in ("scrivi", "cambia_testo"):
             a, in_piu, no = _ripulito_prima(stato, a)
             in_piu = da_dire + in_piu
@@ -6930,6 +6933,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return _errore_del_pc(pc, esito)
         stesse_cartelle.segna(stato, azione, a, esito, estranei.intera(stato))
         nomi_veri.visti(stato, esito)
+        foto_nei_documenti.viste(stato, azione, esito, estranei.intera(stato))
         seguito = (f"\n({esito['seguito']})" if esito.get("seguito") else "") + trovato   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte") and not trovato:   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera
             esito, altri = await _insieme_agli_altri(stato, pc, esito)
@@ -11259,6 +11263,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if documenti.SINONIMI.get(che, che) == "excel":
             argomenti, in_fondo = totale_in_fondo.nel_foglio(argomenti, estranei.intera(stato))   # «e in fondo il totale»: il foglio nasceva senza (1/1/2027)
             tolto += in_fondo
+        pc_foto = _pc_scelto(stato, argomenti.get("pc"))
+        argomenti, con_foto, no = await foto_nei_documenti.prepara(stato, argomenti, documenti.SINONIMI.get(che, che), pc_foto, lambda x: collegamento_pc.chiedi(username, pc_foto["id"], "file_pc", x, attesa=90))   # «[foto: Immagini/quadri/1.jpg]»: la foto vera (2/1/2027)
+        if no:
+            return risposta(no)
+        tolto += con_foto
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),

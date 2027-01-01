@@ -2771,8 +2771,13 @@ def dividi(a: dict) -> dict:
     return pagine_pdf.dividi(a)
 
 
+def foto_piccole(a: dict) -> dict:
+    from . import foto_per_documento   # le foto da mettere in un Word o in un PDF (2/1/2027)
+    return foto_per_documento.prendi(a)
+
+
 AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "confronta": confronta, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
-          "scrivi": scrivi, "cambia_testo": cambia_testo, "sposta_righe": sposta_righe, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
+          "scrivi": scrivi, "cambia_testo": cambia_testo, "sposta_righe": sposta_righe, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla, "foto_piccole": foto_piccole}
 
 
 _CON_ARRIVO = ("sposta", "copia", "estrai", "comprimi", "converti", "unisci")

@@ -159,14 +159,44 @@ def _righe_di(testo: str) -> list[tuple[str, str]]:
 
 # «Scritto bello grande»: quante volte i caratteri di sempre, per il documento che si sta creando (scritto_grande.py)
 SCALA: contextvars.ContextVar[float] = contextvars.ContextVar("grandezza", default=1.0)
+FOTO: contextvars.ContextVar[dict] = contextvars.ContextVar("foto", default={})   # {"3": (i byte del JPEG, largo, alto)}: vanno al posto di «[foto:3]» (foto_nei_documenti.py)
+_UNA_FOTO = re.compile(r"\[foto:(\d{1,3})\]")
 A_PAGINA: contextvars.ContextVar[bool] = contextvars.ContextVar("a_pagina", default=False)   # «ognuna su una pagina sua»: ogni parte comincia su una pagina nuova (parti_in_ordine.py)
 
 
 # ------------------------------------------------------------------ Word
+def _pezzi(testo) -> list[tuple[str, tuple | None]]:
+    """Il testo e le foto che ci stanno in mezzo: [("Il molo", None), ("", (byte, largo, alto))]."""
+    if not (foto := FOTO.get()) or "[foto:" not in str(testo):
+        return [(str(testo), None)]
+    fuori = []
+    for i, x in enumerate(_UNA_FOTO.split(str(testo))):
+        if i % 2 and x in foto:
+            fuori.append(("", foto[x]))
+        elif not i % 2 and x.strip():
+            fuori.append((x.strip(), None))
+    return fuori
+
+
+def _misura(foto: tuple, largo: float, alto: float) -> tuple[float, float]:
+    """Quanto viene grande: tutta intera dentro a quello spazio, senza allungarla."""
+    quanto = min(largo / foto[1], alto / foto[2])
+    return foto[1] * quanto, foto[2] * quanto
+
+
+def _colonne_larghe(righe: list[list], utile: float, foto: float) -> list[float] | None:
+    """Le colonne con le foto larghe «foto», le altre si dividono il resto. None = tutte uguali."""
+    n = max(len(r) for r in righe)
+    con = {j for r in righe for j, x in enumerate(r) if any(f for _t, f in _pezzi(x))} if FOTO.get() else set()
+    if not con or len(con) == n or utile - len(con) * foto < (n - len(con)) * utile * 0.12:
+        return None
+    return [foto if j in con else (utile - len(con) * foto) / (n - len(con)) for j in range(n)]
+
+
 def _word(titolo: str, sezioni, tabella) -> bytes:
     from docx import Document
     from docx.oxml import OxmlElement
-    from docx.shared import Pt
+    from docx.shared import Cm, Pt
     from docx.text.paragraph import Paragraph
 
     d = Document()
@@ -191,13 +221,20 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
             Paragraph(p, d._body).add_run(riga)
         if stile:
             p.style = stile
+
+    def illustra(p: Paragraph, foto: tuple, largo: float, alto: float) -> None:
+        w, h = _misura(foto, largo, alto)
+        p.add_run().add_picture(io.BytesIO(foto[0]), width=Cm(w), height=Cm(h))
     for quale, (nome, testo) in enumerate(_sezioni(sezioni)):
         prima = len(corpo)
         if nome:
             d.add_heading(nome, level=1)
         for tipo, riga in _righe_di(testo):
-            if tipo != "vuota":
-                paragrafo(re.sub(r"^\d+[.)]\s+", "", riga) if tipo == "numero" else riga, stili.get(tipo, ""))
+            for pezzo, foto in _pezzi(riga) if tipo != "vuota" else ():
+                if foto:
+                    illustra(d.add_paragraph(), foto, 14, 10)
+                else:
+                    paragrafo(re.sub(r"^\d+[.)]\s+", "", pezzo) if tipo == "numero" else pezzo, stili.get(tipo, ""))
         if quale and A_PAGINA.get() and len(corpo) > prima:
             Paragraph(corpo[prima - 1], d._body).paragraph_format.page_break_before = True   # l'ultimo del corpo e' sempre la pagina (sectPr)
     righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
@@ -205,9 +242,16 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
         colonne = max(len(r) for r in righe)
         t = d.add_table(rows=len(righe), cols=colonne)
         t.style = "Light Grid Accent 1"
+        larghe = _colonne_larghe(righe, 15.2, 5.6)
+        t.autofit = not larghe
         for riga, r in zip(t.rows, righe):   # non t.cell(i, j): a ogni casella ripassava tutta la tabella (400 righe, 40 secondi)
             for j, casella in enumerate(riga.cells):
-                casella.text = str(r[j]) if j < len(r) else ""
+                pezzi = _pezzi(r[j]) if j < len(r) else []
+                casella.text = "\n".join(x for x, foto in pezzi if x)
+                for foto in (f for _x, f in pezzi if f):
+                    illustra(casella.add_paragraph() if casella.text else casella.paragraphs[0], foto, (larghe[j] if larghe else 15.2 / colonne) - 0.5, 6.5)
+                if larghe:
+                    casella.width = Cm(larghe[j])
         for c in t.rows[0].cells:
             for p in c.paragraphs:
                 for run in p.runs:
@@ -500,7 +544,23 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
             pagine.append([])
             y[0] = A - M
 
+    usate: dict[int, tuple] = {}   # le foto: ogni JPEG una volta sola nel file
+
+    def metti(foto: tuple, x: float, sopra: float, largo: float, alto: float) -> None:
+        w, h = _misura(foto, largo, alto)
+        usate[id(foto)] = foto
+        pagine[-1].append(f"q {w:.1f} 0 0 {h:.1f} {x:.1f} {sopra - h:.1f} cm /I{list(usate).index(id(foto))} Do Q")
+
     def scrivi(testo: str, corpo: float, grassetto=False, rientro=0.0, prima=0.0, dopo=4.0) -> None:
+        if any(f for _t, f in _pezzi(testo)):
+            for t, f in _pezzi(testo):
+                if not f:
+                    scrivi(t, corpo, grassetto, rientro, prima, dopo)
+                    continue
+                spazio((h := _misura(f, utile - rientro, 283)[1]) + 6)
+                metti(f, M + rientro, y[0] - 2, utile - rientro, 283)
+                y[0] -= h + 8
+            return
         y[0] -= prima
         for r in _a_capo(testo, corpo, utile - rientro, grassetto):
             spazio(corpo * 1.35)
@@ -530,20 +590,27 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
                 scrivi(riga, 11 * grande)
     if righe:
         colonne = max(len(r) for r in righe)
-        cella = utile / colonne
+        larghe = _colonne_larghe(righe, utile, 160) or [utile / colonne] * colonne
         corpo = 9.5 * (grande if colonne <= 4 else min(grande, 1.3))   # una tabella larga, coi caratteri grandi, andrebbe a capo a ogni parola
         passo = 12 * corpo / 9.5
         insieme = max(8, int(55 * 12 / passo))
         y[0] -= 8
         for i, r in enumerate(righe):
-            testi = [_a_capo(str(r[j]) if j < len(r) else "", corpo, cella - 6, i == 0) for j in range(colonne)]
+            pezzi = [_pezzi(r[j]) if j < len(r) else [] for j in range(colonne)]
+            testi = [_a_capo(" ".join(x for x, f in pezzi[j] if x), corpo, larghe[j] - 6, i == 0) for j in range(colonne)]
+            illustrate = [[f for _x, f in p if f] for p in pezzi]
             for da in range(0, max(len(t) for t in testi), insieme):   # tutto il testo della casella; se non sta in una pagina continua in quella dopo
                 parte = [t[da:da + insieme] for t in testi]
-                alta = max(len(t) for t in parte) * passo + 6
+                sotto = [sum(_misura(f, larghe[j] - 8, 180)[1] + 4 for f in ff) if not da else 0 for j, ff in enumerate(illustrate)]
+                alta = max(len(t) * passo + (s and s + 2) for t, s in zip(parte, sotto)) + 6
                 spazio(alta)
                 for j, t in enumerate(parte):
-                    x = M + j * cella
-                    pagine[-1].append(f"0.8 G {x:.1f} {y[0] - alta:.1f} {cella:.1f} {alta:.1f} re S 0 G")
+                    x = M + sum(larghe[:j])
+                    pagine[-1].append(f"0.8 G {x:.1f} {y[0] - alta:.1f} {larghe[j]:.1f} {alta:.1f} re S 0 G")
+                    cima = y[0] - len([r_ for r_ in t if r_]) * passo - 4
+                    for f in illustrate[j] if not da else ():
+                        metti(f, x + 4, cima, larghe[j] - 8, 180)
+                        cima -= _misura(f, larghe[j] - 8, 180)[1] + 4
                     for k, pezzo in enumerate(t):
                         pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} {corpo:g} Tf {x + 3:.1f} {y[0] - passo - k * passo:.1f} Td "
                                           f"{_pdf_str(pezzo)} Tj ET")
@@ -560,13 +627,15 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
     f1 = nuovo(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     f2 = nuovo(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
     figlie = []
+    immagini = " ".join(f"/I{i} " + str(nuovo(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n" % (f[1], f[2], len(f[0])) + f[0] + b"\nendstream")) + " 0 R"
+                        for i, f in enumerate(usate.values()))
     for num, comandi in enumerate(pagine, 1):
         if len(pagine) > 1:
             comandi = comandi + [f"BT /F1 8 Tf {L / 2 - 8:.1f} 28 Td ({num}/{len(pagine)}) Tj ET"]
         flusso = "\n".join(comandi).encode("latin-1")
         contenuto = nuovo(b"<< /Length %d >>\nstream\n" % len(flusso) + flusso + b"\nendstream")
         figlie.append(nuovo(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {L:g} {A:g}] /Resources << /Font << /F1 "
-                            f"{f1} 0 R /F2 {f2} 0 R >> >> /Contents {contenuto} 0 R >>".encode()))
+                            f"{f1} 0 R /F2 {f2} 0 R >>{f' /XObject << {immagini} >>' if immagini else ''} >> /Contents {contenuto} 0 R >>".encode()))
     oggetti[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
     oggetti[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in figlie)}] /Count {len(figlie)} >>".encode()
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")

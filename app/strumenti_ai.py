@@ -442,6 +442,7 @@ TOOLS = [
                 "una «tabella». Excel: «fogli», ognuno con le «righe» (la prima riga sono i nomi delle colonne; "
                 "i numeri scrivili come numeri, cosi' si possono sommare). Il PDF scrive solo le lettere dell'Europa "
                 "occidentale: per testi in russo, greco, arabo, cinese e simili scegli word. "
+                "In Word e PDF, per mettere una foto che sta sul computer dell'utente, scrivi [foto: Immagini/vacanze/1.jpg] in una riga sua o in una casella della tabella: li' va la foto vera. "
                 "«calendario» (.ics, si tocca e gli eventi entrano nel calendario del telefono: per turni, partite, lezioni, scadenze, quando il calendario non è collegato) e «contatti» (.vcf, per la rubrica): "
                 "una «tabella» con una riga per ogni evento (Titolo, Data gg/mm/aaaa, Inizio, Fine, Luogo, Note, Ripeti «ogni lunedì fino al 30/06/2027», Avviso «1 ora prima») o per ogni contatto "
                 "(Nome, Telefono, Email, Azienda, Indirizzo, Compleanno, Note)."

@@ -633,6 +633,7 @@ def il_formato(chiesto: str) -> str:
 # «Scrivimi la lettera di disdetta in Word sul desktop», «fammi l'elenco dei soci in Excel nei Documenti». Non «convertimi la lettera in Word sul desktop»: quella c'e' gia'.
 _IN_QUEL_FORMATO_LI = re.compile(r"\b(?:in|formato)\s{1,3}(?:word|excel|pdf|powerpoint)(?:,?\s{1,3}(?:un[ao]?\s{1,3}(?:pagina|foglio)(?:\s{1,3}sol[oa])?|semplice|da stampare|bell[oa]))?,?\s{1,3}(?:sul(?:la)?|nel(?:la)?|nei)\s{1,3}(?:(?:mio|mia|miei)\s{1,3})?(?P<dove>"
                                  + "|".join(come for _n, come in _CARTELLE) + r")\b(?!\s{0,2}[\\/]|\s{1,3}(?:che|dove|di|del\w{0,2})\b)", _I)
+_A_CHE_SERVE = re.compile(r"\b(?:da|per|to)\s{1,3}(?:(?:poter\w{0,3}|far)\s{1,3})?(?:stampar|mandar|inviar|spedir|consegnar|appender|guardar|print|send)\w{0,3}", _I)   # «il catalogo da stampare, in Word, sul desktop» (2/1/2027)
 _DA_UN_ALTRO = re.compile(r"\b(?:convert|trasform|stamp|apri|apre|legg|corregg|controll|guard|cerc|trov|mand|invi|rinomin|spost|elimin|cancell|aggiorn|modific|cambi|unisc|aggiung|riassu|traduc|traduz|copi|ricopi|spieg)\w*", _I)
 
 
@@ -648,7 +649,7 @@ def cartella_chiesta(chiesto) -> str:
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_UNO_NUOVO_LI.finditer(chiesto[:3000])
         if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_QUEL_FORMATO_LI.finditer(chiesto[:3000])
-        if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_UN_ALTRO.search(prima) and not _E_DA_LEGGERE.search(prima[-90:].rstrip()) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
+        if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_UN_ALTRO.search(_A_CHE_SERVE.sub(" ", prima)) and not _E_DA_LEGGERE.search(prima[-90:].rstrip()) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
     return dette.pop() if len(dette) == 1 else ""
 
 
