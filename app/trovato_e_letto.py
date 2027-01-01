@@ -36,4 +36,4 @@ def quale(stato: dict, azione: str, testo) -> str:
 
 
 def detto(cercata, dove: str) -> str:
-    return f"\n(Dall'app: «{str(cercata or '')[:80]}» sta solo in «{dove}», e l'ho gia' aperto. Rispondi con quello che c'e' scritto qui sopra, coi suoi numeri, e non con quello che sai tu: non chiedere se deve essere letto.)"
+    return f"\n(Dall'app: «{str(cercata or '')[:80]}» sta solo in «{dove}», e l'ho gia' aperto. Per quello che ha chiesto l'utente valgono le parole e i numeri scritti qui sopra, non quello che sai tu.)"
