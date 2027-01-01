@@ -159,6 +159,7 @@ _NON_E_SUA = re.compile(r"\b(?:trova\w*|cerca\w*) (?:un|una|uno|qualche|dei|dell
 # «Mi serve il codice della vernice», «il codice del cancello l'ho scritto da qualche parte»: un numero suo, non un programma.
 _UN_CODICE_SUO = re.compile(r"\bcodic[ei] (?:del|dell[aeo]|de[il]|degli|dell['’]|di)\s?(?!programm|sit[oi]|pagin|funzion|app\b|applicaz|progett|script|gioc|bot\b|server|class[ei]\b|modul|component|software|web|test\b|file|calcol|sistem|form\b|plugin|widget|repo|backend|frontend|api\b|tema\b|menu|"
                             r"pulsant|button|bottone|login|carrello|html|css|python|java)[^\W\d_]{3,}", _I)
+_QUEL_CODICE = re.compile(r"\b(?:il|quel|questo|lo stesso) codice\b", _I)   # «mi serve il codice della vernice… trovalo e dimmi il codice»
 _LO_CERCA = re.compile(rf"\b(?:mi serv\w+|qual (?:è|e['’]|era)|dimmi|dammi|trov\w+|ritrov\w+|non ricordo|(?:ho|avevo) {_SEGNATO})\b", _I)
 
 
@@ -169,7 +170,9 @@ def _le_sue_carte(testo: str) -> bool:
 def _uso(testo: str, sue_cose: bool = False) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
     senza_numeri = _NUMERO_SUO.sub(" ", testo)
-    if _CODICE.search(_UN_CODICE_SUO.sub(" ", senza_numeri) if sue_cose and _LO_CERCA.search(testo) else senza_numeri):
+    if sue_cose and _LO_CERCA.search(testo) and _UN_CODICE_SUO.search(senza_numeri):
+        senza_numeri = _QUEL_CODICE.sub(" ", _UN_CODICE_SUO.sub(" ", senza_numeri))
+    if _CODICE.search(senza_numeri):
         return False
     if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo):
         return True

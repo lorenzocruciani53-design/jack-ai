@@ -9,7 +9,7 @@ from casa_finta import BASE, DOC, F, SC, esiti, fine, jack, pulita, ver  # noqa:
 
 from openpyxl import Workbook, load_workbook  # noqa: E402
 
-from app import casella_di_chi, da_non_scrivere, da_un_file, mai_creato_da_solo, nomi_da_dentro, ordine_chiesto, ore_contate, per_ognuno, quale_dei_due, soldi_letti  # noqa: E402
+from app import casella_di_chi, da_non_scrivere, da_un_file, lavoro_pc, mai_creato_da_solo, nomi_da_dentro, ordine_chiesto, ore_contate, per_ognuno, quale_dei_due, soldi_letti  # noqa: E402
 from app.quale_riga import liscio  # noqa: E402
 
 # 1. «la palestra ci costa 780, non 640», e 640 e' anche il pullmino
@@ -149,6 +149,14 @@ for detto in ("sì", "Sì, va bene, fallo come ti viene più comodo seguendo il 
     r, volte = jack(detto, FINTA, FINTA, FINTA, FINTA, prima=DETTO, cartella=str(qui))
     ver(r["reply"].startswith("Non ho ancora cambiato niente") and not any(x in r["reply"] for x in ("Prova fatta", "LISTINO", "File toccati", "ho aggiornato")), f"«{detto}»: la modifica inventata non passa", r["reply"][:400])
     ver("leggi il file con leggi_file" in str(volte[-1][-1]["content"]), "e gli si dice di aprirlo", str(volte[-1][-1]["content"])[:400])
+# «Me lo sistemi?», e spiega come si fa
+COME = "Ecco come fare:\n1. Apri il file.\n2. Cerca la riga giusta.\n3. Cambia il valore e salva."
+SISTEMA = "Il programma dei noleggi mi dà un totale NEGATIVO. Coi soggiorni di quest'estate andava. Me lo sistemi?"
+for detto, quante in ((SISTEMA, 2), ("Il totale viene negativo, mi correggi il programma?", 2), ("Come si fa a cambiare il totale nel programma? Dimmi i passaggi, lo faccio io", 1), ("mi spieghi come funziona il programma dei noleggi?", 1)):
+    r, volte = jack(detto, COME, COME, COME, COME, cartella=str(qui))
+    ver(any("Gli hai spiegato i passaggi" in str(m.get("content")) for v in volte for m in v) == (quante == 2), f"«{detto[:60]}»: {'lo fa lui' if quante == 2 else 'si spiega'}", [str(m.get("content"))[:160] for m in volte[-1][-3:]])
+ver(lavoro_pc.e_uso("mi serve il codice della vernice del salotto, l'avevo scritto in un file ma non ricordo dove. trovalo, dimmi il codice e mettimi una copia sul desktop", sue_cose=True), "il codice della vernice è suo, non è un programma")
+ver(not lavoro_pc.e_uso("trova l'errore nel codice del programma e dimmi il codice giusto", sue_cose=True), "il codice di un programma no")
 r, volte = jack("sì, va bene", [("modifica_file", {"percorso": "noleggio.py", "vecchio": "    if al != oggi():\n        print('non è oggi')\n", "nuovo": "    print(al)\n"})], "Ho tolto il controllo sulla data da `noleggio.py`.", prima=DETTO, cartella=str(qui))
 ver("Ho tolto il controllo" in r["reply"] and "oggi" not in (qui / "noleggio.py").read_text("utf-8"), "se l'ha cambiato davvero la risposta resta", r["reply"])
 for detto, risposta, prima in (("grazie, perfetto", "Di niente! Ho aggiunto il comando rientro come volevi.", DETTO), ("sì, ma prima dimmi se è rischioso", "Non è rischioso: il controllo serve solo a te.", DETTO),

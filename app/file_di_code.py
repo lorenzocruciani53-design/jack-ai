@@ -316,6 +316,9 @@ _ORDINE = re.compile(rf"\b(?:(?:aggiung|mett|togl|corregg|sostituisc|inserisc|ri
                      rf"aggiorna|migliora|crea|implementa|elimina|cancella|sposta|ripara|separa|completa|rinomina|centra|colora|collega|attiva){_RE}|fa(?:i|['’])?\s{{1,3}}(?:in modo|s[iì])\s{{1,3}}che|(?:vorrei|voglio)\s{{1,3}}che|deve\s{{1,3}}(?:anche\s{{1,3}})?(?:essere|avere|diventare|poter|far)\w*|"
                      r"fix|add|modify|remove|replace|implement|refactor|rewrite)\b", _I)
 _ORDINE_IN_CIMA = re.compile(rf"\b(?:modific|cambi|sistem|aggiust|aggiorn|miglior|cre|implement|elimin|cancell|spost|ripar|separ|complet|rinomin|centr|color|colleg|attiv)a{_CI}\b", _I)
+# «Il totale mi viene negativo. Me lo sistemi?»: una domanda solo per gentilezza
+_ME_LO_FAI = re.compile(r"\b(?:(?:me|ce|te) l[oaie]|mi|ci)\s{1,3}(?:sistem|aggiust|corregg|modific|cambi|ripar|aggiung|togl|complet|miglior|risolv|aggiorn)i\b[^.!?\n]{0,160}\?|\b(?:me|ce) l[oaie]\s{1,3}(?:rif|f)ai(?: tu)?\s{0,2}\?|"
+                        r"\b(?:me|ce) l[oaie] (?:puoi|potresti|riesci a) (?:sistem|aggiust|corregg|modific|cambi|ripar|aggiung|togl|complet|miglior|risolv|aggiorn)\w{2,4}\b", _I)
 _SOLO_MOSTRARE = re.compile(r"\b(?:come (?:sarebbe|verrebbe|diventerebbe|si (?:fa|potrebbe)|faccio|potrei|dovrei)|senza (?:toccar|modificar|cambiar|scriver|salvar)\w*|non (?:toccare|modificare|cambiare|salvare)\s{1,3}(?:il |i |nessun |niente|nulla)\w*|lo (?:incollo|copio|metto|cambio|faccio|modifico) io|"
                             r"(?:mostra|fa)(?:mi|mmi)\s{1,3}(?:solo |vedere |prima )|(?:scriv\w{0,3}|prepara|fam|dam|trova|butta gi[uù]|suggerisci)(?:mi|ci)\s{1,3}(?:una|un|la|il|due|tre|quattro|qualche)\s{1,3}(?:mail|email|e-mail|messaggi\w{0,4}|post|riassunto|spiegazione|traduzione|righe|testo|frasi|lettera|commento)\b)", _I)
 _UN_SI = re.compile(r"\W{0,4}(?:s[iì]|ok(?:ay)?|va bene|vai|procedi|fall[oaie]|fai pure|certo|dai|perfetto|yes|go)\b[^?]{0,40}", _I)
@@ -331,6 +334,8 @@ def _da_scrivere_nei_file(stato: dict) -> bool:
     if da_cambiare(chiesto) or voluti(chiesto):
         return True
     t, _trovati = _i_file(chiesto)
+    if _ME_LO_FAI.search(t):
+        return True
     for m in [*_ORDINE.finditer(t), *_ORDINE_IN_CIMA.finditer(t)]:
         prima = t[max((x.end() for x in _FINE_FRASE.finditer(t, 0, m.start())), default=0):m.start()]
         if not (_NON_LO_VUOLE.search(prima) or _CHIEDE_COME.search(prima)) and (m.re is _ORDINE or _COMINCIA.search(prima) or prima.rstrip().endswith("§")):
@@ -400,6 +405,20 @@ _HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?
                          r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
 
 
+_UN_PASSO = re.compile(r"(?m)^\s{0,6}(?:\*\*)?(?:passo )?\d{1,2}[.):]\s{1,3}\S", _I)
+
+
+def spiega_soltanto(stato: dict, risposta) -> str:
+    """«Me lo sistemi?», e la risposta e' «1. Apri il file. 2. Cerca la riga…»: il file e' li', e lo cambia Jack (1/1/2027). Una volta sola."""
+    if stato.get("spiega_codice") or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta) or len(_UN_PASSO.findall(_BLOCCO.sub(" ", risposta[:8000]))) < 3:
+        return ""
+    if any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in _passi(stato)) or not _da_scrivere_nei_file(stato):
+        return ""
+    stato["spiega_codice"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) Gli hai spiegato i passaggi, ma l'utente ha chiesto a te di farlo, e i file sono qui: leggi quelli che servono con {strumento.replace('scrivi', 'leggi')}, cambiali con "
+            f"{strumento.replace('scrivi', 'modifica')} e prova che funzioni. Se davvero non si puo', dillo in due frasi e di' perche'.")
+
+
 def senza_il_fatto(stato: dict, risposta: str) -> str:
     """Due spinte, e ancora «ho aggiunto» senza aver scritto niente: le frasi false si tolgono, e si dice com'e' davvero. Il codice che ha preparato resta."""
     blocchi = list(_BLOCCO.finditer(risposta))
@@ -430,6 +449,8 @@ def manca(stato: dict, risposta) -> str:
     if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
         stato["scritto_detto"] = stato.get("scritto_detto", 0) + 1
         return niente
+    if spiegato := spiega_soltanto(stato, risposta):
+        return spiegato
     if stato.get("file_detti", 0) >= SPINTE or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""
     chiesto, passi = _detto(stato), _passi(stato)
