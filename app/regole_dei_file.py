@@ -64,8 +64,9 @@ def _nello_zip(a: dict) -> list[str]:
 def _non_va(a: dict, regole: dict) -> list[str]:
     zip_, dentro, no = [m for m in regole["nomi"] if m[1] == "zip"], _nello_zip(a), []
     altri = [m for m in regole["nomi"] if m[1] != "zip"]
-    if zip_ and (nome := _nudo(a.get("in"))).lower().endswith(".zip") and not _va_bene(nome, zip_, zip_[0][0].isupper()):
-        no.append(f"lo zip si deve chiamare «{zip_[0][0]}.zip», scritto proprio cosi' coi dati veri al posto delle parole, e qui e' «{nome}»")
+    nome = _nudo(a.get("in"))
+    if zip_ and not (nome.lower().endswith(".zip") and _va_bene(nome, zip_, zip_[0][0].isupper())):
+        no.append(f"lo zip si deve chiamare «{zip_[0][0]}.zip», scritto proprio cosi' coi dati veri al posto delle parole, " + (f"e qui e' «{nome}»" if nome.lower().endswith(".zip") else "e qui il nome non c'e': mettilo in «in», dopo la cartella"))
     male = [n for n in dentro if n.lower().endswith(_FOTO if any("." + e in _FOTO for _m, e in altri) else tuple("." + e for _m, e in altri) or ("?",)) and not _va_bene(n, altri, altri[0][0].isupper())]
     if male:
         no.append(f"li' dentro i file si devono chiamare «{altri[0][0]}.{altri[0][1]}»" + (f", «{altri[1][0]}.{altri[1][1]}»" if len(altri) > 1 else "") + f" coi dati veri al posto delle parole, e qui ci sono {', '.join(f'«{x}»' for x in male[:6])}: i nomi di li' dentro "

@@ -76,4 +76,7 @@ for testo, vuole in (("Il file va chiamato Cognome_Nome.pdf", [("Cognome_Nome", 
 for testo, lato in (("Lato lungo max 2000 px, file titoli chiamato elenco.txt", 2000), ("Le immagini: massimo 1600 pixel sul lato lungo. Il file si chiama elenco.txt", 1600), ("The longest side must not exceed 1080 px; a file called list.txt", 1080)):
     ver((R._regole(S("come dice il regolamento", testo)) or {}).get("lato") == lato, f"«{testo[:50]}»", R._regole(S("come dice il regolamento", testo)))
 ver(R._va_bene("DE LUCA_ANNA MARIA_2.jpg", [("COGNOME_NOME_1", "jpg")], True) and R._va_bene("D'AMICO_RITA_1.jpeg", [("COGNOME_NOME_1", "jpg")], True) and not R._va_bene("Bassi_Rita_1.jpg", [("COGNOME_NOME_1", "jpg")], True) and not R._va_bene("BASSI_RITA.jpg", [("COGNOME_NOME_1", "jpg")], True), "i nomi doppi e gli apostrofi vanno bene")
+for a, passa in (({"file": ["relazione.pdf"], "in": "Desktop/ROSSI_3B.zip"}, True), ({"file": ["relazione.pdf"], "in": "Desktop"}, False), ({"file": "relazione.pdf", "in": None}, False), ({"file": ["relazione.pdf"], "in": "ROSSI_3B"}, False)):
+    no = R.prima(S("mi fai lo zip della tesina come dice la consegna?", "Consegna: un solo zip chiamato COGNOME_CLASSE.zip con dentro la relazione in PDF"), {"azione": "comprimi", **a})[1]
+    ver((no == "") is passa, f"il nome dello zip: {a['in']}", no[:200])
 fine()
