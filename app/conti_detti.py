@@ -387,7 +387,7 @@ _RE_UNO_DIVERSO = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di
 
 # «87,60 in 3, io ho bevuto 12 euro in più»: anche detto cosi' la parte non e' uguale per tutti, e «diviso 3 fa 29,2» portava fuori strada (1/1/2027).
 _RE_UNO_IN_PIU = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di|da)) (?:il conto (?:di|da) )?(?:€ ?)?{_N}{_EURO}? (?:in|tra|fra) (\d{{1,3}})\b(?! ?(?:rate|mesi|anni))[^.!?\d]{{0,60}}?\bh[oa] [^.!?\d]{{0,40}}?(?:€ ?)?{_N}{_EURO}? (?:in|di) (meno|piu)\b")
-_RE_NON_UGUALI = re.compile(r"\d[^.!?]{0,20}\b(?:in|di) (?:piu|meno)\b|\b(?:tranne|solo io|a parte)\b")
+_RE_NON_UGUALI = re.compile(r"\d[^.!?]{0,20}\b(?:in|di) (?:piu|meno)\b|\b(?:tranne|solo io|a parte|doppio|triplo|la meta|di piu|di meno|non uguali)\b")
 
 
 def fatti(messaggio: str) -> list[str]:
@@ -432,7 +432,7 @@ def fatti(messaggio: str) -> list[str]:
         quanto = _VOLTE[m[1]] if m[1] else (1 if m[2] == "un" else int(m[2])) / _DI_QUANTI[m[3]]
         note.append(f"{re.sub(r' di [^ ]*$', '', m[0]).replace('la meta', 'meta').replace('meta', 'la metà')} di {scritto(_num(m[4]))} è {_circa(_num(m[4]) * quanto)}")
     for m in _RE_DIVISO_TRA.finditer(t):
-        if (parti := _num(m[3])) and not _RE_NON_UGUALI.search(t[m.end():]):
+        if (parti := _num(m[3])) and not _RE_NON_UGUALI.search(t[m.end():]) and not re.search(r"\d%|\bmancia\b", t[:m.start()]):   # «il 15% di mancia su 64 euro diviso in 2»: non e' 64 : 2
             note.append(f"{scritto(_num(m[1] or m[2]))} diviso {scritto(parti)} fa {_circa(_num(m[1] or m[2]) / parti)}")
     for m in _RE_RADICE.finditer(t):
         cubica = (m[1] or "").startswith("cub")
