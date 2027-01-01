@@ -8,7 +8,7 @@ import errno
 import hashlib
 
 SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "rifai", "anche_doppie", "chi_c_e", "in_fila",
-        "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico (grafico_nel_foglio.py)
+        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico (grafico_nel_foglio.py)
 MASSIMO = 40 * 1024 ** 2   # un foglio cosi' grande si apre col suo programma
 _FATTO = {"aggiungi": ("Aggiunta", "Aggiunte"), "scrivi": ("Cambiata", "Cambiate"), "compila": ("Riempita", "Riempite"), "togli": ("Tolta", "Tolte")}
 _FAREI = {"aggiungi": "Aggiungere righe", "scrivi": "Cambiare le caselle", "compila": "Riempire le caselle", "togli": "Togliere righe", "colonna": "Aggiungere una colonna", "ordina": "Mettere in ordine", "foglio": "Aggiungere un foglio nuovo", "grafico": "Aggiungere un grafico"}
@@ -97,6 +97,9 @@ def _rimaste(r: dict) -> str:
 
 def _nuovo(r: dict, dove: str, farei: bool) -> str:
     """La linguetta nuova: come si chiama, i nomi delle colonne, e le righe rilette."""
+    if r.get("uguale_a"):
+        from . import foglio_uguale   # solo qui, come gli altri
+        return foglio_uguale.racconto(r, dove, farei) + (f"\nExcel non ammette «{r['chiamato']}» come nome di un foglio: si chiama «{r['foglio']}»." if r.get("chiamato") else "")
     n, righe = len(r.get("righe") or []), _cambiate(r)
     testa = f"{dove}, in fondo agli altri: «{r['foglio']}»" if farei else f"Aggiunto il foglio nuovo «{r['foglio']}» in {dove}, in fondo agli altri, riletto" if r.get("nuovo") else f"Riempito il foglio «{r['foglio']}» in {dove}, che c'era gia' ed era vuoto, riletto"
     return (testa + (f". Le colonne: {', '.join(r['nomi'][:30])}" if r.get("nomi") else "") + (f". {_quante(n, 'riga', 'righe')}:\n" + "\n".join(righe) if n else ". E' vuoto.")

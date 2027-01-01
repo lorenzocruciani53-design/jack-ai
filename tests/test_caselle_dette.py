@@ -170,4 +170,10 @@ for storta in ({}, {"file": None}, {"file": 3, "che": "scrivi"}, {"file": [], "c
         ver(True, f"dati storti: {str(storta)[:50]}")
     except Exception as e:  # noqa: BLE001
         ver(False, f"dati storti: {str(storta)[:50]}", repr(e))
+# «fino a marzo», «da aprile»: sono tante caselle, non quella di marzo; e quello che va nella pagina nuova non tocca le vecchie (1/1/2027: in quella del 2025 l'affitto di marzo era diventato 630)
+CONTI = [("Voce", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio"), ("Affitto", 580, 580, 580, 580, 580), ("Spesa", 510, 520, 530, 540, 550)]
+ver(not detti("L'affitto cambialo: sono 600 euro fino a marzo e 630 da aprile.", CONTI), "«fino a marzo», «da aprile» non sono una casella", detti("L'affitto cambialo: sono 600 euro fino a marzo e 630 da aprile.", CONTI))
+ver(detti("L'affitto di marzo segnalo a 630.", CONTI), "«di marzo» si'", detti("L'affitto di marzo segnalo a 630.", CONTI))
+for t, si in (("Nel file conti.xlsx aggiungi la pagina 2027 uguale a quella del 2026. L'affitto scrivilo già, 630 euro a marzo.", False), ("Duplica il foglio 2026 in conti.xlsx e metti l'affitto di marzo a 630.", False), ("Nel file conti.xlsx metti l'affitto di marzo a 630.", True)):
+    ver(K.parla_di(t, "Documenti/conti.xlsx") == si, f"{'parla' if si else 'non parla'} delle caselle che ci sono: «{t[-50:]}»")
 fine()

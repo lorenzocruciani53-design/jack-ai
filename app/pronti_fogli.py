@@ -9,14 +9,14 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lascia_scritte, solo_il_conto
+from . import da_un_file, lascia_scritte, pagina_uguale, solo_il_conto
 from .quale_riga import liscio
 
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
 CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico")
 DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila",
-        "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico
+        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
 
@@ -212,7 +212,7 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
     """Per farlo senza chiedere: questa cosa l'ha detta lui."""
     t = _testo(chiesto)
     if che == "foglio":
-        return bool(_quello_nuovo(t) or _AGGIUNGE.search(t))
+        return bool(_quello_nuovo(t) or _AGGIUNGE.search(t) or pagina_uguale.vuole(chiesto))
     if che == "grafico":
         return bool(re.search(r"grafic|istogramm|diagramm|\bchart|\btorta\b", t, _I))
     if che == "togli":
@@ -405,6 +405,8 @@ def che_cosa(a: dict) -> str:
     detta = str(a.get("che") or a.get("azione") or "").strip().lower().replace(" ", "_")
     if detta in CHE and (detta != "foglio" or a.get("foglio")):
         return detta
+    if a.get("uguale_a") and a.get("foglio"):   # «copia», «duplica»: la pagina 2027 uguale a quella del 2026 (foglio_uguale.py)
+        return "foglio"
     for che, come in _DETTE:
         if detta and detta != "foglio" and re.search(come, detta):
             return che
@@ -559,6 +561,8 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     t, fogli = _testo(chiesto), colonne(com_e)
     if not fogli:
         return []
+    if q := pagina_uguale.quale(chiesto, list(fogli)):   # «la pagina 2027 uguale a quella del 2026, ma vuota» (1/1/2027)
+        return [_json(pagina_uguale.pronta(file, q)[1]) + " (la copia Jack, con le voci e le formule: non riscriverla riga per riga)"]
     if vuole_un_foglio(chiesto, file) and liscio(come_si_chiama(chiesto)) not in {liscio(f) for f in fogli}:   # «in un foglio nuovo li' dentro»: non si aggiunge in fondo a quello che c'e' (1/1/2027)
         return [_json({"file": [file], "che": "foglio", "foglio": come_si_chiama(chiesto) or "<il nome del foglio nuovo>", "righe": [{"<prima colonna>": "…", "<seconda colonna>": "…"}]})
                 + " (crea il foglio nuovo dentro a questo file, con le colonne che servono e una riga per ognuno, tutte in una chiamata; gli altri fogli restano com'erano)"]

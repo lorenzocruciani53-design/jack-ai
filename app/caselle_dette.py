@@ -28,6 +28,10 @@ _MESSE = re.compile(r"\b(?:comprat|arrivat|ricevut|acquistat|ne ho pres|(?:altr[
 _QUANTE = re.compile(r"quant|q\.?ta|scort|giacen|pezzi|bottigl|numero|dispon|rimanen|esisten|stock|copie|qty|amount in|menge|anzahl|bestand|cantidad|existenc|quantit", re.I)
 _PREZZO = re.compile(r"prezz|cost|tariff|price|preis|prix|preci|pre[çc]o", re.I)
 _NON_ORA = re.compile(r"\?\s*$|^\W*(?:se|quando|quanto|quante|quanti|quale|chi|che|dove|dimmi|if|when|how|which|who|what|where|wenn|wie|wer|si|quand|combien|qui|cuando|cuanto|quien)\b")
+# «fino a marzo», «da aprile in poi»: da una colonna a un'altra, non in una. «Da marzo ad aprile» pure
+_DA_LI_IN_POI = re.compile(r"\b(?:fino a(?:l|lla)?|a partire da(?:l|lla)?|dopo|d[ae](?:l|lla)?|until|till|from|since|ab|bis|jusqu'a|depuis|hasta|desde|ate) (?:fine |tutto |tutta |inizio |il mese di )?([^\W\d_]{3,})")
+# «la pagina 2027 uguale a quella del 2026»: quello che dice va in quella nuova, e non in quelle che ci sono
+_PAGINA_NUOVA = re.compile(r"\b(?:pagin\w|fogli[oa]|linguett\w|sched[ae]|copia)\b[^.;!?]{0,60}\b(?:ugual\w|identic\w|come quell\w|stess\w)\b|\b(?:duplic|ricopi)\w+\b[^.;!?]{0,40}\b(?:pagin\w|fogli\w|linguett\w)|\b(?:aggiung|crea|fa|mett|prepar)\w*\b[^.;!?]{0,25}\b(?:pagin\w|fogli[oa]|linguett\w)(?: \w+)? (?:nuov\w|(?:19|20)\d\d)\b")
 MASSIMI = 12
 
 
@@ -159,6 +163,8 @@ def cambi(chiesto, colonne: list[str], righe: list[list[str]]) -> list[dict]:
     maiuscole = frozenset(liscio(m[0]) for m in re.finditer(r"(?<![\w.!?] )(?<!\w)[A-ZÀ-Ý][^\W\d_]{3,30}|(?<=[^\W\d_] )[A-ZÀ-Ý][^\W\d_]{3,30}", chiesto[:4000]))
     for frase in re.split(r"[;!\n]|(?<=\?)|\.(?!\d)|:\s(?=[A-ZÀ-Ý])", testo):
         if not frase.strip() or _NON_ORA.search(liscio(frase)):
+            continue
+        if any(m[1] in tutte_le_teste for m in _DA_LI_IN_POI.finditer(liscio(frase))):   # «600 euro fino a marzo e 630 da aprile»: sono tante caselle, e 630 finiva in quella di marzo (1/1/2027)
             continue
         pezzi = _pezzi(frase)
         staccate = {i for i, p in enumerate(pezzi) if i and re.search(r"[,:()–—]|\s-\s", frase[pezzi[i - 1][2]:p[1]])}
@@ -361,7 +367,7 @@ def parla_di(chiesto, file) -> bool:
     """Il foglio da cambiare e' quello, e non un programma dove riportare le stesse cose."""
     from . import dagli_appunti, pronti_fogli   # solo qui: si appoggiano a tante altre
     file = file if isinstance(file, str) else next(iter(file or []), "") if isinstance(file, (list, tuple)) else ""
-    if not file or not vuole(chiesto) or _ALTROVE.search(liscio(chiesto[:4000])) or dagli_appunti.e_la_fonte(chiesto):
+    if not file or not vuole(chiesto) or _PAGINA_NUOVA.search(liscio(chiesto[:4000])) or _ALTROVE.search(liscio(chiesto[:4000])) or dagli_appunti.e_la_fonte(chiesto):
         return False
     nomi = [numero_detto._corto(n).lstrip("*") for n in pronti_fogli.nominati(chiesto)]   # se un foglio lo nomina, e' quello
     return any(numero_detto._corto(file).endswith(n) for n in nomi) if nomi else pronti_fogli._ne_parla(chiesto[:6000], str(file))

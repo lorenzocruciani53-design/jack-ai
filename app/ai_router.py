@@ -199,6 +199,7 @@ from . import appello  # chi non l'ha ancora mandata: l'elenco e i file, confron
 from . import unire_in_ordine  # quali PDF vanno uniti, e in che ordine: si leggono, non si sceglie dal nome
 from . import cambi_a_regole  # un cambio detto con una regola: le caselle le trova il computer
 from . import cartelle_per_ognuno  # una cartella per ogni lavoro accettato, con dentro quello che serve
+from . import pagina_uguale  # la pagina 2027 uguale a quella del 2026, con le caselle vuote
 from . import in_fila  # un ordine o dei turni con delle regole: lo cerca il computer
 from . import modulo_com_e  # il modulo da compilare si riempie, non si riscrive da capo
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
@@ -6540,8 +6541,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
     if azione == "foglio" and a.get("che") == "grafico" and (vecchio := _troppo_vecchio(pc, 28)):
         return "NON FATTO: il grafico dentro a quel file non l'ho messo. " + vecchio
-    if azione == "foglio" and a.get("che") == "foglio" and (vecchio := _troppo_vecchio(pc, 28)):
+    if azione == "foglio" and a.get("che") == "foglio" and (vecchio := _troppo_vecchio(pc, pagina_uguale.DA_VERSIONE if a.get("uguale_a") else 28)):
         return "NON FATTO: il foglio nuovo dentro a quel file non l'ho creato. " + vecchio
+    if azione == "foglio" and not pronto and (fatta := await _la_pagina_giusta(stato, pc, a)):   # la stava rifacendo riga per riga (1/1/2027)
+        return fatta
     if azione == "confronta" and (vecchio := _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE)):
         return vecchio + " Intanto elenca tutte e due le cartelle e ogni loro sottocartella (azione «elenca»), e confronta nomi, grandezze e date: quelli con lo stesso nome e la grandezza diversa sono diversi, e vanno detti."
     if azione == "sposta_righe" and (vecchio := _troppo_vecchio(pc, 22)):
@@ -6827,6 +6830,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            if uguale := await _la_pagina_uguale(stato, pc, str(esito.get("dove") or "")):
+                return f"{pc['nome']}: {esito.get('testo')}{uguale}"
             if letto := await _letto_per_contare(stato, pc, str(esito.get("dove") or "")):
                 return f"{pc['nome']}: {esito.get('testo')}\n\nDentro c'e' scritto:\n{letto}"
             if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
@@ -7637,6 +7642,9 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle
+    for doc in testi:
+        if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
+            return allergie + uguale
     davanti, basta = await _dal_modello(stato, testi)
     davanti += allergie
     if basta:
@@ -7667,6 +7675,43 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
     return fuori + await _file_preparato(stato, letti)
+
+
+async def _la_pagina_uguale(stato: dict, pc: dict | None, doc: str) -> str:
+    """«La pagina 2027 uguale a quella del 2026, con le caselle vuote»: quale e da quale lo capisce il codice, e la copia la fa il PC in una volta (pagina_uguale.py, 1/1/2027)."""
+    chiesto = estranei.intera(stato)
+    if "pagina_uguale" in stato or not stato.get("sul_pc") or stato.get("modo") == "piano" or not doc.lower().endswith((".xlsx", ".xlsm")) or not pagina_uguale.vuole(chiesto):
+        return ""
+    pc = pc or _pc_scelto(stato, None)
+    if isinstance(pc, str) or _troppo_vecchio(pc, pagina_uguale.DA_VERSIONE):
+        return ""
+    try:
+        dati, _nome, dove = await _il_file_intero(stato, pc, doc)
+        q = pagina_uguale.quale(chiesto, await argini.in_corsia("documenti", pagina_uguale.fogli, dati)) if dati else None
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[pagina uguale] saltata: {type(exc).__name__}")
+        return ""
+    if not q:
+        return ""
+    stato["pagina_uguale"] = {"doc": dove, "q": q}
+    pagina_uguale.promessa(stato)
+    return pagina_uguale.nota(stato["pagina_uguale"])
+
+
+async def _la_pagina_giusta(stato: dict, pc: dict, a: dict) -> str:
+    """La pagina nuova fatta con la chiamata pronta, comunque l'AI ci abbia provato. "" = questa chiamata e' un'altra cosa."""
+    if a.get("che") in ("foglio", "aggiungi", "compila", "scrivi"):
+        await _la_pagina_uguale(stato, pc, str(next(iter(a["file"] if isinstance(a.get("file"), list) else [a.get("file")]), "") or ""))
+    c = stato.get("pagina_uguale") or {}
+    giusta = pagina_uguale.sua(c, a)
+    if not giusta or c.get("adesso"):
+        return ""
+    c["adesso"] = True
+    try:
+        esito = await _esegui_file(stato, pronti_fogli.NOME, giusta)
+    finally:
+        c["adesso"] = False
+    return esito if ragionamento.fallito(pronti_fogli.NOME, esito) else esito + pagina_uguale.dopo(stato, a)
 
 
 async def _le_cartelle(stato: dict, testi: dict[str, str]) -> str:

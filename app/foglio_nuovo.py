@@ -369,8 +369,8 @@ def _prima_della_fine(x: str, nome: str, che: str) -> str:
     return x[:fine[0]] + che + x[fine[0]:]
 
 
-def _aggiunto(dati: bytes, libro: foglio._Libro, nome: str, righe: list[list], testa: int) -> bytes:
-    """Lo stesso file con un foglio vuoto in fondo, gia' vestito."""
+def un_posto(libro: foglio._Libro, nome: str) -> tuple[str, str]:
+    """Scrive il foglio nuovo, in fondo, negli elenchi del libro. (Il nome del suo pezzo, che e' ancora da fare; lo spazio dei nomi.)"""
     strano = f"dentro e' fatto in un modo che non conosco: {foglio._A_MANO}"
     x, (cartella, _s, suo) = libro.testo(libro.pezzo), libro.pezzo.rpartition("/")
     radice, fogli = _segno("workbook").search(x), list(_segno("sheet").finditer(x))
@@ -399,6 +399,12 @@ def _aggiunto(dati: bytes, libro: foglio._Libro, nome: str, righe: list[list], t
     suo_tipo = next((a["ContentType"] for m in _segno("Override").finditer(z) if libro.vero((a := _attributi(m[2])).get("PartName", "")) == modello.pezzo), "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")
     p = _segno("Types").search(z)[1]
     libro.metti(tipi, _prima_della_fine(z, "Types", f"<{p}Override{_con('', PartName='/' + pezzo, ContentType=suo_tipo)}/>"))
+    return pezzo, spazio
+
+
+def _aggiunto(dati: bytes, libro: foglio._Libro, nome: str, righe: list[list], testa: int) -> bytes:
+    """Lo stesso file con un foglio vuoto in fondo, gia' vestito."""
+    pezzo, spazio = un_posto(libro, nome)
     mie = _vestite(libro, righe, testa) if righe else {}
     per_riga: dict[int, list[str]] = {}
     for (r, c), s in sorted(mie.items()):
@@ -424,14 +430,14 @@ def _ben_scritto(x: bytes) -> bool:
     return True
 
 
-def _riguardato(libro: foglio._Libro, dati: bytes, nome: str, pezzo: str) -> None:
+def _riguardato(libro: foglio._Libro, dati: bytes, nome: str, pezzo: str, altri: list[str] = []) -> None:  # noqa: B006 - non si cambia
     """Riaperto da zero: tutti i pezzi di prima ci sono, quelli non toccati sono uguali, e di fogli ce n'e' uno in piu', in fondo."""
     try:
         dopo = foglio._Libro(dati)
         voci = {v.filename: v for v in dopo.voci}
-        giusto = (list(voci) == [v.filename for v in libro.voci] + [pezzo] and dopo.zip.testzip() is None
+        giusto = (list(voci) == [v.filename for v in libro.voci] + [pezzo, *altri] and dopo.zip.testzip() is None
                   and all((voci[v.filename].CRC, voci[v.filename].file_size) == (v.CRC, v.file_size) for v in libro.voci if v.filename not in libro.nuovi)
-                  and all(_ben_scritto(dopo.zip.read(n)) for n in (*libro.nuovi, pezzo))
+                  and all(_ben_scritto(dopo.zip.read(n)) for n in (*libro.nuovi, pezzo, *altri))
                   and [(f.nome, f.pezzo, f.nascosto) for f in dopo.fogli] == [(f.nome, f.pezzo, f.nascosto) for f in libro.fogli] + [(nome, pezzo, False)])
     except (Errore, zipfile.BadZipFile, zlib.error, KeyError, ValueError) as exc:
         raise Errore(foglio._NON_TORNA.format("il foglio nuovo")) from exc
@@ -474,6 +480,12 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
             raise Errore("la struttura del file e' protetta da chi l'ha fatto, e un foglio nuovo non si puo' aggiungere: va tolta la protezione (Revisione, Proteggi cartella di lavoro), se se ne ha il permesso")
         if any(t == "vbaProject" for t, _p in libro.suoi.values()):
             raise Errore(f"ha dentro delle macro, e un foglio nuovo aggiunto da fuori le puo' rompere: {foglio._A_MANO}")
+        if a.get("uguale_a"):   # «la pagina 2027 uguale a quella del 2026» (foglio_uguale.py)
+            if suo.lower() in libro.tutti:
+                raise Errore(f"il foglio «{suo}» c'e' gia': se ne serve un altro, dagli un nome diverso")
+            from . import foglio_uguale   # solo qui: si appoggia a questo
+            dopo, r = foglio_uguale.fai(dati, libro, a, suo)
+            return dopo, {**r, **({"chiamato": detto.strip()[:80]} if suo.lower() != " ".join(detto.split()).lower() else {})}
         righe, testa = _in_fila(a.get("righe"))
         if sum(map(len, righe)) > _CASELLE:
             raise Errore("sono troppe righe da scrivere insieme")
