@@ -1132,5 +1132,11 @@
   "anche": ["pescare in un laghetto serve la licenza", "cominciare a pescare", "licenza di pesca tipo b", "pescare al fiume"],
   "sapere": "In fiumi e laghi serve la licenza di tipo B, che di solito è la ricevuta della tassa regionale: 30-35 euro l'anno in molte regioni, e a volte c'è quella di un giorno. Nei laghetti privati di norma si paga solo l'ingresso. Periodi, misura minima e numero di pesci li decide la Regione: per la trota di solito si pesca da fine febbraio o marzo fino a fine settembre o inizio ottobre, misura minima spesso 22 cm. Guardare il calendario della propria zona prima di andare. Per cominciare: canna leggera, filo sottile, lombrico o cucchiaino, risalendo il torrente senza farsi vedere.",
   "mai": "Un pesce sotto misura si rimette subito in acqua, con le mani bagnate. Mai canna vicino ai fili elettrici.",
-  "fonte": "https://www.regione.piemonte.it/web/temi/agricoltura/tutela-della-fauna-caccia-pesca/licenza-pesca"}
+  "fonte": "https://www.regione.piemonte.it/web/temi/agricoltura/tutela-della-fauna-caccia-pesca/licenza-pesca"},
+ {"nome": "Prenotare una casa su Airbnb senza sorprese",
+  "chiede": ["come si prenota un airbnb", "come si prenota una casa vacanze online", "cosa controllare prima di prenotare su airbnb", "airbnb è affidabile"],
+  "anche": ["prima volta su airbnb", "l'host vuole un bonifico", "annullare una prenotazione airbnb", "costi di pulizia airbnb"],
+  "sapere": "Si mettono città, date e persone, e si guarda il prezzo totale: alla notte si aggiungono pulizia, servizio e a volte la tassa di soggiorno. Prima di prenotare: recensioni recenti (tante, non solo il voto), mappa, foto, regole della casa, orario d'arrivo. Le condizioni di cancellazione le sceglie chi affitta e sono scritte nell'annuncio: leggerle prima. Un messaggio all'host con una domanda fa capire come risponde. Si paga e si scrive solo dentro il sito. Se all'arrivo la casa è diversa: foto subito e messaggio all'assistenza dal sito.",
+  "mai": "Pagare con bonifico o fuori dal sito, neanche con uno sconto: è il segno più comune della truffa della casa che non esiste.",
+  "fonte": "https://news.airbnb.com/it/airbnb-e-polizia-postale-consigli-per-prenotare-evitando-le-truffe"}
 ]

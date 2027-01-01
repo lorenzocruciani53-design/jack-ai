@@ -841,7 +841,7 @@
   "fonte": "https://it.wikipedia.org/wiki/Probabilità"},
  {"nome": "Media, mediana e moda",
   "chiede": ["differenza tra media mediana e moda", "come si calcola la mediana", "media ponderata formula", "moda in statistica", "frequenza assoluta e relativa", "media aritmetica"],
-  "anche": ["statistica seconda media", "numeri pari di dati mediana", "media dei voti dell'università con i crediti", "frequenza percentuale", "scarto quadratico medio", "ordinare i dati", "campo di variazione", "istogramma e areogramma", "come faccio la media dei voti", "la mediana che cos'è", "media ponderata all'università"],
+  "anche": ["come si fa la media ponderata", "media ponderata", "statistica seconda media", "numeri pari di dati mediana", "media dei voti dell'università con i crediti", "frequenza percentuale", "scarto quadratico medio", "ordinare i dati", "campo di variazione", "istogramma e areogramma", "come faccio la media dei voti", "la mediana che cos'è", "media ponderata all'università"],
   "sapere": "Media: somma dei valori diviso quanti sono. 4, 6, 6, 7, 12 → 35 : 5 = 7. Mediana: il valore in mezzo dopo averli messi in ordine: 6; se sono in numero pari, la media dei due centrali: 4, 6, 7, 9 → 6,5. Moda: il valore che compare più volte: 6; possono essercene più di una, o nessuna. Media ponderata: ogni valore per il suo peso, si somma e si divide per la somma dei pesi: 28 con 12 crediti e 24 con 6 → (336 + 144) : 18 = 26,7. Frequenza relativa: volte : totale; × 100 dà la percentuale. Scarto quadratico medio: quanto i dati sono lontani dalla media.",
   "mai": "La mediana si cerca sui dati messi in ordine, non come sono scritti. E un valore molto alto sposta la media, ma non la mediana.",
   "fonte": "https://it.wikipedia.org/wiki/Mediana_(statistica)"},
@@ -1444,5 +1444,10 @@
   "chiede": ["come si fanno le divisioni in colonna", "come si fa una divisione a due cifre", "spiegare le divisioni a un bambino", "prova della divisione"],
   "anche": ["divisione con il resto come si fa", "divisioni a due cifre spiegate", "come si controlla una divisione", "divisione con la virgola nel divisore"],
   "sapere": "Si va da sinistra, una cifra alla volta: dividere, moltiplicare, sottrarre, abbassare la cifra dopo. 847 : 6. Il 6 nell'8 sta 1 volta, resto 2. Abbasso il 4: 24; il 6 ci sta 4 volte, resto 0. Abbasso il 7: ci sta 1 volta, resto 1. Fa 141 con resto 1. Prova: 141 × 6 + 1 = 847. Con due cifre, 975 : 25: il 9 è troppo piccolo, prendo 97; per indovinare guardo 9 : 2, provo 4 (100, troppo), quindi 3 (75), resto 22; abbasso il 5: 225, ci sta 9 volte. Fa 39. Se abbassando una cifra il divisore non ci sta, si scrive 0. Virgola nel divisore: si moltiplicano tutti e due per 10 o 100.",
-  "fonte": "https://it.wikipedia.org/wiki/Divisione_(matematica)"}
+  "fonte": "https://it.wikipedia.org/wiki/Divisione_(matematica)"},
+ {"nome": "Imparare l'inglese: da dove partire e quanto ci vuole",
+  "chiede": ["come imparare l'inglese velocemente", "quanto ci vuole per imparare l'inglese", "imparare l'inglese da soli", "come migliorare l'inglese parlato"],
+  "anche": ["imparare l'inglese in tre mesi", "app per imparare l'inglese", "imparare l'inglese da adulto", "capisco l'inglese ma non lo parlo"],
+  "sapere": "Conta farlo tutti i giorni: mezz'ora al giorno vale più di tre ore la domenica. Un programma: 10 minuti di parole nuove dentro frasi, ripassate il giorno dopo e la settimana dopo; 10 di ascolto facile, prima coi sottotitoli in inglese poi senza; 10 parlando ad alta voce, anche da soli, ripetendo quello che si sente. Parlare da subito, anche sbagliando. Secondo Cambridge, da zero al B2 servono circa 500-600 ore di studio guidato, al C1 700-800. In tre mesi si può imparare a cavarsela in viaggio, non a parlare bene. Scegliere uno scopo (lavoro, viaggio, esame) e studiare le frasi di quello.",
+  "fonte": "https://support.cambridgeenglish.org/hc/it/articles/202838506-Ore-di-apprendimento-guidato"}
 ]

@@ -927,5 +927,11 @@
   "chiede": ["come si parcheggia a s", "come si fa il parcheggio a s", "parcheggiare tra due macchine", "parcheggio parallelo in retromarcia"],
   "anche": ["non so fare il parcheggio a s", "parcheggio a s esame patente", "parcheggio in fila lungo il marciapiede"],
   "sapere": "Serve un posto lungo più o meno un'auto e mezza. 1) Freccia, e affiancarsi all'auto davanti al posto, paralleli, a circa mezzo metro, coi paraurti dietro allineati. 2) Guardare tutto intorno, retromarcia pianissimo e volante tutto verso il marciapiede. 3) Quando l'auto è in diagonale e il muso supera l'auto davanti, volante tutto dall'altra parte. 4) Fermarsi quando si è paralleli al marciapiede, raddrizzare le ruote e mettersi al centro. Se la ruota tocca il marciapiede si è entrati troppo: uscire e rifare. Si impara in un piazzale con due scatoloni.",
-  "fonte": "https://motori.quotidiano.net/comefare/come-fare-parcheggio-a-s.htm"}
+  "fonte": "https://motori.quotidiano.net/comefare/come-fare-parcheggio-a-s.htm"},
+ {"nome": "Scegliere l'assicurazione dell'auto",
+  "chiede": ["quale assicurazione auto scegliere", "come risparmiare sull'assicurazione auto", "confrontare le assicurazioni auto", "quali garanzie mettere nell'assicurazione auto"],
+  "anche": ["miglior assicurazione auto", "assicurazione auto conviene online o agenzia", "cosa guardare nel preventivo dell'assicurazione", "conviene la scatola nera"],
+  "sapere": "Si confrontano almeno tre preventivi uguali in tutto il resto. Il Preventivatore pubblico dell'IVASS è gratuito, non prende commissioni e mostra le compagnie che operano in Italia. Da guardare: massimale (quanto paga al massimo; il minimo di legge costa poco meno di uno più alto), franchigia e scoperto (quello che resta a voi), chi può guidare, casi in cui la compagnia chiede i soldi indietro (rivalsa). Furto e incendio hanno senso se l'auto vale ancora; utili spesso assistenza e infortuni del conducente. La scatola nera dà uno sconto in cambio dei dati di guida.",
+  "mai": "Comprare una polizza scontatissima proposta via WhatsApp o pagare su una carta ricaricabile: prima controllare la compagnia sul sito dell'IVASS.",
+  "fonte": "https://www.sicurauto.it/guide-utili/assicurazioni/preventivo-assicurazione-auto-le-cose-fondamentali-da-controllare"}
 ]

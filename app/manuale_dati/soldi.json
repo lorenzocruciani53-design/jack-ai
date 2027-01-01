@@ -1055,5 +1055,11 @@
   "chiede": ["cos'è lo spread", "cosa vuol dire spread", "perché si parla di spread btp bund", "lo spread sale cosa succede"],
   "anche": ["spread spiegato semplice", "spread btp bund significato", "lo spread influenza il mutuo"],
   "sapere": "È la differenza fra l'interesse che paga lo Stato italiano per farsi prestare soldi a 10 anni (BTP) e quello che paga la Germania (Bund). Si misura in punti: 100 punti sono l'1%. Esempio: BTP al 2,8% e Bund all'1,4%, spread 140. Se sale, chi presta all'Italia vede più rischio e vuole di più: col tempo lo Stato spende di più in interessi, e anche i prestiti a famiglie e imprese possono costare di più. I BTP già comprati scendono di prezzo, ma alla scadenza sono rimborsati per intero. Nel mutuo «spread» è un'altra cosa: il guadagno della banca, scritto nel contratto, che non cambia.",
-  "fonte": "https://www.borsaitaliana.it/notizie/sotto-la-lente/spread-titoli-di-stato159.htm"}
+  "fonte": "https://www.borsaitaliana.it/notizie/sotto-la-lente/spread-titoli-di-stato159.htm"},
+ {"nome": "Aiuti e bonus per chi ha figli nel 2027: l'elenco",
+  "chiede": ["che bonus ci sono per chi ha figli", "quali aiuti ci sono per le famiglie con figli", "bonus famiglia 2027", "a cosa ho diritto con due figli"],
+  "anche": ["elenco bonus figli", "bonus per i figli 2027", "aiuti per chi ha un bambino piccolo", "che agevolazioni ci sono per i figli"],
+  "sapere": "Assegno unico: ogni mese per ogni figlio fino a 21 anni, quanto dipende dall'ISEE; gli importi 2027 li pubblica l'INPS. Bonus nuovi nati: 1.000 euro una volta, ISEE fino a 40.000, da chiedere entro 120 giorni. Bonus nido: fino a 3.600 euro l'anno sulla retta, fino ai 3 anni. Mamme che lavorano con almeno 2 figli: dal 2027 100 euro al mese, con limiti di età dei figli e di reddito. Nati dal 2027: 100 euro l'anno dallo Stato in un risparmio a loro nome. Nella dichiarazione dei redditi: spese mediche, scuola, sport. Si chiedono all'INPS, da soli con SPID o CIE o gratis al patronato.",
+  "fonte": "https://centrofiscale.com/bonus-figli-2027-manovra-famiglie/",
+  "fino": "2027-12-31"}
 ]

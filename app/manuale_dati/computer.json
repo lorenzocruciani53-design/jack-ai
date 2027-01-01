@@ -824,5 +824,20 @@
   "anche": ["intelligenza artificiale spiegata semplice", "come fa un'intelligenza artificiale a rispondere", "posso fidarmi dell'intelligenza artificiale"],
   "sapere": "Sono programmi che imparano da moltissimi esempi invece di seguire regole scritte una per una: riconoscono foto e voci, traducono, consigliano film. Quelli che scrivono, come me, hanno imparato da tantissimi testi a continuare un discorso in modo sensato: non pensano come una persona e non «sanno» se una cosa è vera. Per questo possono sbagliare con tono sicuro, soprattutto su numeri, citazioni e fatti recenti. Ottimi per bozze, idee, riassunti. Per salute, soldi e legge la risposta si controlla su una fonte o con un professionista. Cambia soprattutto singoli compiti, meno interi mestieri.",
   "mai": "Non scriverci password, codici o dati privati di altre persone.",
-  "fonte": "https://it.wikipedia.org/wiki/Intelligenza_artificiale"}
+  "fonte": "https://it.wikipedia.org/wiki/Intelligenza_artificiale"},
+ {"nome": "Creare un indirizzo Gmail",
+  "chiede": ["come si crea un account gmail", "come si fa un indirizzo email", "aprire una casella di posta nuova", "fare una mail per mio nonno"],
+  "anche": ["creare una email", "creare un account google", "come si apre una mail gmail", "voglio una seconda mail"],
+  "sapere": "È gratis. Si va su accounts.google.com e si preme «Crea un account», poi uso personale: nome, data di nascita, indirizzo scelto (se è già preso si aggiungono punti, lettere o numeri), password. A volte Google chiede un numero di telefono per verifica. Conviene un indirizzo serio, con nome e cognome, e una password lunga mai usata altrove. Subito dopo si aggiungono telefono ed email di recupero: senza, chi dimentica la password rischia di perdere tutto. In Italia servono almeno 14 anni; per i più piccoli lo crea un genitore con Family Link.",
+  "fonte": "https://support.google.com/mail/answer/56256?hl=it"},
+ {"nome": "Come funziona internet, spiegato semplice",
+  "chiede": ["come funziona internet", "cos'è un indirizzo ip", "cos'è il dns", "cosa fa il router"],
+  "anche": ["spiegami internet come a un bambino", "chi ha inventato internet e come funziona", "differenza tra internet e web", "come arrivano i dati sul telefono"],
+  "sapere": "Internet è una rete di reti: milioni di apparecchi collegati da cavi, anche sotto il mare, e antenne. Ogni apparecchio collegato ha un indirizzo in numeri, l'IP, come un numero di casa. Quando si apre un sito, il DNS fa da rubrica: dal nome trova l'indirizzo. Poi la richiesta parte divisa in pacchetti; i router, come vigili agli incroci, li mandano avanti tappa per tappa, anche per strade diverse, e all'arrivo si rimettono in ordine. Il web sono le pagine che si guardano col browser: è solo una delle cose che viaggiano su internet, come le email e le videochiamate.",
+  "fonte": "https://www.cloudflare.com/it-it/learning/network-layer/how-does-the-internet-work/"},
+ {"nome": "Collegare una stampante al computer o al Wi-Fi",
+  "chiede": ["come si collega una stampante", "collegare la stampante al wifi", "installare la stampante su windows 11", "il pc non trova la stampante"],
+  "anche": ["aggiungere una stampante", "stampante nuova come si installa", "collegare la stampante al telefono", "stampante col cavo usb come si installa"],
+  "sapere": "Prima la stampante va messa sullo stesso Wi-Fi del computer: dal suo schermo, menu Rete o Wi-Fi; se non ha schermo, con l'app della marca. Poi su Windows 11: Start, Impostazioni, Bluetooth e dispositivi, Stampanti e scanner, Aggiungi dispositivo; quando compare si sceglie e si stampa una pagina di prova. Col cavo USB si attacca e di solito Windows fa da solo. Su Mac: Impostazioni di Sistema, Stampanti e scanner, Aggiungi. Se non la trova: spegnere e riaccendere stampante e router, controllare che la rete sia la stessa (non quella degli ospiti), scaricare il programma dal sito della marca.",
+  "fonte": "https://www.smartworld.it/guide/come-configurare-stampante-windows-11.html"}
 ]

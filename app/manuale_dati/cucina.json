@@ -516,7 +516,7 @@
   "fonte": "https://ricette.giallozafferano.it/Maionese.html"},
  {"nome": "Brodo di carne e vegetale: dosi, ore, dado",
   "chiede": ["brodo di carne quante ore", "brodo di pollo dosi", "brodo vegetale veloce", "quanta acqua per il brodo", "sgrassare il brodo", "dado al posto del brodo", "brodo quanto dura in frigo"],
-  "anche": ["ossa e muscolo per il fondo, quante ore", "levare il grasso in superficie dal consommé", "sedano carota e cipolla in pentolone, proporzioni", "il cubetto Star sostituisce quello fatto?", "per i cappelletti preparo il liquido, dosi", "la schiuma grigia va tolta?", "posso tenerlo tre giorni o lo congelo", "minestrina col liquido di gallina, rapporto"],
+  "anche": ["come si fa il brodo", "ossa e muscolo per il fondo, quante ore", "levare il grasso in superficie dal consommé", "sedano carota e cipolla in pentolone, proporzioni", "il cubetto Star sostituisce quello fatto?", "per i cappelletti preparo il liquido, dosi", "la schiuma grigia va tolta?", "posso tenerlo tre giorni o lo congelo", "minestrina col liquido di gallina, rapporto"],
   "sapere": "Carne: 1-1,3 kg fra polpa e ossa, 4 litri d'acqua fredda, sedano, 2 carote, cipolla; 3 ore a bollore leggerissimo, togliendo la schiuma. Per il brodo si parte da acqua fredda; per un bollito saporito da acqua bollente. Vegetale: 1 kg di verdure in 2 litri, un'ora. Il sale alla fine. Per sgrassarlo si raffredda e si toglie lo strato duro in superficie. Il dado è soprattutto sale: si usa la dose della confezione e non si sala altro. Caldo va raffreddato in contenitori bassi: in frigo 3 giorni, poi freezer.",
   "fonte": "https://ricette.giallozafferano.it/Brodo-di-carne.html"},
  {"nome": "Polpette al sugo: dosi, e se si rompono",
@@ -1153,5 +1153,10 @@
   "chiede": ["uovo in camicia quanti minuti", "uova strapazzate cremose", "l'uovo in camicia si disfa nell'acqua", "uova strapazzate secche e gommose", "aceto nell'acqua per le uova"],
   "anche": ["poché con il tuorlo che cola", "colazione salata all'inglese", "il bianco si sparge tutto nel pentolino", "latte o panna nelle uova strapazzate"],
   "sapere": "In camicia: acqua che sobbolle appena, da un cucchiaino a un cucchiaio di aceto per litro, uovo freschissimo rotto prima in una tazzina e fatto scivolare dentro. 2-3 minuti per il tuorlo liquido, 4 per uno più sodo; si scola su carta. L'aceto aiuta il bianco a rapprendersi. Strapazzate: fuoco basso, si mescola di continuo e si tolgono quando sono ancora un po' morbide, perché finiscono di cuocere da sole. Un goccio di latte o panna le rende più cremose, il sale alla fine. Per bambini piccoli, donne incinte, anziani e malati le uova si cuociono fino a farle rapprendere del tutto.",
-  "fonte": "https://tg24.sky.it/lifestyle/ricette/ricetta-uovo-camicia"}
+  "fonte": "https://tg24.sky.it/lifestyle/ricette/ricetta-uovo-camicia"},
+ {"nome": "Sbucciare l'aglio in fretta",
+  "chiede": ["come si sbuccia l'aglio", "come si sbuccia l'aglio velocemente", "sbucciare tanti spicchi d'aglio insieme", "togliere l'odore di aglio dalle mani"],
+  "anche": ["pelare l'aglio", "trucco per sbucciare l'aglio", "aglio nel barattolo", "la buccia dell'aglio non si stacca"],
+  "sapere": "Pochi spicchi: si appoggia sopra il lato piatto di un coltello largo, si dà un colpo secco col palmo e la buccia si stacca da sola; lo spicchio schiacciato dà anche più sapore. Se deve restare intero si taglia il fondo e si preme appena. Tanti spicchi: si separano, si chiudono in un barattolo di vetro e si agita forte per circa 30 secondi; riesce meglio con l'aglio ben secco. Oppure lasciarli qualche minuto in acqua calda, così la buccia si ammorbidisce. Il germoglio verde al centro si può togliere: è la parte più amara. L'odore sulle mani si riduce strofinandole con sapone o limone.",
+  "fonte": "https://dilei.it/cucina/aglio-trucco-barattolo-per-sbucciarlo/2647464/"}
 ]
