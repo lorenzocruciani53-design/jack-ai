@@ -1,0 +1,159 @@
+"""Elenchi, sequenze e lettere che un'AI a mente sbaglia: «somma 12,50 8,30 e 45», «quante vocali in…», «il più grande tra 0,9 e 0,11», «SOS in codice Morse»,
+«i primi 10 numeri primi», «fammi lo spelling di Rossi» (1/1/2027). Come conti_piccoli.py: solo se la richiesta e' tutta qui; "" se non e' sua."""
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date
+
+from .conti_detti import scritto
+
+_MORSE = dict(zip("abcdefghijklmnopqrstuvwxyz0123456789", (".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --.. "
+                                                           "----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----.").split()))
+_CITTA = dict(zip("abcdefghijklmnopqrstuvwxyz", "Ancona Bologna Como Domodossola Empoli Firenze Genova Hotel Imola Jolly Kappa Livorno Milano Napoli Otranto Palermo Quarto Roma Savona Torino Udine Venezia Whisky Xilofono York Zara".split()))
+_NATO = dict(zip("abcdefghijklmnopqrstuvwxyz", "Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu".split()))
+_CIFRA = r"(?:\d{1,3}(?:\.\d{3})+|\d{1,9})(?:,\d{1,4}|\.\d{1,2})?"
+_SCRIVI = r"(?:scrivi(?:mi)?|fammi|dammi|elenca(?:mi)?|dimmi|conta|genera|voglio|mostrami) (?:l'elenco (?:di|dei|delle|degli) |la lista (?:di|dei|delle|degli) )?"
+
+
+def _num(x: str) -> float:
+    return float(x.replace(".", "").replace(",", ".") if "," in x or re.fullmatch(r"\d{1,3}(?:\.\d{3})+", x) else x)
+
+
+def _senza_accenti(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c)).lower()
+
+
+def _serie(t: str) -> str:
+    come = r"(?:,? (?:separat[ie] da (?:una )?(virgol[ae]|spazi|spazio|trattini)|in (?:fila|colonna|ordine)|uno per riga))?"
+    if m := re.fullmatch(rf"(?i)(?:{_SCRIVI})?(?:tutti )?(?:i )?(?:(numeri pari|numeri dispari|numeri primi|multipli di (\d{{1,4}})|numeri)) (?:da|dal|fra|tra) (\d{{1,5}}) (?:a|al|e) (\d{{1,5}}){come}", t):
+        a, b, chi = int(m[3]), int(m[4]), m[1].lower()
+        if chi.startswith("multipli") and not int(m[2]):
+            return ""
+        passa = {"numeri pari": lambda n: n % 2 == 0, "numeri dispari": lambda n: n % 2, "numeri primi": _primo}.get(chi, (lambda n: n % int(m[2]) == 0) if m[2] else lambda n: True)
+        if abs(a - b) > 20000:
+            return ""
+        quelli = [n for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1)) if passa(n)]
+        riga = bool(re.search(r"(?i)in colonna|uno per riga", t))
+        sep = "\n" if riga else {"v": ", ", "s": " ", "t": " - "}.get((m[5] or "v")[0].lower(), ", ")
+        return f"```testo\n{sep.join(map(str, quelli))}\n```" if 1 < len(quelli) <= 500 else ""
+    if m := re.fullmatch(rf"(?i)(?:{_SCRIVI})?(?:quali sono )?i primi (\d{{1,3}}) numeri (primi|pari|dispari|di fibonacci|della (?:sequenza|successione|serie) di fibonacci)", t):
+        quanti, chi = int(m[1]), m[2].lower()
+        if not 2 <= quanti <= 200 or "fibonacci" in chi and quanti > 60:
+            return ""
+        if "fibonacci" in chi:
+            return f"**{', '.join(map(str, _fibonacci(quanti=quanti)))}**."
+        quelli, n = [], 1
+        while len(quelli) < quanti:
+            n += 1
+            if _primo(n) if chi == "primi" else n % 2 == (chi == "dispari") and n > 1:
+                quelli.append(n)
+        if chi == "dispari":
+            quelli = [2 * k + 1 for k in range(quanti)]
+        return f"**{', '.join(map(str, quelli))}**."
+    if m := re.fullmatch(rf"(?i)(?:{_SCRIVI})?(?:la )?(?:sequenza|successione|serie|numeri) di fibonacci (?:fino a|minori di|entro) (\d{{1,9}})", t):
+        return f"**{', '.join(map(str, _fibonacci(massimo=int(m[1]))))}**." if int(m[1]) >= 3 else ""
+    if m := re.fullmatch(r"(?i)(?:fai |fammi )?(?:un |il )?(?:conta|conto|contare) alla rovescia (?:da|partendo da) (\d{1,3})(?: a (?:0|zero|1|uno))?", t):
+        fine = 1 if re.search(r"(?i) a (?:1|uno)$", t) else 0
+        return ", ".join(map(str, range(int(m[1]), fine - 1, -1))) + "." if 2 <= int(m[1]) <= 200 else ""
+    if m := re.fullmatch(rf"(?i)(?:{_SCRIVI})?(?:la )?(?:(?:tabella|elenco|lista) (?:delle |di )?)?(?:le )?potenze (?:di|del) (\d{{1,3}}) fino a (?:(\d{{1,12}})|(?:alla |a )?(\d{{1,2}})[aª])", t):
+        base, tetto, esponente = int(m[1]), int(m[2]) if m[2] else None, int(m[3]) if m[3] else 60
+        righe = [(k, base ** k) for k in range(esponente + 1)] if base > 1 else []
+        righe = [(k, v) for k, v in righe if tetto is None or v <= tetto]
+        return "| Potenza | Valore |\n|---|---|\n" + "\n".join(f"| {base}^{k} | {v} |" for k, v in righe) if len(righe) > 1 else ""
+    if re.fullmatch(rf"(?i)(?:{_SCRIVI})?(?:l')?alfabeto (?:al contrario|a rovescio|dalla z alla a)", t):
+        return "**Z, V, U, T, S, R, Q, P, O, N, M, L, I, H, G, F, E, D, C, B, A**.\n\nCon le straniere: Z, Y, X, W, V, U, T, S, R, Q, P, O, N, M, L, K, J, I, H, G, F, E, D, C, B, A."
+    return ""
+
+
+def _primo(n: int) -> bool:
+    return n > 1 and all(n % k for k in range(2, int(n ** .5) + 1))
+
+
+def _fibonacci(quanti: int = 0, massimo: int = 0) -> list[int]:
+    a, b, fuori = 0, 1, []
+    while (len(fuori) < quanti) if quanti else a <= massimo:
+        fuori.append(a)
+        a, b = b, a + b
+    return fuori
+
+
+def _numeri_in_fila(t: str) -> str:
+    if m := re.fullmatch(rf"(?i)(?:somma(?:mi)?|fai la somma di|fammi la somma di|(?:quanto fa )?la somma di|totale di|addiziona)(?: (?:questi|questi numeri|i numeri|questi importi|queste cifre))?\s*:?\s*((?:€ ?)?{_CIFRA}(?: ?(?:€|euro))?(?:(?:\s*[;+\n]\s*|,\s+|\s+e\s+|\s+)(?:€ ?)?{_CIFRA}(?: ?(?:€|euro))?){{2,80}})", t):
+        numeri = re.findall(_CIFRA, m[1])
+        if any("." in x and "," not in x and not re.fullmatch(r"\d{1,3}(?:\.\d{3})+", x) for x in numeri) and any("," in x for x in numeri):
+            return ""   # «12.50, 8,30»: la virgola divide o fa i decimali?
+        v = [_num(x) for x in numeri]
+        soldi = bool(re.search(r"(?i)€|euro", m[1]))
+        totale = scritto(round(sum(v), 4))
+        if soldi and re.search(r",\d$", totale):
+            totale += "0"
+        return f"Fa **{totale}{' €' if soldi else ''}** ({len(v)} numeri)."
+    if m := re.fullmatch(rf"(?i)(?:qual è|quale è|chi è|è) (?:il )?(?:numero )?(più grande|maggiore|più piccolo|minore)(?: numero)? (?:(?:tra|fra) )?({_CIFRA}) (?:e|o) ({_CIFRA})", t):
+        a, b = _num(m[2]), _num(m[3])
+        if a == b:
+            return f"Sono uguali: {m[2]} e {m[3]} valgono lo stesso."
+        grande = m[1].lower() in ("più grande", "maggiore")
+        vince, perde = (m[2], m[3]) if (a > b) == grande else (m[3], m[2])
+        lunghi = max(len(x.split(",")[1]) if "," in x else 0 for x in (m[2], m[3]))
+        perche = ""
+        if lunghi and len({len(x.split(",")[1]) if "," in x else 0 for x in (m[2], m[3])}) > 1:
+            pari = lambda x: (x if "," in x else x + ",").ljust(len(x.split(",")[0]) + 1 + lunghi, "0")
+            perche = f" Con lo stesso numero di cifre si vede bene: {pari(vince)} e {pari(perde)}."
+        return f"**{vince}** è {m[1].lower()} di {perde}.{perche}"
+    return ""
+
+
+_DATA = r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})"
+
+
+def _date_in_ordine(t: str) -> str:
+    m = re.fullmatch(rf"(?i)(?:metti(?:mi)?|ordina(?:mi)?|riordina) (?:queste date )?(?:in ordine (?:di data|cronologico)|(?:per|di) data|queste date|cronologicamente)(?:,? (dalla più recente|dalla più nuova|dalla più vecchia|dalla prima))?\s*:?\s*({_DATA.replace('(', '(?:')}(?:\s*(?:,|;|\n| e |\s)\s*{_DATA.replace('(', '(?:')}){{1,80}})", t)
+    if not m:
+        return ""
+    try:
+        quelle = [(date(int(a) + (2000 if len(a) == 2 else 0), int(mm), int(g)), x[0]) for x in re.finditer(_DATA, m[2]) for g, mm, a in (x.groups(),)]
+    except ValueError:
+        return ""
+    quelle.sort(key=lambda x: x[0], reverse=bool(m[1] and re.search("(?i)recente|nuova", m[1])))
+    return "```testo\n" + "\n".join(x for _, x in quelle) + "\n```"
+
+
+def _lettere(t: str) -> str:
+    if m := (re.fullmatch(r"(?i)(?:scrivi(?:mi)?|traduci|metti|come si (?:scrive|dice)|dimmi)? ?[«\"“']?(.{1,120}?)[»\"”']? in (?:codice |alfabeto )?morse", t) or re.fullmatch(r"(?i)(?:il )?codice morse (?:di|per|della parola) [«\"“']?(.{1,120}?)[»\"”']?", t)):
+        parole = _senza_accenti(m[1]).split()
+        if not parole or not all(c in _MORSE or c in ",.!?'" for p in parole for c in p) or re.search(r"(?i)\b(?:come|cosa|perche|quest[oae]|frase|testo|una lettera|un messaggio|una parola|qualcosa)\b", m[1]):
+            return ""
+        return f"```testo\n{' / '.join(' '.join(_MORSE[c] for c in p if c in _MORSE) for p in parole)}\n```\nLa barra divide le parole." if len(parole) > 1 else f"```testo\n{' '.join(_MORSE[c] for c in parole[0] if c in _MORSE)}\n```"
+    if m := re.fullmatch(r"(?i)(?:(?:fammi|fai|dammi|dimmi) )?(?:lo spelling|spelling|l'alfabeto telefonico|alfabeto telefonico) (?:di|per|del cognome|della parola|del nome) [«\"“']?([a-zàèéìòù' ]{2,40}?)[»\"”']?(?: (?:con le città|(?:in |per l')?(inglese|internazionale|nato)))?", t):
+        tavola = _NATO if m[2] else _CITTA
+        return "\n\n".join(", ".join(f"**{c.upper()}** come {tavola[c]}" for c in p if c in tavola) for p in re.sub(r"[']", " ", _senza_accenti(m[1])).split()) + "."
+    if m := re.fullmatch(r"(?i)quant[ei] (vocali|consonanti)(?: e quante (vocali|consonanti))? (?:(?:ci sono|ha|contiene|si trovano)(?= )|(?=in |nella ))(?: ?in(?= )| ?nella parola| nella frase| la parola| la frase)?\s*:?\s*[«\"“']?(.{2,300}?)[»\"”']?", t):
+        if re.fullmatch(r"(?i)(?:l'|in |nell')?(?:alfabeto|italiano|inglese)(?: italiano| inglese)?", m[3]):
+            return ""
+        lettere = [c for c in _senza_accenti(m[3]) if c.isalpha()]
+        vocali = [c for c in lettere if c in "aeiou"]
+        conto = {"vocali": len(vocali), "consonanti": len(lettere) - len(vocali)}
+        if m[2] and m[2].lower() != m[1].lower():
+            return f"**{conto['vocali']} vocali** e **{conto['consonanti']} consonanti**."
+        quali = vocali if m[1].lower() == "vocali" else [c for c in lettere if c not in "aeiou"]
+        return f"**{len(quali)}**" + (f": {'-'.join(quali)}." if 0 < len(quali) <= 30 else ".")
+    if m := re.fullmatch(r"(?is)(?:togli|elimina|leva|rimuovi) (?:gli )?spazi (?:doppi|in più|di troppo)(?: da(?: questo testo)?)?\s*:\s*(.{2,4000})", t):
+        testo = "\n".join(re.sub(r"[ \t]+", " ", r).strip() for r in m[1].split("\n"))
+        return f"```testo\n{testo}\n```" if "```" not in testo else ""
+    return ""
+
+
+def risposta(testo) -> str:
+    """La risposta pronta, o "" se non e' una di queste, tutta intera."""
+    if not isinstance(testo, str) or not 5 <= len(testo) <= 4000 or "```" in testo:
+        return ""
+    t = testo.replace("’", "'").strip().rstrip(" ?.!,")
+    t = re.sub(r"(?i)\A(?:(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi|puoi|sai) ){0,4}", "", t) if re.match(r"(?i)(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi|puoi|sai) ", t) and not re.search(r"(?i)\bmorse\b", t) else t
+    t = re.sub(r"(?i),? (?:per favore|grazie)\Z", "", t).rstrip(" ?.!,")
+    if r := _lettere(t):
+        return r
+    if len(t) > 1500:
+        return ""
+    t = re.sub(r"[ \t]+", " ", t)
+    return _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)
