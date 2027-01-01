@@ -815,7 +815,7 @@ def _id(voce: dict):
 
 
 _DI_JACK = ("crea", "riscrivi", "modifica", "elimina")
-_DAI_COMANDI = ("nato", "cambiato", "sparito")     # vedi DaUnComando: di questi una copia di prima non c'e'
+_DAI_COMANDI = ("nato", "cambiato", "sparito")     # vedi DaUnComando: di questi una copia di prima non c'e', tranne dei dati («salvata»)
 _NUOVI = ("crea", "nato")
 
 
@@ -837,7 +837,7 @@ def _ancora_valide(voci: list[dict]) -> list[dict]:
 
 def _toccato_dopo(radice: Path, p: Path, voci: list[dict], valide: list[dict], mia: dict, chi: insieme.Chi) -> str:
     """Chi altro ha cambiato il file dopo quell'azione: tornare indietro cancellerebbe anche quello. "" = nessuno."""
-    dopo = [v for v in valide[valide.index(mia) + 1:] if v.get("chat") != chi.chat or v["azione"] in _DAI_COMANDI]
+    dopo = [v for v in valide[valide.index(mia) + 1:] if v.get("chat") != chi.chat or v["azione"] in _DAI_COMANDI and not v.get("salvata")]
     if dopo:
         return f"{_di_chi(dopo[-1], chi)}, {insieme.quanto_fa(dopo[-1]['t'])}"
     if voci[-1].get("segno") is not None and p.is_file() and (adesso := _segno_di(p)) != voci[-1]["segno"]:
@@ -848,10 +848,11 @@ def _toccato_dopo(radice: Path, p: Path, voci: list[dict], valide: list[dict], m
     return ""
 
 
-def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forza: bool = False) -> dict:
+def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forza: bool = False, da_secondi: int = 0) -> dict:
     """Toglie l'ultima modifica di Jack a un file (anche un file eliminato: lo rimette; se era averlo creato, lo toglie
     spostandolo tra le copie). Richiamato, torna indietro ancora di una. Con «chi», l'ultima fatta da quella chat: se dopo
-    ci ha lavorato qualcun altro non si tocca niente, a meno di forza."""
+    ci ha lavorato qualcun altro non si tocca niente, a meno di forza.
+    da_secondi: i comandi lanciati uno dopo l'altro da allora si annullano insieme (le prove di un programma)."""
     p = risolvi(radice, percorso, deve_esistere=False)
     rel = _relativo(radice, p)
     with _lucchetto(p):
@@ -860,11 +861,16 @@ def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forz
         if not valide:
             raise ErrorePC(f"Non c'e' altro da annullare in {rel}." if voci else
                            f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
-        di_jack = [v for v in valide if v["azione"] in _DI_JACK]
+        di_jack = [v for v in valide if v["azione"] in _DI_JACK or v.get("salvata")]
         if not di_jack:
             raise ErrorePC(f"{rel} l'ha cambiato un comando, e una copia di prima non c'e': rimettilo a posto con un altro comando.")
         mie = [v for v in di_jack if chi and v.get("chat") == chi.chat]
         ultima = mie[-1] if mie else di_jack[-1]
+        if ultima.get("salvata") and da_secondi:
+            for v in reversed(valide[:valide.index(ultima)]):
+                if not v.get("salvata") or v.get("chat") != ultima.get("chat") or float(v["t"]) < time.time() - da_secondi:
+                    break
+                ultima = v
         if chi and not forza and (altro := _toccato_dopo(radice, p, voci, valide, ultima, chi)):
             raise ErrorePC(f"Non ho annullato niente: {rel} l'ha cambiato anche {altro}, e tornare indietro cancellerebbe "
                            "anche quelle modifiche. Leggi il file e togli solo le righe giuste con modifica_file; oppure, "
@@ -882,8 +888,8 @@ def _torna(radice: Path, p: Path, rel: str, voce: dict, tolte: list, chi: insiem
     if voce["azione"] in _NUOVI:
         copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
     else:
-        copia = Path(voce.get("copia") or "")
-        if not voce.get("copia") or not copia.exists():
+        copia = Path(voce.get("copia") or voce.get("salvata") or "")
+        if not (voce.get("copia") or voce.get("salvata")) or not copia.exists():
             raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
         copia_corrente = _copia(radice, p) if p.is_file() else None
         if copia.is_dir():  # una cartella eliminata
@@ -1111,6 +1117,10 @@ TEMPO_FOTO = 0.7         # secondi: un comando non deve partire in ritardo
 RIPROVA_FOTO = 120       # secondi prima di riguardare una cartella che era troppo grande
 MAX_DAI_COMANDI = 100    # file che si segnano di un comando solo
 DURA_POCO = TEMPO_COMANDO + 20   # oltre e' un programma che resta acceso: quello che scrive (un database, un diario) non e' il lavoro della sessione
+# Dei dati invece si tiene una copia, perche' un programma si prova: «rientro SC02» ha fatto rientrare davvero un paio di sci ancora fuori (1/1/2027).
+_DATI = frozenset((".csv", ".tsv", ".txt", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".ini", ".cfg", ".toml", ".md", ".dat", ".db", ".sqlite", ".sqlite3", ".xlsx", ".xlsm", ".ods", ".docx", ".odt"))
+UNO_DEI_DATI, TUTTI_I_DATI, QUANTI_DATI = 1_000_000, 8_000_000, 80   # byte, byte, file
+_NON_E_QUI = 0x441000   # OneDrive: il file sta online, e leggerlo lo scaricherebbe
 _GUARDANO: list["DaUnComando"] = []
 _CHI_GUARDA = threading.Lock()
 _IMMENSE: dict[str, float] = {}      # cartelle con troppi file, e quando si e' visto
@@ -1141,7 +1151,7 @@ class DaUnComando:
 
     def __init__(self, radice: Path, testo: str, chi: insieme.Chi | None) -> None:
         from . import permessi_code
-        self.radice, self.chi, self.inizio, self.prima, self.mescolato = radice, chi, time.time(), None, False
+        self.radice, self.chi, self.inizio, self.prima, self.mescolato, self.dati, self.salvati = radice, chi, time.time(), None, False, {}, []
         self.sessione = chi.chat.removeprefix(insieme.EDITOR) if chi else ""
         self.legge = permessi_code.rischio_comando(testo) == "lettura"
         if self.legge:
@@ -1154,6 +1164,34 @@ class DaUnComando:
             _GUARDANO.append(self)
         if time.time() - _IMMENSE.get(_nome(radice), 0) > RIPROVA_FOTO:
             self.prima = _foto(radice)
+            self._tieni_i_dati()
+
+    def _tieni_i_dati(self) -> None:
+        resta = TUTTI_I_DATI
+        for p, (peso, _quando) in sorted((self.prima or {}).items(), key=lambda x: (x[0].count(os.sep), x[0])):
+            if os.path.splitext(p)[1].lower() not in _DATI or not 0 < peso <= min(UNO_DEI_DATI, resta):
+                continue
+            with contextlib.suppress(OSError):
+                if getattr(os.stat(p), "st_file_attributes", 0) & _NON_E_QUI:
+                    continue
+                self.dati[p] = Path(p).read_bytes()
+                resta -= peso
+            if len(self.dati) >= QUANTI_DATI:
+                break
+
+    def _salva(self, p: str, rel: str) -> str:
+        """Com'era prima del comando, tra le copie di Jack. "" = non si e' tenuto, o e' rimasto uguale (riscritto identico)."""
+        dati = self.dati.get(p)
+        try:
+            if dati is None or os.path.exists(p) and Path(p).read_bytes() == dati:
+                return ""
+            dove = _cartella_copie(self.radice) / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}" / rel
+            dove.parent.mkdir(parents=True, exist_ok=True)
+            dove.write_bytes(dati)
+        except OSError:
+            return ""
+        self.salvati.append(rel)
+        return str(dove)
 
     def fine(self, segna: bool = True) -> list[list[str]] | None:
         """[[percorso, «nato» | «cambiato» | «sparito»]] di quelli segnati (di uno che ha cambiato nome, in fondo, quello nuovo); None = non si sa.
@@ -1200,7 +1238,8 @@ class DaUnComando:
                         nomi[era] = {"ora": rel}
                 for p, rel, segno in nuovi:
                     come = "nato" if p not in prima else "cambiato" if p in dopo else "sparito"
-                    _annota(self.radice, rel, None, come, self.chi, segno, [], **nomi[rel])
+                    salvata = self._salva(p, rel) if come != "nato" and not nomi[rel] else ""
+                    _annota(self.radice, rel, None, come, self.chi, segno, [], **nomi[rel], **({"salvata": salvata} if salvata else {}))
                     fatti.append([rel, come, *([nomi[rel]["ora"]] if nomi[rel].get("ora") else [])])
                 return fatti
         _annota(self.radice, "", None, "comando", self.chi, None, [])  # nell'elenco si dice che puo' mancarne qualcuno
@@ -1792,7 +1831,7 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
         if azione == "elimina":
             return {"ok": True, **elimina(radice, percorso, chi)}
         if azione == "ripristina":
-            return {"ok": True, **ripristina(radice, percorso, chi, bool(a.get("forza")))}
+            return {"ok": True, **ripristina(radice, percorso, chi, bool(a.get("forza")), int(a.get("da_secondi") or 0))}
         if azione == "grezzo":
             return {"ok": True, **grezzo(radice, percorso, str(a.get("vista") or ""))}
         if azione == "modifiche":
@@ -1812,7 +1851,7 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
             except BaseException:
                 cambia.fine(False)
                 raise
-            return {"ok": True, "testo": testo, "cambiati": cambia.fine()}
+            return {"ok": True, "testo": testo, "cambiati": cambia.fine(), "salvati": cambia.salvati}
         if azione == "avvia":
             return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""), bool(a.get("git_ok")))}
         if azione == "voci":

@@ -180,6 +180,8 @@ from . import mai_aperti  # «quelli scaduti spostali»: contano tutti i prevent
 from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura di un file: passa dalle sue guardie
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
+from . import prova_sui_dati  # un programma provato sui dati veri: finite le prove tornano com'erano
+from . import lavoro_codice  # «metti il titolo in rosso», con una pagina aperta: si lavora sui file, non sullo schermo
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import accenti_rotti  # «giŕ scaduto», «al piů presto»: gli accenti che un'AI scrive storti, prima che finiscano in un documento
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
@@ -285,7 +287,7 @@ from .richieste_leggere import (  # noqa: F401
     _SOMIGLIANZA_MINIMA, _STRUMENTI_LAVORI, _TITOLI_DA_TENERE, _TROPPO_PER_RISERVE, _accorcia_per_riserve,
     _alleggerisci, _argomenti_leggibili, _azioni_riuscite, _istruzioni_per_riserve, _json_argomenti, _nome_del_passo,
     _radici_brevi, _senza_la_forma, _strumenti_del_quaderno, _strumenti_per_riserve, _testo_utente,
-    in_jack_code, richiesta_per_riserve,
+    in_jack_code, per_il_codice, richiesta_per_riserve,
 )
 from .verita import (  # noqa: F401
     _ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_PROMESSE, _ANCORA_SENZA_FARE, _ANCORA_UN_SI, _ANNUNCIA_E_SI_FERMA,
@@ -1944,6 +1946,7 @@ def _attesa_posto() -> float | None:
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
 # La richiesta e' un lavoro da fare coi programmi del computer (lavoro_pc.py): {"finestre": quelle gia' aperte, "cartella_sua": bool}. None = no.
 _LAVORO_PC: contextvars.ContextVar = contextvars.ContextVar("jack_lavoro_pc", default=None)
+_IN_CODE: contextvars.ContextVar = contextvars.ContextVar("jack_in_code", default=False)   # si lavora sui file di un progetto: a ogni AI solo quello che serve (richieste_leggere.per_il_codice)
 _UNA_DOMANDA: contextvars.ContextVar = contextvars.ContextVar("jack_una_domanda", default=False)   # una domanda e basta: poche regole e quattro strumenti (dieta.py)
 _BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
@@ -2012,6 +2015,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"), lavoro.get("eravamo") or "")
+    elif tools and _IN_CODE.get():
+        messages, tools = per_il_codice(messages, tools)
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Il modello a pagamento ha la sua (_per_chi_paga): puo' rileggere a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
@@ -4282,6 +4287,7 @@ async def chat_completion(
         passi_chiave.riprendi(stato, la_sua.get("chiave"))
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
+    _IN_CODE.set(bool(dieta.ACCESA and (luogo_pc or progetto_codice) and not (stato["sul_pc"] or vocale or _IN_LAVORO.get() or _MANO.get())))
     if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)
         if ripresa:
             tappe.riparti(stato, ripresa, chiesto)
@@ -7119,7 +7125,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         "modifica_file": ("modifica", {"percorso": percorso, "vecchio": str(argomenti.get("vecchio") or ""),
                                        "nuovo": str(argomenti.get("nuovo") or ""), "tutte": bool(argomenti.get("tutte"))}),
         "elimina_file": ("elimina", {"percorso": percorso}),
-        "ripristina_file": ("ripristina", {"percorso": percorso, "forza": argomenti.get("anche_altri") in (True, "true")}),
+        "ripristina_file": ("ripristina", {"percorso": percorso, "forza": argomenti.get("anche_altri") in (True, "true"), "da_secondi": prova_sui_dati.da_secondi(stato)}),
         "esegui_comando": ("comando", {"comando": str(argomenti.get("comando") or ""),
                                        "secondi": argomenti.get("secondi") or 60,
                                        "ingresso": str(argomenti.get("ingresso") or "")[:20000]}),
@@ -7236,6 +7242,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     testo = str(esito.get("testo") or "")
+    if nome == "esegui_comando":
+        testo += prova_sui_dati.dopo(stato, esito)   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
@@ -7869,6 +7877,8 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     chiesto = stato.get("per_intero") or (stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message"))
     if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
+    if not (stato.get("guidata") or stato.get("riparte_da")) and lavoro_codice.sui_file(chiesto, (stato.get("messages") or [{}])[0].get("content"), str((stato.get("luogo_pc") or {}).get("cartella") or "")):
+        return None   # «metti il titolo in rosso», con una pagina aperta: si cambia nel file, non col mouse
     storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
     da_solo = bool(stato.get("luogo_pc")) and (stato.get("modo") or permessi_code.PREDEFINITO) in ("auto", "ignora") and (cerca_bene.da_dove(chiesto) or cerca_bene.seguito(stato)[1])   # «trovami un treno da Bologna a Rimini», e poi «dopo le 8»: i risultati veri, se non deve chiedere il permesso
     usa = bool(stato.get("guidata") or stato.get("riparte_da")) or bool(stato.get("luogo_pc")) and dove_eravamo.nel_browser(stato) or lo_fa_jack.sul_web(chiesto) or bool(da_solo) or (lavoro_pc.e_uso(chiesto, storia, sue_cose=da_un_file.sul_computer(stato)) or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato))) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
@@ -10350,6 +10360,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if file_di_code.detto_e_non_fatto(stato, onesta):   # due spinte, e ancora «ho aggiunto» senza aver scritto niente
             onesta = file_di_code.senza_il_fatto(stato, onesta)
+        if stato.get(prova_sui_dati.CHIAVE):
+            onesta = await prova_sui_dati.rimetti(stato, onesta)
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))
