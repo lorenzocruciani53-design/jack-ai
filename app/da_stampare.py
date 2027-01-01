@@ -947,7 +947,7 @@ def chiesto(testo) -> dict | None:
         mese, anno = _MESI.index(m[1]) + 1 if m[1] else 0, int(m[2]) if m[2] else oggi.year
         return {"tipo": "calendario", "anno": anno + (1 if mese and not m[2] and mese < oggi.month else 0), "mesi": [mese] if mese else list(range(1, 13))}
     if re.search(r"\bcartell[oi]\b", t) and not altro:
-        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s*:?\s*[«\"“]?(.{2,160}?)[»\"”]?\s*(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
+        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s{0,3}:?\s{0,3}[«\"“]?(.{2,160}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
         return {"tipo": "cartello", "scritta": m[1].strip()} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
     if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t)) and not altro and len(t) < 140:
         return {"tipo": "tombola", "quante": max(1, min(60, int(m[1]) if (m[1] or "").isdigit() else _NUM.get(m[1] or "", 1 if "cartella" in m[0] else 6)))}
@@ -975,7 +975,7 @@ def chiesto(testo) -> dict | None:
         titolo = re.search(r"(?i)\bmen[uù] (?:del(?:la|lo|l['’])?|di|per (?:il|la|lo|l['’])?)\s*(.{3,40}?)(?:\s+(?:da stampare|in pdf).*)?$", prima.strip())
         return {"tipo": "menu", "titolo": _leggibile(titolo[1])[:1].upper() + _leggibile(titolo[1])[1:] if titolo else "Menu", "piatti": piatti} if 2 <= len(piatti) <= 16 and all(len(x) <= 90 for x in piatti) else None
     if re.search(r"\betichett\w+\b", t) and not altro:
-        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s*:?\s*[«\"“]?(.{2,200}?)[»\"”]?\s*(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
+        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s{0,3}:?\s{0,3}[«\"“]?(.{2,200}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
         n = re.search(r"\b(\d{1,3}) (?:\w+ )?etichett", t)
         if not m or re.search(r"\bqr\b|\bnome di ogn|\blogo\b|\bfoto\b|\bnumer\w+ progress", t):
             return None

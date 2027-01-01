@@ -16,7 +16,7 @@ _N = r"(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)"
 _INTERO = r"(\d{1,3}(?:\.\d{3})+|\d+)"
 # Come comincia una richiesta: «mi dici», «Jack, quanto fa…», «puoi scrivere».
 _INIZIO = re.compile(r"(?i)\A\s*(?:(?:ehi|ciao|ok|allora|senti|scusa|jack|per favore)[ ,]+)*(?:(?:mi )?(?:sai dire|dici|diresti|calcoli|fai)|sai dirmi|dimmi|puoi (?:dirmi|calcolare)|calcola(?:mi)?|trova(?:mi)?|fammi|vorrei sapere)?\s*")
-_FINE = re.compile(r"(?i)[\s,]*(?:per favore|per piacere|grazie(?: mille)?)?[\s?!.]*\Z")
+_GRAZIE = re.compile(r"(?i)\b(?:per favore|per piacere|grazie(?: mille)?)\Z")
 
 _ROMANI = ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"))
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
@@ -322,7 +322,7 @@ def risposta(testo, oggi: date | None = None) -> str:
         return fatto
     if len(t) > 200 and "\n" not in t or len(t) > 1200:
         return ""
-    breve = _FINE.sub("", t)
+    breve = _GRAZIE.sub("", t.rstrip(" \n\t,?!.")).rstrip(" \n\t,?!.")
     for forma in dict.fromkeys((breve, _INIZIO.sub("", breve, count=1))):
         una = re.sub(r"\s+", " ", forma).strip()
         if fatto := _ore(una) or (len(una) <= 120 and (_numeri(una) or _forme(una) or _misure(una) or _soldi_e_date(una, oggi or date.today()))):

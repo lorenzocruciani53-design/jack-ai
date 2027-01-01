@@ -9978,7 +9978,8 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
             pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
         if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
             return None
-        pronto = pronto.replace("**", "") if vocale else pronto
+        if vocale:   # «circa 28 grammi», non «circa 28,35»
+            pronto = re.sub(r"\bcirca (\d{2,3}),(\d{1,2})\b", lambda m: f"circa {round(float(f'{m[1]}.{m[2]}'))}", pronto.replace("**", ""))
         _evento("testo", pronto)
         return {"reply": pronto, "passi": [], "fonti": [], "azioni": []}
     if vocale or not (cosa := da_stampare.chiesto(chiesto)):
