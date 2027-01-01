@@ -1504,5 +1504,20 @@
   "chiede": ["la prof mi ha messo una nota", "ho preso una nota a scuola", "cosa succede se prendo una nota", "nota sul registro cosa comporta"],
   "anche": ["mio figlio ha preso una nota", "nota di classe ingiusta", "con tre note si viene sospesi", "come contesto una nota", "la nota abbassa la media"],
   "sapere": "La nota racconta un fatto: non abbassa i voti delle materie, ma può pesare sul voto di condotta, che decide tutto il consiglio di classe guardando l'anno intero, non un episodio solo. Con la condotta sotto il 6 non si è ammessi all'anno dopo. Quante note portano a una sospensione lo dice il regolamento della scuola, che di solito è sul sito. Cosa fare: dirlo a casa prima che lo leggano sul registro, chiedere scusa se è giusta, parlare con calma col prof se non lo è. Se non si risolve: colloquio dei genitori, poi dirigente, infine Organo di garanzia della scuola.",
-  "fonte": "https://www.studenti.it/note-disciplinari-a-scuola-chi-puo-scriverle-quando-e-cosa-comportano.html"}
+  "fonte": "https://www.studenti.it/note-disciplinari-a-scuola-chi-puo-scriverle-quando-e-cosa-comportano.html"},
+ {"nome": "Scrivere un discorso da dire in pubblico",
+  "chiede": ["come si fa un discorso", "devo scrivere un discorso", "come comincio un discorso", "quante parole per un discorso di cinque minuti"],
+  "anche": ["discorso per la pensione di un collega", "discorso davanti a tutta la classe", "devo fare un intervento a una riunione"],
+  "sapere": "Decidere prima la frase che la gente deve ricordare. Poi tre parti: un inizio che prende (un fatto, una domanda, un piccolo racconto; niente «sono emozionato»), due o tre punti con un esempio ciascuno, una fine che riprende la frase e ringrazia o invita a fare qualcosa. Frasi corte, parole che si direbbero a voce. Si parla a circa 130 parole al minuto: 3 minuti sono circa 400 parole, 5 circa 650. Provarlo tre volte ad alta voce col timer e tagliare. Davanti al pubblico portare solo una scaletta con le parole chiave, scritta grande, e guardare le persone.",
+  "fonte": "https://howmanywords.app/it/blog/quante-parole-discorso-5-minuti"},
+ {"nome": "Musica per studiare: quale e quando",
+  "chiede": ["che musica ascolto per studiare", "musica per concentrarsi", "studiare con la musica fa bene", "musica di sottofondo per studiare"],
+  "anche": ["musica lo fi per studiare", "è meglio studiare in silenzio o con la musica"],
+  "sapere": "Dipende dal compito e dalla persona. Per leggere, scrivere e imparare a memoria di solito è meglio il silenzio, o musica senza parole e a volume basso: le parole disturbano altre parole. Vanno bene lo-fi, pianoforte, classica tranquilla, colonne sonore, suoni di pioggia o di natura. Per esercizi ripetitivi o per mettere in ordine gli appunti si può ascoltare quasi tutto. Scegliere una lista lunga e già conosciuta, così non si cambia canzone ogni tre minuti, e tenere il telefono lontano. Prova semplice: studiare mezz'ora con e mezz'ora senza, e vedere quando si ricorda di più.",
+  "fonte": "https://www.testbusters.it/musica-per-studiare"},
+ {"nome": "Scoperto a copiare: cosa succede",
+  "chiede": ["mi hanno scoperto a copiare", "cosa rischio se copio a una verifica", "beccato a copiare all'esame", "mi hanno beccato col telefono durante il compito"],
+  "anche": ["copiare alla maturità cosa si rischia", "copiare con l'intelligenza artificiale a scuola", "mio figlio ha copiato a scuola"],
+  "sapere": "In una verifica di solito il compito viene ritirato, annullato o preso con un voto basso, e può arrivare una nota; quanto è grave lo dicono il professore e il regolamento della scuola. Alla maturità è più serio: la commissione può annullare la prova o escludere dall'esame, e con il telefono addosso succede davvero. All'università l'esame si annulla e si può essere sospesi. Adesso conviene ammetterlo, chiedere scusa al professore da soli e a parole proprie e chiedere come recuperare. Poi capire perché: poco tempo, argomento non capito, paura del voto. Su quello ci si può far aiutare.",
+  "fonte": "https://www.money.it/copiare-esame-maturita-reato-ecco-cosa-rischia"}
 ]
