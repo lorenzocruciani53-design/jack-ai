@@ -12,7 +12,7 @@ import operator
 import re
 
 PASSI, GRANDE, FONDO = 400_000, 60_000, 24
-_SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "print", "bool"))
+_SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "festivo", "print", "bool"))
 _GUARDANO_TUTTO = frozenset("sort index count remove copy union intersection difference issubset reverse split replace find".split())
 
 
@@ -69,6 +69,13 @@ def ore(x) -> float | None:
     return int(m[1]) + int(m[2]) / 60 + int(m[3] or 0) / 3600 if m else None
 
 
+def festivo(x) -> bool:
+    """Una domenica o una festa italiana (Natale, 8 dicembre, Pasquetta…)."""
+    from .da_stampare import feste
+    d = data(x)
+    return d is not None and (d.weekday() == 6 or d in feste(d.year))
+
+
 def data(x, *resto) -> datetime.date | None:
     """«12/12/2026», «2026-12-12» → la data; data(2026, 12, 25) anche."""
     if resto:
@@ -107,7 +114,7 @@ class _Giro:
             "int": lambda x=0: int(x) if not isinstance(x, str) or len(x) < 30 else self._no("int"), "float": lambda x=0.0: float(x), "str": lambda x="": _misura(str(x)), "list": lambda x=(): _misura(finiti(x)), "tuple": lambda x=(): _misura(tuple(finiti(x))), "set": lambda x=(): _misura(set(finiti(x))),
             "dict": lambda x=(), **k: _misura({**dict(finiti(x) if not isinstance(x, dict) else x), **k}), "range": lambda *x: range(*x) if len(range(*x)) <= GRANDE else self._no("range"), "enumerate": lambda x, start=0: list(enumerate(finiti(x), start)), "zip": lambda *x: list(zip(*map(finiti, x))),
             "map": lambda f, *x: [self._chiama(f, list(v), {}) for v in zip(*map(finiti, x))], "filter": lambda f, x: [v for v in finiti(x) if (self._chiama(f, [v], {}) if f else v)], "reversed": lambda x: finiti(x)[::-1], "isinstance": lambda x, t: isinstance(x, _tipi(t)),
-            "print": lambda *x, **k: None, "numero": numero, "ore": ore, "data": data}
+            "print": lambda *x, **k: None, "numero": numero, "ore": ore, "data": data, "festivo": festivo}
         self.tipi = {"int": int, "float": float, "str": str, "list": list, "dict": dict, "bool": bool, "tuple": tuple, "set": set}
 
     def _costa(self, *vv):

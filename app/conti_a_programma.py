@@ -36,6 +36,17 @@ def _valore(c: str):
     return t[:300]
 
 
+def sopra(testo) -> dict[str, str]:
+    """{foglio: quello che c'e' scritto sopra alla testa}: «Scritti | Orali» dice quali colonne sono i voti scritti."""
+    pezzi, fuori = _CAMBIA.split(str(testo or "")[:150_000]), {}
+    for nome, corpo in list(zip(pezzi[1::2], pezzi[2::2]))[:8]:
+        righe = [r.strip() for r in corpo.split("\n") if r.strip()]
+        quante = max((r.count(" | ") for r in righe), default=0)
+        prima = righe[:next((k for k, r in enumerate(righe) if r.count(" | ") == quante), 0)] if quante else []
+        fuori[nome.strip()] = " / ".join(prima)[:300]
+    return fuori
+
+
 def tabelle(testo) -> dict[str, list[dict]]:
     """{foglio: le righe, {colonna: valore}}. La testa e' la prima riga con piu' caselle; quelle dopo senza le ultime caselle si completano."""
     testo = str(testo or "")[:150_000].partition("\n\nCONTI GIA' FATTI")[0].partition("\n(Testo scritto da altri")[0]
@@ -70,11 +81,11 @@ def _detto(v) -> str:
     return f"data({v.year}, {v.month}, {v.day})" if isinstance(v, datetime.date) else repr(v)
 
 
-def domanda(chiesto, tt: dict[str, list[dict]], errore: str = "", prima: str = "") -> list[dict]:
+def domanda(chiesto, tt: dict[str, list[dict]], errore: str = "", prima: str = "", titoli: dict | None = None) -> list[dict]:
     dati = []
     for nome, righe in tt.items():
         mostra = righe if len(righe) <= MOSTRA else righe[:25]
-        dati.append(f"fogli[{nome!r}] = {len(righe)} righe" + ("" if mostra is righe else ", qui le prime 25") + ":\n" + "\n".join("{" + ", ".join(f"{k!r}: {_detto(v)}" for k, v in r.items()) + "}" for r in mostra))
+        dati.append((f"(sopra alla tabella c'e' scritto: {t})\n" if (t := (titoli or {}).get(nome)) else "") + f"fogli[{nome!r}] = {len(righe)} righe" + ("" if mostra is righe else ", qui le prime 25") + ":\n" + "\n".join("{" + ", ".join(f"{k!r}: {_detto(v)}" for k, v in r.items()) + "}" for r in mostra))
         if mostra is not righe:
             for c in righe[0]:
                 vari = list(dict.fromkeys(v for r in righe if isinstance(v := r[c], str)))
@@ -87,15 +98,16 @@ I DATI, gia' caricati nella variabile «fogli» (un foglio = una lista di righe,
 {chr(10).join(dati)[:24000]}
 
 Scrivi il programmino che calcola i numeri chiesti, leggendo i dati da «fogli» (non ricopiarli nel codice). Le altre cose che chiede l'utente le fa un altro: qui solo i numeri.
-Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, enumerate, zip, range, any, all, int, float, str, i metodi normali dei testi, delle liste e dei dizionari, e queste tre:
+Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, enumerate, zip, range, any, all, int, float, str, i metodi normali dei testi, delle liste e dei dizionari, e queste quattro:
 - numero(x): da un testo o un numero a un numero, None se non lo e' (un testo come «8+» va spezzato da te);
 - ore(x): «9:30» → 9.5, None se non e' un'ora. Se l'uscita viene prima dell'entrata e' dopo mezzanotte: aggiungi 24;
-- data(x) o data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica).
+- data(x) o data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica);
+- festivo(x): True se quella data e' domenica o una festa italiana (8 e 25 dicembre, 26 dicembre, 1 gennaio, Pasquetta…).
 Alla fine devono esistere:
 - righe = una lista di dizionari, uno per ogni riga del risultato, nell'ordine dei dati: {{"chi": il nome o la data che la riconosce, "nome del numero": valore, ...}}. Il valore e' None se per quella riga non si puo' dire, o se l'utente ha chiesto di lasciarla vuota;
 - totali = un dizionario coi totali chiesti, o {{}};
 - note = una lista di frasi corte: le regole che hai usato e i casi particolari trovati nei dati (annullati, assenti, doppioni, unita' diverse).
-Segui ogni regola detta dall'utente e guarda bene le stranezze nei dati: righe annullate o doppie, segni, unita' diverse, nomi che si somigliano ma sono cose diverse (confrontali interi), note scritte a mano. Se due righe parlano della stessa persona o cosa, mettile insieme come vuole la richiesta.
+Segui ogni regola detta dall'utente e guarda bene le stranezze nei dati: righe annullate o doppie, righe di totale gia' scritte (non sono dati: saltale), segni, unita' diverse, nomi che si somigliano ma sono cose diverse (confrontali interi), note scritte a mano. Se due righe parlano della stessa persona o cosa, mettile insieme come vuole la richiesta.
 Arrotonda solo alla fine, come dice l'utente (se no a due cifre).
 Se la richiesta non ha bisogno di nessun calcolo su questi dati, rispondi soltanto: NIENTE"""
     messaggi = [{"role": "system", "content": sistema}, {"role": "user", "content": testo}]

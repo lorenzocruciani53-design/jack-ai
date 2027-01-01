@@ -7057,7 +7057,7 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
     tt, errore, prog = conti_a_programma.tabelle(testo), "", ""
     for _volta in range(2):
         try:
-            detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE)
+            detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog, conti_a_programma.sopra(testo)), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE)
             if not (prog := conti_a_programma.codice(detto)):
                 return ""
             return conti_a_programma.nota(await argini.in_corsia("documenti", conti_a_programma.fai, prog, tt))

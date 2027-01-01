@@ -26,6 +26,7 @@ ver(esce("t = 0\nfor i in range(10):\n    if i % 2:\n        continue\n    t += 
 ver(esce("def voto(v):\n    if v is None:\n        return None\n    s = str(v).strip()\n    piu = 0\n    if s.endswith('+'):\n        piu, s = 0.25, s[:-1]\n    elif s.endswith('-'):\n        piu, s = -0.25, s[:-1]\n    n = numero(s)\n    return None if n is None else n + piu\nx = [voto(v) for v in (7, 6.5, '6-', '7+', 'ass.', None, '8,5')]")["x"] == [7, 6.5, 5.75, 7.25, None, None, 8.5], "i voti coi segni")
 ver(esce("e, u = ore('20:30'), ore('00:30')\nif u < e:\n    u += 24\nx = u - e")["x"] == 4, "le ore dopo mezzanotte")
 ver(esce("d = data('13/12/2026')\nx = (d.weekday(), d == data(2026, 12, 13), (data('2026-12-26') - d).days, f'{2.5:.2f}')")["x"] == (6, True, 13, "2.50"), "le date")
+ver(esce("x = [festivo(g) for g in ('2026-12-08', '13/12/2026', '2026-12-26', '2026-12-11', '2026-04-06', 'boh')]")["x"] == [True, True, True, False, True, False], "le feste")
 ver(esce("gruppi = {}\nfor r in righe:\n    gruppi.setdefault(r['a'], []).append(r['n'])\nx = sorted(gruppi.items(), key=lambda c: -sum(c[1]))\ny = {k: max(v) for k, v in gruppi.items() if len(v) > 1}\nz = sum(r['n'] for r in righe if r.get('a') in ('p', 'q'))", righe=[{"a": "p", "n": 2}, {"a": "q", "n": 9}, {"a": "p", "n": 3}]) | {"gruppi": 0, "righe": 0} ==
     {"gruppi": 0, "righe": 0, "r": {"a": "p", "n": 3}, "x": [("q", [9]), ("p", [2, 3])], "y": {"p": 3}, "z": 14}, "dizionari, ordine, funzioni piccole")
 ver(esce("try:\n    x = float('ciao')\nexcept ValueError:\n    x = None\nimport datetime")["x"] is None, "un errore previsto")
@@ -56,6 +57,8 @@ ver(list(t) == ["Primo quadrimestre", "Assenze"] and t["Primo quadrimestre"][0] 
 for chiesto, si in (("mi riempi la colonna Media? Lo scritto vale il doppio", True), ("accanto a ogni giorno metti le ore e sotto il totale", True), ("quante bottiglie sono rimaste, vino per vino", True), ("metti gli alunni in ordine alfabetico", False), ("che cosa c'è scritto in questo file?", False), ("aggiungi una riga con Rita Villa", False)):
     ver(C.serve({}, chiesto, VOTI) == si, f"{'servono' if si else 'non servono'} conti: {chiesto}")
 ver(not C.serve({}, "mi riempi la colonna Media?", "Cara Ines, ti scrivo per la media dei voti."), "senza una tabella niente")
+ver(C.sopra(VOTI) == {"Primo quadrimestre": "Classe 3B - Italiano / Scritti | Orali", "Assenze": ""}, "che cosa c'è scritto sopra alla tabella", C.sopra(VOTI))
+ver("(sopra alla tabella c'e' scritto: Classe 3B - Italiano / Scritti | Orali)" in C.domanda("x", t, titoli=C.sopra(VOTI))[1]["content"], "e arriva a chi scrive il programma")
 d = C.domanda("la media di ognuno", t)
 ver("'12/11': '6-'" in d[1]["content"] and "fogli['Assenze'] = 2 righe" in d[1]["content"] and len(C.domanda("x", t, "KeyError: 'a'", "righe = 1")) == 4, "la domanda porta i dati")
 MEDIE = """```python
