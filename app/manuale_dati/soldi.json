@@ -1181,5 +1181,11 @@
   "chiede": ["quale banca conviene", "migliore conto corrente", "conto online o in filiale", "come scegliere il conto corrente"],
   "anche": ["banca senza spese", "conto corrente gratis quale"],
   "sapere": "Non ce n'è una migliore per tutti: dipende da come si usa. Ogni banca pubblica l'ICC, il costo di un anno per tipo di cliente (giovani, famiglie, pensionati; operatività bassa, media o alta): si confronta il numero del proprio tipo. Guardare anche: canone e che cosa serve per azzerarlo (stipendio accreditato, età), prelievi alle altre banche, bonifici, carta, se c'è una filiale vicina. I conti online costano di solito meno; la filiale serve a chi versa contanti o vuole parlare con qualcuno. Sopra 5.000 euro di giacenza media c'è il bollo di 34,20 euro. Cambiare è gratis.",
-  "fonte": "https://www.money.it/Cos-e-ICC-indicatore-complessivo-dei-costi"}
+  "fonte": "https://www.money.it/Cos-e-ICC-indicatore-complessivo-dei-costi"},
+ {"nome": "Funerale: quanto costa e come non farsi fregare",
+  "chiede": ["quanto costa un funerale", "prezzo di un funerale", "quanto costa una cremazione", "funerale economico"],
+  "anche": ["preventivo onoranze funebri"],
+  "sapere": "Indicativamente 2.300-3.500 euro per uno semplice; gli essenziali partono da circa 1.300-1.700. Con cremazione spesso 1.800-2.300. A parte vanno quasi sempre tasse comunali, loculo o terra, lapide, fiori e annunci: il loculo può costare più di tutto il resto e cambia molto da Comune a Comune. Chiedere due o tre preventivi scritti voce per voce, anche per telefono: si può scegliere qualsiasi impresa, non quella proposta in ospedale. Alcuni Comuni hanno un funerale a prezzo fisso o aiutano chi non può pagare: chiedere ai servizi sociali. Tenere la fattura: una parte torna col 730.",
+  "fino": "2027-12-31",
+  "fonte": "https://www.money.it/quanto-costa-un-funerale-in-italia"}
 ]

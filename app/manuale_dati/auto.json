@@ -1010,5 +1010,10 @@
   "chiede": ["quale auto comprare", "che macchina mi conviene", "benzina diesel o ibrida", "che auto scegliere"],
   "anche": ["macchina per la città", "auto per chi fa pochi chilometri"],
   "sapere": "Si parte da tre cose: chilometri all'anno, dove si guida, quanto si può spendere in tutto. Meno di 10-15.000 km: benzina, o ibrida se si sta quasi sempre in città. 15-20.000 km e oltre, misti: ibrida o GPL. Più di 20.000, quasi tutti in autostrada: diesel, ma controllare i blocchi del traffico della propria città. Elettrica se si ricarica a casa. Nel conto mettere anche assicurazione, bollo, gomme, tagliandi e quanto si rivende: farsi fare il preventivo dell'assicurazione prima di comprare. Neopatentati: c'è un limite di potenza. Poi provarla su strada e coi passeggini o i bagagli veri.",
-  "fonte": "https://it.motor1.com/features/446803/auto-benzina-diesel-gpl-metano-ibride-conviene/"}
+  "fonte": "https://it.motor1.com/features/446803/auto-benzina-diesel-gpl-metano-ibride-conviene/"},
+ {"nome": "Parcheggiare in retromarcia fra due auto affiancate",
+  "chiede": ["come si parcheggia in retromarcia", "parcheggio a pettine in retromarcia", "parcheggiare in retro", "entrare in retromarcia nel parcheggio"],
+  "anche": ["parcheggiare al supermercato in retromarcia"],
+  "sapere": "1) Freccia, e passare piano davanti al posto stando a 1-1,5 metri dalle auto in fila. 2) Superarlo e fermarsi quando il posto è dietro la propria spalla, circa un'auto più avanti. 3) Guardare intorno, retromarcia, pianissimo, volante tutto verso il posto. 4) Negli specchietti cercare le righe o le auto accanto: se da un lato si stringe, fermarsi. 5) Quando si è paralleli alle righe raddrizzare le ruote e finire dritti. Se si è storti si esce un po' in avanti e si rientra: è normale. Attenzione a bambini e carrelli, che gli specchietti non mostrano. Provare prima in un piazzale vuoto.",
+  "fonte": "https://motori.quotidiano.net/comefare/parcheggio-come-fare-e-tipologie.htm"}
 ]
