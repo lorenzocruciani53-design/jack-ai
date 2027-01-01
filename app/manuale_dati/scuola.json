@@ -1545,5 +1545,11 @@
   "chiede": ["gita scolastica rimborso", "mio figlio non va in gita mi ridanno i soldi", "gita annullata rimborso scuola", "acconto gita scolastica si perde"],
   "anche": ["malato il giorno della gita", "gita scolastica troppo cara cosa fare"],
   "sapere": "Non c'è una regola uguale per tutti: contano il foglio di autorizzazione firmato, il regolamento della scuola e il contratto con l'agenzia. Di solito, se l'alunno si ammala, si riprende una parte con il certificato medico, tolte le spese già pagate (pullman, acconti); se cambia idea, spesso niente. Alcune gite hanno un'assicurazione per l'annullamento: chiederlo prima di firmare. Se annulla la scuola o l'agenzia, chiedere per iscritto alla segreteria la restituzione e i tempi. Scrivere subito con classe, gita, cifra, motivo e certificato. Costa troppo? Chiedere aiuti al dirigente.",
-  "fonte": "https://www.liceoartisticocatania.edu.it/wp-content/uploads/2024/04/Modello-autorizzazione-Viaggio-di-istruzione-in-Campania.pdf"}
+  "fonte": "https://www.liceoartisticocatania.edu.it/wp-content/uploads/2024/04/Modello-autorizzazione-Viaggio-di-istruzione-in-Campania.pdf"},
+ {"nome": "Maturità 2027: piano di studio mese per mese",
+  "chiede": ["piano di studio maturità", "come studiare per la maturità", "come prepararsi alla maturità", "programma di ripasso maturità"],
+  "anche": ["mancano 5 mesi alla maturità", "mancano 3 mesi alla maturità", "organizzare lo studio per la maturità"],
+  "sapere": "Le prove sono due scritti e il colloquio: la terza prova e il saggio breve non ci sono più. Scritti il 16 e 17 giugno 2027. Gennaio: elenco degli argomenti di ogni materia e recupero delle insufficienze; entro fine mese il Ministero dice le materie della seconda prova e le quattro dell'orale, e lì si concentra il tempo. Febbraio e marzo: programma nuovo, più un tema e una prova d'indirizzo ogni due settimane, sulle tracce degli anni passati. Aprile: simulazioni intere, a tempo. Maggio: ripasso ad alta voce, una materia al giorno. Giugno: solo ripasso breve e sonno.",
+  "fino": "2027-06-30",
+  "fonte": "https://www.studenti.it/come-prepararsi-alla-maturita-consigli-per-organizzare-lo-studio-e-il-ripasso.html"}
 ]
