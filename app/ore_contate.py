@@ -66,16 +66,38 @@ _MA = re.compile(r"\b(?:cambio|cambiat\w|scambi\w*|sostituit\w|al (?:mio )?posto
 _SUE_PAROLE = re.compile(r"(?:\W|\d|\b(?:pero|ma|poi|e|ed|anzi|invece|sono|ero|son|mi|ho|che|solo|gia|prima|dopo|presto|tardi|circa|quasi|verso|a casa|casa|via|di la|dal lavoro|dal turno|in realta|ore|ora|mezz'?ora|pausa|pranzo|con|di|i|was|but|then|aber|dann|um|mais|suis|luego|turno|mattina|pomeriggio|sera|notte)\b)*")
 
 
+# «15-20 no cena», «9-12 no km» (1/1/2027): manca la cena, il turno l'ha fatto. Non l'ha fatto se «no» sta da solo, o con una virgola, o se dopo c'e' il perche'. Prima toglieva due turni su quattro, e diceva «esatte»
+_NO = re.compile(r"\W{0,3}(?P<no>no|nein|nao)\b(?P<poi>.*)", re.S)
+_RESTA_FATTO = re.compile(r"\W{0,3}(?:straordinari|extra|overtime|uberstunden|buon[oi]|ticket|pranzo|paus|stop\b|mensa|lunch|break|problem|pagat|pagad|dubb)")   # «no straordinario», «non pagato»
+_NO_PERCHE = re.compile(r"\s+(?:(?:perche|xche|xke|poiche|siccome|causa|ho|l'ho|ha|hanno|abbiamo|ero|era|erano|eravamo|stavo|avevo|dovevo|potevo|volevo|c'er\w+|sono|sto|sta|stat[oaie]|stanc[oaie]|non|mi|ci|si|io|lei|lui|loro|malat[oaie]|assent\w+|venut[oaie]|lavorat[oaie]|fatt[oaie]|andat[oaie]|potut[oaie]|presentat[oaie]|riuscit[oaie]|"
+                        r"saltat[oaie]|annullat[oaie]|disdett[oaie]|rimandat[oaie]|rinviat[oaie]|spostat[oaie]|chius[oaie]|impegnat[oaie]|cont(?:are|at[oaie]|eggi\w+)|valid[oa]|festa|a casa|in (?:ferie|malattia|permesso)|di riposo|grazie|\w{2,12}(?:ava|eva)(?:no|mo)?|"
+                        r"because|was|were|she|he|they|we|had|sick|ill|i (?:was|had|am|did\w*|could\w*)|weil|war|waren|ich|sie|krank|hatte|porque|estuv\w+|enferm[oa]|fue|fui|pud[eo]|hubo|habia|vine|tuv[eo]|pois|foi|fiz|tinha|consegui\w*|deu)\b"
+                        r"|(?:e|s'e)' |(?:per|x) (?:malattia|ferie|sciopero|permesso|pioggia|neve|maltempo|influenza|febbre|motiv\w+|un)\b|(?:lavoro|turno|servizio|work|shift)\W*$)")
+# «no ferie», «no turno di notte», «no il pomeriggio», «no ma…»: puo' voler dire tutte e due le cose, e lo guarda chi legge
+_NO_FORSE = re.compile(r"\s+(?:\d|(?:il|lo|la|le|gli|i|un\w{0,2}|di|del\w*|da|dal\w*|con|in|a|al\w*|su|per|ma|pero|invece|poi|anzi|solo|oggi|quel\w*|quest\w|turno|servizio|lavoro|cambi\w*|scambi\w*|recuper\w*|ferie|permess[oi]|malattia|influenza|febbre|riposo|sciopero|visit[ae]|medic[oa]|dottor\w*|dentista|"
+                       r"ospedale|funerale|matrimonio|lutto|vacanz[ae]|feste|pioggia|neve|maltempo|allerta|emergenza|and|but|the|one|holiday|vacation|leave|rain|snow|doctor|vacaciones|lluvia|clase)\b)")
+_CON_UN_PERCHE = re.compile(r"\b(?:perche|xche|because|weil|porque|venut[oaie]|assent[ei])\b")
+
+
+def _che_no(no: str, poi: str) -> str:
+    """Che cosa vuol dire il «no» accanto a un orario: «no» = quel turno non l'ha fatto, "" = l'ha fatto e manca un'altra cosa, «?» = non si sa."""
+    if _RESTA_FATTO.match(poi):
+        return ""
+    if re.match(r"\s?\?", poi):
+        return "?"
+    if not re.match(r"\s+\w", poi) or _NO_PERCHE.match(poi):
+        return "no"
+    return "?" if no != "no" or _NO_FORSE.match(poi) or _CON_UN_PERCHE.search(poi) or _A_CASA.search(poi) else ""   # «no Giulia, malata»
+
+
 def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
     """(minuti, che cosa ne dice il commento): "" = l'orario vale com'e', «no» = quel turno non l'ha fatto, «fino» = e' finito a un'altra ora, «?» = lo deve capire chi legge."""
     tratti = [*_DA_A.finditer(resto), *_TRATTO.finditer(_DA_A.sub(lambda m: " " * len(m[0]), resto))]
     dopo = resto[max((t.end() for t in tratti), default=0):]
     if len(tratti) != 1:
         return minuti, "?" if len(tratti) > 1 and _FINITO_ALLE.search(dopo) else ""
-    if re.match(r"\W{0,3}no\s?\?", dopo):
-        return minuti, "?"
-    if re.match(r"\W{0,3}(?:no|nein|nao)\b(?!\W{0,3}(?:straordinari|extra|overtime|uberstunden|buon[oi]|ticket|pranzo|paus|stop\b|mensa|lunch|break|problem|pagat|dubb))", dopo):   # «no straordinario», «non pagato»: il turno l'ha fatto
-        return 0, "no"
+    if (m := _NO.match(dopo)) and (che := _che_no(m["no"], m["poi"])):
+        return 0 if che == "no" else minuti, che
     if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (scritta := _minuti(tratti[0], "b")):
         suo = (_SUE_PAROLE.fullmatch(dopo[:m.start()]) or re.search(r"\b(?:(?:mi )?(?:sono|ero|son)|ho|abbiamo|siamo|i|ich bin|je suis|he|estoy)(?: gia| poi)? $", dopo[:m.start()])) and _SUE_PAROLE.fullmatch(m["mezzo"]) and not (m["che"] == "uscita" and not re.search(r"\bsono $", dopo[:m.start()])) \
             and not (re.search(r"[ie](?: via)?$", m["che"]) and re.search(r"\bsono(?: gia| poi)? $", dopo[:m.start()]))   # «i bambini sono usciti alle 12»: loro, non lui

@@ -946,6 +946,18 @@ def _le_corse(stato: dict, risposta: str) -> str:
     return orari_a_lettere.manca(stato, risposta)
 
 
+def _somme_scritte(stato: dict, risposta: str) -> str:
+    """Un totale che non torna con le righe che ha sopra (1/1/2027)."""
+    from . import somme_scritte
+    return somme_scritte.manca(stato, risposta)
+
+
+def _ultima_versione(stato: dict, risposta: str) -> str:
+    """Di ogni capitolo l'ultimo salvato, e non quello che si chiama «definitivo» (1/1/2027)."""
+    from . import ultima_versione
+    return ultima_versione.manca(stato, estranei.intera(stato))
+
+
 def _cifra_accanto(stato: dict, risposta: str) -> str:
     """«Anna Ferri (30 €)», e nel foglio accanto a lei c'e' 45 (1/1/2027)."""
     from . import cifra_accanto
@@ -963,11 +975,11 @@ def _pagina_che_manca(stato: dict, risposta: str) -> str:
     return pagine_in_ordine.manca(stato, risposta) if stato.get("pagine_mancano") else ""
 
 
-_CONTROLLI = {"non ho accesso": _non_ho_accesso, "da rifare": _da_rifare, "due cartelle": _due_cartelle, "le corse di quel giorno": _le_corse, "la cifra accanto": _cifra_accanto, "la pagina che manca": _pagina_che_manca, "la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "rimasti li'": _dimenticati_li, "la data in fondo": _la_data_in_fondo, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+_CONTROLLI = {"non ho accesso": _non_ho_accesso, "da rifare": _da_rifare, "l'ultima versione": _ultima_versione, "le somme": _somme_scritte, "due cartelle": _due_cartelle, "le corse di quel giorno": _le_corse, "la cifra accanto": _cifra_accanto, "la pagina che manca": _pagina_che_manca, "la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "rimasti li'": _dimenticati_li, "la data in fondo": _la_data_in_fondo, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
-_ANCHE_SE_CHIEDE = ("non ho accesso", "da rifare", "la pagina che manca", "rimasti li'", "la data in fondo", "modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne", "la cifra accanto")
+_ANCHE_SE_CHIEDE = ("non ho accesso", "da rifare", "l'ultima versione", "le somme", "la pagina che manca", "rimasti li'", "la data in fondo", "modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne", "la cifra accanto")
 
 
 def manca(stato: dict, risposta) -> str:

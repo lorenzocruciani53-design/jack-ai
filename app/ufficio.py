@@ -651,6 +651,7 @@ def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, 
         pezzi.append(f"[Foglio: {nome}]")
         scritti += len(pezzi[-1]) + 1
         testata = griglia = None
+        sue = 0   # le righe gia' lette sotto ai giorni
         attesa = collections.deque()   # le righe dopo, lette solo quando servono a capire se questa e' la riga dei giorni
         while (riga := attesa.popleft() if attesa else next(righe, None)) is not None:
             nuova = None
@@ -658,10 +659,13 @@ def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, 
                 attesa.extend(itertools.islice(righe, max(0, 6 - len(attesa))))
                 nuova = _a_giorni(riga, list(attesa))
             if nuova:   # «Nome | Reparto | 1 | 2 | … | 31»
-                testata, griglia = riga, nuova
+                testata, griglia, sue = riga, nuova, 0
                 pezzi.append(" | ".join(n for n in nuova[2] if n))
             else:
+                if griglia and sue and any(v is not None for v in riga[griglia[0]:]) and foglio.altri_titoli(riga):   # sotto ai turni c'e' un'altra tabella: «Ada | 1: 333111» non e' il primo del mese (1/1/2027)
+                    testata, griglia = riga, None
                 pezzi.append(_coi_giorni(riga, griglia) if griglia else _con_le_vuote(riga, testata))
+                sue += not pezzi[-1].startswith("(giorni della settimana)")
             if testata is None and _e_una_testata(riga):
                 testata = riga
             scritti += len(pezzi[-1]) + 1

@@ -1,13 +1,16 @@
 """I fogli dello scanner da unire in un PDF solo (app/pagine_in_ordine.py, 1/1/2027): in ordine col numero stampato, senza doppi ne' bianchi, e la pagina che manca si dice. Carte e nomi inventati."""
 import asyncio
+import base64
+import io
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from casa_finta import DOC, SC, esiti, fine, jack, pulita, ver  # noqa: E402
 
 from pypdf import PdfReader, PdfWriter  # noqa: E402
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject  # noqa: E402
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject  # noqa: E402
 
 from app import pagine_in_ordine as P  # noqa: E402
 
@@ -90,7 +93,7 @@ for come in ({"file": ["*.pdf"]}, {"file": []}):
 pila(1, 2, 3, 4, 5, 6)
 r, volte = jack(CHIEDE, UNISCI(TUTTI(6)), "Fatto: i sei fogli sono in un PDF solo, in ordine.")
 t = detto(volte)
-ver(venute("polizza barca.pdf") == [1, 2, 3, 4, 5, 6] and "sono in ordine, e ci sono tutti" in t and "NON ANCORA" not in t and r["reply"].strip() == "Fatto: i sei fogli sono in un PDF solo, in ordine.", "gia' in ordine: niente cambia", (t[-900:], r["reply"]))
+ver(venute("polizza barca.pdf") == [1, 2, 3, 4, 5, 6] and "sono in ordine, e ci sono tutti" in t and "NON FATTO: ho letto" not in t and r["reply"].strip() == "Fatto: i sei fogli sono in un PDF solo, in ordine.", "gia' in ordine: niente cambia", (t[-900:], r["reply"]))
 pulita()
 for m, e in (("ottobre", 41), ("novembre", 52), ("dicembre", 63)):
     pdf(f"luce {m}.pdf", ["Energia Verdolini", f"Bolletta di {m}", f"Totale {e},20 euro", "Pagina 1 di 1"])
@@ -102,15 +105,15 @@ RICEVUTA = ["Officina Marconi", "Cambio gomme, 180 euro", "Grazie e arrivederci"
 pila(2, 1, RICEVUTA, 3, di=3)
 r, volte = jack(CHIEDE, UNISCI(TUTTI(4)), UNISCI(["Documenti/Scanner/foglio_02.pdf", "Documenti/Scanner/foglio_01.pdf", "Documenti/Scanner/foglio_04.pdf"]), "Fatto: tre pagine in ordine. Ho lasciato fuori la ricevuta dell'officina.")
 t = detto(volte)
-ver("NON ANCORA UNITI" in t and "Officina Marconi" in t and '"file": ["Documenti/Scanner/foglio_02.pdf", "Documenti/Scanner/foglio_01.pdf", "Documenti/Scanner/foglio_04.pdf"]' in t, "si ferma, fa vedere come comincia, e la chiamata senza e' pronta", t[:3000])
+ver("NON FATTO: ho letto" in t and "Officina Marconi" in t and '"file": ["Documenti/Scanner/foglio_02.pdf", "Documenti/Scanner/foglio_01.pdf", "Documenti/Scanner/foglio_04.pdf"]' in t, "si ferma, fa vedere come comincia, e la chiamata senza e' pronta", t[:3000])
 ver(venute("polizza barca.pdf") == [1, 2, 3], "e poi li unisce senza", venute("polizza barca.pdf"))
 pila(2, 1, RICEVUTA, 3, di=3)
 r, volte = jack(CHIEDE, UNISCI(TUTTI(4)), UNISCI(TUTTI(4)), "Fatto: ho unito i quattro fogli, compresa la ricevuta.")
-ver(venute("polizza barca.pdf") == [1, 2, "Grazie e arrivederci", 3] and detto(volte).count("NON ANCORA UNITI") == 1, "rimandata uguale passa: la ricevuta resta dove l'ha messa, le pagine vanno in ordine", venute("polizza barca.pdf"))
+ver(venute("polizza barca.pdf") == [1, 2, "Grazie e arrivederci", 3] and detto(volte).count("NON FATTO: ho letto") == 1, "rimandata uguale passa: la ricevuta resta dove l'ha messa, le pagine vanno in ordine", venute("polizza barca.pdf"))
 pila(3, 1, 2, di=3)
 pdf("carta identita.pdf", ["Repubblica Italiana", "Oreste Marini, nato a Latina"])
 r, volte = jack("Unisci la polizza (i fogli foglio in Documenti/Scanner) e la mia carta d'identità in un PDF solo", UNISCI([*TUTTI(3), "carta identita.pdf"]), "Fatto: polizza e carta d'identità sono insieme.")
-ver(venute("polizza barca.pdf") == [1, 2, 3, "Oreste Marini, nato a Latina"] and "NON ANCORA" not in detto(volte), "il foglio che ha nominato l'utente non e' un estraneo", (venute("polizza barca.pdf"), detto(volte)[-900:]))
+ver(venute("polizza barca.pdf") == [1, 2, 3, "Oreste Marini, nato a Latina"] and "NON FATTO: ho letto" not in detto(volte), "il foglio che ha nominato l'utente non e' un estraneo", (venute("polizza barca.pdf"), detto(volte)[-900:]))
 
 # 4. due contratti nella stessa cartella
 GARAGE, NEGOZIO = ["Locazione del garage", "Canone del garage", "Firme per il garage"], ["Locazione del negozio", "Canone del negozio", "Firme per il negozio"]
@@ -137,7 +140,7 @@ pila(1, 2, 3, di=3)
 for n, v in (("copertina", 3), ("indice", 1), ("note", 2)):
     (CARTELLA / f"foglio_{v:02}.pdf").rename(CARTELLA / f"{n}.pdf")
 r, volte = jack("Unisci in un PDF copertina, indice e note, in quest'ordine, stanno in Documenti/Scanner", UNISCI(["copertina.pdf", "indice.pdf", "note.pdf"]), "Fatto: copertina, indice e note.")
-ver(venute("polizza barca.pdf") == [3, 1, 2] and "NON ANCORA" not in detto(volte), "comanda lui", (venute("polizza barca.pdf"), detto(volte)[-700:]))
+ver(venute("polizza barca.pdf") == [3, 1, 2] and "NON FATTO: ho letto" not in detto(volte), "comanda lui", (venute("polizza barca.pdf"), detto(volte)[-700:]))
 pila(1, 2, 3, 4, 5, 6)
 r, volte = jack("Uniscimi solo le prime 3 pagine della polizza, in Documenti/Scanner", UNISCI(TUTTI(3)), "Fatto: le prime tre pagine.")
 ver(venute("polizza barca.pdf") == [1, 2, 3] and "MANCA" not in detto(volte) and "Attenzione" not in r["reply"], "ne voleva solo tre: non ne manca nessuna", (detto(volte)[-700:], r["reply"]))
@@ -198,4 +201,157 @@ for chi in (mai, strano):
     ver(fuori[0] == a and not fuori[2], "se il computer non risponde, o risponde male, si unisce com'era", fuori)
 for file in (None, "", [], ["a.pdf", "b.pdf"], ["a.docx", "b.pdf", "c.pdf"], [f"{i}.pdf" for i in range(50)], 7):
     ver(asyncio.run(P.sistema({}, {"azione": "unisci", "file": file}, "unisci in ordine", mai, lambda d: None))[2] == "", f"regge «file» = {str(file)[:30]}")
+
+# 7. dove sbagliava lei (1/1/2027)
+def chiama(chiesto, *che, foto=False, volte=1):
+    """sistema() su questi fogli, gia' letti: (nome, testo), None al posto del testo = un foglio bianco. Ritorna (i nomi nell'ordine in cui partono, la nota, il rifiuto), dell'ultima delle volte."""
+    f = [P._foglio(n, f"Documenti/Scanner/{n}", t or "", foto) for n, t in che]
+    for x, (_n, t) in zip(f, che):
+        x.update({"muto": True, "bianco": True} if t is None else {})
+
+    async def letti(*_a):
+        return f, True
+    vero, P._letti, s = P._letti, letti, {}
+    try:
+        for _ in range(volte):
+            a, nota, no = asyncio.run(P.sistema(s, {"azione": "unisci", "file": [x["dove"] for x in f], "in": "Documenti", "nomi": ["uno.pdf"]}, chiesto, None, None))
+    finally:
+        P._letti = vero
+    return [x.split("/")[-1].rsplit(".", 1)[0] for x in a["file"]], nota, no
+
+
+# A. letti da una foto: se cambia una parola non e' un doppione
+MODULO = "Modulo di iscrizione al campo estivo. Il genitore autorizza il figlio Mario Sala a fare il bagno, paga la quota di 1,50 euro al giorno entro i primi giorni del mese con bonifico e accetta il contratto. ☒ si ☐ no\nPagina 1 di 2"
+RETRO = "Firme\nPagina 2 di 2"
+for di_prima, adesso in (("Mario", "Maria"), ("Sala", "Sola"), ("con bonifico", "senza bonifico"), ("autorizza", "non autorizza"), ("1,50", "150"), ("1,50", "1,60"), ("☒ si ☐ no", "☐ si ☒ no"), ("i primi giorni del mese", "i primi giorni dei mesi"), ("Il genitore", "La nonna")):
+    c = P.capisci(fogli(MODULO, MODULO.replace(di_prima, adesso), RETRO, foto=True))
+    ver(not c["doppie"] and len(c["litigano"]) == 1, f"«{di_prima}» e «{adesso}»: due fogli diversi, nessuno va via", c["doppie"])
+for di_prima, adesso in (("contratto", "c0ntratto"), ("bonifico", "bonlfico"), ("giorno", "giomo"), ("del mese", "delmese"), ("accetta il", "accetta, il"), ("iscrizione", "ISCRIZIONE"), ("genitore", "genitorre".replace("rr", "r")), ("quota", "quotta".replace("tt", "t")), ("accetta", "acetta")):
+    c = P.capisci(fogli(MODULO, MODULO.replace(di_prima, adesso), RETRO, foto=True))
+    ver(len(c["doppie"]) == 1 and not c["litigano"], f"«{di_prima}» e «{adesso}»: lo stesso foglio, letto male", c["litigano"] and "litigano")
+VERSIONI = [("a", MODULO), ("b", RETRO), ("a nuova", MODULO.replace("con bonifico", "senza bonifico"))]
+fila, nota, no = chiama("uniscimi i fogli scannerizzati in un pdf solo", *VERSIONI, foto=True)
+ver(no.startswith("NON FATTO") and "con bonifico" in no and "senza bonifico" in no and "rifai questa stessa chiamata" in no, "due versioni della stessa pagina: si ferma, e fa vedere la parola che cambia", no)
+fila, nota, no = chiama("uniscimi i fogli scannerizzati in un pdf solo", *VERSIONI, foto=True, volte=2)
+ver(fila == ["a", "b", "a nuova"] and not no and "ci sono tutti e due" in nota, "la seconda volta passa com'e', e lo dice", (fila, nota, no))
+
+# B. l'ordine detto da lui. I nomi sono «scan 3», «scan 1», «scan 2»: l'AI li ha messi cosi' apposta
+def tre(*ordine, nomi=None, di=3):
+    return [(f"scan {nomi[i] if nomi else k}.pdf", f"Opuscolo, parte {k}\nPagina {k} di {di}") for i, k in enumerate(ordine)]
+for chiesto in ("unisci le tre scansioni in un pdf solo, nell'ordine 3, 1, 2", "uniscile in ordine 3 1 2", "un pdf solo: la 3, poi la 1 e poi la 2", "mettile insieme partendo dall'ultima pagina", "un pdf solo, dall'ultima alla prima", "fammi un pdf solo ma metti la firma davanti e poi il resto",
+                "merge them into one pdf, sheet 3 first, then 1, then 2", "merge them in reverse order", "un pdf solo in ordine per stamparlo a libretto", "in un pdf, con la 3 prima della 1", "Ho passato i fogli allo scanner: uniscili nell'ordine 3, 1, 2", "unisci tutto, ma lascia l'ordine che c'è",
+                "un pdf solo, e inizia con la 3", "metti la 3 all'inizio, in un pdf solo"):
+    fila, nota, no = chiama(chiesto, *tre(3, 1, 2))
+    ver(fila == ["scan 3", "scan 1", "scan 2"] and not no and "non erano nell'ordine" not in nota, f"comanda lui: «{chiesto}»", (fila, nota, no))
+for chiesto in ("le ho scannerizzate partendo dall'ultima pagina: fammi un pdf in ordine", "sono uscite nell'ordine 3, 1, 2, me le rimetti a posto in un pdf solo?", "un pdf solo in ordine; guarda se mancano la 3, la 1 e la 2", "guarda il numero in fondo a ogni foglio e uniscili in ordine", "ho 3 fogli, 1 pdf e 2 foto, uniscili in ordine",
+                "prima guarda che ci siano tutte e poi uniscile in ordine", "uniscile in ordine dalla prima all'ultima pagina", "un pdf solo in ordine, con la copertina davanti", "sono mescolate: 3, 1, 2. Mettimele in ordine in un pdf solo", "raddrizza quelle al rovescio e uniscile in ordine", "un pdf solo in ordine, inizia con la copertina"):
+    fila, nota, no = chiama(chiesto, *tre(3, 1, 2, nomi=(1, 2, 3)))
+    ver(fila == ["scan 2", "scan 3", "scan 1"] and not no, f"qui no, si guardano i numeri: «{chiesto}»", (fila, nota, no))
+fila, nota, no = chiama("un pdf solo in ordine, in fondo la carta d'identità", *tre(1, 3, 2, nomi=(1, 2, 3)), ("carta identita.pdf", "Repubblica Italiana, Oreste Marini"))
+ver(fila == ["scan 1", "scan 3", "scan 2", "carta identita"] and not no, "«in fondo la carta d'identità»: lei in fondo, le altre coi numeri", (fila, no))
+SEI = [("foglio 6.pdf", "Firme\nPagina 6 di 6"), *((f"foglio {i}.pdf", f"Articolo {k * 2}\nPagina {k} di 6") for i, k in ((1, 1), (2, 3), (3, 2), (4, 4), (5, 5)))]
+fila, nota, no = chiama("un pdf solo in ordine, ma con la firma davanti", *SEI)
+ver(fila == ["foglio 6", "foglio 1", "foglio 3", "foglio 2", "foglio 4", "foglio 5"] and "«foglio 6.pdf» l'ho lasciato dove lo vuole l'utente" in nota, "la firma davanti come ha detto, e il resto coi numeri", (fila, nota, no))
+
+# C. i moduli di piu' persone
+CHI = ("Bruno Sala", "Anna Ferri", "Carla Neri")
+def moduli(*quali, retro="Regolamento. Firma: {}\nPagina 2 di 2"):
+    return [(f"scan_{i:02}.pdf", (f"Modulo di iscrizione\nNome: {CHI[chi]}\nPagina 1 di 2" if n == 1 else retro.format(CHI[chi]))) for i, (chi, n) in enumerate(quali, 1)]
+UNO_A_UNO = ((0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (2, 2))
+TUTTI_E_SEI = [f"scan_{i:02}" for i in range(1, 7)]
+for come in ({}, {"retro": "Regolamento del campo, uguale per tutti, con tutte le sue regole\nPagina 2 di 2"}):
+    for foto in (False, True):
+        fila, nota, no = chiama("ho i moduli di iscrizione dei ragazzi, fammi un pdf solo", *moduli(*UNO_A_UNO, **come), foto=foto)
+        ver(fila == TUTTI_E_SEI and not no and "sono 3 carte" in nota, f"1-2, 1-2, 1-2: va bene com'e'{', anche col retro uguale per tutti' if come else ''}{', da foto' if foto else ''}", (fila, nota, no))
+MISTI = moduli((0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2))
+fila, nota, no = chiama("fammi un pdf solo coi moduli dei ragazzi", *MISTI)
+ver(no.startswith("NON FATTO") and '"file"' not in no and "Anna Ferri" in no and "rifai questa stessa chiamata" in no and "ne basta una" not in no, "mescolati: si ferma, ma una fila sbagliata non la propone", no)
+fila, nota, no = chiama("fammi un pdf solo coi moduli dei ragazzi", *MISTI, volte=2)
+ver(fila == TUTTI_E_SEI and not no, "e la seconda volta passa com'e'", (fila, no))
+fila, nota, no = chiama("fammi un pdf solo coi moduli dei ragazzi", *MISTI, ("gita.pdf", "Il programma della gita al lago"))
+ver('scan_06.pdf"]' in no and no.count('"file"') == 1 and "li metto in ordine io" not in no, "con un foglio che non c'entra propone solo di toglierlo, e non tocca l'ordine", no)
+fila, nota, no = chiama("unisci le bollette in un pdf solo", *((f"{m}.pdf", f"[Pagina 1]\nBolletta di {m}\nPagina 1\n[Pagina 2]\nConsumi di {m}\nPagina 2") for m in ("aprile", "maggio", "giugno")))
+ver(fila == ["aprile", "maggio", "giugno"] and not no, "tre bollette di due pagine, nell'ordine dei mesi", (fila, no))
+fila, nota, no = chiama("unisci i moduli in un pdf solo", *moduli(*UNO_A_UNO[:4], *UNO_A_UNO[:2]))
+ver(no.startswith("NON FATTO") and "e' uguale a" in no, "Bruno, Anna, e Bruno un'altra volta: non si decide da soli", no)
+# e quello che resta com'era
+fila, nota, no = chiama("fammi un pdf solo coi moduli dei ragazzi", *moduli(*UNO_A_UNO[:5]))
+ver(no.startswith("NON FATTO"), "a Carla manca la pagina 2: si chiede", no)
+fila, nota, no = chiama("unisci i fogli in un pdf solo, in ordine", *moduli((0, 1), (0, 2), (0, 1), (0, 2)))
+ver(fila == ["scan_01", "scan_02"] and "un'altra volta" in nota, "la stessa carta passata due volte resta una", (fila, nota, no))
+fila, nota, no = chiama("unisci i fogli in un pdf solo, in ordine", *tre(2, 1, 3, nomi=(1, 2, 3)))
+ver(fila == ["scan 2", "scan 1", "scan 3"] and not no, "una carta sola si mette in ordine", (fila, no))
+CONTRATTI = [(f"f{i}.pdf", f"Locazione del {q}, parte {n}\nContratto {q} - Pagina {n} di 2") for i, (q, n) in enumerate((("garage", 1), ("garage", 2), ("negozio", 1), ("negozio", 2)))]
+fila, nota, no = chiama("fammi un pdf coi fogli del contratto del garage", *CONTRATTI)
+ver("Una carta di 2 pagine" in no and "negozio" in no, "due contratti, e ne ha detto uno solo: si chiede", (fila, no))
+fila, nota, no = chiama("fammi un pdf solo coi fogli dei due contratti", *CONTRATTI)
+ver(fila == ["f0", "f1", "f2", "f3"] and not no, "li vuole tutti e due, e sono gia' uno dopo l'altro", (fila, no))
+
+# D. bianco solo se non c'e' niente di disegnato, e mai se lo vuole
+def con_segni(segni=b"", nota=False, chiave=""):
+    w = PdfWriter()
+    g = w.add_blank_page(595, 842)
+    if segni:
+        s = DecodedStreamObject()
+        s.set_data(segni)
+        g[NameObject("/Contents")] = w._add_object(s)
+    if nota:
+        g[NameObject("/Annots")] = ArrayObject([w._add_object(DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Ink")}))])
+    if chiave:
+        w.encrypt(chiave, algorithm="RC4-40")
+    fuori = io.BytesIO()
+    w.write(fuori)
+    return fuori.getvalue()
+
+
+FIRMA = b"2 w 100 200 m 180 260 220 150 300 220 c 340 260 360 190 420 230 c S"
+async def senza_parole(_d):
+    return "", ""
+for dati, bianco, che in ((con_segni(), True, "una pagina senza niente"), (con_segni(b"q 1 0 0 1 0 0 cm Q"), True, "una pagina che non disegna niente"), (con_segni(FIRMA), False, "una firma fatta di linee"), (con_segni(b"0 0 9 9 re\nf*"), False, "un riquadro pieno"),
+                          (con_segni(nota=True), False, "una firma messa come nota"), (con_segni(chiave="prova"), False, "un PDF con la password"), (b"%PDF-1.4 rotto", False, "un PDF rovinato")):
+    v = {}
+    asyncio.run(P._tieni({"documenti": [{"nome": "x.pdf", "dove": "x.pdf", "peso": len(dati), "dati": base64.b64encode(dati).decode()}]}, v, senza_parole))
+    ver(v["x.pdf"]["muto"] and v["x.pdf"]["bianco"] is bianco, f"{che}: {'bianco' if bianco else 'non si sa, resta'}", v["x.pdf"])
+CON_BIANCA = [("p1.pdf", "a\nPagina 1 di 3"), ("p2.pdf", "b\nPagina 2 di 3"), ("vuoto.pdf", None), ("p3.pdf", "c\nPagina 3 di 3")]
+for chiesto in ("un pdf solo, e lascia la pagina bianca dopo la 2", "uniscili in ordine, la pagina bianca in mezzo mi serve per la stampa", "un pdf solo in ordine senza togliere i fogli bianchi", "un pdf solo in ordine, non togliere la pagina bianca", "togli i doppi ma tieni le pagine bianche, in un pdf solo",
+                "one pdf in order, keep the blank page", "un pdf solo in ordine: il retro è una pagina bianca, lasciala", "un pdf solo in ordine, con dentro anche vuoto.pdf"):
+    fila, nota, no = chiama(chiesto, *CON_BIANCA)
+    ver(fila == ["p1", "p2", "vuoto", "p3"] and "fuori" not in nota, f"la bianca resta: «{chiesto}»", (fila, nota, no))
+for chiesto in ("un pdf solo in ordine", "un pdf solo in ordine, togli le pagine bianche", "un pdf solo in ordine senza fogli bianchi", "uniscili in ordine e guarda che non ci siano pagine bianche", "un pdf solo in ordine, e i fogli bianchi mettili via", "un pdf solo in ordine, controlla i doppi e i bianchi", "un pdf solo in bianco e nero, in ordine",
+                "metti in ordine i fogli e lascia fuori quelli bianchi", "one pdf in order without the blank pages"):
+    fila, nota, no = chiama(chiesto, *CON_BIANCA)
+    ver(fila == ["p1", "p2", "p3"] and "«vuoto.pdf» l'ho lasciato fuori" in nota, f"la bianca va via: «{chiesto}»", (fila, nota, no))
+
+# E. i numeri nudi: pagine se la serie e' 1, 2, 3… o se ha parlato di pagine
+nudi = lambda *n: [(f"tema {chr(97 + i)}.pdf", f"Tema, il mare visto da {chr(97 + i) * 3}\n{x}") for i, x in enumerate(n)]  # noqa: E731
+for n, che in (((8, 6, 7), "i voti dei temi"), ((4, 2, 1), "i coperti"), ((10, 8, 9), "voti alti"), ((3, 2, 4), "numeri vicini"), ((7, 6, 5), "in discesa"), (("8/10", "6/10", "7/10", "9/10", "5/10"), "i voti su dieci")):
+    fila, nota, no = chiama("unisci i temi in un pdf solo", *nudi(*n))
+    ver(fila == [f"tema {chr(97 + i)}" for i in range(len(n))] and not nota and not no, f"{n}: {che}, non si tocca niente", (fila, nota, no))
+for chiesto, n, attesi in (("unisci questi in un pdf solo", (2, 1, 3), "bac"), ("unisci questi in un pdf solo", (3, 4, 1, 2), "cdab"), ("unisci le pagine in un pdf solo", (8, 6, 7), "bca"), ("unisci questi in ordine in un pdf solo", (8, 6, 7), "bca"), ("mettimeli in un pdf solo nell'ordine giusto", (6, 5, 8), "bac")):
+    fila, nota, no = chiama(chiesto, *nudi(*n))
+    ver(fila == [f"tema {x}" for x in attesi] and not no, f"{n}, «{chiesto}»: sono pagine", (fila, nota, no))
+fila, nota, no = chiama("unisci i temi in un pdf solo", *((f"tema {x}.pdf", f"Tema\nPagina {n}") for x, n in zip("abc", (8, 6, 7))))
+ver(fila == ["tema b", "tema c", "tema a"], "«Pagina 8» scritto per intero e' una pagina anche se non comincia da 1", fila)
+
+# una richiesta lunghissima, e due fogli lunghissimi
+GRANDE = "lascia la pagina bianca dopo la 3, la 1 e poi la 2 prima della firma davanti in fondo ordine " * 2300
+lungo = "".join(f"parola{i} " for i in range(25_000))
+t0 = time.monotonic()
+chiama(GRANDE, ("a.pdf", lungo + "Mario\nPagina 1 di 2"), ("b.pdf", "x\nPagina 2 di 2"), ("c.pdf", lungo + "Maria\nPagina 1 di 2"), foto=True)
+for x in ("1 2 " * 50_000, "prima la " * 22_000, "3, 1, 2, " * 22_000, "non " * 50_000, "la la la bianca " * 12_000, "ordine 3 " * 22_000, "mancano la 3, la 1, la 2 " * 8_000, "☐ " * 90_000):
+    P._detta_lui(x, f := fogli("a\nPagina 1 di 2", "b\nPagina 2 di 2", "c\nPagina 1 di 2")), P._bianche(x), P._al_posto_detto(f, f[::-1], x), P._uguali(fogli(x + "a", foto=True)[0], fogli(x + "b", foto=True)[0]), P._SEGNO.search(x.encode())
+ver(time.monotonic() - t0 < 15, "testi da 200.000 caratteri: niente attese", time.monotonic() - t0)
+
+# e dal vero, coi file
+pulita()
+for k in (1, 2, 3):
+    pdf(f"delega {k}.pdf", [f"Delega, parte {k}", f"Pagina {k} di 3"])
+(CARTELLA / "firma.pdf").write_bytes(con_segni(FIRMA))
+r, volte = jack("Mettimi i fogli della delega in un pdf solo, in fondo la firma: sono in Documenti/Scanner", UNISCI(["delega 1.pdf", "delega 2.pdf", "delega 3.pdf", "firma.pdf"]), "Fatto: la delega con la firma in fondo.")
+ver(venute("polizza barca.pdf") == [1, 2, 3, 0] and "e' un foglio bianco" not in detto(volte), "la firma fatta di linee resta in fondo", (venute("polizza barca.pdf"), detto(volte)[-900:]))
+pulita()
+for k in (1, 2, 3):
+    pdf(f"scan {k}.pdf", [f"Opuscolo, parte {k}", f"Pagina {k} di 3"])
+r, volte = jack("Unisci le tre scansioni di Documenti/Scanner in un pdf solo, nell'ordine 3, 1, 2", UNISCI(["scan 3.pdf", "scan 1.pdf", "scan 2.pdf"]), "Fatto: sono nell'ordine che hai detto.")
+ver(venute("polizza barca.pdf") == [3, 1, 2], "3, 1, 2 esce 3, 1, 2", (venute("polizza barca.pdf"), detto(volte)[-700:]))
 fine()

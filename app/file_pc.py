@@ -2308,7 +2308,7 @@ def cambia_testo(a: dict) -> dict:
     for p in quali:
         try:
             prima = p.read_bytes()
-            if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
+            if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca) or cambia_parole.senza_la_riga(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
                 pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)")]))   # quello che se n'e' andato con lei l'utente lo deve sapere
                 continue
             pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))

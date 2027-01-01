@@ -1041,6 +1041,7 @@ def gia_visti(stato: dict, azione: str, a: dict) -> bool:
     file = a.get("file")
     suoi = [nome(f) for f in (file if isinstance(file, list) else [file]) if f]
     letti = {nome(d) for d in stato.get("documenti_letti") or ()} | {nome(f) for f in (stato.get("in_ordine") or {}).get("va_in") or ()}
+    letti |= {nome(f) for v in (stato.get("ultime_versioni") or {}).values() for f, _quando in v}   # «l'ultima versione di ogni capitolo»: «cap 3.docx» e' un capitolo (1/1/2027)
     return azione in ("sposta", "copia") and bool(suoi) and all(f in letti for f in suoi)
 
 

@@ -186,6 +186,72 @@ for t in ("resta " * 5000, "almeno " * 5000, "(" * 9000):
     P.serve({}, t)
     P.nota({}, t, {"x": testo})
 
+# 5b. le lettere dei turni non sono quelle dei giorni, le date d'altro, due tabelle nello stesso foglio (1/1/2027)
+def turni(*quali, quanti=31):
+    """Le lettere una dopo l'altra, col riposo ogni sette giorni."""
+    return [None if g % 7 == 3 else quali[g % len(quali)] for g in range(1, quanti + 1)]
+
+
+NEGOZIO = [["Turni gennaio 2027"], ["Nome", "Reparto", *G], ["Tea Marrani", "Cassa", *["M"] * 31], ["Ada Conti", "Banco", *turni("M", "S")], ["Ugo Persi", "Banco", *turni("S", "M")]]
+DATI_NEGOZIO = libro(("Turni", NEGOZIO))
+x = U.testo_excel(io.BytesIO(DATI_NEGOZIO), 90_000)[0]
+ver("(giorni della settimana)" not in x and "\nTea Marrani | Cassa | 1: M | 2: M" in x and "\nAda Conti | Banco | 1: S | 2: M | 4: M" in x and "\nUgo Persi | Banco | 1: M" in x, "turni con M e S: i nomi restano", x[:400])
+ver("3 righe di dati, dalla 3 alla 5" in F.racconta(DATI_NEGOZIO, "a.xlsx") and "iniziali" not in F.racconta(DATI_NEGOZIO, "a.xlsx"), "e sono tre righe di dati", F.racconta(DATI_NEGOZIO, "a.xlsx"))
+try:
+    dopo, _r = F.fai(DATI_NEGOZIO, "a.xlsx", {"che": "ordina", "colonna": "Nome"})
+    ver([casella(dopo, x) for x in ("A3", "A4", "A5")] == ["Ada Conti", "Tea Marrani", "Ugo Persi"], "si mettono in ordine")
+except F.Errore as exc:
+    ver(False, "si mettono in ordine", exc)
+ver(rifiuta(DATI_NEGOZIO, che="togli", quale="Tea Marrani") == "", "e se ne toglie uno, anche il primo", rifiuta(DATI_NEGOZIO, che="togli", quale="Tea Marrani"))
+for nome, lettere in {"tre turni": ("M", "G", "S"), "lungo e volante": ("L", "V"), "domenica e giorno": ("D", "G", "M")}.items():
+    x = U.testo_excel(io.BytesIO(libro(("Turni", [["Nome", *G], ["Ada Conti", *turni(*lettere)], ["Ugo Persi", *turni(*lettere[::-1])]]))), 90_000)[0]
+    ver("\nAda Conti | 1: " in x and "\nUgo Persi | 1: " in x, f"{nome}: i nomi restano", x[-300:])
+x = U.testo_excel(io.BytesIO(libro(("Turni", [["Nome", *G], ["Ada Conti", *turni("M", "S")], [None, *["M", "S"] * 15, "M"]]))), 90_000)[0]
+ver("(giorni della settimana)" not in x, "nemmeno una riga senza nome, se le lettere non fanno il giro della settimana", x[-300:])
+
+
+def giro(lettere, da=0, quanti=31):
+    return [lettere[(da + i) % len(lettere)] for i in range(quanti)]
+
+
+LETTERE, TRE, INTERI = list("LMMGVSD"), ["lun", "mar", "mer", "gio", "ven", "sab", "dom"], ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
+SVISTA = giro(LETTERE, 2)
+SVISTA[12] = "L"
+for nome, (sinistra, riga_dei_giorni) in {"che comincia di venerdì": ([None, None], giro(LETTERE, 4)), "minuscole, di domenica": ([None, None], giro([v.lower() for v in LETTERE], 6)), "«lun», «mar.»": ([None, None], giro([v + "." for v in TRE], 3)), "intere": ([None, None], giro(INTERI, 1)),
+                                          "in inglese": ([None, None], giro(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], 5)), "coi nomi delle colonne a sinistra": (["Nome", "Reparto"], giro(LETTERE, 4)), "con «Giorno» a sinistra": (["Giorno", None], giro(LETTERE)),
+                                          "col mese a sinistra": (["Marzo 2027", None], giro(LETTERE)), "con una lettera sbagliata": ([None, None], SVISTA), "con qualche buco": ([None, None], [v if i % 8 else None for i, v in enumerate(giro(LETTERE, 3))])}.items():
+    for gente, (ada, ugo) in {"chi è in ferie": (riga(31, g4="F"), riga(31)), "i turni con M e S": (turni("M", "S"), turni("S", "M"))}.items():
+        dati = libro(("Foglio1", [["Nome", "Reparto", *G], [*sinistra, *riga_dei_giorni], ["Ada Conti", "Banco", *ada], ["Ugo Persi", "Banco", *ugo]]))
+        x = U.testo_excel(io.BytesIO(dati), 90_000)[0]
+        ver(x.count("(giorni della settimana)") == 1 and "\nAda Conti | Banco" in x and "iniziali dei giorni" in F.racconta(dati, "a.xlsx") and "2 righe di dati" in F.racconta(dati, "a.xlsx"), f"le iniziali dei giorni restano iniziali: {nome}, e sotto {gente}", x[:500])
+feriali = [g for g in range(1, 29) if g % 7 not in (6, 0)]
+x = U.testo_excel(io.BytesIO(libro(("F", [["Nome", *feriali], [None, *giro(list("LMMGV"), 0, 20)], ["Ada Conti", *["M"] * 20]]))), 90_000)[0]
+ver(x.count("(giorni della settimana)") == 1 and "\nAda Conti | 1: M" in x, "e senza sabati e domeniche", x)
+
+
+def col_titolo(*sopra, foglio="Foglio1"):
+    return libro((foglio, [*[[s] if isinstance(s, str) else s for s in sopra], ["Nome", "Reparto", *G], ["Ada Conti", "Banco", *riga(31)], ["Ugo Persi", "Banco", *riga(31, g3="F")]]))
+
+
+for sopra in (("Presenze", "Aggiornato al 28 dicembre 2026"), ("Stampato il 28 dicembre 2026",), ("Presenze", "Versione dicembre 2026"), ("Roma, 28 dicembre 2026",), (["Aggiornato al", "28 dicembre 2026"],), ("Gennaio 2027", "Ultima modifica: 28 dicembre 2026"), ("Turni gennaio 2027 (aggiornato al 28 dicembre 2026)",)):
+    dati = col_titolo(*sopra)
+    a = {"che": "scrivi", "quale": "Ugo Persi", "colonna": "19 gennaio", "valore": "F"}
+    no = rifiuta(dati, **a)
+    ver(not no and casella(F.fai(dati, "a.xlsx", a)[0], f"U{len(sopra) + 3}") == "F", f"{sopra}: il 19 gennaio si scrive", no)
+for sopra, foglio in ((("Dicembre 2026",), "Foglio1"), (("Turni di dicembre", "Aggiornato al 3 gennaio 2027"), "Foglio1"), (("Dal 1° al 31 dicembre 2026",), "Foglio1"), (("Ferie 1-31 dicembre",), "Foglio1"), (("Presenze",), "Dicembre"), (("Presenze",), "12 Dicembre"), (("Presenze", "Mese: dicembre 2026"), "Foglio1")):
+    ver("i giorni di dicembre" in rifiuta(col_titolo(*sopra, foglio=foglio), che="scrivi", quale="Ugo Persi", colonna="19 gennaio", valore="F"), f"{sopra}, foglio «{foglio}»: è il mese del foglio, e il 19 gennaio no")
+
+CONTATTI = [["Nome", "Reparto", *G], ["Ada Conti", "Banco", *riga(31)], ["Ugo Persi", "Banco", *riga(31, g1="F")], [], ["Contatti"], ["Nome", "Ruolo", "Telefono", "Mail"], ["Ada Conti", "Barista", 333111, "ada@x.it"], ["Ugo Persi", "Barista", None, "ugo@x.it"]]
+x = U.testo_excel(io.BytesIO(libro(("Ferie gennaio", CONTATTI))), 90_000)[0]
+ver(x.endswith("Ugo Persi | Banco | 1: F\nContatti\nNome | Ruolo | Telefono | Mail\nAda Conti | Barista | 333111 | ada@x.it\nUgo Persi | Barista | (vuota) | ugo@x.it"), "i telefoni sotto ai giorni sono una tabella loro", x[-300:])
+for nome, righe, atteso in (("i turni spiegati sotto", [["Turno", "Orario", "Referente"], ["M", "6-14", "Ada Conti"]], "Turno | Orario | Referente\nM | 6-14 | Ada Conti"), ("il riepilogo", [["Dipendente", "Maturate", "Godute"], ["Ada Conti", 26, 4]], "Dipendente | Maturate | Godute\nAda Conti | 26 | 4")):
+    x = U.testo_excel(io.BytesIO(libro(("Turni gennaio", [["Nome", *G], ["Ada Conti", *turni("M", "S")], *righe]))), 90_000)[0]
+    ver(x.endswith(atteso), f"{nome}: si legge com'è", x[-200:])
+for nome, riga_, atteso in (("le parole intere nelle caselle", ["Medico", "Ada Verdolini", "ferie", "malattia", "riposo"], "Medico | Ada Verdolini | 1: ferie | 2: malattia | 3: riposo"), ("il ruolo davanti", ["Operatore", "Ugo Persi", None, "F", "M"], "Operatore | Ugo Persi | 2: F | 3: M"), ("il ruolo davanti, e le parole intere", ["Dipendente", "Ugo Persi", "ferie", "corso"], "Dipendente | Ugo Persi | 1: ferie | 2: corso"), ("il totale", ["Totale", None, 2, 1, 3], "Totale | (vuota) | 1: 2 | 2: 1 | 3: 3"),
+                            ("una nota", ["Nota", None, "chiuso", "festa"], "Nota | (vuota) | 1: chiuso | 2: festa"), ("una sigla per turno", ["Nora Salvi", "Sala", "turno", "ore"], "Nora Salvi | Sala | 1: turno | 2: ore"), ("i nomi ripetuti a metà", ["Nome", "Squadra"], "Nome | Squadra")):
+    x = U.testo_excel(io.BytesIO(libro(("Turni gennaio", [["Ruolo" if riga_[0] != "Nome" else "Nome", "Squadra", *G], ["Cuoco", "Tea Marrani", "F"], riga_, ["Cuoco", "Leo Bassi", None, None, "F"]]))), 90_000)[0]
+    ver(x.endswith(atteso + "\nCuoco | Leo Bassi | 3: F"), f"resta nei giorni: {nome}", x[-200:])
+
 # 6. un lavoro intero, con due Ines, e i conti rifatti dopo
 pulita()
 (DOC / "ferie marzo.xlsx").write_bytes(DATI)

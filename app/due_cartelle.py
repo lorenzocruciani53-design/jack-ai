@@ -3,7 +3,7 @@
 «Guarda che cosa c'e' nella chiavetta che nella cartella Lavoro non ho, e copiamelo al suo posto, nella stessa sottocartella; quelli diversi non sovrascriverli, dimmi solo quali sono». Con un'AI vera: ha letto le
 cartelle una per volta, ha copiato tutto nella cartella principale, ha risposto «nelle stesse sottocartelle» e «non ci sono file diversi», e non era vero niente.
 - confronta(): che cosa manca, che cosa e' diverso, che cosa e' uguale, che cosa c'e' ma sta in un altro posto. Lo dice il contenuto dei file, non il nome. Non tocca niente.
-- al_suo_posto(): «copia» e «sposta» con «stesse_cartelle». Quello che c'e' gia' non si sovrascrive e non diventa «nome (2)»: se e' uguale non serve, se e' diverso lo si dice.
+- al_suo_posto(): «copia» e «sposta» con «stesse_cartelle». Quello che c'e' gia' non si sovrascrive e non diventa «nome (2)»: se e' uguale non serve, se e' diverso lo si dice. Chi sposta una cartella intera non ne lascia una vuota.
 Niente collegamenti seguiti, e niente scaricato da OneDrive per guardarci dentro."""
 from __future__ import annotations
 
@@ -136,8 +136,9 @@ def confronta(a: dict) -> dict:
         else:
             {"uguale": uguali, "forse": forse, "boh": non_so}[com_e].append(rel)
     solo_b = {k for k in B.file if k not in A.file}
+    accoppiati = {_chiave(r) for r in (*uguali, *forse)}   # il modulo di Rossi ha gia' il suo compagno: non dice che c'e' anche quello di Verdi, che e' identico
     per_peso: dict[int, list[str]] = {}
-    for k in sorted(B.file, key=lambda k: (k not in solo_b, k)):   # prima quelli che di la' non hanno il loro compagno
+    for k in sorted(B.file.keys() - accoppiati, key=lambda k: (k not in solo_b, k)):   # prima quelli che di la' non hanno un file al loro posto
         per_peso.setdefault(B.file[k][2].st_size, []).append(k)
     mancano, altrove, lasciati = [], [], set()
     for k in sorted(k for k in A.file if k not in B.file):
@@ -206,11 +207,40 @@ def _da_mettere(a: dict, copia: bool) -> tuple[Path, list[Path], list[str]]:
 
 
 def _verso(base: Path, quali: list[Path], dove: Path) -> dict[Path, Path]:
-    """Dove va ognuno. «in» che finisce gia' con la sottocartella («Lavoro/Clienti», e i file stanno in Clienti) non diventa «Lavoro/Clienti/Clienti»."""
-    sotto = {p.parent.relative_to(base).parts for p in quali}
-    if len(sotto) == 1 and (s := next(iter(sotto))) and [_chiave(x) for x in dove.parts[-len(s):]] == [_chiave(x) for x in s]:
-        return {p: dove / p.name for p in quali}
-    return {p: dove / p.relative_to(base) for p in quali}
+    """Dove va ognuno. «in» che finisce gia' con la sottocartella («Lavoro/Clienti», e i file stanno in Clienti e in Clienti/Rossi) non diventa «Lavoro/Clienti/Clienti»."""
+    comune: list[str] = []   # il pezzo di strada che fanno tutti
+    for pezzi in zip(*({p.parent.relative_to(base).parts for p in quali})):
+        if len({_chiave(x) for x in pezzi}) > 1:
+            break
+        comune.append(_chiave(pezzi[0]))
+    fine = [_chiave(x) for x in dove.parts]
+    ce_l_ha = next((n for n in range(len(comune), 0, -1) if fine[-n:] == comune[:n]), 0)
+    if ce_l_ha and dove.joinpath(next(iter(quali)).relative_to(base).parts[0]).is_dir():   # «Lavoro/Lavoro» c'e' davvero: e' quella
+        ce_l_ha = 0
+    return {p: dove.joinpath(*p.relative_to(base).parts[ce_l_ha:]) for p in quali}
+
+
+def _intere(a: dict, base: Path) -> list[Path]:
+    """Le cartelle che ha chiesto di spostare intere, guardate prima di toccarle. Un file detto per nome non svuota la cartella dell'utente, nemmeno se era l'ultimo."""
+    detti = file_pc._elenco_di(a.get("file"))
+    if not detti or detti == ["*"]:   # tutto quello che c'e' dentro: lei resta
+        return [x for x in base.iterdir() if x.is_dir() and not mani_file.collegamento(x)]
+    try:
+        return [p for p in file_pc._quali({**a, "come_prova": ""}, True) if p.is_dir() and not mani_file.collegamento(p)]
+    except (Errore, OSError):
+        return []
+
+
+def _svuotate(spostati: list[Path], intere: list[Path]) -> list[Path]:
+    """Via le cartelle rimaste vuote perche' i loro file se ne sono andati. Mai una che era gia' vuota, una dov'e' rimasto qualcosa (anche nascosto), una delle principali. «Annulla» le rifa' coi file."""
+    vuote = set()
+    for d in {d for p in spostati for d in p.parents if any(d == i or i in d.parents for i in intere)}:
+        try:
+            vuote.add(file_pc._si_puo(d, cambiare=True))
+        except (Errore, OSError):
+            continue
+    file_pc._togli_vuote(vuote)
+    return sorted(d for d in vuote if not os.path.lexists(d))
 
 
 def _veri_nomi(dove: Path, q: Path, viste: dict) -> Path:
@@ -263,7 +293,7 @@ def al_suo_posto(a: dict, copia: bool) -> dict:
     if a.get("prova"):
         return {**file_pc._anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), "ognuno nella sua sottocartella: " + ", ".join(f"«{mete[p].relative_to(dove).as_posix()}»" for p in da_fare[:20])
                                      + (f" e altri {len(da_fare) - 20}" if len(da_fare) > 20 else ""), mancano=no)}
-    nuove, fatti, da_sapere = [], [], []
+    nuove, fatti, da_sapere, intere = [], [], [], [] if copia else _intere(a, base)
     for p in da_fare:
         q = mete[p]
         try:
@@ -282,6 +312,10 @@ def al_suo_posto(a: dict, copia: bool) -> dict:
         file_pc._togli_vuote(nuove)
         return {"testo": "\n".join(["Niente di fatto.", *note, "NON riusciti: " + " ".join(no[:8])]), "quanti": 0, "file": [], "in": di, "no": len(no)}
     file_pc._segna({"che": "copia" if copia else "sposta", "coppie": [(str(p), str(q)) for p, q in veri], "nuove": [str(x) for x in nuove], "detto": f"{len(veri)} file {fatto} in {di}, ognuno nella sua sottocartella"})
+    if tolte := _svuotate([p for p, _q in veri], intere):
+        note.append(f"Tolte da {da} le cartelle rimaste vuote: {file_pc._elenco([d.relative_to(base).as_posix() if d != base else d.name for d in tolte if d.parent not in tolte])}.")
+    if restate := [d for d in intere if d.is_dir() and any(d in p.parents for p, _q in veri)]:
+        note.append(f"Da dove partivano {'restano' if len(restate) > 1 else 'resta'} {file_pc._elenco([file_pc.bella(d) for d in restate])}: dentro c'e' ancora qualcosa che non ho spostato (un file detto qui sopra, uno nascosto, una cartella che era gia' vuota).")
     per_posto: dict[Path, list[str]] = {}
     for _p, q in veri:
         per_posto.setdefault(q.parent, []).append(q.name)

@@ -82,6 +82,9 @@ def leggi(s, **a):
     return usa(s, "pc_file_leggi", **a)
 
 
+RIGA = [None]
+
+
 def pulita():
     """Una casa vuota, e niente di fatto prima."""
     for d in (SC, DOC, DOWN):
@@ -108,7 +111,9 @@ def jack(testo, *mosse, prima=(), cartella="C:\\x"):
     async def consenso(*_a, **_k):
         return True
 
-    async def riga(*_a, **_k):
+    async def riga(*a, **k):
+        if RIGA[0] and (detto := RIGA[0](*a, **k)) is not None:   # una prova che risponde lei alle domande a parte
+            return detto
         return json.dumps({"pezzi": [], "manca": ""})
     R._chiama_con_riserve, collegamento_pc.chiedi_consenso, R._una_riga = modello, consenso, riga
     DOMANDE.clear()

@@ -43,6 +43,10 @@ _NE_VUOLE_UN_ALTRO = re.compile(r"\b(?:un['’]?\s{0,3}altr[oa]|altr[ie]|nuov[oa
 _CAMBIALO = re.compile(r"\b(?:corregg\w{1,5}|cambi\w{1,5}|rif(?:ai|all[oa]|arl[oa]|[aà])\b|aggiung\w{1,6}|tog\w{2,6}|lev\w{1,6}|mett\w{1,6}|sistem\w{1,5}|accorci\w{1,4}|allung\w{1,4}|modific\w{1,4}|aggiorn\w{1,4}|sostitu\w{1,5}|sbagliat\w|manca\w{0,2}|dimenticat\w|scriv\w{1,4}|"
                        r"fix|change|add|remove|update|correct|redo|shorten|wrong|missing)\b", _I)
 
+# La stessa richiesta ripetuta intera («Scrivimi in Word la lettera di disdetta… Mettila nei Documenti»): «scrivimi» e «mettila» non correggono quella di prima, ne chiedono una. Se nomina una correzione vera vale la correzione.
+_NE_CHIEDE_UNO = re.compile(rf"\b(?:scriv|fa|fam|prepar|cre|gener|compil|mi serv|write|make|create|prepare|draft)\w{{0,8}}\s(?:(?!\b(?:nel|nell|nella|nello|nei|sul|sulla|al|alla|in the|to the)\b)[^.!?\n]){{0,60}}?\b{_DOCUMENTO}\b", _I)
+_CORREZIONE = re.compile(r"\b(?:corregg\w{1,5}|cambi\w{1,5}|rif(?:ai|all[oa]|arl[oa]|[aà])\b|sistem\w{1,5}|accorci\w{1,4}|allung\w{1,4}|modific\w{1,4}|aggiorn\w{1,4}|sostitu\w{1,5}|sbagliat\w|manca\w{0,2}|dimenticat\w|fix|change|update|correct|redo|shorten|wrong|missing)\b", _I)
+
 
 def da_tenere(stato: dict) -> dict:
     """Quello che serve alla richiesta dopo: nome → (dove sta, quanto pesa, le sue righe)."""
@@ -56,7 +60,7 @@ def di_prima(stato: dict, prima, nome: str, argomenti: dict, tipo: str) -> tuple
         return None
     from . import gia_concluso
     chiesto = str(estranei._richiesta(stato) or "")[:6000]   # le parole di adesso: «fammi un nuovo preventivo» era la richiesta di prima
-    if _NE_VUOLE_UN_ALTRO.search(chiesto) or not (gia_concluso.solo_un_si(chiesto) or _CAMBIALO.search(chiesto)):
+    if _NE_VUOLE_UN_ALTRO.search(chiesto) or not (gia_concluso.solo_un_si(chiesto) or _CAMBIALO.search(chiesto)) or _NE_CHIEDE_UNO.search(chiesto) and not _CORREZIONE.search(chiesto):
         return None
     dove, peso, righe = era
     adesso = copie_inutili._dentro(argomenti)

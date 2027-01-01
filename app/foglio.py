@@ -924,10 +924,43 @@ def giorni_in_cima(riga, sotto) -> tuple[int, list[tuple[int, int, int]]] | None
     return trovati
 
 
+_CHE_GIORNO = {n[:k]: {i} for nomi in ("lunedi martedi mercoledi giovedi venerdi sabato domenica", "monday tuesday wednesday thursday friday saturday sunday") for i, n in enumerate(nomi.split()) for k in (3, len(n))} | {
+    "l": {0}, "m": {1, 2}, "g": {3}, "v": {4}, "s": {5}, "d": {6}}
+_DEI_GIORNI = re.compile(r"gg|giorn[oi]|settimana|days?|weekdays?|tage?|jours?|dias?|20\d\d")
+
+
 def le_iniziali(riga, da: int, quanti: int) -> bool:
-    """La riga «v | s | d | l | m…» accanto a quella dei giorni: dice che giorno e', non e' una persona."""
-    dentro = [v for v in riga[da:da + quanti] if v is not None]
-    return len(dentro) * 10 >= quanti * 8 and all(type(v) is str and cambia_parole._liscio(v).strip(" .") in _SETTIMANA for v in dentro) and not any(type(v) in (int, float) for v in riga[:da])
+    """La riga «v | s | d | l | m…» accanto a quella dei giorni: dice che giorno e', non e' una persona. «Ada Conti | Banco | M | S | M | M…» invece sono i turni di Ada, mattina e sera:
+    a sinistra c'e' un nome, e le lettere non fanno il giro della settimana (1/1/2027: in un foglio di turni sparivano i nomi di tutti)."""
+    dentro = riga[da:da + quanti]
+    if sum(v is not None for v in dentro) * 10 < quanti * 8 or any(type(v) in (int, float) for v in riga[:da]) or not all(v is None or type(v) is str for v in dentro):
+        return False
+    dentro = [v and cambia_parole._liscio(v[:12]).strip(" .") for v in dentro]
+    if not all(v is None or v in _CHE_GIORNO for v in dentro):
+        return False
+    if any(type(v) is str and (pp := _nudo(v).split()) and pp[0] not in _DI_CHI and not any(p in _MESE or _DEI_GIORNI.fullmatch(p) for p in pp) for v in riga[:da]):
+        return False
+    oggi, sviste = set(range(7)), 0
+    for v in dentro:
+        if v is not None and not (giusti := oggi & _CHE_GIORNO[v]):
+            sviste, giusti = sviste + 1, _CHE_GIORNO[v]
+        qui = oggi if v is None else giusti
+        oggi = {(g + 1) % 7 for g in qui} | ({0} if qui & {4, 5} else set())   # dopo il venerdi' il sabato, o subito il lunedi'
+    return sviste <= (quanti >= 14)   # una lettera sbagliata in un mese intero capita
+
+
+_TITOLI_SOTTO = _DI_CHI | frozenset("""orario orari sigla significato legenda mail interno mansione qualifica contratto residuo residue residui maturate godute firma recapito recapiti phone role""".split())
+_E_UN_NOME = re.compile(r"(?:nom[ei]|nominativ[oi]|cognom[ei]|names?|nombre|nom)(?: (?:e )?(?:nome|cognome))?")
+
+
+def altri_titoli(celle) -> bool:
+    """«Nome | Ruolo | Telefono»: la riga dei nomi di un'altra tabella, sotto a quella dei giorni, e non una persona."""
+    pieni = [v for v in celle if v is not None and v != ""]
+    if len(pieni) < 2 or any(type(v) is not str or len(v) > 40 for v in pieni) or not (primo := _nudo(pieni[0])) or not (nome := _E_UN_NOME.fullmatch(primo)) and primo.split()[0] not in _TITOLI_SOTTO:
+        return False
+    nudi = [_nudo(v) for v in pieni]
+    quanti = sum(n.split()[0] in _TITOLI_SOTTO and len(n.split()) < 3 for n in nudi if n)
+    return len(set(nudi)) == len(nudi) and not any(n.isdigit() or len(n) < 3 and n not in _TITOLI_SOTTO for n in nudi) and (bool(nome) or quanti > 1 and quanti * 2 >= len(nudi))   # «Operatore | Ada Conti» e' una persona
 
 
 def nomi_dei_giorni(giorni) -> list[str]:
@@ -1681,11 +1714,34 @@ def _foglio_detto(libro: _Libro, detto: str) -> tuple[_Foglio, _Tabella | None]:
 _MESI_A_PAROLE = re.compile(r"(?<![a-z])(" + "|".join(sorted((n for n in _MESE if len(n) > 4 or n in ("mag", "may")), key=len, reverse=True)) + r")(?![a-z])")
 
 
+_TIMBRO = re.compile(r"(?<![a-z])(?:aggiornat[oaie]|aggiornamento|stampat[oaie]|data (?:di )?stampa|stampa del|versione|revisione|rev|modificat[oaie]|ultima modifica|updated|printed|version|revised|stand vom|aktualisiert|gedruckt|mis a jour|imprime|actualizad[oa]|impres[oa]|atualizad[oa])(?![a-z])"
+                     r"(?:[ .:]{0,3}(?:(?:al|il|del|in data|on|am|le|el)\b[ .:]{0,3}|:[ ]{0,3})[\n|]\s{0,3}|[ ]{0,3}\|\s{0,3})?(?:(?! [-–—] )(?:[^\n|,;]|,(?= ?20\d\d)))*")
+_UNA_DATA = re.compile(r"(?<!\d)(?P<g>\d{1,2})[°.]? (?:di |de |of )?" + _MESI_A_PAROLE.pattern + r"(?: (?:del? )?20\d\d)?|(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-]20\d\d(?!\d)|(?<!\d)20\d\d-\d\d-\d\d(?!\d)|(?<!\d)\d{1,2} [a-z]{3,4}\.? 20\d\d(?!\d)")
+_DAL = re.compile(r"(?<!\d)(\d{1,2})[°.]? {0,2}(?:all?'?|a|-|–|—|/|to|bis|au|ao) {0,2}$")
+_GRUPPO = re.compile(r"\b(?:gruppo|squadra|reparto|turno|settimana|sala|piano|sede|zona|ufficio|classe|sezione|team) (?:n[.°]? ?)?$")   # «Squadra 2 gennaio 2027»
+
+
+def senza_altre_date(t: str) -> str:
+    """Quello che c'e' scritto sopra a un foglio (gia' liscio, le caselle divise da «|» o a capo), senza le date che non dicono il suo mese: «Aggiornato al 28 dicembre 2026», «Roma, 28 dicembre»
+    (1/1/2027: nel foglio di gennaio il 19 gennaio non si poteva scrivere). «Dal 1° al 31 gennaio» invece e' il suo mese, e «1 Gennaio», «2 Febbraio» sono fogli in fila."""
+    fuori = []
+    for x in re.split(r"([\n|])", _TIMBRO.sub(" ", t)):
+        date = list(_UNA_DATA.finditer(x)) if len(x) > 5 else []
+        if len(date) == 1:
+            m = date[0]
+            prima = x[max(0, m.start() - 20):m.start()]
+            da = _DAL.search(prima)
+            if not m["g"] or int(m["g"]) != _MESE[m[2]] and not (da and int(m["g"]) - int(da[1]) > 5) and not _GRUPPO.search(prima):
+                x = x[:m.start()] + " " + x[m.end():]
+        fuori.append(x)
+    return "".join(fuori)
+
+
 def _mese_del_foglio(t: _Tabella) -> int:
     """«Gennaio 2027» nel nome del foglio, o scritto sopra alla tabella: il suo mese. 0 = non si sa, o ce n'e' piu' d'uno."""
     f = t.foglio
     for testi in ([f.nome], [f.si_legge(r, c) for r in sorted(f.celle) if r < t.testa for c in f.celle[r]][:60]):
-        if mesi := {_MESE[m[1]] for x in testi for m in _MESI_A_PAROLE.finditer(cambia_parole._liscio(x[:200]))}:
+        if mesi := {_MESE[m[1]] for m in _MESI_A_PAROLE.finditer(senza_altre_date("\n".join(cambia_parole._liscio(" ".join(x[:200].split())) for x in testi)))}:
             return mesi.pop() if len(mesi) == 1 else 0
     return 0
 

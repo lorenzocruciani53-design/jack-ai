@@ -58,6 +58,40 @@ def righe(stato: dict, bozza) -> str:
     return "\n".join(fuori)
 
 
+# «320 euro» era giusto, e chi ricontrollava l'ha fatto diventare 490 con tre figli dai nomi inventati: delle iscrizioni gli arrivava solo la prima riga, tagliata a meta' (1/1/2027)
+TUTTO, UNO = 20_000, 12_000
+_TAGLIATO = "\n[… qui il testo continua e non si vede: quello che manca in questo punto la bozza l'ha letto, e NON e' un errore]"
+_MAIUSCOLA = re.compile(r"(?<=[a-zà-ÿ,;(] )([A-ZÀ-Þ][a-zà-ÿ'’]{2,20})(?![\w'’])")
+_IN_TESTA = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•]|\d{1,2}[.)]|\|)?[ \t]{0,3}\**([A-ZÀ-Þ][a-zà-ÿ'’]{2,20})(?: [A-ZÀ-Þ][a-zà-ÿ'’]{2,20})?\**[ \t]{0,3}([(:|–-][^\n]{6,200})$")
+
+
+def documenti(stato: dict) -> str:
+    """I testi letti in questa richiesta, interi: per chi ricontrolla una risposta nata dai file. "" se non ha letto file (le pagine del web sono lunghe, e di quelle basta righe())."""
+    if not (stato.get("sul_pc") or stato.get("letti_pc") or stato.get("documenti_letti")) or not (testi := _testi(stato)):
+        return ""
+    fuori, resta = [], TUTTO
+    for t in reversed(testi):   # gli ultimi letti sono quelli da cui viene la risposta
+        if resta < 400:
+            fuori.append(_TAGLIATO.strip())
+            break
+        quanto = min(UNO, resta)
+        fuori.append(t if len(t) <= quanto else t[:quanto].rsplit("\n", 1)[0] + _TAGLIATO)
+        resta -= len(fuori[-1])
+    return "\n---\n".join(reversed(fuori))
+
+
+def nomi_inventati(corretta, bozza, *noti) -> list[str]:
+    """I nomi che in quella corretta compaiono dal niente: ne' nei documenti, ne' nella bozza, ne' in quello che ha scritto l'utente. Chi ricontrolla ha solo quei testi: se li' non ci sono, se li e' inventati."""
+    if not isinstance(corretta, str) or not isinstance(bozza, str):
+        return []
+    saputo = " ".join(str(t or "") for t in (bozza, *noti)).lower().replace("’", "'")
+    nuovo = lambda n: not re.search(rf"(?<!\w){re.escape(n.lower().replace('’', chr(39)))}(?!\w)", saputo)  # noqa: E731
+    in_mezzo = [m[1] for m in itertools.islice(_MAIUSCOLA.finditer(corretta[:20_000]), 200) if nuovo(m[1])]
+    code = {re.sub(r"\W+", " ", m[2]).strip().lower() for m in _IN_TESTA.finditer(bozza[:20_000])}   # «- Nora (scuola media): 110 euro» diventata «- Maria (scuola media): 110 euro»
+    in_testa = [m[1] for m in _IN_TESTA.finditer(corretta[:20_000]) if nuovo(m[1]) and re.sub(r"\W+", " ", m[2]).strip().lower() in code]
+    return list(dict.fromkeys([*in_mezzo, *in_testa]))
+
+
 def _dati(testo: str, regola: re.Pattern, quanti: int = 200) -> list[str]:
     return [re.sub(r"[.,](?=\d{3}(?!\d))", "", m[1] or m[2]).replace(".", ",") for m in itertools.islice(regola.finditer(testo), quanti)]
 

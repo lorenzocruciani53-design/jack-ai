@@ -4,20 +4,23 @@ Provando Jack con un'AI vera: ha unito i nove PDF nell'ordine dei nomi, e ha scr
 mancava. Il numero stampato su ogni foglio lo diceva, ma non li aveva aperti.
 sistema(): prima di unire tre o piu' PDF (o foto) l'app li legge da se', per la strada di «leggi», e guarda il numero stampato in cima o in fondo («Pagina 2 di 7», «- 2 -», «2/7»). Quando i numeri sono certi li mette in ordine e
 toglie i doppi e i bianchi; quando c'e' un foglio che forse non c'entra, o due carte diverse, si ferma una volta e fa decidere all'AI, con davanti come comincia. Quello che manca lo dice sempre.
+Dove sbagliava lei (1/1/2027): i moduli di tre ragazzi, uguali tranne il nome, presi per doppioni; «nell'ordine 3, 1, 2» rimesso in 1, 2, 3; la firma fatta di linee buttata come foglio bianco; i voti dei temi presi per pagine.
 manca() e dillo(): la pagina che manca l'utente la deve sapere.
 I file dell'utente non si toccano. Nel dubbio resta tutto com'era. Solo regole, niente AI. Sta sul server: vale con ogni programma del computer."""
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 import time
-from collections import Counter
 
 from . import estranei, fatto_lingue
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
-POCHI, TANTI, INSIEME, TEMPO, SENZA_FIGURE = 3, 40, 12, 60.0, 4 * 1024   # sotto i 4 KB, in un PDF senza parole non c'e' nemmeno la foto di un foglio
+POCHI, TANTI, INSIEME, TEMPO, SENZA_FIGURE = 3, 40, 12, 60.0, 4 * 1024   # sotto i 4 KB, in un PDF senza parole non c'e' nemmeno la foto di un foglio: una firma fatta di linee si'
+VUOTO = 500   # byte: un PDF con una pagina sola e niente dentro ne pesa 430, con una linea sola passa i 520. Piu' su, dal peso, una firma e un foglio bianco non si distinguono
 _TIPI = (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff", ".bmp")
 
 _TESTATA = re.compile(r"(?m)^\[Pagina \d+(?:, letta dall'immagine)?\][ \t]*\n?")
@@ -38,8 +41,37 @@ _UNO_SOLO = re.compile(r"\b(?:un[oa]? (?:solo|sola|unic[oa])|(?:unico|solo) (?:p
 _QUALI = r"(?:(?:l[ae]|i|gli|the|die|der|les|la|las|os|as) )?"
 _ALCUNE = re.compile(rf"\b(?:sol[oaei]|soltanto|tranne|eccetto|senza|salta\w*|only|just|except|without|nur|ohne|ausser|seulement|sauf|sans|excepto|menos|exceto|sem) {_QUALI}(?:(?:pagin\w|fogli\w?|pages?|sheets?|seiten?|blatt|hojas?|folhas?) )?(?:\d|prim\w|ultim\w|first|last|ersten|letzten|premier\w*|dernier\w*)"
                      r"|\b(?:prim[ei]|ultim[ei]|first|last|ersten|letzten|premieres?|dernieres?|primer[oa]s|ultim[oa]s) (?:\w{1,10} ){0,2}(?:pagin|fogli|pages?\b|seiten?\b)|\b(?:pagin\w|pages?|seiten?|fogli) (?:dalla|da|from|von|de|du) \d")
-_ORDINE_SUO = re.compile(r"\b(?:in |nell')?(?:quest'ordine|ordine che (?:ti|dico|ho)|ordine in cui|this order|order i |dieser reihenfolge|cet ordre|este orden|esta ordem)\b|\bal contrario\b|\bordine inverso\b|\bper (?:data|nome)\b|\bordine (?:alfabetico|cronologico|di data|di nome|dei nomi)\b")
+_ORDINE_SUO = re.compile(r"\b(?:in |nell')?(?:quest'ordine|(?:in|con) questo ordine|seguente ordine|ordine seguente|ordine che (?:ti|dico|ho)|following order|folgende[rn]? reihenfolge|ordre suivant|siguiente orden|seguinte ordem|ordine in cui|this order|order i |dieser reihenfolge|cet ordre|este orden|esta ordem)\b|\bal contrario\b|\bordine inverso\b|\bper (?:data|nome)\b|\bordine (?:alfabetico|cronologico|di data|di nome|dei nomi)\b"
+                         r"|\b(?:non (?:cambiare|toccare|modificare)|lascia|mantieni) l'ordine\b(?! (?:dei numeri|delle pagine|di pagina|giusto))|\b(?:keep|don't change) the order\b")
 _PRIMA_E_POI = re.compile(r"\bprima\b[^.!?\n]{2,80}\b(?:poi|dopo|quindi|infine)\b|\bfirst\b[^.!?\n]{2,80}\bthen\b|\berst\b[^.!?\n]{2,80}\bdann\b|\bd'abord\b[^.!?\n]{2,80}\b(?:puis|ensuite)\b|\bprimero\b[^.!?\n]{2,80}\bluego\b|\bprimeiro\b[^.!?\n]{2,80}\bdepois\b")
+_A_RITROSO = re.compile(r"\b(?:partendo|parti|partire|iniziando|inizia|iniziare|cominciando|comincia|cominciare) (?:dall'ultim[aoie]|dal fondo|dalla fine|con l'ultim[ao])\b|\bdall'ultim[ao] (?:\w{1,10} ){0,2}all[ae]? prim[ao]\b|\ba ritroso\b|(?<!quelli )(?<!quelle )\bal rovescio\b|\ball'indietro\b|\bordine decrescente\b|\bdescending order\b"
+                        r"|\bstart(?:ing)? (?:from|with|at) the (?:last|end|back)\b|\b(?:in reverse|reversed?(?: page)? order|backwards)\b|\bfrom (?:the )?last (?:\w{1,10} )?to (?:the )?first\b|\bvon hinten\b|\bruckwarts\b|\bumgekehrt\w{0,2}\b|\ba l'envers\b|\bordre inverse\b"
+                        r"|\ben commencant par la (?:derniere|fin)\b|\bal reves\b|\borden inverso\b|\bempezando por (?:la ultima|el final)\b|\bao contrario\b|\bordem inversa\b|\bcomecando pel[ao] (?:ultim[ao]|fim)\b")
+_UN_FOGLIO = r"(?:(?:la|il|lo|the|die|das|der|dem|le|el|a|o) )?(?:(?:pagina|pag|foglio|page|sheet|seite|blatt|feuille|hoja|folha|scansione|scan) )?(?:numero )?(\d{1,3})\b"
+_DOPO_L_ALTRO = tuple((re.compile(x), verso) for x, verso in (   # verso: 1 = vale se il primo numero e' piu' alto del secondo, -1 se e' piu' basso, 0 = solo se l'AI li ha gia' scambiati
+    (rf"\b(?:prima|first|erst|zuerst|d'abord|primero|primeiro) {_UN_FOGLIO}[^.!?\n\d]{{1,40}}\b(?:poi|dopo|quindi|then|dann|puis|ensuite|luego|depois)\b {_UN_FOGLIO}", 1),
+    (rf"\b(?:ordine|order|ordre|orden|ordem|reihenfolge)\W{{1,3}}(\d{{1,3}})\b\W{{1,3}}(?:e )?{_UN_FOGLIO}", 1),
+    (rf"\b(\d{{1,3}}) (?:va |vada )?(?:prima (?:della|dello|del|di)|before|vor|avant|antes de) {_UN_FOGLIO}", 1),
+    (rf"\b(\d{{1,3}}) (?:va |vada )?(?:dopo|after|nach|apres|despues de|depois de) {_UN_FOGLIO}", -1),
+    (rf"\b(?:scambia(?:mi|re)?|inverti(?:mi|re)?|swap|switch) {_UN_FOGLIO} (?:e|con|and|with) {_UN_FOGLIO}", 0)))
+_TRA_I_NUMERI = frozenset("e ed poi dopo quindi infine prima la il lo l' pagina pag foglio scan scansione numero and then first next finally last the page sheet number und dann zuerst erst seite blatt nummer et puis ensuite d'abord enfin feuille "
+                          "y luego despues primero hoja depois primeiro folha , ; : - > – —".split())
+_NON_E_UN_ORDINE = re.compile(r"\b(?:manc\w{1,5}|tranne|eccetto|senza|togli\w{0,4}|dopp\w{1,3}|salta\w{0,3}|missing|without|except|remove|skip|fehl\w{1,4}|ohne|sans|faltan?|sin|sem)\b(?:(?!ordin|order)[^.!?\n]){0,25}\Z")
+_COM_E_ADESSO = re.compile(r"\b(?:scan\w{0,10}(?:at[oaie]|ned)|digitalizzat[oaie]|passat[oaie]|fatt[oaie]|uscit[oaie]|venut[oaie]|fotografat[oaie]|mess[oaie]|mescolat[oaie]|mischiat[oaie]|sbagliat[oaie]|sono|erano|came out|are|were|mixed|gescannt|sind|scannee?s?|sont|escanead[oa]s?|estan)\b")
+_COMANDA = re.compile(r"[.,;!?\n]|\b(?:unisci\w{0,3}|unir\w{1,4}|mett\w{1,5}|fammi|fai|fare|crea\w{0,3}|voglio|vorrei|vanno|stamp\w{1,5}|merge|put|make|combine|join|want)\b")
+_A_LIBRETTO = re.compile(r"\ba (?:libretto|opuscolo|quaderno)\b|\b(?:as|for|into) a booklet\b|\bbooklet (?:order|print\w{0,3})\b|\bals broschure\b|\ben (?:livret|folleto)\b")
+_DAVANTI = re.compile(r"\b(?:davanti|(?:inizia|comincia|parti|inizi|cominci) (?:con|dal|dalla|dall')|(?:start|begin|starting|beginning) with|in cima|in testa|all'inizio|per prim[ao]|come prim[ao]|prima (?:la|il|lo|le|i|gli|l')|(?:at|to) the (?:front|beginning|start|top)|up front|first|nach vorne|ganz vorne|am anfang|zuerst|au debut|en premier|al principio|al inicio|primero|no inicio|primeiro)\b")
+_IN_FONDO = re.compile(r"\b(?:in fondo|alla fine|in coda|per ultim[ao]|come ultim[ao]|(?:at|to) the (?:end|back|bottom)|last|ans ende|am ende|ganz hinten|zuletzt|a la fin|en dernier|al final|no fim|no final|por ultim[ao])\b")
+_NON_E_UNA_COSA = frozenset("metti mettimi mettila mettilo mettere mettici resto altri altre tutto tutti tutte fogli foglio pagine pagina davanti cima testa inizio fondo fine coda dopo ultima ultimo prima primo quello quella quelli quelle documento documenti unisci uniscimi unire fammi solo "
+                            "della delle dello degli dalla dalle nella nelle nello sulla sulle alla alle allo agli come dove quando perche deve devono poi "
+                            "sola scansioni scansione vorrei voglio pero invece anche insieme sono sheet sheets page pages first last front then rest merge them with that this into place beginning start back bottom".split())
+_CHIEDE_LE_PAGINE = re.compile(r"\b(?:pagin\w{1,3}|pages?|seiten?|hojas?|folhas?|numerat[ei]|numerazione|sequenza|di fila|(?:in |nell'|l'|all'|giusto )ordine(?! (?:del giorno|d'acquisto|di acquisto))|(?:ri)?ordina(?:l[ie]|mel[ie]|re|te)?|in order|sort(?:ed)?|reihenfolge|ordre|orden|ordem)\b")
+_BIANCA = re.compile(r"\b(?:pagin\w|fogli\w?|facciat\w|quell\w|l[ae]|il|i|una?|the|page|pages|seiten?|blatt|blatter|feuilles?|hojas?|folhas?)(?: [a-z]{1,12}){0,2} (?:bianc(?:a|o|he|hi)|in bianco|vuot[aoei]|blank|blanches?|en blanco|blancas?|em branco)\b(?! e nero)|\bblank (?:pages?|sheets?|ones?)\b|\bleeren? (?:seiten?|blatt|blatter)\b")
+_TOGLIERLE = re.compile(r"\b(?P<non>(?:non|senza|don't|not|without|nicht|ne|no) (?:mi |ci |le |li |la |lo )?)?(?:(?P<togli>togli\w{0,5}|tolt[aoei]|elimin\w{1,6}|lev(?:a|ali|ale|are)|scart\w{1,5}|butt\w{1,5}|salta\w{0,3}|esclud\w{1,5}|cancell\w{1,5}|ignor\w{1,5}|senza|fuori|via|dopp\w{1,3}|remov\w{1,3}|delet\w{1,3}|skip\w{0,4}|drop|without|no|exclude|discard|out|duplicat\w{1,3}|ohne|entfern\w{0,2}|weg"
+                        r"|sans|enlev\w{1,3}|supprim\w{1,3}|sin|quita\w{0,3}|sem|tira\w{0,2}|remova)|(?P<tieni>ci sian?o|siano|sia|lasci\w{1,5}|tien\w{1,4}|tenere|tenga|teng\w|mant\w{3,6}|conserv\w{1,4}|mett\w{1,5}|aggiung\w{1,4}|inseri\w{1,4}|serv\w{1,4}|vogli\w{1,3}|vorrei|rest\w{1,4}|riman\w{1,4}|con|keep|leave|need|want|insert|add|put|with|behalt\w{0,2}|lass\w{0,2}|brauch\w{0,2}|mit"
+                        r"|gard\w{1,3}|laiss\w{1,3}|avec|dej\w{1,3}|necesit\w{1,3}|deix\w{1,3}|precis\w|com))\b")
+
+_LASCIALA = re.compile(rf"(?:{_BIANCA.pattern})[^.!?\n]{{0,40}}[,;:] ?(?:e |ma |che |pero' )?(?:lascial[aeoi]|tienil[aeoi]|mi serv\w{{1,3}})\b")   # «il retro e' una pagina bianca, lasciala»
 
 
 def _corto(x) -> str:
@@ -108,16 +140,41 @@ def _tutto_suo(f: dict) -> bool:
 
 # ------------------------------------------------------------------ quali fogli vanno insieme
 
+_PEZZI = re.compile(r"[^\W_]+|[☐☑☒✓✔✕✖✗✘■□●○]")   # anche le crocette: «si'» e «no» dello stesso modulo cambiano solo per quelle
+_SIMILI = frozenset(x for c in "0o 1i 1l 5s 8b ce co il it lt ij nu bh ft".split() for x in (c, c[::-1]))   # le lettere che chi legge una foto scambia
+
+
+def _letta_male(p: str, q: str) -> bool:
+    """La stessa parola con una lettera vista male: «can0ne», «cannone». «Mario» e «Maria», «con» e «senza», «mese» e «mesi» sono parole diverse: se c'e' una maiuscola, se cambia la prima o l'ultima lettera, o se e' corta, non si indovina."""
+    a, b = sorted((liscio(p), liscio(q)), key=len)
+    if len(a) < 5 or a.isdigit() or b.isdigit():
+        return False
+    i, minuscole = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a)), p.islower() and q.islower()
+    if len(a) == len(b) and a[i + 1:] == b[i + 1:] and a[i] + b[i] in _SIMILI:
+        return (a[:i] + a[i + 1:]).isalpha() if a[i].isdigit() or b[i].isdigit() else minuscole and 0 < i < len(a) - 1
+    return minuscole and (len(b) == len(a) + 1 and 0 < i < len(a) and b[i] == b[i - 1] and b[:i] + b[i + 1:] == a or a.replace("rn", "m") == b.replace("rn", "m"))
+
+
 def _uguali(a: dict, b: dict) -> bool:
-    """Lo stesso foglio due volte. Con le parole vere, uguali e basta: «10 euro» e «12 euro» sono due versioni. Lette da una foto, qualche lettera cambia, le cifre no."""
+    """Lo stesso foglio due volte. Con le parole vere, uguali e basta: «10 euro» e «12 euro» sono due versioni. Lette da una foto qualche lettera cambia, una parola intera no: tre moduli d'iscrizione uguali tranne il nome sono di tre ragazzi."""
     x, y = liscio(a["testo"]), liscio(b["testo"])
     if x == y:
         return bool(x)
-    if not (a["da_foto"] or b["da_foto"]) or min(len(x), len(y)) < 40:
+    if not (a["da_foto"] or b["da_foto"]) or not 40 <= min(len(x), len(y)) <= max(len(x), len(y)) <= 60_000:
         return False
-    x, y = x[:20_000], y[:20_000]
-    terne = [Counter(t[i:i + 3] for i in range(len(t) - 2)) for t in (x, y)]   # di tre lettere in tre: un «can0ne» ne cambia tre, un'altra pagina quasi tutte
-    return sorted(re.findall(r"\d+", x)) == sorted(re.findall(r"\d+", y)) and 2 * sum((terne[0] & terne[1]).values()) > 0.88 * sum(map(sum, (terne[0].values(), terne[1].values())))
+    p, q = _PEZZI.findall(a["testo"]), _PEZZI.findall(b["testo"])
+    i = j = male = 0
+    while i < len(p) and j < len(q):   # parola per parola, e alla prima che cambia davvero si smette
+        if liscio(p[i]) != liscio(q[j]):
+            di_la, di_qua = "".join(q[j:j + 2]), "".join(p[i:i + 2])
+            if di_la.isalpha() and liscio(di_la) == liscio(p[i]) or di_qua.isalpha() and liscio(di_qua) == liscio(q[j]):   # «delmese» e «del mese»
+                i, j = (i + 1, j + 2) if liscio(di_la) == liscio(p[i]) else (i + 2, j + 1)
+                continue
+            if not _letta_male(p[i], q[j]):
+                return False
+            male += 1
+        i, j = i + 1, j + 1
+    return i == len(p) and j == len(q) and male <= 1 + len(p) // 10
 
 
 def _senza_doppie(fogli: list[dict]) -> tuple[list[dict], list[tuple[dict, dict]], list[tuple[dict, dict]]]:
@@ -154,8 +211,8 @@ def _carte(numerati: list[dict]) -> list[list[dict]]:
     return fuori
 
 
-def capisci(fogli: list[dict]) -> dict:
-    """Che cosa dicono i numeri: le carte coi loro fogli in ordine, quello che manca, i doppi, i bianchi, e quelli senza numero."""
+def capisci(fogli: list[dict], chiede: bool = True) -> dict:
+    """Che cosa dicono i numeri: le carte coi loro fogli in ordine, quello che manca, i doppi, i bianchi, e quelli senza numero. chiede: l'utente ha parlato di pagine o di ordine."""
     numerati = [f for f in fogli if f["n"] and not _tutto_suo(f) and not f["bianco"]]
     if any(not f["nudo"] for f in numerati):   # «12» da solo in fondo a uno scontrino non e' una pagina, se gli altri fogli dicono «Pagina 3 di 7»
         numerati = [f for f in numerati if not f["nudo"]]
@@ -166,6 +223,8 @@ def capisci(fogli: list[dict]) -> dict:
         if nudi and (len(tenuti) < POCHI or no or max(n) - min(n) >= 2 * len(n) or di > 2 * len(n)):   # numeri buttati li': un totale, un interno, una data
             continue
         ci_sono = {x for f in tenuti for x in range(f["n"], f["fine"] + 1)}
+        if nudi and not chiede and max(ci_sono) != len(ci_sono):   # 8, 6 e 7 in fondo a tre temi sono i voti: un numero da solo e' una pagina se la serie e' 1, 2, 3…
+            continue
         mancano = [x for x in (range(1, di + 1) if di else range(min(ci_sono), max(ci_sono))) if x not in ci_sono]
         carte.append({"fogli": sorted(tenuti, key=lambda f: f["n"]), "di": di, "mancano": mancano})
         doppie, litigano = doppie + d, litigano + no
@@ -239,18 +298,34 @@ async def _tieni(r: dict, visti: dict, parole) -> None:
             testo = ""
         visti[dove] = _foglio(nome, dove, testo, bool(d.get("scritte")))
         if not visti[dove]["testo"]:
-            visti[dove].update(muto=True, bianco=nome.lower().endswith(".pdf") and 0 < int(d.get("peso") or 0) <= SENZA_FIGURE)
+            piccolo = nome.lower().endswith(".pdf") and 0 < int(d.get("peso") or 0) <= SENZA_FIGURE
+            bianco = piccolo and _niente_dentro(d["dati"])
+            visti[dove].update(muto=True, bianco=bianco, leggero=piccolo and not bianco, guardato=True)
+
+
+_SEGNO = re.compile(rb"(?<![^\s\])>])(?:[SsFfBb]\*?|sh|Do|BI|Tj|TJ|['\"])(?![^\s\[(</%])")   # i comandi di un PDF che lasciano un segno: linee, campiture, figure, parole
+
+
+def _niente_dentro(dati) -> bool:
+    """Il PDF e' arrivato: nelle sue pagine non c'e' nemmeno una linea, ne' una nota? Se non si apre (rovinato, con la password) non e' bianco: non si sa."""
+    from pypdf import PdfReader
+    try:
+        pagine = PdfReader(io.BytesIO(base64.b64decode(str(dati)))).pages
+        return 0 < len(pagine) <= TANTI and not any(p.get("/Annots") or (c := p.get_contents()) is not None and _SEGNO.search(c.get_data()) for p in pagine)
+    except Exception:  # noqa: BLE001 - un PDF fatto male si rompe in mille modi
+        return False
 
 
 async def _bianchi(fogli: list[dict], a: dict, chiedi) -> None:
-    """Di un PDF senza parole conta quanto pesa: se non c'e' dentro nemmeno una figura, e' un foglio bianco."""
-    muti = [f for f in fogli if f["muto"]]
+    """Un PDF senza parole dal computer non arriva: se ne sa il nome e quanto pesa. Bianco solo quando pesa come una pagina senza niente dentro; un po' di piu' puo' essere una firma fatta di linee, e resta."""
+    muti = [f for f in fogli if f["muto"] and not f.get("guardato")]
     for cartella in list(dict.fromkeys(re.sub(r"[\\/][^\\/]*\Z", "", f["dove"]) if re.search(r"[\\/]", f["dove"]) else str(a.get("cartella") or "") for f in muti))[:3]:
         r = await chiedi({"azione": "elenca", "cartella": cartella}) if cartella else {}
         for m in re.finditer(r"(?m)^- (.{1,200}?) — ([\d,]+) (byte|KB),", str(r.get("testo") or "")):
             if (peso := float(m[2].replace(",", ".")) * (1024 if m[3] == "KB" else 1)) and peso <= SENZA_FIGURE:
                 for f in muti:
-                    f["bianco"] = f["bianco"] or f["nome"].lower() == m[1].lower() and f["nome"].lower().endswith(".pdf")
+                    if f["nome"].lower() == m[1].lower() and f["nome"].lower().endswith(".pdf"):
+                        f["bianco" if peso <= VUOTO else "leggero"] = True
 
 
 # ------------------------------------------------------------------ che cosa se ne fa
@@ -261,12 +336,111 @@ def _nominato(f: dict, chiesto: str) -> bool:
     return bool(parole) and all(re.search(rf"\b{re.escape(p[:-1])}", chiesto) for p in parole)
 
 
+def _col_nome(f: dict, chiesto: str) -> bool:
+    """Ha scritto proprio il nome di quel file."""
+    return len(n := liscio(f["nome"].rsplit(".", 1)[0])) >= 2 and bool(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", chiesto))
+
+
+def _coi_nomi(fogli: list[dict]) -> bool:
+    """La fila e' quella dei nomi («foglio_2» prima o dopo «foglio_10»), o quella rovescia, dall'ultimo arrivato: l'AI non ha scelto niente."""
+    nomi = [f["nome"].lower() for f in fogli]
+    file = sorted(nomi), sorted(nomi, key=lambda n: [int(x) if x.isdecimal() else x for x in re.split(r"([0-9]+)", n)])
+    return any(nomi in (x, x[::-1]) for x in file)
+
+
+def _numeri_in_fila(chiesto: str, suoi: set[int]) -> list[int]:
+    """Dove comincia «3, 1, 2», o «la 3, poi la 1, poi la 2»: numeri di questi fogli, uno dietro l'altro e non in salita."""
+    dove, fila, inizio, in_mezzo = [], [], 0, 0
+    for m in re.finditer(r"\d+|[a-z']+|[^\sa-z\d]|\Z", chiesto):
+        if m[0].isdecimal() and len(m[0]) <= 3 and int(m[0]) in suoi:
+            inizio = inizio if fila else m.start()
+            fila.append(int(m[0]))
+            in_mezzo = 0
+        elif fila and m[0] in _TRA_I_NUMERI and in_mezzo < 5:
+            in_mezzo += 1
+        else:
+            if len(fila) >= 3 and len(set(fila)) == len(fila) and fila != sorted(fila):
+                dove.append(inizio)
+            fila = []
+    return dove
+
+
+def _ordine_a_parole(chiesto: str, fogli: list[dict]) -> bool:
+    """«Nell'ordine 3, 1, 2», «partendo dall'ultima pagina», «la 3 prima della 1». «Le ho scannerizzate partendo dall'ultima» invece dice com'e' adesso: se l'AI ha messo la fila dei nomi, c'e' da rimetterle a posto."""
+    suoi = {x for f in fogli if f["n"] for x in range(f["n"], f["fine"] + 1)} | {int(x) for f in fogli for x in re.findall(r"(?<![0-9])[0-9]{1,3}(?![0-9])", f["nome"])} | set(range(1, len(fogli) + 1))
+    dove = [m.start() for m in _A_RITROSO.finditer(chiesto)] + [i for i in _numeri_in_fila(chiesto, suoi) if not _NON_E_UN_ORDINE.search(chiesto[max(0, i - 60):i])]
+    for frase, verso in _DOPO_L_ALTRO:
+        dove += [m.start() for m in frase.finditer(chiesto) if {int(m[1]), int(m[2])} <= suoi and ((int(m[1]) - int(m[2])) * verso > 0 or not verso and not _coi_nomi(fogli))]
+    prima = [_COMANDA.split(chiesto[max(0, i - 90):i])[-1] for i in dove]
+    return bool(dove) and not (_coi_nomi(fogli) and all(_COM_E_ADESSO.search(x) for x in prima))
+
+
 def _detta_lui(chiesto: str, fogli: list[dict]) -> bool:
     """L'ordine, o quali fogli, l'ha detto l'utente: allora comanda lui."""
     if _ALCUNE.search(chiesto) or _ORDINE_SUO.search(chiesto) or _PRIMA_E_POI.search(chiesto) and any(_nominato(f, chiesto) for f in fogli):
         return True
-    detti = [n for f in fogli if len(n := liscio(f["nome"].rsplit(".", 1)[0])) >= 2 and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", chiesto)]
-    return len(detti) >= 2
+    return sum(_col_nome(f, chiesto) for f in fogli) >= 2 or _ordine_a_parole(chiesto, fogli) or bool(_A_LIBRETTO.search(chiesto)) and not _coi_nomi(fogli)
+
+
+def _al_posto_detto(fila: list[dict], fogli: list[dict], chiesto: str) -> tuple[list[dict], list[dict]]:
+    """«Metti la firma davanti e poi il resto»: (la fila col foglio che l'AI ha messo li' apposta, quel foglio). Gli altri vanno coi numeri. Apposta = l'AI non ha messo la fila dei nomi, o quel foglio parla della cosa che ha detto l'utente."""
+    fermi = []
+    for dove, quale in ((_DAVANTI, 0), (_IN_FONDO, -1)):
+        f = fogli[quale]
+        if not f["n"] or not any(f is x for x in fila) or fila[quale] is f or not (m := dove.search(chiesto)):
+            continue
+        frase = re.split(r"[.,;:!?\n]", chiesto[max(0, m.start() - 80):m.start()])[-1] + " " + re.split(r"[.,;:!?\n]", chiesto[m.start():m.end() + 80])[0]
+        cose = {p[:-1] for p in re.findall(r"[a-z]{4,}", frase) if p not in _NON_E_UNA_COSA}
+        ne_parla = [any(re.search(rf"\b{p}", liscio(x["nome"] + " " + x["testo"])) for p in cose) for x in (f, fila[quale])]
+        if ne_parla == [True, False] or not _coi_nomi(fogli):
+            resto = [x for x in fila if x is not f]
+            fila = [*resto, f] if quale else [f, *resto]
+            fermi.append(f)
+    return fila, fermi
+
+
+def _bianche(chiesto: str) -> bool | None:
+    """«Lascia la pagina bianca dopo la 2»: True, si tengono. «Togli quelle bianche»: False. None = non ne ha parlato, o non ha detto che farne."""
+    for frase in re.split(r"[.,;:!?\n]|\b(?:ma|pero'?|but|aber|mais|pero)\b", chiesto):
+        for b in _BIANCA.finditer(frase):
+            verbi = [(max(b.start() - v.end(), v.start() - b.end()), bool(v["togli"]) is not bool(v["non"]), v[0]) for v in _TOGLIERLE.finditer(frase, max(0, b.start() - 80), b.end() + 80) if v.end() <= b.start() or v.start() >= b.end()]
+            if any(togli and x.split()[-1] in ("fuori", "via", "out", "weg") for _d, togli, x in verbi):
+                return False
+            if verbi:
+                return not min(verbi)[1]
+    return True if _LASCIALA.search(chiesto) else None
+
+
+def _da_tenere(f: dict, chiesto: str) -> bool:
+    """Un foglio bianco che l'utente vuole: l'ha detto, o l'ha chiamato per nome."""
+    vuole = _bianche(chiesto)
+    return bool(vuole) or vuole is None and (_nominato(f, chiesto) or _col_nome(f, chiesto))
+
+
+def _a_giri(fogli: list[dict], c: dict, chiesto: str) -> list[list[dict]]:
+    """Le pagine 1-2, 1-2, 1-2 in quest'ordine: i moduli di tre persone, uno dopo l'altro e interi. Va bene com'e', anche se la pagina 2 e' uguale per tutti. [] = non e' cosi'."""
+    di_chi = {id(f): i for i, k in enumerate(c["carte"]) for f in k["fogli"]}
+    di_chi.update({id(f): di_chi[id(u)] for f, u in c["doppie"] if id(u) in di_chi})
+    giri = []
+    for f in (f for f in fogli if id(f) in di_chi):
+        if giri and f["n"] == giri[-1][-1]["fine"] + 1 and di_chi[id(f)] == di_chi[id(giri[-1][-1])]:
+            giri[-1].append(f)
+        elif f["n"] == 1:
+            giri.append([f])
+        else:
+            return []
+    gia_visti = {id(f) for f, _u in c["doppie"]}
+    if any(all(id(f) in gia_visti for f in g) for g in giri):   # quella carta c'e' gia' tutta: e' stata passata due volte
+        return []
+    senza_totale = [g for g in giri if not any(f["di"] for f in g)]
+    if len(giri) < 2 or any(g[-1]["fine"] < max(f["di"] for f in g) for g in giri) or len({g[-1]["fine"] for g in senza_totale}) > 1 and any(len(g) > 1 for g in senza_totale):
+        return []
+    if len(c["carte"]) > 1:   # due contratti diversi, e lui ne ha detto uno solo
+        parole = [{p for f in k["fogli"] for p in re.findall(r"[a-z]{4,}", f["titolo"] + " " + f["testa"])} for k in c["carte"]]
+        detti = [any(re.search(rf"\b{p[:-1]}", chiesto) for p in mie if not any(p in x for j, x in enumerate(parole) if j != i)) for i, mie in enumerate(parole)]
+        if any(detti) and not all(detti):
+            return []
+    return giri
 
 
 def _che_manca(c: dict) -> str:
@@ -318,7 +492,8 @@ async def sistema(stato: dict, a: dict, chiesto, chiedi, parole) -> tuple[dict, 
         return a, "", ""
     guarda, lui = bool(_GUARDA.search(piano)), _detta_lui(piano, fogli)
     vuole = guarda or bool(_UNO_SOLO.search(piano))
-    c = capisci(fogli)
+    fogli = [{**f, "bianco": False, "voluto": True} if f["bianco"] and _da_tenere(f, piano) else f for f in fogli]
+    c = capisci(fogli, bool(_CHIEDE_LE_PAGINE.search(piano)))
     if not tutti_visti or not c["carte"]:
         ciechi = [f for f in fogli if f["muto"] and not f["bianco"]]
         if lui or not guarda:
@@ -331,16 +506,25 @@ async def sistema(stato: dict, a: dict, chiesto, chiedi, parole) -> tuple[dict, 
         if _ALCUNE.search(piano) or len(c["carte"]) != 1:
             return a, "", ""
         return a, _racconta(stato, c, fogli, fogli) if c["carte"][0]["mancano"] else "", ""
-    gia = stato.setdefault("pagine_dette", [])
+    gia, fermi = stato.setdefault("pagine_dette", []), []
+    if giri := _a_giri(fogli, c, piano) if c["litigano"] or len(c["carte"]) > 1 else []:   # i moduli di tre persone, uno dopo l'altro: e' gia' l'ordine giusto
+        c = {**c, "carte": [{"fogli": g, "di": max(f["di"] for f in g), "mancano": []} for g in giri], "doppie": [], "litigano": [], "giri": True}
     if c["litigano"] and gia:   # glielo ha gia' chiesto, e l'ordine l'ha deciso lei
         return a, _racconta(stato, c, fogli, fogli), ""
-    fila = _nuova_fila(fogli, c, stato.get("pagine_viste") or {})
+    if giri:
+        fila = [f for f in fogli if not f["bianco"]]
+    elif c["litigano"]:   # di chi sia ogni foglio dai numeri non si sa: una fila non si propone
+        fila = fogli
+    else:
+        fila = _nuova_fila(fogli, c, stato.get("pagine_viste") or {})
+        if len(c["carte"]) == 1:
+            fila, fermi = _al_posto_detto(fila, fogli, piano)
     estranei_ = [f for f in c["altri"] if not _nominato(f, piano)]
     cambia = [id(f) for f in fila] != [id(f) for f in fogli]
-    if (estranei_ or len(c["carte"]) > 1 or c["litigano"] or cambia and not vuole) and not gia:
+    if (estranei_ or len(c["carte"]) > 1 and not giri or c["litigano"] or cambia and not vuole) and not gia:
         gia.append(True)
         return a, "", _domanda(a, c, fila, estranei_)
-    return ({**a, "file": [f["dove"] for f in fila]} if cambia else a), _racconta(stato, c, fogli, fila), ""
+    return ({**a, "file": [f["dove"] for f in fila]} if cambia else a), _racconta(stato, c, fogli, fila, fermi), ""
 
 
 def _senza_numeri(fogli: list[dict], c: dict) -> str:
@@ -354,46 +538,64 @@ def _senza_numeri(fogli: list[dict], c: dict) -> str:
             + ". Se l'ordine non torna, annulla e uniscili in quello giusto; all'utente di' che i numeri di pagina non ci sono.)" + estranei.RICORDA)
 
 
+def _dove_cambia(x: dict, y: dict) -> tuple[str, str]:
+    """Come cominciano due fogli che si somigliano; se per un pezzo dicono la stessa cosa, da dove non la dicono piu'."""
+    a, b = x["testo"].split(), y["testo"].split()
+    i = next((i for i, (p, q) in enumerate(zip(a, b)) if liscio(p) != liscio(q)), 0)
+    return (_inizio(x), _inizio(y)) if len(" ".join(a[:i + 2])) <= 80 else tuple("… " + " ".join(t[max(0, i - 4):i + 8])[:90] + " …" for t in (a, b))
+
+
 def _domanda(a: dict, c: dict, fila: list[dict], altri: list[dict]) -> str:
-    pezzi = []
-    for k in c["carte"]:
+    pezzi = ["Il numero di pagina che c'e' stampato, nell'ordine in cui li hai messi: " + ", ".join(f"{f['n']}{'-' + str(f['fine']) if f['fine'] > f['n'] else ''} «{f['nome']}»" for f in fila if f["n"])] if c["litigano"] else []
+    for k in c["carte"] if not c["litigano"] else ():
         pezzi.append(f"{'Una carta' if len(c['carte']) > 1 else 'I fogli col numero di pagina'}{' di ' + str(k['di']) + ' pagine' if k['di'] else ''}{' («' + k['fogli'][0]['titolo'] + '»)' if k['fogli'][0]['titolo'] else ''}, in ordine: "
                      + ", ".join(f"{f['n']}{'-' + str(f['fine']) if f['fine'] > f['n'] else ''} «{f['nome']}»" for f in k["fogli"]) + (f". {_che_manca(k)}" if k["mancano"] else ""))
-    pezzi += [f"«{f['nome']}» e' uguale a «{u['nome']}» (pagina {f['n']}): ne basta una" for f, u in c["doppie"]]
-    pezzi += [f"«{x['nome']}» e «{y['nome']}» hanno tutti e due il numero {y['n']}, ma non dicono la stessa cosa. Il primo: {_inizio(x)} Il secondo: {_inizio(y)}" for x, y in c["litigano"][:6]]
+    pezzi += [f"«{f['nome']}» e' uguale a «{u['nome']}» (pagina {f['n']}): " + ("se non sono di persone diverse, ne basta una" if c["litigano"] else "ne basta una") for f, u in c["doppie"]]
+    pezzi += [f"«{x['nome']}» e «{y['nome']}» hanno tutti e due il numero {y['n']}, ma non dicono la stessa cosa. Il primo: {uno} Il secondo: {altro}" for x, y in c["litigano"][:6] for uno, altro in [_dove_cambia(x, y)]]
     pezzi += [f"«{f['nome']}» e' un foglio bianco" for f in c["bianchi"]]
     pezzi += [f"«{f['nome']}» non ha un numero di pagina di quella carta, e comincia cosi': {_inizio(f)}" for f in altri[:12]]
     scelte = ""
     if altri:
         senza, uno = [f for f in fila if not any(f is x for x in altri)], len(altri) == 1
         scelte = (f"Se {'quello senza numero non c-entra' if uno else 'quelli senza numero non c-entrano'} con quello che vuole l'utente, chiama adesso pc_file_cambia con ".replace("c-entra", "c'entra") + _rifai(a, senza)
-                  + f". Se invece {'serve' if uno else 'servono'}, rimanda questa stessa chiamata: gli altri li metto in ordine io.")
-    elif len(c["carte"]) > 1:
-        scelte = f"Se le vuole tutte, rimanda questa stessa chiamata: le metto una dopo l'altra, ognuna in ordine. Se ne vuole una sola, chiama pc_file_cambia coi suoi fogli: {_rifai(a, c['carte'][0]['fogli'])}."
-    else:
-        scelte = f"Chiama adesso pc_file_cambia con {_rifai(a, fila)}. Se va bene com'era, rimanda questa stessa chiamata."
-    return ("NON ANCORA UNITI: prima ho letto il numero di pagina stampato su ogni foglio, e l'ordine dei nomi non basta.\n- " + "\n- ".join(pezzi) + f"\n{scelte} Gli originali non si toccano. Alla fine di' all'utente che cosa hai lasciato fuori"
+                  + f". Se invece {'serve' if uno else 'servono'}, rifai questa stessa chiamata: " + ("i fogli restano nell'ordine in cui li mandi." if c["litigano"] else "gli altri li metto in ordine io."))
+    elif len(c["carte"]) > 1 and not c.get("giri"):
+        scelte = f"Se le vuole tutte, rifai questa stessa chiamata: le metto una dopo l'altra, ognuna in ordine. Se ne vuole una sola, chiama pc_file_cambia coi suoi fogli: {_rifai(a, c['carte'][0]['fogli'])}."
+    elif not c["litigano"]:
+        scelte = f"Chiama adesso pc_file_cambia con {_rifai(a, fila)}. Se va bene com'era, rifai questa stessa chiamata."
+    if c["litigano"]:
+        scelte = ("Possono essere i fogli di due persone, due versioni, o lo stesso foglio passato due volte: guarda che cosa cambia. L'ordine qui lo decidi tu: se c'e' da cambiarlo, chiama pc_file_cambia coi fogli di ogni carta uno dopo l'altro, nell'ordine dei loro numeri, "
+                  "e non lasciarne fuori nessuno senza dirlo all'utente. Se vanno gia' bene cosi', rifai questa stessa chiamata: passa com'e'. " + scelte).strip()
+    return ("NON FATTO: ho letto il numero di pagina stampato su ogni foglio, e l'ordine dei nomi non basta.\n- " + "\n- ".join(pezzi) + f"\n{scelte} Gli originali non si toccano. Alla fine di' all'utente che cosa hai lasciato fuori"
             + (", e che cosa manca." if any(k["mancano"] for k in c["carte"]) else ".") + estranei.RICORDA)
 
 
-def _racconta(stato: dict, c: dict, prima: list[dict], dopo: list[dict]) -> str:
-    """Che cosa ha fatto l'app coi fogli, e che cosa va detto all'utente."""
+def _racconta(stato: dict, c: dict, prima: list[dict], dopo: list[dict], fermi=()) -> str:
+    """Che cosa ha fatto l'app coi fogli, e che cosa va detto all'utente. fermi: quelli rimasti dove li voleva lui."""
     dentro, pezzi = {id(f) for f in dopo}, []
     spostati = [id(f) for f in prima if id(f) in dentro] != [id(f) for f in dopo]
     righe = ["; ".join(f"{f['n']}{'-' + str(f['fine']) if f['fine'] > f['n'] else ''} = «{f['nome']}»" for f in k["fogli"]) for k in c["carte"]]
     if spostati:
-        pezzi.append(f"i nomi non erano nell'ordine giusto: ho messo i fogli secondo il numero di pagina che c'e' stampato ({' / '.join(righe)})")
+        pezzi.append(f"i nomi non erano nell'ordine giusto: ho messo i fogli secondo il numero di pagina che c'e' stampato ({' / '.join(righe)})" + (f", e {_nomi(fermi)} l'ho lasciato dove lo vuole l'utente" if fermi else ""))
     pezzi += [f"«{f['nome']}» l'ho lasciato fuori: e' la pagina {f['n']} un'altra volta, uguale a «{u['nome']}»" for f, u in c["doppie"] if id(f) not in dentro]
     pezzi += [f"«{f['nome']}» l'ho lasciato fuori: e' un foglio bianco" for f in c["bianchi"] if id(f) not in dentro]
     pezzi += [f"«{x['nome']}» e «{y['nome']}» hanno tutti e due il numero {y['n']} e non sono uguali: ci sono tutti e due" for x, y in c["litigano"][:6]]
-    pezzi += [f"«{f['nome']}» non ha parole che si leggono (una figura, o un foglio vuoto): l'ho lasciato dov'era" for f in c["muti"] if id(f) in dentro]
-    forse = [f for f in dopo if not any(f is x for k in c["carte"] for x in k["fogli"])]
+    pezzi += [f"«{f['nome']}» " + ("e' un foglio bianco, e l'utente lo vuole: l'ho lasciato dov'era" if f.get("voluto") else "non ha parole che si leggono " + ("e pesa pochissimo (una firma fatta di linee, o un foglio vuoto): l'ho lasciato dov'era, e se l'utente non vuole fogli bianchi aprilo e guardalo" if f.get("leggero") else "(una figura, o un foglio vuoto): l'ho lasciato dov'era"))
+              for f in c["muti"] if id(f) in dentro]
+    forse = [f for f in dopo if not f.get("voluto") and not any(f is x for k in c["carte"] for x in k["fogli"])]
     for k in c["carte"]:
         if k["mancano"]:
             pezzi.append(f"{_che_manca(k)}: fra quei file non c'e'" + (f", a meno che non sia {_nomi(forse[:3])}, che non ha il numero" if forse else "") + ". All'utente dillo chiaro: senza, il documento non e' completo")
     mancano = [(n, k["di"]) for k in c["carte"] for n in k["mancano"]]
     if len(mancano) > sum(not f["muto"] for f in forse):   # un foglio scritto senza numero puo' essere proprio quello; uno senza parole quasi mai
         stato["pagine_mancano"] = {"quali": [n for n, _d in mancano][:60], "di": c["carte"][0]["di"] if len(c["carte"]) == 1 else 0}
+    if c.get("giri"):
+        uno_a_uno = f"i numeri di pagina ricominciano da 1: sono {len(c['carte'])} carte una dopo l'altra, ognuna gia' in ordine, e le ho lasciate cosi'. Se l'utente ne voleva una sola, annulla e unisci solo i suoi fogli"
+        if not pezzi:
+            return f" (Dall'app, che ha letto i fogli uno per uno: {uno_a_uno}.)"
+        pezzi.append(uno_a_uno)
+    if fermi and not pezzi:   # sono dove li voleva lui: «in ordine» non si puo' dire
+        return ""
     return " (Dall'app, che ha letto i fogli uno per uno: " + "; ".join(pezzi) + ". Racconta all'utente quello che e' cambiato, con parole sue, e non scrivere «tutte le pagine» se non e' vero.)" if pezzi else \
         (" (Dall'app, che ha letto i fogli uno per uno: dal numero stampato sono in ordine, e " + ("ci sono tutti.)" if all(k["di"] for k in c["carte"]) else "in mezzo non ne manca nessuno.)"))
 

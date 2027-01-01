@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import conti_detti, tempo
+from . import conti_detti, prove_lette, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -610,14 +610,14 @@ def con_i_messaggi_di_prima(domanda: str, prima: str) -> str:
 
 
 async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "",
-                         insidiosa: bool = False, prima: str = "") -> str | None:
+                         insidiosa: bool = False, prima: str = "", dai_documenti: bool = False) -> str | None:
     """Ritorna la risposta corretta oppure None se la bozza va bene (o il revisore non risponde
-    in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo."""
+    in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo. dai_documenti: la risposta viene da file letti per intero, e un nome che li' non c'e' e' inventato."""
     if not bozza or len(bozza) < 40:
         return None
     contenuto = (AVVISO_TRABOCCHETTO if insidiosa else "") + (_DI_PRIMA.format(prima) if prima else "") + f"DOMANDA:\n{domanda[:4000]}\n\n"
     if dati:
-        contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:6000]}\n\n"
+        contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:24000 if dai_documenti else 9600]}\n\n"
     if indipendente:
         contenuto += f"SOLUZIONE INDIPENDENTE DI UN ALTRO MODELLO:\n{indipendente[:4000]}\n\n"
     contenuto += f"BOZZA:\n{bozza[:12000]}"
@@ -637,6 +637,8 @@ async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipenden
     if not errore or len(errore.group(1).strip()) < 15:
         return None
     corretta = m.group(1).strip()
+    if dai_documenti and prove_lette.nomi_inventati(f"{errore.group(1)}\n{corretta}", bozza, domanda, dati, prima, indipendente):
+        return None
     # Un revisore che taglia mezza risposta non la sta correggendo: la sta peggiorando.
     if len(corretta) < max(40, len(bozza) * 0.6):
         return None
