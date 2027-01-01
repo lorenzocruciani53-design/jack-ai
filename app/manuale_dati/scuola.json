@@ -1566,5 +1566,15 @@
   "chiede": ["idee per una gita scolastica", "dove andare in gita scolastica", "mete per la gita di classe", "gita di un giorno con la scuola"],
   "anche": ["viaggio di istruzione dove", "gita di quinta superiore"],
   "sapere": "Infanzia e primaria, in giornata: fattoria didattica, parco naturale, castello, museo con laboratorio, acquario o planetario, entro un'ora e mezza di pullman. Medie: una città d'arte vicina, un sito archeologico, un museo della scienza, un'attività all'aperto come rafting facile o parco avventura. Superiori: Firenze, Napoli, Roma, Torino, Trieste, una visita in azienda, un luogo della memoria, all'estero Monaco, Praga, Barcellona. Per scegliere: una cosa legata al programma e una divertente, costo sostenibile per tutti, accesso per chi ha una disabilità, piano B se piove.",
-  "fonte": "https://www.studenti.it/itinerari-gite-regione-per-regione.html"}
+  "fonte": "https://www.studenti.it/itinerari-gite-regione-per-regione.html"},
+ {"nome": "Scegliere l'università: che cosa studiare",
+  "chiede": ["cosa studiare all'università", "che facoltà scegliere", "come scelgo l'università", "non so che università fare"],
+  "anche": ["scegliere il corso di laurea", "università dopo la maturità"],
+  "sapere": "Tre domande: che cosa studio volentieri anche quando è difficile, in che cosa riesco, che vita voglio dopo. Poi verificare: leggere il piano di studi vero (gli esami, non il nome del corso), seguire una lezione o un open day, parlare con due studenti e con chi fa già quel lavoro. Guardare su AlmaLaurea quanti lavorano dopo uno e cinque anni: ingegneria, informatica e professioni sanitarie sono fra le più alte. Controllare presto se c'è un test e quando, tasse, borse e costo dell'affitto. Cambiare dopo il primo anno si può: molti esami si fanno riconoscere. C'è anche l'ITS: due anni pratici.",
+  "fonte": "https://www.studenti.it/come-scegliere-la-facolta-giusta-partendo-dai-dati-su-lavoro-e-stipendi.html"},
+ {"nome": "L'ora in inglese: come si dice",
+  "chiede": ["come si legge l'ora in inglese", "come si dice l'ora in inglese", "le ore in inglese", "what time is it risposta"],
+  "anche": ["half past e quarter to", "am e pm differenza"],
+  "sapere": "Ora esatta: 7:00 «it's seven o'clock». Fino alla mezza si usa past, prima i minuti e poi l'ora: 7:10 «ten past seven», 7:15 «quarter past seven», 7:30 «half past seven». Dopo la mezza si usa to con l'ora che viene: 7:40 «twenty to eight», 7:45 «quarter to eight». Modo semplice, sempre giusto: ora e minuti, 7:40 «seven forty», 7:05 «seven oh five». am va da mezzanotte a mezzogiorno, pm da mezzogiorno a mezzanotte: 15:00 è 3 pm; mezzogiorno è 12 pm. «Alle» si dice at: «at half past three». Per chiedere: «What time is it?».",
+  "fonte": "https://www.ego4u.com/en/cram-up/vocabulary/time"}
 ]

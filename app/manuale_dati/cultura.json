@@ -748,7 +748,7 @@
   "fonte": "https://www.turismo.pisa.it/luogo/Torre-di-Pisa"},
  {"nome": "Divina Commedia in breve",
   "chiede": ["di cosa parla la divina commedia", "quanti canti ha la divina commedia", "chi accompagna dante nel viaggio", "perché si chiama commedia se non fa ridere", "divina commedia riassunto cortissimo"],
-  "sapere": "È il viaggio immaginario di Dante nell'aldilà: Inferno, Purgatorio e Paradiso. Lo guidano il poeta Virgilio e poi Beatrice, la donna amata. È un poema di 100 canti, scritto in volgare nei primi vent'anni del Trecento. Comincia con Dante perso in una selva oscura e finisce con la visione di Dio. L'aggettivo «divina» fu aggiunto dopo.",
+  "anche": ["chi ha scritto la divina commedia"], "sapere": "È il viaggio immaginario di Dante nell'aldilà: Inferno, Purgatorio e Paradiso. Lo guidano il poeta Virgilio e poi Beatrice, la donna amata. È un poema di 100 canti, scritto in volgare nei primi vent'anni del Trecento. Comincia con Dante perso in una selva oscura e finisce con la visione di Dio. L'aggettivo «divina» fu aggiunto dopo.",
   "mai": "Non è una commedia che fa ridere: il nome indica una storia che comincia male e finisce bene.",
   "fonte": "https://www.treccani.it/enciclopedia/divina-commedia/"},
  {"nome": "Promessi sposi in breve",
