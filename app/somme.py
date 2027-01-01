@@ -14,7 +14,7 @@ import itertools
 import re
 from collections import Counter
 
-from . import conta_righe, conti_giusti, date_campo, quale_media, stesso_nome, venduti_a_prezzo
+from . import conta_righe, conti_giusti, date_campo, quale_media, quante_caselle, stesso_nome, venduti_a_prezzo
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -343,12 +343,17 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
         if fine in ("xlsx", "xlsm", "xltx"):
             from . import ufficio
             tagli: list = []
+            tutti: list = []
             for foglio, righe in ufficio.fogli_excel(dati, tagliato=lambda: tagli.append(1)):
                 lette = [["" if v is None else " ".join(str(v).split()) for v in r] for r in righe]
                 if tagli or len(lette) > _RIGHE:
+                    tutti.clear()   # uno schema letto a meta' non si conta
                     break
+                tutti.append((foglio, lette))
                 if len(pezzi) < 3 and (conti := _di_tabella(lette, False, True, chiesto)):
                     pezzi.append((foglio, conti))
+            if contate := quante_caselle.conti(tutti, chiesto):
+                pezzi = [("", contate), *((f, x) for f, x in pezzi if not quante_caselle.schema(dict(tutti).get(f) or []))]
         elif fine in ("csv", "tsv", "txt"):
             righe, inglese = _da_csv(testo)
             if fine == "txt" and not (righe and len({len(r) for r in righe}) == 1) and (elenco := riga_per_riga(testo)):   # le virgole di «Roma, fiera, 126 km» non sono colonne

@@ -4356,6 +4356,8 @@ def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) ->
             voto = max((v for v, _r in sue), default=0)
             solo = len(p.parole) == 1 and not p.numeri and not p.date and not p.ore   # «Rossi», e c'e' anche «Rossi Mario»: quale dei due?
             esito = sorted({r for v, r in sue if v == voto or voto == 3 and solo and v == 2})
+            if len(esito) > 1 and len(detto) <= _SIGLA and len(proprio := [r for r in esito if any(li((col,)) and t.foglio.si_legge(r, col).strip() == detto for col in t.foglio.celle[r])]) == 1:
+                esito = proprio   # «B» e «b»: due righe diverse
             if not posti and re.fullmatch(r"\d{1,7}", detto) and t.prima <= int(detto) <= t.fine:   # solo se sono tutti numeri di riga: fra dei codici, un «12» che non c'e' non e' la riga 12
                 esito = [int(detto)]
             if qui and not esito:
@@ -4388,15 +4390,19 @@ def _dove_lo_dice(f: _Foglio, p: _Parole, cc: dict[int, tuple], c1: int, c2: int
     return fuori
 
 
+_SIGLA = 3   # quante lettere ha al piu' una sigla: li' maiuscola e minuscola sono due cose diverse. Un nome no: «ROSSI» e «Rossi» restano due righe da scegliere
+
+
 class _Valori:
     """Che cosa c'e' in una colonna, e in quali righe."""
 
     def __init__(self, t: _Tabella, c: int):
         f = self.f = t.foglio
-        self.c, self.testi, self.numeri = c, collections.defaultdict(list), collections.defaultdict(list)
+        self.c, self.testi, self.numeri, self.sigle = c, collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
         for r in t.dati:
             if (k := f.celle.get(r, {}).get(c)) and k[2] is not None:
                 self.testi[" ".join(cambia_parole._liscio(f.si_legge(r, c)).split())].append(r)
+                self.sigle[f.si_legge(r, c).strip()].append(r)
                 if type(v := f.leggi_valore(k)) in (int, float):
                     self.numeri[v].append(r)
 
@@ -4404,6 +4410,8 @@ class _Valori:
         """Prima proprio quello. Se non c'e' e non e' un codice, anche dentro ad altre parole: «Bini» in «Bini Sara». «A101» invece non e' «A101-B»."""
         liscio = cambia_parole._liscio(detto)
         qui = self.testi.get(liscio)
+        if qui and len(qui) > 1 and len(detto) <= _SIGLA and len(self.sigle.get(detto, ())) == 1:   # «B» e «b» nella legenda di uno schema sono due colori (2/1/2027)
+            return list(self.sigle[detto])
         if not qui and (g := _data_o_niente(detto)):
             qui = self.numeri.get(conti.in_numero(g, self.f.libro.dal_1904))
         if not qui and (n := _numero_detto(detto)):
