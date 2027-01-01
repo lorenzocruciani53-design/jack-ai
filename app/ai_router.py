@@ -9995,7 +9995,7 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         return None
     if cosa["tipo"] == "avviso" and premesse.trova(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()):   # «sabato 31 giugno»: prima si dice che non torna, non si stampa
         return None
-    _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il foglio…")
+    _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il file…" if cosa["tipo"] == "dettato" else "Preparo il foglio…")
     parole: list = []
     if cosa["tipo"] == "cruciverba" or cosa["tipo"] == "nascoste" and not cosa["parole"]:
         for calore in (0.4, 0.9):   # la seconda volta altre parole, se quelle buone sono troppo poche

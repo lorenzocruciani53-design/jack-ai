@@ -928,14 +928,20 @@ _CARTELLO_DIRETTO = re.compile(r"(?i)\bcartell[oi]\s{1,3}[«\"“:]{0,2}\s{0,2}(
 
 def chiesto(testo) -> dict | None:
     """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
-    if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
+    if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 12000 or "/media/" in testo:
         return None
+    if len(testo.strip()) > 900:   # solo un testo lungo da mettere in un file
+        from . import file_dettato
+        return file_dettato.chiesto(testo)
     from . import fogli_da_scrivere   # solo qui: disegna con le funzioni di questo file
     if foglio := fogli_da_scrivere.chiesto(testo):   # a righe, planning, liste, esercizi, labirinti, ricevute... (1/1/2027)
         return foglio
     from . import cartoncini   # buono regalo, flashcard, prezzi, codici a barre, linea del tempo
     if cartoncino := cartoncini.chiesto(testo):
         return cartoncino
+    from . import file_dettato   # «un Word con scritto: …»: quelle parole, e basta
+    if dettato := file_dettato.chiesto(testo):
+        return dettato
     t = _piano(testo)
     if re.fullmatch(r"(?i)(?:un |il )?cartello ?(?:: ?[«\"“]?|[«\"“])[^«»\"“”]{2,120}[»\"”]?(?: da stampare| in pdf)?[.!]?", testo.strip()):   # «un cartello "Torno subito"», senza «fammi»
         testo, t = "fammi " + testo.strip(), "fammi " + t
@@ -1044,6 +1050,9 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
     if c["tipo"] == "foglio":
         from . import fogli_da_scrivere
         return fogli_da_scrivere.fatto(c)
+    if c["tipo"] == "dettato":
+        from . import file_dettato
+        return file_dettato.fatto(c)
     if c["tipo"] == "grafico":
         png = grafico(c["voci"], c.get("come", ""), c.get("titolo", ""), c.get("unita", ""))
         tot = sum(x for _n, x in c["voci"])
