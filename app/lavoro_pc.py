@@ -616,17 +616,39 @@ def _senza_quello_che_c_e(chiesto: str) -> str:
     return _STA_GIA_LI.sub(lambda m: m[0] if m["nudo"] and _METTE_LI.match(m["verbo"] or "") else (m["verbo"] or "") + " ", chiesto)
 
 
+# «Scrivimi la lettera di disdetta (Word) sul desktop»: la parentesi dice il formato, come «in Word» (2/1/2027: andava nei Documenti)
+_FRA_PARENTESI = re.compile(r"\s{0,3}\(\s{0,3}(?:in\s{1,3}|formato\s{1,3}|un\s{1,3}|file\s{1,3}|foglio\s{1,3}|documento\s{1,3}){0,3}(word|excel|pdf|powerpoint)\b([^()\n]{0,40})\)", _I)
+
+
+# «Il riassunto del contratto (pdf)», «il totale delle ricevute in pdf sul desktop»: quello e' il file da leggere
+_E_DA_LEGGERE = re.compile(r"\b(?:d[ae]l(?:l[aoe]|l['’])?|d[ae]i|degli|col|con (?:il|la|lo|le|i|gli)|n?ell?[ao]?|nei|nelle|su(?:l|lla|i|lle)|da (?:un[ao]?|quest[oa]|quell[oa]))\s{0,3}(?:(?:mio|mia|miei|mie|suo|sua|nostr[oaie]|nuov[oa]|vecchi[oa]|ultim[oa])\s{1,3})?"
+                           r"(?:file|document[oi]|contratt[oi]|letter[ae]|preventiv[oi]|fattur[ae]|ricevut[ae]|relazion[ei]|listin[oi]|verbal[ei]|bollett[ae]|modul[oi]|curriculum|cv|estratt[oi]|libr[oi]|manual[ei]|circolar[ei]|regolament[oi]|bilanci[oi]?|scontrin[oi]|referti?o?|tes[ie]|articol[oi]|"
+                           r"fogli[oa]?|tabell[ae]|elench?[oi]|test[oi]|brochure|catalog(?:o|hi)|polizz[ae]|ordin[ei]|bust[ae]|cedolin[oi]|dispens[ae]|appunti|slide|presentazion[ei]|ricett[ae]|menu|volantin[oi])\b[^.!?\n,;:]{0,40}\Z", _I)
+
+
+def il_formato(chiesto: str) -> str:
+    return _FRA_PARENTESI.sub(lambda m: m[0] if _E_DA_LEGGERE.search(chiesto[max(0, m.start() - 90):m.start()]) else " in " + m[1] + m[2], chiesto)
+
+
+# «Scrivimi la lettera di disdetta in Word sul desktop», «fammi l'elenco dei soci in Excel nei Documenti». Non «convertimi la lettera in Word sul desktop»: quella c'e' gia'.
+_IN_QUEL_FORMATO_LI = re.compile(r"\b(?:in|formato)\s{1,3}(?:word|excel|pdf|powerpoint)(?:,?\s{1,3}(?:un[ao]?\s{1,3}(?:pagina|foglio)(?:\s{1,3}sol[oa])?|semplice|da stampare|bell[oa]))?,?\s{1,3}(?:sul(?:la)?|nel(?:la)?|nei)\s{1,3}(?:(?:mio|mia|miei)\s{1,3})?(?P<dove>"
+                                 + "|".join(come for _n, come in _CARTELLE) + r")\b(?!\s{0,2}[\\/]|\s{1,3}(?:che|dove|di|del\w{0,2})\b)", _I)
+_DA_UN_ALTRO = re.compile(r"\b(?:convert|trasform|stamp|apri|apre|legg|corregg|controll|guard|cerc|trov|mand|invi|rinomin|spost|elimin|cancell|aggiorn|modific|cambi|unisc|aggiung|riassu|traduc|traduz|copi|ricopi|spieg)\w*", _I)
+
+
 def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto) and not (chiesto := _senza_dove_stanno(chiesto[:3000])):
         return ""
-    chiesto = _senza_quello_che_c_e(_UN_TIPO.sub("_", chiesto[:3000]))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
+    chiesto = _senza_quello_che_c_e(_UN_TIPO.sub("_", il_formato(chiesto[:3000])))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
                                                                                        if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PRIMA_IL_POSTO.finditer(chiesto[:3000]) if not _NON_LI.search(chiesto[:m.start()])} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_UNO_NUOVO_LI.finditer(chiesto[:3000])
-        if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
+        if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)} or {
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_QUEL_FORMATO_LI.finditer(chiesto[:3000])
+        if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_UN_ALTRO.search(prima) and not _E_DA_LEGGERE.search(prima[-90:].rstrip()) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
     return dette.pop() if len(dette) == 1 else ""
 
 

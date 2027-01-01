@@ -10,4 +10,12 @@ for t, dove in (("Mi guardi quante volte ci è andato, e a quanto è arrivato? S
     ver(L.cartella_chiesta(t) == dove, str(t), L.cartella_chiesta(t))
 LUNGA = "Ho scaricato la settimana, è congelatore.csv, nei Download. Scrivimelo in un documento sul desktop, che lo do al tecnico."
 ver(N.dove({"letti_pc": {"Download/congelatore.csv": 1}}, LUNGA)[0] == "Desktop", "la prima cartella da provare è il desktop", N.dove({}, LUNGA))
+# il formato detto fra parentesi, o senza «un»: «(Word) sul desktop» andava nei Documenti (2/1/2027)
+for vuole, crea, q in (("Desktop", True, "Scrivimi la lettera di disdetta (Word) sul desktop"), ("Desktop", True, "Scrivimi la lettera di disdetta in Word sul desktop"), ("Documenti", True, "Fammi un cartello con gli orari (pdf) nei Documenti"),
+                       ("Desktop", True, "Preparami il riepilogo (un foglio Excel) sul desktop"), ("Desktop", True, "Voglio una tabella dei turni (Excel), sul desktop"), ("Desktop", True, "Mi serve il volantino (PDF, una pagina) sul desktop"),
+                       ("Desktop", True, "Prepara per Ines la ricevuta (in formato pdf) sul desktop."), ("", False, "Convertimi la lettera in Word sul desktop"), ("", False, "Stampa il volantino in pdf sul desktop"),
+                       ("", False, "Ho un preventivo in pdf sul desktop: fammi il totale"), ("", False, "C'è il contratto (pdf) nei documenti, preparami una risposta"), ("", True, "Preparami una sintesi della relazione in Word nei Documenti")):
+    ver(L.cartella_chiesta(q) == vuole and N.da_creare(q) == crea, f"{vuole or 'niente'}: «{q}»", (L.cartella_chiesta(q), N.da_creare(q)))
+ver(not N.da_creare("Fammi un riassunto del contratto (pdf) sul desktop"), "il contratto (pdf) è quello da leggere")
+
 fine()

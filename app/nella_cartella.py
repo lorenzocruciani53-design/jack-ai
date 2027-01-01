@@ -86,7 +86,7 @@ def _c_e_gia(t: str, m: re.Match) -> bool:
 
 def da_creare(chiesto) -> bool:
     """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
-    if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := chiesto[:3000]):
+    if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := lavoro_pc.il_formato(chiesto[:3000])):
         return False
     return bool(_FAMMELO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
 
