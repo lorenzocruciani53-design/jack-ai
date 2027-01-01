@@ -589,7 +589,8 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     """Le chiamate per quello che chiede; e, se vuole una frase in cima o in fondo, anche quella, per ultima."""
     if not (c := scritta_chiesta.chiesta(chiesto)) or not (fogli := colonne(com_e)):
         return _le_altre(chiesto, file, com_e)
-    foglio = next((f for f in fogli if len(fogli) > 1 and re.search(rf"\b{re.escape(liscio(f))}\b", liscio(_testo(chiesto)))), "")
+    foglio = scritta_chiesta.quale_foglio(c, com_e, file)
+    foglio = f"<quale foglio: {', '.join(fogli)}>" if foglio is None else foglio
     return [*(_le_altre(c["resto"], file, com_e) if len(c["resto"]) > 12 else []), _json({"file": [file], **({"foglio": foglio} if foglio else {}), "che": "scritta", "valore": c["frase"], "dove": c["dove"]})]
 
 

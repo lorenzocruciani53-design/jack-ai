@@ -2,6 +2,7 @@
 E le volte che non si sa: allora non si dice niente, e quello che e' giusto resta com'e'."""
 import datetime
 import random
+import time
 
 from casa_finta import fine, ver
 
@@ -103,6 +104,26 @@ for chiede, doc, quante in (("durano un anno da quando le ho fatte, una etichett
                             ("durano 12 mesi, le conserve e le marmellate: tutte 12 mesi, quando scadono?", MISTE, 3), ("ne ho fatti 46, durano 12 mesi da quando le ho fatte: il 18 passa Ines alle 18, quando scadono? Sei il migliore, e mettile tutte e tre in fila", MISTE, 3)):
     ver(len(contate(chiede, doc)) == quante, f"una durata sola, e il resto non c'entra: {chiede}", contate(chiede, doc))
 
+# ---- i casi del ricontrollo (1/1/2027): la data che vuole e' un'altra, o nel foglio c'e' gia' l'arrivo
+FIRME = "Palestra: firmato il 4 luglio 2026\nTelefono: firmato il 12 agosto 2026"
+FATTURE = "Fattura Tigli: 10/12/2026\nFattura Verdolini: 15/11/2026"
+for chiede, doc in (("La disdetta va mandata 30 giorni prima della scadenza, e i contratti durano un anno dalla firma: entro quando la mando?", FIRME), ("I contratti durano un anno dalla firma e vanno disdetti prima del rinnovo: entro quando?", FIRME), ("durano un anno dalla firma, col preavviso di un mese: entro quando scrivo?", FIRME),
+                    ("pagamento a 60 giorni dalla data della fattura, fine mese: quando scadono?", FATTURE), ("60 giorni dalla fattura, entro l'ultimo giorno del mese: quando scadono?", FATTURE), ("la tessera vale un anno dall'iscrizione e scade sempre a fine mese: quando scadono?", "Ada: iscritta il 10/03/2026\nBruno: iscritto il 5/06/2026"),
+                    ("si pagano 30 giorni dopo la fattura: quando scadono?", "Le fatture si pagano fine mese.\n\n" + FATTURE), ("il rimborso arriva 10 giorni lavorativi dopo la consegna: entro quando?", "Maglia: consegnata il 10/12/2026\nScarpe: consegnate il 12/12/2026"),
+                    ("I prodotti durano 12 mesi da quando li compro: quali scadono prima?", "DATE DI SCADENZA\nLatte in polvere: 4 luglio 2027\nFarina: 12 agosto 2027"), ("durano un anno, quali scadono prima?", "Da consumare entro:\n- Latte in polvere 4/07/2026\n- Farina 12/08/2026"),
+                    ("durano un anno, quali scadono prima?", "LA DISPENSA\n\nDa consumare entro\n\nLatte in polvere 4/07/2026\n\nFarina 12/08/2026"), ("Le polizze durano un anno: quando scadono?", "Polizza | Rinnovo\nAuto | 04/07/2027\nCasa | 12/08/2027"), ("Le polizze durano un anno: quando scadono?", "Polizza | Rinnovo\nAuto | 04/07/2027\nCasa | 12/08/2026\nMoto | 13/08/2026"),
+                    ("la revisione è ogni due anni: quando tocca?", "Auto | Revisione\nPanda | 10/03/2027\nFurgone | 05/06/2027"), ("il controllo va fatto ogni anno, quando tocca?", "Ada: controllo il 10/03/2027\nBruno: controllo il 5/06/2027"), ("i prodotti durano 12 mesi da quando li compro: quali scadono?", "Latte in polvere: 4 luglio 2027\nFarina: 12 agosto 2027"),
+                    ("durano 6 mesi dopo l'apertura, quando li butto?", "Crema viso: comprata il 10/12/2026\nSmalto: comprato il 28/12/2026"), ("ho 14 giorni dalla consegna per restituire: entro quando?", "Maglia: ordinata il 10/12/2026\nScarpe: ordinate il 28/12/2026")):
+    ver(contate(chiede, doc) == {}, f"niente, la data e' un'altra: {chiede[:60]} / {doc[:40]!r}", contate(chiede, doc))
+for chiede, doc, giuste in (("la revisione è ogni due anni: quando tocca?", "Auto | Revisione\nPanda | 10/03/2026\nFurgone | 05/06/2025", {"Panda": "2028-03-10", "Furgone": "2027-06-05"}), ("il saldo si paga 10 giorni dopo la consegna: entro quando?", "Divano: consegna il 15/3/2027\nTavolo: consegna il 20/4/2027", {"Divano": "2027-03-25", "Tavolo": "2027-04-30"}),
+                            ("l'abbonamento vale 12 mesi, quando scade?", "Ada: valido dal 4/07/2027\nBruno: valido dal 12/08/2026", {"Ada": "2028-07-04", "Bruno": "2027-08-12"}), ("la garanzia dura due anni: quali scadono entro fine mese?", CASA, {"Forno": "2027-02-03", "Lavatrice": "2026-05-10"}),
+                            ("durano un anno: quando scadono?", "SCADENZE DELLA DISPENSA\n\nLatte in polvere, comprato il 4/07/2026\nFarina, comprata il 12/08/2026", {"Latte in polvere": "2027-07-04", "Farina": "2027-08-12"}), ("durano 6 mesi dopo l'apertura, quando li butto?", "Crema viso: aperta il 10/12/2026\nSmalto: aperto il 28/12/2026", {"Crema viso": "2027-06-10", "Smalto": "2027-06-28"})):
+    ver(contate(chiede, doc) == giuste, f"queste si contano ancora: {chiede[:60]}", contate(chiede, doc))
+for chiede, doc in (("la garanzia dura due anni dall'acquisto: quando scade? E mettimi un promemoria un mese prima", CASA), ("la garanzia dura due anni dall'acquisto: quando scade?", "La disdetta dell'assistenza va mandata un mese prima.\n\n" + CASA)):
+    st = {}
+    n = D.nota(st, chiede, {"Documenti/casa.txt": doc}, OGGI)
+    ver("Forno: dal 3 febbraio 2025" in n and D.manca(st, "- Forno: entro il 3 gennaio 2027\n- Lavatrice: entro il 10 aprile 2026") == "" and D.fermo(st, {"testo": "- Forno: entro il 3 gennaio 2027"}) == "", "accanto ci va un'altra data: le mie le dice, e le sue non le giudica", n)
+
 # ------------------------------------------------------------------ nel documento e nella risposta
 def nuovo():
     st = {}
@@ -146,6 +167,7 @@ ver(D.manca(nuovo(), "| Marmellata | Scadenza |\n|---|---|\n| Albicocche | 12/20
 for nome, r in (("parla d'altro", "Le albicocche si raccolgono da giugno 2027. Le prugne le trovi a settembre 2027."), ("senza date", "Ho fatto le etichette di albicocche, prugne, fichi e noci."), ("la data di quando l'ha fatta", "- Albicocche, fatta a luglio 2026: durano un anno e mezzo"),
                 ("la mostra", "Il banco della pro loco è a marzo 2027: porta le albicocche e le prugne."), ("due cose nella stessa riga", "Albicocche e prugne vanno consumate entro 02/2028."), ("giusta, e una raccolta", "- Albicocche: entro 01/2028, la prossima la fai a luglio 2027"), ("niente", ""), ("non e' un testo", None)):
     ver(D.manca(nuovo(), r) == "", f"non c'entra: {nome}", D.manca(nuovo(), r))
+ver(D.manca(nuovo(), "- Albicocche: per sicurezza meglio finirle entro novembre 2027") == "" and D.manca(nuovo(), "- Albicocche: promemoria entro il 4 dicembre 2027") == "", "un consiglio e un promemoria non sono la scadenza")
 ver(D.fermo({}, modi(STORTI)["a sezioni"]) == "" and D.manca({}, GIUSTA) == "", "senza date contate non dice mai niente")
 
 st = nuovo()
@@ -171,6 +193,11 @@ for _ in range(200):
     a, m = arrivi[nomi[0]]
     foglio[1 + list(nate).index(nomi[0])][2] = f"{m % 12 + 1:02d}/{a + (m == 12)}"
     visti += D.fermo(dict(st), {"fogli": [{"righe": foglio}]}) != ""
+for pezzo in (" ", "\t", "a", "1", "1.", "prima ", "fine ", "dal ", "l'", "giorni ", "consumare ", "entro "):
+    t0 = time.thread_time()
+    for x in (D._DISDETTA, D._FINE_MESE, D._AVVISO, D._ALTRA_DATA, D._TITOLO_FINE, D._COMINCIA, *D._EVENTI.values()):
+        x.search((pezzo * 60_000)[:60_000] + "§")
+    ver(time.thread_time() - t0 < 1, f"sessantamila volte {pezzo!r}", round(time.thread_time() - t0, 2))
 ver(bene == 200, "duecento conti giusti", bene)
 ver(fermi == 0, "duecento documenti giusti, mai fermati", fermi)
 ver(visti >= 190, "e quelli sbagliati di un mese si vedono", visti)

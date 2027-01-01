@@ -1,5 +1,6 @@
 """Cinque abbonamenti col prezzo giusto, e sotto «in un anno 883,44 €»: fanno 887,52 (1/1/2027). E le risposte giuste, che devono restare com'erano."""
 import random
+import time
 
 from casa_finta import fine, stato, ver
 
@@ -45,6 +46,29 @@ for nome, r in (("una prova gratis", SOPRA + "- Filmoteca — 13,99 € (primo m
                 ("dentro a un riquadro di codice", "```\n- a 10,00 € al mese\n- b 20,00 € al mese\n```\nIn un anno 355,00 €."), ("niente", ""), ("non e' un testo", None)):
     chiede = "fammi il conto della spesa" if nome.startswith("non sono") else CHIEDE
     ver(dopo(r, chiede) == r, f"resta com'era: {nome}", dopo(r, chiede))
+# ---- i casi del ricontrollo (1/1/2027): il prezzo che cambia, la cosa in piu', la cifra uguale che parla d'altro
+TRE = "- Netflix: 12,99 € al mese\n- Spotify: 10,99 € al mese\n- Palestra: 35 € al mese\n\n"   # 58,98 e 707,76
+for coda in ("Da gennaio Netflix passa a 13,99: in un anno spenderai 719,76 €.", "Da gennaio Netflix passa a 13,99.\nIn un anno spenderai 719,76 €.", "In un anno spenderai 719,76 €, perché da gennaio Netflix passa a 13,99 €.", "In un anno spenderai 719,76 €.\n\nHo contato Netflix a 13,99 da gennaio.",
+             "In un anno spenderai 719,76 €. Netflix aumenta di un euro.", "La palestra ad agosto è chiusa e non si paga: in un anno spendi 672,76 €.", "Se passi al piano annuale di Spotify (99 €) in un anno spendi 674,88 €.", "Con il piano annuale di Spotify in un anno spendi 674,88 €.", "Con le bollette del box arrivi a 725 € l'anno.",
+             "Ho 725 foto da mettere via. Con il canone della tv arrivi a 725 € l'anno.", "L'anno prossimo la palestra costerà di più: metti in conto 740 € l'anno.", "In un anno spendi 719,76 € (Netflix a 13,99).", "Spotify lo dividi con Ada: in un anno spendi 690,82 €.", "Quando finisce la promozione, in un anno spendi 719,76 €."):
+    ver(dopo(TRE + coda) == TRE + coda, f"resta com'era: {coda[:70]!r}", dopo(TRE + coda))
+for coda, giusta in (("Con i prezzi di adesso, in un anno spendi 717,76 €.", "707,76"), ("Se non cambi niente, in un anno spendi 717,76 €.", "707,76"), ("In un anno, senza cambiare niente, sono 717,76 €.", "707,76")):
+    ver(dopo(TRE + coda) == TRE + coda.replace("717,76", giusta), f"corretto ancora: {coda}", dopo(TRE + coda))
+r = TRE + "Ho 718 foto e 718 canzoni da 718 kB. In un anno spendi 718 €, e per 718 giorni paghi il doppio."
+ver(dopo(r) == r.replace("spendi 718 €", "spendi 707,76 €"), "cambia quella cifra li', e non i numeri uguali", dopo(r))
+ver(dopo("- Netflix: €12.99 a month\n- Spotify: €10.99 a month\n\nThat's €297.76 a year.").endswith("That's €287.76 a year."), "in inglese resta il punto", dopo("- Netflix: €12.99 a month\n- Spotify: €10.99 a month\n\nThat's €297.76 a year."))
+TABELLA = "| Nome | Al mese |\n|---|---|\n| Netflix | 12,99 € |\n| Spotify | 10,99 € |\n| Palestra | 35,00 € |\n\nIn un anno fanno 717,76 €."
+ver(dopo(TABELLA) == TABELLA.replace("717,76", "707,76"), "la x di Netflix non e' un «per»", dopo(TABELLA))
+for riga in ("| Netflix x2 | 12,99 € |", "| Netflix | 2 x 12,99 € |", "| 2x Netflix | 12,99 € |", "| Netflix ×2 | 12,99 € |"):
+    r = TABELLA.replace("| Netflix | 12,99 € |", riga)
+    ver(dopo(r) == r, f"questa si' che e' per due: {riga}", dopo(r))
+for pezzo in (" ", "\t", "a", "1", "1.", "1,", "€", "con il ", "se ", "da gennaio ", "x1", "non ", "contato "):
+    t0 = time.thread_time()
+    for x in T._CAMBIA, T._CAMBIERA, T._CON, T._ALTRA_CIFRA, T._RIGA_NO, T._FRASE_NO:
+        x.search((pezzo * 60_000)[:60_000] + "§")
+    dopo("- a: 1 €\n- b: 2 €\n" + (pezzo * 39_000)[:39_000] + " 8 € all'anno")
+    ver(time.thread_time() - t0 < 2, f"sessantamila volte {pezzo!r}", round(time.thread_time() - t0, 2))
+
 r = SOPRA + ELENCO + "\n\nIn un anno 883,44 €."
 ver(dopo(r, letti_pc=["Totale annuo previsto: 883,44 €"]) == r, "se quella cifra l'ha letta, resta")
 

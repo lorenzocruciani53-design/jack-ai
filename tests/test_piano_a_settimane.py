@@ -3,6 +3,7 @@ Qui le conta il programma, e nella tabella ci mette quelle. E le volte che non s
 import copy
 import datetime
 import random
+import time
 
 from casa_finta import fine, ver
 
@@ -75,6 +76,46 @@ for nome, chiede in (("il venerdi' non posso, e basta", "Parto il 4 gennaio, mi 
     n = P.nota(st, chiede, {"Download/piano.pdf": DOC}, OGGI)
     ver("non l'ho applicato, guardalo tu" in n and st["piano_datato"]["da_fare"], f"lo dice, e non lo decide: {nome}", n[-300:])
     ver(P.metti(st, {"tabella": [["Data", "Che cosa"], ["5/1/2027", "Corsa facile, 5 km"], ["8/1/2027", "Lungo, 9 km"]]})[1:] == ("", ""), f"e la tabella resta la sua: {nome}")
+
+
+# ---- i casi del ricontrollo (1/1/2027): «non spostarlo», uno spostamento che non vale sempre, una settimana che salta. La tabella giusta dell'AI non si tocca
+QUATTRO = scritto([("Corsa 5 km", "Ripetute 4x400", "Lungo 8 km"), ("Corsa 6 km", "Ripetute 5x400", "Lungo 9 km"), ("Corsa 7 km", "Salite 8x100", "Lungo 10 km"), ("Corsa 4 km", "Corsa 3 km", "Gara 10 km")], ("Martedì", "Giovedì", "Domenica"))
+PARTO = "Comincio lunedì 11 gennaio, mi fai un Excel con le date? "
+
+
+def provato(dopo, oggi=OGGI):
+    st = {}
+    n = P.nota(st, PARTO + dopo, {"Documenti/piano.pdf": QUATTRO}, oggi)
+    return st, n, st["piano_datato"]
+
+
+NORMALI = giorni(provato("")[2])
+for dopo in ("Il martedì non spostarlo al mercoledì, lascialo lì.", "Non spostare il martedì al mercoledì.", "Senza spostare il giovedì al venerdì.", "I giovedì non metterli al venerdì.", "Non devi spostare il giovedì al venerdì."):
+    st, n, c = provato(dopo)
+    ver(giorni(c) == NORMALI and not c["da_fare"], f"non si sposta: {dopo}", (giorni(c), c["da_fare"]))
+for dopo in ("Nella settimana 2 il giovedì spostalo al venerdì.", "Solo la prima settimana il martedì lo sposto al mercoledì.", "Da febbraio quelli del giovedì spostali al venerdì.", "Se piove il giovedì lo sposto al venerdì.", "Nella seconda settimana sposta il giovedì al venerdì.", "L'ultima settimana il giovedì lo faccio il venerdì.",
+             "Il giovedì lo sposto al venerdì, ma solo a gennaio.", "A volte il giovedì lo sposto al venerdì.", "Una settimana sì e una no il giovedì lo metto al venerdì.", "La settimana del 18 gennaio sono in ferie, quindi slitta tutto di una settimana.", "Tra la prima e la seconda settimana lascia una settimana di pausa.", "Faccio una settimana sì e una no.",
+             "La terza settimana la salto.", "Dopo la seconda settimana slitta tutto di sette giorni.", "Ripeti la settimana 2 due volte.", "Ogni due settimane riposo.", "A fine gennaio vado in vacanza.", "Scambia il martedì col giovedì.", "Salta tutti i giovedì.", "Il giovedì non spostarlo al venerdì ma al mercoledì.", "Il giovedì non lo metto, va al venerdì."):
+    st, n, c = provato(dopo)
+    ver(giorni(c) == NORMALI and c["da_fare"] and "non l'ho applicato, guardalo tu" in n, f"non lo decide, e lo dice: {dopo}", (giorni(c), c["da_fare"]))
+    sua = {"tabella": [["Data", "Giorno", "Allenamento"], *([f"{d + datetime.timedelta(7):%d/%m/%Y}", P.GIORNI[d.weekday()], r[1]] for d, r in zip(NORMALI, c["righe"]))]}
+    ver(P.metti(dict(st), copy.deepcopy(sua)) == (sua, "", "") and P.fermo(dict(st), {"tabella": sua["tabella"][:6]}) == "" and P.manca(dict(st), "Parte martedì 19 gennaio.") == "", f"e la tabella resta la sua: {dopo}")
+for dopo, quali in (("Il giovedì lavoro, se puoi spostali al venerdì.", 4), ("Quelli del giovedì spostali tutti al venerdì.", 4), ("Il giovedì non posso, mettilo al venerdì.", 4), ("Sposta quelli del giovedì al venerdì e aggiungi la colonna della settimana.", 4), ("Aggiungi una colonna con la settimana e una col giorno.", 0), ("Giovedì 21 gennaio non posso, lo faccio il venerdì.", 1)):
+    st, n, c = provato(dopo)
+    ver(sum(d.weekday() == 4 for d in giorni(c)) == quali and not c["da_fare"], f"questo lo fa ancora: {dopo}", (giorni(c), c["da_fare"]))
+st, n, c = provato("")
+for r in ("La prima uscita è il 12 gennaio. Ricorda la visita medica prima del 5 gennaio.", "Il piano parte lunedì 11 gennaio; prima di ogni gara, il 6 febbraio, riposo.", "Parte lunedì 11 gennaio e prima di ogni gara, il 6 febbraio, riposi.", "Inizia il riscaldamento dieci minuti prima: 3/4 della corsa piano.", "Inizia con 3/4 di corsa lenta.", "Prima della gara, entro il 3 febbraio, prenota la visita.",
+          "Il primo allenamento è martedì 12 gennaio, e il certificato fallo partire dal 4 gennaio.", "Ti conviene iniziare a prenotare la visita dal 4 gennaio."):
+    ver(P.manca(dict(st), r) == "", f"non dice che comincia un altro giorno: {r}", P.manca(dict(st), r))
+for r in ("Si parte martedì 5 gennaio.", "La prima uscita è il 5 gennaio.", "Il primo allenamento è mercoledì 6 gennaio.", "Comincia il 5/1/2027.", "La settimana 1 parte dal 4 gennaio."):
+    ver(P.manca(dict(st), r) != "", f"questo si vede ancora: {r}")
+for pezzo in (" ", "\t", "a", "1", "1/", "non ", "se ", "settimana ", "la ", "salta una ", "martedi ", "prima ", "parte ", "sposta "):
+    t0 = time.thread_time()
+    for x in (P._NON_SPOSTARE, P._NON_SEMPRE, P._SLITTA, P._CAMBIA, P._PER_FAVORE, P._DA_LI, P._NON_DEL_PIANO):
+        x.search((pezzo * 60_000)[:60_000] + "§")
+    P.manca(dict(st), pezzo * 20_000)
+    P.conta(P.leggi(QUATTRO), PARTO + pezzo * 8000, OGGI)
+    ver(time.thread_time() - t0 < 2, f"sessantamila volte {pezzo!r}", round(time.thread_time() - t0, 2))
 
 
 # ------------------------------------------------------------------ nella tabella che sta per scrivere

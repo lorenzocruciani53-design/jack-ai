@@ -528,7 +528,7 @@ _CARTELLE = (("Desktop", r"desktop|scrivania|escritorio|schreibtisch|bureau|[áa
              ("Musica", r"musica|music|m[úu]sica|musik|musique"), ("Video", r"cartella video|videos"))
 # «Me lo lascia sul desktop?»: un foglio giusto era finito nei Documenti (AI vera, 27/12/2026). «Lasciali sul desktop» no: quelli ci stanno gia', e non vanno toccati.
 _ME_LO_LASCIA = (r"(?:(?:me|ce)\s{1,3}l[oaie]\s{1,3}(?:(?:pu[oò]|puoi|potrebbe|potresti|può)\s{1,3})?(?:lasc(?:i|ia|iare|iate|erebbe|eresti)\b|f(?:ai|a|are|accia|ate)\s{1,3}trovare\b)|(?:lascia|fa)(?:me|ce)l[oaie]\b(?:\s{1,3}trovare\b)?|lasciar(?:me|ce)l[oaie]\b|"
-                 r"farm?(?:me|ce|e)l[oaie]\s{1,3}trovare\b|l[oa]\s{1,3}(?:voglio|vorrei|vorremmo)\b(?=\s{1,3}(?:sul|nel|nei|in)\w{0,2}\s)|leave\s{1,3}(?:it|them)\s{1,3}for\s{1,3}me\b|i\s{1,3}(?:want|would\s{1,3}like)\s{1,3}it\b(?=\s{1,3}(?:on|in)\s))")
+                 r"(?<=\be\s)l[oa]\s{1,3}lasci(?:ate)?\b|farm?(?:me|ce|e)l[oaie]\s{1,3}trovare\b|l[oa]\s{1,3}(?:voglio|vorrei|vorremmo)\b(?=\s{1,3}(?:sul|nel|nei|in)\w{0,2}\s)|leave\s{1,3}(?:it|them)\s{1,3}for\s{1,3}me\b|i\s{1,3}(?:want|would\s{1,3}like)\s{1,3}it\b(?=\s{1,3}(?:on|in)\s))")
 _SALVA_LI = re.compile(r"\b(?:" + _ME_LO_LASCIA + r"|salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo|mmen[eo]|mmel[oaie]|tem[ei]\w{0,2}|cci|ccen[eo]|ccel[oaie])\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
                        r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?P<prep>sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
                        r"le|les|mon|mes|meus?|cartella|folder|ordner|carpeta|dossier|pasta)\s+){0,3}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
@@ -629,12 +629,14 @@ _ALLA_FINE_LI = re.compile(r",\s{0,3}(?P<prep>sul(?:la)?|nel(?:la)?|nei|on|in|au
                            + "|".join(come for _n, come in _CARTELLE) + r")\b\s{0,3}(?=[.!?\n]|\Z)", _I)
 _FA_QUALCOSA = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|crea|fammi|fai|fate|fare|vorrei|voglio|(?:mi|ci) serv|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)", _I)
 
+# «Mi prepari un foglietto in Word, sul desktop, con che cosa facciamo?»: il foglietto era finito nei Download, accanto al programma letto, e Jack chiedeva se spostarlo (1/1/2027)
 # «Mi prepari una tabella Excel, sul desktop, con un liceo per riga?»: la cartella viene subito dopo il documento, e la tabella e' finita nei Documenti (26/12/2026). «Scrivimi un elenco dei file sul desktop» no: li' ci stanno i file.
 _PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio|(?:mi|ci) serv|butt|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)\w{0,8}"
                          r"(?:\s{1,3}(?:mi|ci|me|gi[uù]|anche|un[aoe']?|an?|ein(?:e|en)?|une|uma?|nuov[oa]|new|bell[oa]|piccol[oa]|breve|semplice|neue[ns]?|nouve\w{1,3})){0,5}\s{1,3}"
                          r"(?:fogli[oa]|tabell[ae]|document[oi]|letter[ae]|file|testo|elenc[oh]i?|list[ae]|presentazion[ei]|relazion[ei]|riassunt[oi]|nota|volantin[oi]|cartell[oi]|programm[ai]|calendari[oi]|pdf|word|excel|spreadsheet|sheet|document|letter|table|list|"
-                         r"presentation|report|note|flyer|tabelle|liste|brief|dokument|tableau|lettre|hoja|tabla|carta|documento|planilha|tabela)"
-                         r"(?:\s{1,3}(?:excel|word|pdf|nuov[oa]|powerpoint|di (?:testo|calcolo|disdetta|presentazione|scuse|reclamo|dimissioni|auguri|ringraziamento)))?(?:\s{1,3}(?:fatt[oa] bene|ben fatt[oa]|ordinat[oa]|bell[oa]|pulit[oa]|chiar[oa]|semplice|in ordine))?\s{0,3}[,(]?\s{0,3}"
+                         r"presentation|report|note|flyer|tabelle|liste|brief|dokument|tableau|lettre|hoja|tabla|carta|documento|planilha|tabela|"
+                         r"(?:fogliett|fogliolin|fogliettin|bigliett|bigliettin|cartellin|librett|elenchin|letterin|tabellin|schedin|scalett|specchiett|prospett|opuscol|appunt|preventiv|invit|pieghevol|locandin|etichett|sched)[oaie]|promemoria|memo|leaflet|handout|checklist)"
+                         r"(?:\s{1,3}(?:(?:in|come|as|formato|in formato)\s{1,3})?(?:excel|word|pdf|nuov[oa]|powerpoint|di (?:testo|calcolo|disdetta|presentazione|scuse|reclamo|dimissioni|auguri|ringraziamento)))?(?:\s{1,3}(?:fatt[oa] bene|ben fatt[oa]|ordinat[oa]|bell[oa]|pulit[oa]|chiar[oa]|semplice|in ordine))?\s{0,3}[,(]?\s{0,3}"
                          r"(?P<prep>sul(?:la)?|nel(?:la)?|nei|su|on|in|to|into|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>"
                          + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 

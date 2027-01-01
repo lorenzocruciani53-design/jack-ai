@@ -47,7 +47,7 @@ def serve(stato: dict, chiesto) -> bool:
 
 
 # «Mi fai un foglio solo, in PDF, con una tabella? Per ognuno quanto spendiamo in tutto, coi soffitti e con l'IVA»
-_UN_FILE = re.compile(r"\b(?:fa(?:i|mmi|mmel[aeio]|cci)|mi fai|prepara\w*|crea\w*|scriv\w+|mett(?:i|imi|imel\w)|voglio|vorrei|make|create|write)\b[^.?!\n]{0,80}\b(?:pdf|word|excel|tabell\w|fogli[oa]|document\w|riepilog\w|confront\w|schem\w|table|sheet)\b")
+_UN_FILE = re.compile(r"\b(?:fa(?:i|mmi|mmel[aeio]|cci|re|rmi|rmel[aeio]|resti|cciamo)|mi fai|prepar\w{1,10}|cre(?:a\w{0,8}|i|iamo)|gener(?:a\w{0,6}|i)|compil\w{1,8}|scriv\w+|mett(?:i|imi|imel\w|er\w{0,5}|iamo)|mi serv\w+|voglio|vorrei|make|create|write|prepare)\b[^.?!\n]{0,80}\b(?:pdf|word|excel|tabell\w|fogli[oa]|document\w|riepilog\w|confront\w|schem\w|table|sheet)\b")
 _DA_METTERE_INSIEME = re.compile(r"\b(?:in tutto|in totale|tutto compres\w|con l'iva|iva (?:compres|inclus)\w|compres\w|coi|con (?:i|le|gli|la|il|lo)|a testa|al netto|all'anno|total\w*|including|with vat)\b")
 
 

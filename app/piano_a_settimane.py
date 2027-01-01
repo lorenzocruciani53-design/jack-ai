@@ -5,7 +5,7 @@ Provando Jack con un'AI vera: le ventiquattro righe le ha scritte a memoria, par
 - conta():  da quando parte o quando finisce (l'ha detto l'utente), i giorni spostati sempre («quelli del venerdì al giovedì») e quella volta sola («domenica 14 febbraio ho un battesimo, corro il sabato»);
 - nota():   le righe pronte, sotto al documento appena letto;
 - metti():  nella tabella che sta per scrivere le date e i giorni diventano quelli, e in fila. fermo(): se ne manca qualcuna, una volta sola. manca(): nella risposta un giorno che viene prima dell'inizio.
-Se non si capisce da quando si parte, o uno spostamento, le date di tutte non si mettono. Solo regole, sta sul server."""
+Se non si capisce da quando si parte, le date non si dicono. Uno spostamento che non vale sempre («da febbraio», «nella settimana 2», «se piove»), una settimana di ferie, «slitta tutto», «una sì e una no»: lo si dice all'AI, e la sua tabella non si tocca. Solo regole, sta sul server."""
 from __future__ import annotations
 
 import datetime
@@ -32,6 +32,18 @@ _QUI_SI_SPOSTA = re.compile(rf"\b(?:quella volta|quel giorno|allora|lo|la|li|il 
 _SALTA = re.compile(r"\b(?:quella volta |quel giorno )?(?:salt(?:alo|ala|o|iamo|a)|niente|non corro|non si fa|toglil[oa]|lo tolgo|nessun\w*)\b")
 _SPOSTA = re.compile(rf"\b(?P<da>{_G})\b(?!\s\d)[^.;!?\n]{{0,90}}?\b(?:spost\w*|mett\w*|anticip\w*|posticip\w*|pass\w*|port\w*|fa(?:i|mm\w*|cci\w*|re)|diventa\w*|va(?:nno)?)\b[^.;!?\n]{{0,40}}?\b(?:al|il|a|di|nel)\s(?P<a>{_G})\b(?!\s\d)")
 _SPOSTA_PRIMA = re.compile(rf"\b(?:spost\w*|mett\w*|anticip\w*|posticip\w*|pass\w*|port\w*)\b[^.;!?\n]{{0,40}}?\b(?P<da>{_G})\s(?:al|a|di)\s(?P<a>{_G})\b(?!\s\d)|\b(?:al posto|invece) del(?:la)?\s(?P<da2>{_G})[^.;!?\n]{{0,30}}?\b(?:il|al|di)\s(?P<a2>{_G})\b(?!\s\d)")
+_MESE = "(?:" + "|".join(_MESI) + ")"
+# «il martedì non spostarlo al mercoledì»
+_NON_SPOSTARE = re.compile(r"\b(?:non|senza|evita di|mai)\s(?:(?:me|te|ce|lo|la|li|le|mi|ci|devi|dovete|voglio|vorrei|va|vanno|che|tu|serve|bisogna|importa)\s){0,3}(?:spost|mett|anticip|posticip|pass[aie]|port[aie]|fa(?:re|rl|i\b)|cambi|scambi)\w*")
+# uno spostamento che vale solo per qualche settimana, o solo se
+_NON_SEMPRE = re.compile(rf"\b(?:settiman[ae] (?:n\W{{0,2}})?\d{{1,2}}(?! (?:part|cominci|inizi|va\b|e'))|(?:{'|'.join(_NUMERI)}|ultim[ae]|prossim[ae]|quest[ae]|quell[ae]|qualche|alcune|altr[ae]|stess[ae]|nell[ae]|all[ae]|dall[ae]) (?:\w{{1,9}} )?settiman[ae](?! (?:part|cominci|inizi|va\b|e'))"
+                         rf"|sol[oai]|soltanto|almeno|(?:una|qualche|quella|questa|la prima|ogni) volta|a volte|volendo|magari|forse|eventualmente|da {_MESE}|(?:a|in|per|fino a|entro) {_MESE}|di {_MESE}|in poi|fino a\w*|dopo|se|quando|qualora|in caso|ogni (?:tanto|due|tre|\d)|altern\w+|pari|dispari|tranne|eccetto|salvo|a parte|meta|prim[ei]|ultim[ie])\b")
+_PER_FAVORE = re.compile(r"\bse (?:puoi|riesci|si puo|e' possibile|possibile|ce la fai|non ti (?:dispiace|scoccia)|ti va|vuoi)\b")
+# tutto si sposta in avanti, o una settimana non si fa: qui non si conta
+_SLITTA = re.compile(rf"\b(?:slitt\w+|rimand\w+|rinvi\w+|pausa|ferie|vacanz\w+|malatti\w+|all'estero|una (?:settimana )?si e una (?:settimana )?no|settimane? altern\w+|(?:ogni|una ogni) (?:due|tre|2|3) settimane|(?:una|due|tre|\d) settiman[ae] (?:di (?!gennaio|febbraio|marzo)|in piu|in meno|dopo|prima|libera|vuota|ferm\w)|"
+                     rf"(?:salt|ferm|ripet|aggiung|togli|lasci|allung|accorci|stacc|ripos)\w* (?:(?:una|un|un'|altra|la|le|l'|quella|questa|due|tre|\d{{1,2}}|intera|mezza|di|per|{'|'.join(_NUMERI)}|ultima)\s?){{0,3}}settiman[ae]|settiman[ae] (?:\w{{1,9}} ){{0,4}}(?:salt|ferm|ripos|non (?:posso|riesco|ci sono|corro|mi alleno|lo faccio))\w*|(?<!comincio )(?<!comincia )(?<!inizio )(?<!inizia )(?<!parto )(?<!parte )(?:la|nella|quella) settimana (?:del|dal|di {_MESE}|di natale|di pasqua|di carnevale|santa))\b")
+_CAMBIA = re.compile(rf"\b(?:scambi\w*|invert\w*|cambi\w*|salt\w*|togli\w*|elimin\w*|aggiung\w*|alterna\w*|raddoppi\w*|dimezz\w*|unisc\w*|accorp\w*|spost\w*|anticip\w*|posticip\w*)\b")
+_UN_GIORNO = re.compile(rf"\b{_G}\b(?!\s\d)")
 _LE_DATE = re.compile(r"\b(?:dat[ae]|calendario|agenda|che giorn\w+|quali giorni|giorno per giorno|quando)\b")
 _RIPOSO = re.compile(r"(?:riposo|rest|niente|-|—|–|/)\W*$")
 _PAGINA = re.compile(r"^\W{0,3}(?:pagina|page|foglio:?)\s.{0,40}$")
@@ -144,9 +156,20 @@ def conta(piano: list[list[tuple[int, str]]], chiesto, oggi: datetime.date) -> d
         prima = d - datetime.timedelta(d.weekday() + 7 * (len(piano) - 1))
     else:
         return None
-    da_fare, sempre, una_volta = [], {}, {}
+    da_fare, sempre, una_volta, capite = [], {}, {}, set()
+    frasi = [(m.start(), m.end(), " ".join(m[0].split())) for m in re.finditer(r"[^.;!?\n]+", detto)]
+    frase = lambda k: next(x for x in frasi if x[0] <= k < x[1])  # noqa: E731
     for m in [*_SPOSTA.finditer(detto), *_SPOSTA_PRIMA.finditer(detto)]:
-        g = m.groupdict()
+        g, (inizio, _f, intera) = m.groupdict(), frase(m.start())
+        capite.add(inizio)
+        if _NON_SPOSTARE.search(detto[max(inizio, m.start() - 40):m.end()]):
+            senza = _NON_SPOSTARE.sub(" ", intera)
+            if re.search(r"\b(?:ma|bensi|invece|piuttosto|pero)\b", intera) or _SPOSTA.search(senza) or _SPOSTA_PRIMA.search(senza):   # «non spostarlo al mercoledì ma al giovedì», «il venerdì non lo metto, va al giovedì»
+                da_fare.append(intera[:160])
+            continue
+        if _NON_SEMPRE.search(_PER_FAVORE.sub(" ", intera)) or _SLITTA.search(intera):
+            da_fare.append(intera[:160])
+            continue
         x, y = _QUALE[g.get("da") or g["da2"]], _QUALE[g.get("a") or g["a2"]]
         if x != y and sempre.setdefault(x, y) != y:
             da_fare.append(m[0])
@@ -165,6 +188,10 @@ def conta(piano: list[list[tuple[int, str]]], chiesto, oggi: datetime.date) -> d
             una_volta[x["d"]] = None
         else:
             da_fare.append(x["frase"][:160])
+    for inizio, fine, intera in frasi:
+        suoi = [x for x in impegni if x["frase"] and x["frase"] in detto[inizio:fine]]
+        if _SLITTA.search(intera) and (not suoi or re.search(r"\bslitt|\bpausa|settiman", intera)) or inizio not in capite and not suoi and _CAMBIA.search(intera) and _UN_GIORNO.search(intera) and not _NON_SPOSTARE.search(intera):
+            da_fare.append(intera[:160])
     righe = []
     for n, s in enumerate(piano):
         for g, che in s:
@@ -191,7 +218,7 @@ def nota(stato: dict, chiesto, testi: dict, oggi: datetime.date | None = None) -
         fuori = (f"\n\nCALENDARIO GIA' CONTATO da un programma, da «{re.split(r'[\\/]', str(dove))[-1]}»: la settimana 1 va da {_bella(c['prima'])}, la {c['settimane']} finisce {_bella(fine)}." + (f" Gia' fatto: {'; '.join(mosse)}." if mosse else "")
                  + "\n" + "\n".join(f"- {_bella(d)}: {che} (settimana {n})" for d, che, n, _v in c["righe"])
                  + f"\nSono {len(c['righe'])} righe: usale tutte (se non ne vuole solo una parte), in quest'ordine, con queste date, e non rifare il conto a mente."
-                 + (f" Questo invece non l'ho applicato, guardalo tu: {'; '.join(f'«{x}»' for x in c['da_fare'])}." if c["da_fare"] else ""))
+                 + (f" Questo invece non l'ho applicato, guardalo tu: {'; '.join(f'«{x}»' for x in c['da_fare'])}. Le righe che cambia spostale tu, e le altre restano cosi'." if c["da_fare"] else ""))
         stato.setdefault("letti_pc", []).append(fuori)
         return fuori
     return ""
@@ -331,7 +358,9 @@ def fermo(stato: dict, a) -> str:
     return ""
 
 
-_DA_LI = re.compile(r"\b(?:part\w{1,5}|cominci\w*|inizi\w*|prim[oa]|settimana 1)\b[^.;!?\n]{0,40}$")
+# «parte da martedì 5 gennaio», «la prima uscita è il 12»; non «prima del 5 gennaio», e nemmeno «dieci minuti prima: 3/4 della corsa»
+_DA_LI = re.compile(r"\b(?:part(?:e|ono|i|iamo|irai|ira|iranno|endo|enza)|cominci\w*|inizi\w*|(?<!minuti )(?<!ore )(?<!giorni )(?<!ora )prim[oa](?!\W{0,3}(?:(?:di|del|dello|dell|della|dei|degli|delle|che|d|possibile|o poi)\b|[:;,(]))|settimana 1)\b(?P<poi>[^.;:!?\n]{0,40})$")
+_NON_DEL_PIANO = re.compile(r"\b(?:visit\w+|certificat\w+|iscri\w+|prenot\w+|pag\w+|entro|ricord\w+|appuntament\w+|prima (?:di|del\w*|dei|che)|riscaldament\w+|compr\w+|vacanz\w+|ferie|scuola|lavoro|saldi)\b")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -340,11 +369,14 @@ def manca(stato: dict, risposta) -> str:
     if not c or c["da_fare"] or stato.get("piano_risposto") or not isinstance(risposta, str):
         return ""
     piana, prima = _piano(risposta[:20_000]), c["righe"][0][0]
+    buone = {(x.month, x.day) for x in (c["prima"], *(r[0] for r in c["righe"]), *(r[3] for r in c["righe"]))}
     for m in _DATA.finditer(piana):
         mese = _MESI.index(m["m"]) + 1 if m["m"] else int(m["m2"])
-        if not _DA_LI.search(piana[max(0, m.start() - 60):m.start()]) or not 1 <= mese <= 12:
+        da = max(piana.rfind(x, max(0, m.start() - 160), m.start()) for x in ".;!?\n") + 1 or max(0, m.start() - 160)
+        davanti = piana[da:m.start()]
+        if not 1 <= mese <= 12 or not (li := _DA_LI.search(davanti[-80:])) or _DATA.search(li["poi"]) or _NON_DEL_PIANO.search(davanti) or m["g2"] and not m["a2"] and re.match(r"\s(?:d[ie]l?\w{0,3}|minut\w|or[ae]|km|serie|volte)\b", piana[m.end():m.end() + 12]):
             continue
-        if (mese, int(m["g"] or m["g2"])) not in {(x.month, x.day) for x in (c["prima"], *(r[0] for r in c["righe"]), *(r[3] for r in c["righe"]))}:
+        if (mese, int(m["g"] or m["g2"])) not in buone:
             stato["piano_risposto"] = True
             return f"dici che comincia «{m[0]}», ma il piano contato dal programma comincia {_bella(prima)} e finisce {_bella(c['righe'][-1][0])}. Controlla che nel file le date siano quelle del calendario contato, e ridai la risposta per intero con le date giuste"
     return ""
