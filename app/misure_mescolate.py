@@ -54,21 +54,31 @@ def _tondo(x: float, di: int = 10) -> bool:
 
 def storte(dati: dict[str, str], uscita: str) -> list[tuple[str, str, str, str]]:
     """[(la riga dell'uscita, il file, com'e' scritto li', quanto fa in quella misura)]"""
-    fuori, certa = [], False
-    righe = [(riga.strip(), m) for riga in str(uscita or "").splitlines()[:2000] for m in [_NELL_USCITA.search(liscio(riga))] if m]
+    fuori, uguali, certa, guardate = [], [], False, 0
+    righe: dict[str, list] = {}
+    for riga in str(uscita or "").splitlines()[:2000]:
+        if m := _NELL_USCITA.search(liscio(riga)):
+            righe.setdefault(m["nome"].strip(), []).append((riga.strip(), m))
     for file, testo in dati.items():
         for nome, (v, u) in _quantita(testo).items():
             famiglia = _famiglia(u)
-            for riga, m in righe:
-                if m["nome"].strip() != nome or m["u"] not in famiglia or _tondo(n := _n(m["n"]), 5):
+            for riga, m in righe.get(nome, ()):
+                if m["u"] not in famiglia:
                     continue
                 giusto = famiglia[u] / famiglia[m["u"]]
-                for scala in (1, .001, 1000, .01, 100, .1, 10):   # il numero nudo, o girato al contrario
+                guardate += giusto != 1
+                if _tondo(n := _n(m["n"]), 5):
+                    continue
+                if giusto == 1:   # 300 g in dispensa, e «749,7 g»: li ha portati in chili. Da sola non basta
+                    if not _tondo(n, 1) and v >= 10 and _tondo(n + v * .001):
+                        uguali.append((riga, file, f"{_bello(v)} {u}", f"{_bello(v)} {m['u']}"))
+                    continue
+                for scala in (1, 1 / giusto):   # il numero nudo, o girato al contrario. Le altre (x10, x0,1) fra chili e grammi non c'entrano: «197 g» con 0,3 kg in dispensa era giusto (ricontrollo dell'1/1/2027)
                     if abs(scala - giusto) > 1e-9 and v * scala < n * 10 and _tondo(n + v * scala) and n + v * scala > 0:
-                        certa = certa or not _tondo(n, 1)
+                        certa = certa or not _tondo(n, 1) and _tondo(n + v * scala, 100)
                         fuori.append((riga, file, f"{_bello(v)} {u}", f"{_bello(v * giusto)} {m['u']}"))
                         break
-    return fuori if certa or len(fuori) > 1 else []
+    return fuori + uguali if certa or len(fuori) > 1 and len(fuori) * 2 > guardate else []   # per caso capita a una riga, non a piu' di meta'
 
 
 def detto(dati: dict[str, str], uscita: str) -> str:
@@ -77,5 +87,5 @@ def detto(dati: dict[str, str], uscita: str) -> str:
     if not male:
         return ""
     riga, file, com_e, quanto = male[0]
-    return (f"Il programma mescola le misure. Nella prova e' uscito «{riga[:160]}», e in «{re.split(r'[\\/]', file)[-1]}» quella quantita' e' {com_e}, cioe' {quanto}: nel conto e' entrato il numero sbagliato"
-            + (f" (lo stesso in altre {len(male) - 1} righe)" if len(male) > 1 else "") + ". Porta tutto nella stessa misura, in un punto solo, prima di sommare, togliere o confrontare; poi ricontrolla a mano una riga dell'uscita.")
+    return (f"Sembra che il programma mescoli le misure. Nella prova e' uscito «{riga[:160]}», e in «{re.split(r'[\\/]', file)[-1]}» quella quantita' e' {com_e}, cioe' {quanto}: nel conto pare entrato il numero com'e' scritto"
+            + (f" (lo stesso in altre {len(male) - 1} righe)" if len(male) > 1 else "") + ". Porta tutto nella stessa misura, in un punto solo, prima di sommare, togliere o confrontare; poi ricontrolla a mano una riga dell'uscita. Se invece il conto di quella riga torna, lascialo cosi'.")

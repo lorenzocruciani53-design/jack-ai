@@ -5,7 +5,7 @@ import sys
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
-from casa_finta import DOC, fine, jack, pulita, ver  # noqa: E402
+from casa_finta import DOC, SC, fine, jack, pulita, ver  # noqa: E402
 
 from app import cambia_discorso as C  # noqa: E402
 from app import estranei  # noqa: E402
@@ -48,4 +48,21 @@ prima = [{"role": "user" if r == "user" else "assistant", "content": t} for r, t
 for detto, risposta in (("dimmi una barzelletta", "Un libro di matematica dice a un altro: «Ho troppi problemi»."), ("grazie!", "Di niente!"), ("se compro 3 magliette a 12 euro l'una quanto spendo?", "Spendi 36 €.")):
     r, volte = jack(detto, *[risposta] * 4, prima=prima)
     ver(r["reply"].strip() == risposta and len(volte) == 1, f"la risposta resta com'e': «{detto}»", (len(volte), r["reply"]))
+# Ricontrollo dell'1/1/2027: «Dimmi come lo chiamo.» e' una domanda anche senza il punto, e dopo «sì» la richiesta vera e' ancora lo zip.
+IN_CHAT = lambda *x: [{"role": "user" if i % 2 == 0 else "assistant", "content": s} for i, s in enumerate(x)]  # noqa: E731
+for testo_jack, risposta_sua in (("Dimmi come lo chiamo.", "il nome giusto è Gaeta"), ("Prima dimmi se ti serve una copia.", "una copia ce l'ha Marta"), ("Mi serve il nome della cartella.", "la cartella giusta è Condominio"), ("Ho bisogno di sapere in quale formato.", "il formato giusto è quello vecchio")):
+    ver(not C.racconta(risposta_sua, testo_jack), f"risponde a «{testo_jack}»")
+(SC / "foto").mkdir(exist_ok=True)
+for n in ("a.jpg", "b.jpg"):
+    (SC / "foto" / n).write_bytes(b"\xff\xd8x")
+for n in ("mare.mp4", "sole.mp4"):
+    (SC / "foto" / n).write_bytes(b"video")
+ZIP = lambda *f, dove: [("pc_file_cambia", {"azione": "comprimi", "file": list(f), "in": dove})]  # noqa: E731
+r, volte = jack("sì", ZIP("Desktop/foto", dove="Desktop/Gaeta.zip"), *["Ho fatto lo zip: «Gaeta.zip» è sul Desktop."] * 3, prima=IN_CHAT("Fammi uno zip della cartella foto che sta sul Desktop", "Dimmi come lo chiamo.", "il nome giusto è Gaeta", "D'accordo. Procedo?"))
+ver((SC / "Gaeta.zip").is_file() and "Attenzione" not in r["reply"], "lo zip chiesto tre messaggi prima si fa", (r["reply"][-200:], [str(m.get("content"))[:200] for m in volte[-1] if m.get("role") == "tool"]))
+r, volte = jack("aggiungi i video: mare.mp4, sole.mp4", ZIP("Desktop/foto/a.jpg", "Desktop/foto/b.jpg", "Desktop/foto/mare.mp4", "Desktop/foto/sole.mp4", dove="Desktop/Tutto.zip"), *["Ho rifatto lo zip: «Tutto.zip» è sul Desktop, coi due video."] * 3,
+                prima=IN_CHAT("Fammi uno zip delle foto a.jpg e b.jpg, nella cartella foto sul Desktop", "Fatto: «Foto.zip» è sul Desktop."))
+ver((SC / "Tutto.zip").is_file(), "«aggiungi i video: …»: allo zip di prima", [str(m.get("content"))[:200] for m in volte[-1] if m.get("role") == "tool"])
+for detto, che in (("aggiungi il totale in spese.xlsx", "file"), ("aggiungi le foto: tramonto, alba", ""), ("unisci a.pdf e b.pdf", "file"), ("togli la riga 3 da soci.csv", "file"), ("aggiungi anche mare.mp4", "")):
+    ver(C.si_capisce(detto) == che, f"«{detto}»", C.si_capisce(detto))
 fine()

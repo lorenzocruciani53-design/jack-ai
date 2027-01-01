@@ -58,10 +58,38 @@ RIGHE = [["Chi", "Giorno", "Anni"], ["Bruno Tozzi", "4 febbraio", "80"], ["Nora 
 CORTA = "Il foglio «Compleanni di febbraio» è nei Documenti: cinque soci, dal 4 febbraio (Bruno Tozzi, 80 anni) al 27 (Ida Conti, 55)."
 r, volte = jack("In soci bocciofila.xlsx, nei Documenti, c'è quando sono nati tutti. Mi fai un foglio con chi compie gli anni a febbraio 2027, che giorno, e quanti ne fa?", LEGGI, [("crea_file", {"formato": "excel", "titolo": "Compleanni di febbraio", "righe": RIGHE})], *[CORTA] * 4)
 ver(r["reply"].startswith(CORTA) and not any("compie gli anni" in x for x in note(volte)) and "Attenzione" not in r["reply"], "se sono nel file, la risposta corta va bene", (note(volte), r["reply"][-250:]))
-for chiede, vuole in (("chi è nato a Gaeta?", ""), ("aggiungi Ada Neri nata a Gaeta il 3 maggio 1980", ""), ("mettili in ordine di età", ""), ("fammi gli auguri di compleanno per Ada", ""), ("chi è nato prima del 1960?", "Ada Rossi: 3 febbraio 1950"),
+for chiede, vuole in (("chi è nato a Gaeta?", ""), ("aggiungi Ada Neri nata a Gaeta il 3 maggio 1980", ""), ("mettili in ordine di età", ""), ("fammi gli auguri di compleanno per Ada", ""), ("per il compleanno di mio figlio prenota il gazebo, domenica 10 gennaio", ""), ("chi è nato prima del 1960?", "Ada Rossi: 3 febbraio 1950"),
                       ("quanti sono nati negli anni 50?", "nati dal 1950 al 1959, contati su tutte le 3 date"), ("i nati dal 2000 in poi", "Ines Verdolini: 5 febbraio 2012"), ("il prossimo compleanno di chi è?", "3 febbraio 2027 (mercoledì): Ada Rossi, ne compie 77"),
                       ("chi compie gli anni dal 1 al 4 febbraio?", "dal 1 febbraio al 4 febbraio 2027, contato su tutte le 3 date del documento, comunque siano scritte: 1."), ("chi ha compiuto gli anni a febbraio?", "a febbraio 2026"), ("chi è nato a febbraio o a maggio?", "a febbraio e maggio 2027"),
                       ("compleanni da gennaio a marzo", "a gennaio, febbraio e marzo 2027"), ("quando compie gli anni Ugo?", "28 febbraio 2027 (domenica): Ugo Berti, ne compie 67")):
     n = C.nota({}, chiede, {"a": T}, OGGI)
     ver(vuole in n if vuole else not n, f"«{chiede}»", n[:300])
+
+
+# Ricontrollo dell'1/1/2027: l'elenco sbagliato con scritto «sono tutti», e le risposte giuste sporcate
+G = "Nome | Data di nascita\nAda Rossi | 03/02/2009\nUgo Berti (papà di Leo) | 09/02/1960\nLea Mori | 20/02/2013\nIvo Sala | 05/03/2023\nNora Neri | 12/03/2023\nGino Pace | 01/01/1950\nMara Riva | 02/01/1980\nTea Villa | 10/12/1970\nEzio Conti | 08/11/1965\nRita Fonti | 07/02/1950"
+def conta(chiede, prima="", testo=G):  # noqa: E302
+    stato = {"chiesto": chiede}
+    n = C.nota(stato, f"{prima}\n{chiede}".strip(), {"a": testo}, OGGI)
+    return n, [x["chi"].split()[0] for x in (stato.get("compleanni") or {}).get("chi") or ()], stato
+
+
+for chiede, prima, ci, non_ci, tutti in (("quali bambini sono nati a marzo 2023?", "", ("Ivo", "Nora"), ("Ada",), ()), ("chi è nato a febbraio 1950?", "", ("Rita",), ("Ada", "Ugo"), ()), ("chi compie gli anni da novembre a febbraio?", "", ("Ezio", "Tea", "Gino", "Mara", "Ada", "Ugo", "Lea"), ("Ivo",), 8),
+                                         ("chi compie gli anni a febbraio dell'anno prossimo?", "", ("Ada Rossi, ne compie 19",), ("compie 18",), 4), ("chi compie gli anni oggi o domani?", "", ("Gino", "Mara"), ("Ada",), 2), ("compleanni di questa settimana o la prossima?", "", ("Gino", "Mara"), ("Ada",), 2),
+                                         ("a marzo facciamo una gita: chi compie gli anni oggi?", "", ("Gino",), ("Ivo", "Mara"), 1), ("chi compie gli anni a febbraio, così a marzo faccio una festa?", "", ("Ada",), ("Ivo",), 4), ("e a marzo?", "chi compie gli anni a febbraio?", ("Ivo", "Nora"), ("Ada",), 2),
+                                         ("chi compie gli anni a marzo?", "chi compie gli anni a febbraio?", ("Ivo",), ("Ada",), 2), ("chi compie 18 anni a febbraio?", "", ("Ada Rossi, ne compie 18",), ("Ugo", "Lea"), 1), ("chi compie gli anni a gennaio, febbraio e marzo?", "", ("Gino", "Ada", "Ivo"), ("Tea",), 8)):
+    n, loro, _s = conta(chiede, prima)
+    ver(all(x in n for x in ci) and not any(x in n for x in non_ci) and (tutti == () or len(loro) == tutti), f"«{chiede}»", (n[:500], loro))
+for chiede in ("chi dell'Under 14 compie gli anni a febbraio?", "chi compie gli anni nella prima settimana di febbraio?", "chi compie gli anni nella seconda metà di febbraio?", "quanti compiono gli anni a febbraio, e chi è il più vecchio?", "quali bambini compiono gli anni a febbraio?", "chi compie gli anni a fine febbraio?",
+               "chi della squadra compie gli anni a febbraio?", "c'è qualcuno che compie gli anni a febbraio?"):
+    n, loro, s = conta(chiede)
+    ver("Ada Rossi" in n and "la scegli tu da qui" in n and not loro and not C.manca(s, "Lea Mori, il 20 febbraio."), f"ne vuole una parte: «{chiede}»", (n[-200:], loro))
+n, loro, s = conta("chi compie gli anni a febbraio?")
+ver(not C.manca(s, "A febbraio: Ada Rossi il 3, Rita Fonti il 7, Ugo Berti il 9 e Lea Mori il 20."), "«(papà di Leo)» non serve ripeterlo")
+ver("Ugo Berti" in C.manca(s, "A febbraio: Ada Rossi il 3, Rita Fonti il 7 e Lea Mori il 20."), "ma lui si'")
+n = C.nota({}, "chi compie gli anni a febbraio?", {"a": "Nome genitore | Telefono | Nome bambino | Data di nascita\nPaolo Rossi | 333 5550401 | Ada Rossi | 03/02/2022\nRita Mori | 333 5550402 | Lea Mori | 05/02/2021"}, OGGI)
+ver("Ada Rossi, ne compie 5" in n and "Paolo" not in n.split("Dall'app")[-1], "la data e' del bambino", n[-300:])
+n = C.nota({}, "chi compie gli anni a febbraio?", {"a": "Nome | Data di nascita\nRossi Ada | 03/02/2009\nMori Lea | 20/02/2013", "b": "Nome | Data di nascita\nAda Rossi | 3 febbraio 2009\nUgo Berti | 09/05/1960"}, OGGI)
+ver(n.count("3 febbraio (") == 1 and ": 2.\n" in n, "la stessa persona in due fogli si conta una volta", n[-300:])
+ver(C.nota({}, CHIEDE, {"a": T}, OGGI).count("Sono tutti") == 1, "la richiesta vera resta come prima")
 fine()

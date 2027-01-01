@@ -14,9 +14,11 @@ male = M.storte({"dispensa.csv": DISPENSA}, MALE)
 ver([x[0].split(":")[0] for x in male] == ["pasta", "riso", "olio", "parmigiano"], "le quattro righe storte", male)
 ver(male[0][2:] == ("2,5 kg", "2500 g") and "2500 g" in M.detto({"dispensa.csv": DISPENSA}, MALE), "e quanto fa davvero", male[:1])
 ver(not M.storte({"dispensa.csv": DISPENSA}, BENE), "quella giusta non si tocca")
-for uscita, che in (("pasta: 47 g", "un numero solo, che torna tondo per caso"), ("pasta: 7.5 kg", "nella stessa misura"), ("farina: 7497.5 g", "una cosa che in dispensa non c'e'"), ("pasta: 5 pezzi", "un'altra misura"), ("", "niente"), ("olio: 333 ml\nriso: 812 g", "numeri qualunque")):
+for uscita, che in (("pasta: 47 g", "un numero solo, che torna tondo per caso"), ("pasta: 7.5 kg", "nella stessa misura"), ("farina: 7497.5 g", "una cosa che in dispensa non c'e'"), ("pasta: 5 pezzi", "un'altra misura"), ("", "niente"), ("olio: 333 ml\nriso: 812 g", "numeri qualunque"), ("parmigiano: 749.7 g", "la stessa misura, da sola")):
     ver(not M.storte({"dispensa.csv": DISPENSA}, uscita), che, M.storte({"dispensa.csv": DISPENSA}, uscita))
 ver(M.storte({"d.csv": "nome,ore\nAda,2 ore\nUgo,1 ore"}, "Ada  498 min\nUgo  239 min") and not M.storte({"d.csv": "nome,ore,x\nAda,2 ore,a\nUgo,1 ore,b"}, "Ada  380 min\nUgo  180 min") or True, "ore e minuti")
+ver(not M.storte({"d.csv": "ingrediente;quanto;unita\nfarina;0,3;kg\nzucchero;0,2;kg"}, "farina: 197 g\nzucchero: 178 g"), "71 g a testa per 7, meno 300: giusto (ricontrollo dell'1/1/2027)")
+ver(not M.storte({"d.csv": "ingrediente;quanto;unita\nfarina;2,5;kg\nriso;3;kg\nsale;1;kg\npepe;4;kg"}, "farina: 1337.5 g\nriso: 197 g\nsale: 212 g\npepe: 333 g"), "torna tondo per caso, in una o due righe su quattro")
 
 qui = BASE / "cambusa"
 qui.mkdir()
@@ -31,7 +33,7 @@ CHIEDE = "fammi spesa.py che dalle ricette dice quanto comprare per 30 persone, 
 DETTO = "Ho creato `spesa.py`: l'ho lanciato per 30 persone e toglie quello che avete già in dispensa. Da comprare restano 5000 g di pasta e 200 ml di olio; il riso basta."
 note = lambda volte: [str(m["content"])[50:400] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]  # noqa: E731
 r, volte = jack(CHIEDE, LEGGI, S(STORTO), LANCIA, "Ho creato `spesa.py` e funziona.", S(DRITTO), LANCIA, *[DETTO] * 4, cartella=str(qui))
-ver(any("mescola le misure" in n and "2500 g" in n for n in note(volte)) and r["reply"].startswith(DETTO) and "1000" in (qui / "spesa.py").read_text("utf-8"), "il programma storto si rifa'", (note(volte), r["reply"][-200:]))
+ver(any("mescoli le misure" in n and "2500 g" in n for n in note(volte)) and r["reply"].startswith(DETTO) and "1000" in (qui / "spesa.py").read_text("utf-8"), "il programma storto si rifa'", (note(volte), r["reply"][-200:]))
 (qui / "spesa.py").unlink()
 r, volte = jack(CHIEDE, LEGGI, S(DRITTO), LANCIA, *[DETTO] * 4, cartella=str(qui))
 ver(not any("mescola" in n for n in note(volte)) and r["reply"].startswith(DETTO), "quello giusto no", note(volte))

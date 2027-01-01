@@ -41,10 +41,12 @@ _CHIEDE = re.compile(r"\W*(?:(?:in|a|di|da|per|con|su|entro|fino a) )?(?:che|chi
 # Quello a cui Jack risponde con le parole: la cosa e' tutta li'.
 _A_PAROLE = re.compile(r"\W*(?:(?:mi|puoi|potresti|sai|vorrei che|voglio che|can you|could you) ){0,2}(?:di(?:m+i|rmi|ci)|rac+onta(?:mi)?|spiega(?:mi)?|consiglia(?:mi)?|suggeris\w+|inventa(?:mi)?|calcola(?:mi)?|converti(?:mi)? \d+|scrivi(?:mi)?|parlami|ricordami come|insegnami|da(?:m+i|rmi) (?:un|una|due|tre|qualche|dei|delle|il|la) |"
                        r"fam+i (?:un|una|due|tre|il|la) |tell me|explain|give me|suggest|write)\b")
-_COL_SUO_FILE = re.compile(r"(?i)(?<![\w.])[^\s/\\:«»\"]{1,60}\.(?:xlsx?|xlsm|ods|csv|tsv|docx?|odt|rtf|txt|md|pdf|pptx?|jpe?g|png|zip|eml|html?|py|js)\b")
+_COL_SUO_FILE = re.compile(r"(?i)(?<![\w.])[^\s/\\:«»\"]{1,60}\.(?:xlsx?|xlsm|ods|csv|tsv|docx?|odt|rtf|txt|md|pdf|pptx?|jpe?g|png|zip|eml|html?|py|js|mp4|mov|avi|mkv|webm|mp3|wav|m4a|ogg|heic|webp|gif|srt|ics|vcf|json|xml)\b")
+# «Aggiungi i video: mare.mp4, sole.mp4», dopo uno zip: a che cosa, l'aveva detto prima (ricontrollo dell'1/1/2027: lo zip nuovo si fermava, «l'utente non ha chiesto uno zip»)
+_AGGIUNGE_E_BASTA = re.compile(r"\W*(?:ag+iungi(?:ci)?|includi|inserisci|metti(?:ci)?|togli|leva|add|include|remove)\b(?!.*\b(?:a|al|alla|ai|nel|nello|nella|nei|in|su|sul|sulla|da|dal|dalla|di|del|della|to|into|from|in)\b)")
 # «Aggiungi le olive alla lista: pane, uova», «cambia le virgole in trattini: pane, uova»: la cosa da cambiare e' scritta li'. «Aggiungi alla lista: pane, uova» e «aggiungi due soci: Ada, Ugo» no, e' quello che ci va.
 _COL_SUO_TESTO = re.compile(r"\W*(?:mi )?(?:ag+iungi|togli|leva|cambia|sostituisci|metti|correggi|ordina|riordina|traduci|riscrivi|conta|somma|cancella|elimina|converti|continua|finisci|completa|correggimi|accorcia|allunga)(?:mi)? (?:(?:dal|dallo|dalla|dai|dagli|dalle|nel|nella|in|al|alla) (?:mi[oa] )?\w{3,} )?"
-                            r"(?:(?:il|lo|la|i|gli|le|l') ?(?!(?:prodot|cos[ae]|nom[ei]|voc[ei]|person|soc[io]|artico|spes[ae]|rig[ah]|ingredient|segu|quest|element|dat[oi]|amic|invitat|client)\w*)[^\W\d_]{3,}[^:\n.]{0,60}|(?:in|al) (?:ordine|maiuscol|minuscol|corsivo|inglese|italiano|francese|spagnolo|tedesco|present|passat|futur|plural|singolar|femminil|maschil)[^:\n.]{0,40}): ?\S[^\n]*?[,;\s]\S")
+                            r"(?:(?:il|lo|la|i|gli|le|l') ?(?!(?:prodot|cos[ae]|nom[ei]|voc[ei]|person|soc[io]|artico|spes[ae]|rig[ah]|ingredient|segu|quest|element|dat[oi]|amic|invitat|client|foto|video|file|immagin|document|canzon|bran[oi]|cartel)\w*)[^\W\d_]{3,}[^:\n.]{0,60}|(?:in|al) (?:ordine|maiuscol|minuscol|corsivo|inglese|italiano|francese|spagnolo|tedesco|present|passat|futur|plural|singolar|femminil|maschil)[^:\n.]{0,40}): ?\S[^\n]*?[,;\s]\S")
 # «L'hai fatto?», «ci sei riuscito?», «a che punto sei?»: parla proprio di quello.
 _DEL_LAVORO = re.compile(r"\b(?:hai (?:gia |poi )?(?:fat+o|finit|salvat|mes+|ag+iunt|tolt|scrit|cambiat|corret|mandat|creat|cancel|spostat|control)\w*|sei (?:riuscit|sicur|cert)\w*|a che punto|fat+o\??$|finito\??$|funziona\b|e' andat|com'e' andat|did you|are you sure)")
 
@@ -78,6 +80,8 @@ def si_capisce(detto) -> str:
         return ""
     if _COL_SUO_TESTO.match(piano) and not _COL_SUO_FILE.search(detto) and not _IN_UN_POSTO.search(piano):
         return "testo"
+    if _COL_SUO_FILE.search(detto) and _AGGIUNGE_E_BASTA.match(_COL_SUO_FILE.sub(" ", piano)):
+        return ""
     if _COL_SUO_FILE.search(detto):
         return "domanda" if _CHIEDE.match(piano) or piano.endswith("?") else "file"
     if _UN_CONTO.match(piano):
@@ -91,11 +95,15 @@ def si_capisce(detto) -> str:
     return "parole" if _A_PAROLE.match(piano) else ""
 
 
+# «Dimmi come lo chiamo.»: e' una domanda anche senza il punto, e «il nome giusto è Gaeta» risponde a quella
+_CHIEDEVA_SENZA_PUNTO = re.compile(r"\b(?:dimmi|dammi|scrivimi|indicami|mandami|fammi sapere|mi (?:serve|servono|manca|mancano|occorre|dici|dai)|ho bisogno (?:di|che)|aspetto (?:il|la|che|una|un)|resta da (?:sapere|decidere)|let me know|tell me|i need)\b")
+
+
 def racconta(detto, di_jack="") -> bool:
     """«Ho mal di testa da stamattina», e Jack prima non aveva chiesto niente: comincia un discorso suo. Di quello che c'era prima non si tiene niente."""
     piano, _c_era = _pulito(detto)
-    from . import vuole_fare   # solo qui
-    return len(piano.split()) >= 4 and "?" not in str(di_jack)[-400:] and not _RIMANDA.search(piano) and bool(_di_che_parla(piano)) and not vuole_fare.fare(str(detto))
+    from . import dopo_la_domanda, vuole_fare   # solo qui
+    return len(piano.split()) >= 4 and "?" not in str(di_jack)[-400:] and not _CHIEDEVA_SENZA_PUNTO.search(liscio(str(di_jack)[-400:])) and not dopo_la_domanda._chiedeva(str(di_jack)) and not _RIMANDA.search(piano) and bool(_di_che_parla(piano)) and not vuole_fare.fare(str(detto))
 
 
 # Un lavoro nel browser o in un programma resta aperto: «c'e' il parcheggio?», «quanto costa la doppia?» chiedono ancora di quella pagina.
