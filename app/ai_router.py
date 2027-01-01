@@ -186,6 +186,8 @@ from . import mai_aperti  # «quelli scaduti spostali»: contano tutti i prevent
 from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura di un file: passa dalle sue guardie
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
+from . import voci_in_ordine  # il lavoro nuovo in cima al curriculum, e non sotto a quello di prima
+from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
 from . import l_altro_documento  # cercava l'attestato HACCP, e ha aperto l'altro
 from . import prova_riletta  # il programma aggiustato e lanciato, e l'uscita che dice che e' ancora sbagliato
 from . import prova_sui_dati  # un programma provato sui dati veri: finite le prove tornano com'erano
@@ -5259,6 +5261,11 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), di_conseguenza.nota_dopo(fai[1])
             continue
+        if usa_tools and (fai := await _voce_fuori_posto(stato)):   # il lavoro nuovo sotto a quello di prima, in un curriculum che va dal piu' nuovo (1/1/2027)
+            _evento("reset")
+            messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), voci_in_ordine.nota_dopo(fai[1])
+            continue
         if stato.get("luogo_pc") and con_calma.serve(stato, msg.get("content")):   # «quale sera lo metto fuori?»: un documento pieno di regole, e aveva risposto d'istinto (1/1/2027)
             _passo(stato, "Ricontrollo tutto")
             ragionata = await con_calma.ripensaci(stato, msg["content"], oggi_per_jack(), lambda m: _una_riga(m, _solo_riservate(stato), con_calma.TEMPO, con_calma.GETTONI, campo=scelta_ai.RILEGGE, pensa=con_calma.PENSA))
@@ -6244,6 +6251,19 @@ async def _detto_e_non_scritto(stato: dict, risposta) -> tuple[str, dict] | None
         return None
 
 
+async def _voce_fuori_posto(stato: dict) -> tuple[str, dict] | None:
+    """Nel curriculum il lavoro nuovo e' finito sotto a quello vecchio: si rilegge il documento, e al suo posto lo mette l'app (voci_in_ordine.py)."""
+    if stato.get("modo") == "piano" or not (file := voci_in_ordine.in_quale_file(stato)) or isinstance(pc := _pc_scelto(stato, None), str):
+        return None
+    try:
+        dati, nome, _dove = await _il_file_intero(stato, pc, file)
+        testo = (await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome))[0] if dati else ""
+        return voci_in_ordine.da_fare(stato, file, testo, estranei.intera(stato))
+    except Exception as exc:  # noqa: BLE001 - un controllo che non riesce non toglie la risposta
+        print(f"[voci in ordine] saltato: {type(exc).__name__}")
+        return None
+
+
 async def _stesso_word(stato: dict, pc: dict | None, quale: str, righe: list[str]) -> bytes | None:
     """Il testo intero di un Word letto poco fa, con qualche riga cambiata: le righe nuove dentro allo stesso documento. None = non e' quello, o non si riesce. In stato["nota_word"]: la scritta in cima che non si e' ripresa, perche' era di un altro."""
     tipo = "." + str(quale).rsplit(".", 1)[-1].lower()
@@ -6640,12 +6660,18 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("ok") and (uno := da_un_file.trovato_uno(str(esito.get("testo") or ""), argomenti)):
             letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [uno]}, attesa=40)
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
+        trovato = ""
+        if esito.get("ok") and (uno := trovato_e_letto.quale(stato, azione, esito.get("testo"))):   # il libretto con «AL 07» e' uno solo: si apre adesso, e non si risponde a memoria (1/1/2027)
+            letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [uno]}, attesa=40)
+            if letto.get("ok") and letto.get("dati"):
+                esito, trovato, azione, argomenti = letto, trovato_e_letto.detto(a.get("cerca"), uno), "leggi", {**argomenti, "cerca": "", "se_lungo": a.get("cerca")}
+                a = {"azione": "leggi", "file": [uno], "parole_sue": a.get("parole_sue")}
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
         stesse_cartelle.segna(stato, azione, a, esito, estranei.intera(stato))
         nomi_veri.visti(stato, esito)
-        seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
-        if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera
+        seguito = (f"\n({esito['seguito']})" if esito.get("seguito") else "") + trovato   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
+        if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte") and not trovato:   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera
             esito, altri = await _insieme_agli_altri(stato, pc, esito)
             seguito += altri
         if esito.get("documenti"):
@@ -6877,6 +6903,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     esito["testo"] = allergia.tolte(stato, esito.get("testo"))
     if azione == "cambia_testo" and esito.get("ok"):   # «L'otorino mi disse»: non e' il nonno (1/1/2027)
         esito["testo"] = minuscola.nota(stato, a, esito.get("testo"), estranei.intera(stato)) + di_conseguenza.nota(stato, azione, a, estranei.intera(stato))
+        voci_in_ordine.segna(stato, azione, a)
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
         return f"{pc['nome']}: {disfatta}"
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -7587,7 +7614,10 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
     if insieme_agli_altri and not str(argomenti.get("cerca") or "").strip():
         return f"«{dove}»" + (f" [{nota}]" if nota else "") + "\n" + testo[:insieme_agli_altri].rstrip() + (
             "\n… (continua: per leggerlo tutto rifai «leggi» solo con questo file)" if len(testo) > insieme_agli_altri else "") + conti
-    return pc_pagina.pezzo(testo, f"«{dove}»" + (f" [{nota}]" if nota else ""), str(argomenti.get("cerca") or ""), argomenti.get("parte")) + conti + estranei.RICORDA
+    cerca = str(argomenti.get("cerca") or "")
+    if not cerca and len(testo) > 12_000 and (c := pc_pagina.piano(argomenti.get("se_lungo") or "")) and c in pc_pagina.piano(testo):   # un libretto di cento pagine: i punti che ne parlano
+        cerca = str(argomenti["se_lungo"])
+    return pc_pagina.pezzo(testo, f"«{dove}»" + (f" [{nota}]" if nota else ""), cerca, argomenti.get("parte")) + conti + estranei.RICORDA
 
 
 async def _git_e_le_altre(stato: dict, comando: str) -> tuple[str, str]:
