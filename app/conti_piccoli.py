@@ -102,11 +102,11 @@ def _alla(n: int) -> str:
 
 # ------------------------------------------------------------------ i testi e gli elenchi
 
-_MAIUSCOLO = re.compile(r"(?is)\A(?:mi )?(?:scriv\w+|mett\w+|trasform\w+|convert\w+|fa\w*|cambi\w+)?\s*(?:questo testo |questa frase |tutto |questo )?(?:in |a )?(?:caratteri |lettere |tutto )?(maiuscol|minuscol)[oaie](?: (?:questo testo|questa frase|questo))?\s*:\s*(.+)\Z")
-_CONTRARIO = re.compile(r"(?is)\A(?:mi )?(?:scriv\w+|gir\w+|mett\w+|come si (?:scrive|legge|dice))\s*(?:(?:la |questa )?(?:parola|frase) )?(?:al contrario|a rovescio|alla rovescia|all'incontrario)(?: (?:la parola|la frase))?(?:\s*:\s*|\s+(?=[«\"“]|[\w'’]+\s*[?!.]*\Z))(.+)\Z")
-_CONTA = re.compile(r"(?is)\A(?:mi )?cont\w* (?:le |i |quante |quanti )?(parole|lettere|caratteri)(?: (?:di|in|a|del|della)?\s*(?:questo testo|questa frase|questo|questa|testo|frase))?(?: (?:ci sono|ha))?\s*:\s*(.+)\Z")
-_ORDINE = re.compile(r"(?is)\A(?:mi )?(?:mett\w+|ordin\w+|riordin\w+|scriv\w+)?\s*(?:questi|queste|questa lista|questo elenco|i numeri|questi numeri|queste parole|questi nomi)?\s*(?:in )?(?:ordine )?(alfabetico|crescente|decrescente|dal più piccolo al più grande|dal più grande al più piccolo)(?: (?:questi|queste|questa lista|questo elenco|questi numeri|queste parole|questi nomi))?\s*:\s*(.+)\Z")
-_DOPPIONI = re.compile(r"(?is)\A(?:mi )?(?:togli\w*|elimin\w+|lev\w+|cancell\w+) (?:i |gli |tutti i )?(?:doppioni|doppi|duplicati|ripetuti|elementi ripetuti)(?: (?:da|in) (?:questa lista|questo elenco|qui|questi numeri|questi nomi|queste parole))?\s*:\s*(.+)\Z")
+_MAIUSCOLO = re.compile(r"(?is)\A(?:mi )?(?:scriv\w+|mett\w+|trasform\w+|convert\w+|fa\w*|cambi\w+)?\s*+(?:questo testo |questa frase |tutto |questo )?(?:in |a )?(?:caratteri |lettere |tutto )?(maiuscol|minuscol)[oaie](?: (?:questo testo|questa frase|questo))?\s*+:\s*+(.+)\Z")
+_CONTRARIO = re.compile(r"(?is)\A(?:mi )?(?:scriv\w+|gir\w+|mett\w+|come si (?:scrive|legge|dice))\s*+(?:(?:la |questa )?(?:parola|frase) )?(?:al contrario|a rovescio|alla rovescia|all'incontrario)(?: (?:la parola|la frase))?(?:\s*+:\s*+|\s+(?=[«\"“]|[\w'’]+\s*+[?!.]*\Z))(.+)\Z")
+_CONTA = re.compile(r"(?is)\A(?:mi )?cont\w* (?:le |i |quante |quanti )?(parole|lettere|caratteri)(?: (?:di|in|a|del|della)?\s*+(?:questo testo|questa frase|questo|questa|testo|frase))?(?: (?:ci sono|ha))?\s*+:\s*+(.+)\Z")
+_ORDINE = re.compile(r"(?is)\A(?:mi )?(?:mett\w+|ordin\w+|riordin\w+|scriv\w+)?\s*+(?:questi|queste|questa lista|questo elenco|i numeri|questi numeri|queste parole|questi nomi)?\s*+(?:in )?(?:ordine )?(alfabetico|crescente|decrescente|dal più piccolo al più grande|dal più grande al più piccolo)(?: (?:questi|queste|questa lista|questo elenco|questi numeri|queste parole|questi nomi))?\s*+:\s*+(.+)\Z")
+_DOPPIONI = re.compile(r"(?is)\A(?:mi )?(?:togli\w*|elimin\w+|lev\w+|cancell\w+) (?:i |gli |tutti i )?(?:doppioni|doppi|duplicati|ripetuti|elementi ripetuti)(?: (?:da|in) (?:questa lista|questo elenco|qui|questi numeri|questi nomi|queste parole))?\s*+:\s*+(.+)\Z")
 
 
 def _blocco(t: str) -> str:
