@@ -14,6 +14,7 @@ _SEGNI = "!#$%&*+-=?@_"
 _NON_QUI = re.compile(r"\b(?:app|sito|gioco|indovin\w+|programma|codice|script|python|javascript|html|funzione|excel|word|formula|generatore|come (?:si|faccio|posso|fai)|perche|dimentica\w+|recuper\w+|cambi\w+|wi-?fi del|sicura e'|e sicura|e' sicura)\b")
 _PASSWORD = re.compile(r"\b(?:fammi|dammi|crea(?:mi|ne)?|genera(?:mi|ne)?|inventa(?:mi|ne)?|mi serve|suggerisci(?:mi)?|voglio|vorrei|mi fai|scrivi\w*|puoi (?:farmi|darmi|generarmi|crearmi))\b(?: (?:tu|un|una|delle|qualche|per favore|a caso|bella|buona|nuova))*? (?:(\d{1,2}|una?|due|tre|quattro|cinque) )?(?:nuov[ae] )?password\b")
 _SORTE = re.compile(r"\b(?:(?:estrai(?:mi|ne)?|estrarre|sorteggi(?:a|ami|ane|are)?|scegli(?:mi|ne)?|pesca(?:mi|ne)?|tira(?:mi)? (?:a sorte|fuori))\b[^:.!?]{0,40}|\ba (?:sorte|caso)\b[^:.!?]{0,30})(?:\b(?:tra|fra)\b|:) ?(?:questi |queste |i seguenti )?(?:nomi|persone|amici)? ?:? ?")
+_DA_UN_TESTO = re.compile(r"\bestrai\w* (?:solo )?(?:tutt[ie] )?(?:i |gli |le |l'|la |il )?(?:indirizz\w+ |date|dati|importi|prezzi|e-?mail|mail|link|numer[oi]|telefon\w+|cellular\w+|parole|testo|informazion\w+|punti)\b(?!.{0,60}\b(?:a caso|a sorte|tra|fra)\b)")   # «estrai i numeri da: ho 3 cani e 12 gatti» non e' un sorteggio
 _SQUADRE = re.compile(r"\b(\d{1,2}) (squadre|gruppi|team|coppie)\b")
 _NUMERI = re.compile(r"\b(?:(\d{1,2}|un|uno) )?(?:numer[oi]|estrazion[ei])\b[^.!?\d]{0,30}(?:a caso|casual\w+|a sorte|random)?[^.!?\d]{0,20}\b(?:tra|fra|da|dall?')(?: l'| il)? ?(\d{1,7}) (?:e|a|al|ed)(?: il)? ?(\d{1,7})\b")
 
@@ -76,7 +77,7 @@ def risposta(testo) -> str:
         _CASO.shuffle(nomi)
         nome = {"gruppi": "Gruppo", "coppie": "Coppia"}.get(m[2], "Squadra")
         return "Sorteggio fatto:\n\n" + "\n".join(f"- **{nome} {k + 1}:** {_elenco(nomi[k::n])}" for k in range(n)) + ("" if len(nomi) % n == 0 else "\n\nNon si dividono in parti uguali: le prime hanno una persona in più.")
-    if (m := _SORTE.search(t)) and re.search(r"\b(?:a sorte|a caso|sorteggi(?:a|ami|ane|are)?|estrai(?:mi|ne)?|estrarre|pesca(?:mi|ne)?)\b", t):
+    if (m := _SORTE.search(t)) and not _DA_UN_TESTO.search(t) and re.search(r"\b(?:a sorte|a caso|sorteggi(?:a|ami|ane|are)?|estrai(?:mi|ne)?|estrarre|pesca(?:mi|ne)?)\b", t):
         vero = _SORTE.search(originale.lower())
         nomi = _nomi(originale[vero.end():]) if vero else []
         quanti = re.search(r"\b(\d{1,2}) (?:nomi|persone|vincitor\w+|di loro|amic\w+)\b", t[:m.end()])

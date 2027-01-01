@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import testi_piccoli  # «estrai le email da…», «sostituisci X con Y», il girone di un torneo
 from . import elenchi_piccoli  # «somma 12,50 8,30 e 45», «quante vocali in…», «SOS in codice Morse»
 from . import date_piccole  # «se qui sono le 9 che ore sono a New York?», «l'ultimo venerdì di marzo», «quando cambia l'ora?»
 from . import conti_piccoli  # «1994 in numeri romani», «mcm di 12 e 18», «metti in ordine alfabetico: …»: una risposta sola, subito
@@ -9974,7 +9975,7 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()) or date_piccole.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or elenchi_piccoli.risposta(chiesto):
+    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()) or date_piccole.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or elenchi_piccoli.risposta(chiesto) or testi_piccoli.risposta(chiesto):
         if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
             pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
         if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
