@@ -303,8 +303,9 @@ def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: di
         anno = anno_di(testi.get(f)) if con_l_anno else ""
         righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — e' del {anno}" if anno else "") + (f" — dentro c'e' scritto: «{_breve_col_fondo(testi[f], 330)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
+    spiega = "".join(f"\n\n«{f}», NOMINATO DALL'UTENTE, DICE:\n{_breve(t, 1500)}" for f, t in list(legenda(chiesto, testi).items())[:2] if f not in file)   # alla terza domanda l'orario non c'era piu'
     return [{"role": "system", "content": _COSA_FARE},
-            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
+            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + spiega + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
              + f"\n\nAdesso le {len(file)} righe, «numero = cartella»:"}]
 
 
@@ -346,8 +347,14 @@ def _parole(t) -> list[str]:
 _LEGANO = frozenset("di del della dello dei degli delle e ed a da in il lo la i gli le per con d l and of the".split())
 
 
-def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list[str]) -> bool:
-    """Un nome di cartella vero: ogni sua parola l'ha detta l'utente, o sta nel file, o e' una cartella che c'e' gia'."""
+def legenda(chiesto, testi: dict | None) -> dict[str, str]:
+    """I file che l'utente ha nominato perche' dicono come dividere gli altri: «c'e' anche orario.txt con le lezioni», «l'elenco e' in clienti.xlsx» (1/1/2027)."""
+    detto = f" {' '.join(_parole(str(chiesto or '')[:6000]))} "
+    return {f: t for f, t in (testi or {}).items() if str(t or "").strip() and re.search(r"(?i)\.(?:txt|md|csv|docx?|odt|xlsx?|ods|pdf)$", f) and len(p := " ".join(_parole(f.rpartition(".")[0]))) >= 4 and f" {p} " in detto}
+
+
+def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list[str], spiega: frozenset = frozenset()) -> bool:
+    """Un nome di cartella vero: ogni sua parola l'ha detta l'utente, o sta nel file, o nell'elenco che ha nominato lui (spiega), o e' una cartella che c'e' gia'."""
     if len(nome) > 80 or liscio(nome) in {liscio(x) for x in esistono}:
         return len(nome) <= 80
     parole, detto, suo = [p for p in _parole(nome) if p not in _LEGANO], _parole(chiesto), set(_parole(f)) | set(_parole(testo)) | set(re.findall(r"\d+", quando))
@@ -356,7 +363,7 @@ def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list
     radici = {in_ordine._radice(p) for p in detto} | set(detto)
     numeri = {int(n) for n in [*quando.split("/")[1:2], *("".join(m) for m in _DATA_IN_CIFRE.findall(f"{f} {testo[:20000]}"))]}   # «14/01/2026» e' gennaio: «gennaio» non era ammesso, e la ricevuta restava senza cartella (26/12/2026)
     mesi = {liscio(m) for m, n in nomi_da_esempio._MESI.items() if n in numeri}
-    return all(p in suo or p in mesi or in_ordine._radice(p) in radici or any(len(p) >= 4 and d.startswith(p[:max(4, len(p) - 2)]) for d in detto) or p.isdigit() and any(p in x for x in suo) for p in parole)
+    return all(p in suo or p in mesi or p in spiega or in_ordine._radice(p) in radici or any(len(p) >= 4 and d.startswith(p[:max(4, len(p) - 2)]) for d in detto) or p.isdigit() and any(p in x for x in suo) for p in parole)
 
 
 _DATA_IN_CIFRE = re.compile(r"(?<![\d./-])\d{1,2}[./-](\d{1,2})[./-](?:\d{4}|\d{2})(?!\d)|(?<!\d)(?:19|20)\d\d[-_./]?(0[1-9]|1[0-2])(?:[-_./]?(?:0[1-9]|[12]\d|3[01]))?(?!\d)|(?<![\d./-])(0?[1-9]|1[0-2])[-_./](?:19|20)\d\d(?!\d)")
@@ -424,6 +431,7 @@ def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | 
     from . import divisa_dall_app
     sa, testi, la, piatta = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
     ferme, solo_queste = divisa_dall_app.ferme(chiesto), cose_insieme.solo_queste(chiesto)
+    spiega = frozenset(p for t in legenda(chiesto, testi).values() for p in _parole(t[:20000]) if not p.isdigit())
     dette_da_lui = {tuple(sorted(p for p in _parole(n) if p not in _LEGANO)): n for n in _dette(chiesto, "")} if solo_queste else {}
 
     def buona(c: str, f: str) -> bool:
@@ -431,7 +439,7 @@ def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | 
             return False
         if solo_queste and tuple(sorted(p for p in _parole(c) if p not in _LEGANO)) not in dette_da_lui and not {p for p in _parole(c) if p not in _LEGANO} <= set(_parole(solo_queste)):
             return False   # «una per ogni materia, cioe' chimica e latino»: «Inglese» non l'ha chiesta nessuno
-        return all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c))
+        return all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la, spiega) for x in re.split(r"[\\/]", c))
     dette, per_persona = {f: _da_li(c, elenco) for f, c in dette.items()}, bool(_PER_PERSONA.search(piatta))
     if per_persona and any(set(_parole(c)) & _NOMI for c in dette.values()):   # «calendario corsi 2027.pdf» in «calendario corsi 2027»: non e' di nessuno, e resta li'
         dette = {f: RESTA if c not in (RESTA, _NON_SO) and not set(_parole(c)) & _NOMI and (re.search(r"\d", c) or liscio(c) == liscio(f.rpartition(".")[0])) and liscio(c) not in liscio(chiesto) else c for f, c in dette.items()}
@@ -647,7 +655,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     o = o if o.get("cartella") == cartella and o.get("con_regole") else {}
     certe = {**{f: o["va_in"][f] for f in o.get("sicuri") or [] if f in o["va_in"]}, **{f: RESTA for f in o.get("fermi") or []}}   # «le foto in Foto»: di quelle non c'e' niente da chiedere
     una = {f: c for f, c in (o.get("va_in") or {}).items() if f not in (o.get("deboli") or ())}   # quello che si e' capito dalle parole e' gia' un parere
-    scritte = scritto_dentro(chiesto, file, testi, elenco)
+    scritte = {**{f: _da_li(m, elenco) for f, m in giorno_nel_nome.dall_orario(chiesto, file, testi).items()}, **scritto_dentro(chiesto, file, testi, elenco)}   # la lezione di lunedi' alle nove la dice l'orario (1/1/2027)
     sue = {**certe, **intestate(chiesto, [f for f in file if f not in certe], testi), **scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
     chi_sa = in_ordine.forse_davanti(chiesto, file) | da_lasciare.incerti(da_lasciare.cose(chiesto), file)   # «quelli importanti lasciali lì»: due letture d'accordo non bastano
     file = [f for f in file if f not in sue]

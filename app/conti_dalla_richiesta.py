@@ -15,6 +15,7 @@ import json
 import re
 
 from . import conti_a_programma, programmino
+from .giorno_nel_nome import MESI
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA, MOSTRA = 60, 1800, 1500, 130
@@ -107,11 +108,46 @@ def _tabella(fatti: dict) -> list[list]:
     return [nomi, *([conti_a_programma._bello(v) if isinstance(v, (datetime.date, bool)) else "" if v is None else v for v in r.values()] for r in fatti["righe"])]
 
 
+def _le_date(fatti: dict) -> list[datetime.date]:
+    """Le date delle righe, una per riga e in fila. [] = non ci sono, o sono due per riga."""
+    giuste = [[v for v in r.values() if isinstance(v, datetime.date)] for r in fatti["righe"]]
+    return [d[0] for d in giuste] if len(giuste) >= 3 and all(len(d) == 1 for d in giuste) else []
+
+
+_a_parole = lambda d: f"{d.day} {MESI[d.month - 1]} {d.year}"  # noqa: E731
+_FINE = r"(?:ultim[oaie]|finisc\w+|finit\w|finir\w+|finiamo|fine|estint\w|saldat\w|conclud\w+|conclus\w|termin\w+|last|ends?|finish\w*)"
+_LA_FINE = re.compile(rf"(?i)\b{_FINE}\b(?:(?![.;:!?\n](?:\s|$))[^\n]){{0,60}}?(?<![\d/.-])(?:(?P<g>[0-3]?\d)(?:°|º)?[ ](?:di )?(?P<m>{'|'.join(MESI)})[ ](?:del )?(?P<a>20\d\d)|(?P<g2>[0-3]?\d)/(?P<m2>[01]?\d)/(?P<a2>20\d\d)|(?P<p>\b(?:a|ad|di|nel) )?\b(?P<m3>{'|'.join(MESI)}) (?P<a3>20\d\d))\b")
+
+
+def la_fine(stato: dict, risposta):
+    """Il foglio finiva il 5 marzo 2028 e la risposta diceva «ultimo il 5 agosto 2028» (1/1/2027): la data dell'ultima riga la dice il programma. Solo se le righe nel file sono le sue."""
+    fatti = stato.get("conti_dalla_richiesta")
+    if not fatti or not stato.get("righe_pronte_usate") or not isinstance(risposta, str) or not (date := _le_date(fatti)):
+        return risposta
+    ultima, ci_sono = date[-1], {(d.day, d.month, d.year) for d in date}
+    detti = liscio(str(stato.get("chiesto") or ""))
+
+    def giusta(m) -> str:
+        mese = m["m"] or m["m3"]
+        g, me, a = int(m["g"] or m["g2"] or 0), MESI.index(mese.lower()) + 1 if mese else int(m["m2"]), int(m["a"] or m["a2"] or m["a3"])
+        if (g, me, a) in ci_sono or not g and any(d.month == me and d.year == a for d in date) or mese and f"{mese.lower()} {a}" in detti:
+            return m[0]
+        if m["g"]:
+            nuova, da = _a_parole(ultima), m.start("g")
+        elif m["g2"]:
+            nuova, da = f"{ultima:%d/%m/%Y}", m.start("g2")
+        else:
+            p, nome = (m["p"] or "").strip(), MESI[ultima.month - 1]
+            nuova, da = ((("ad " if nome[0] == "a" else "a ") if p.lower() in ("a", "ad") else p + " ") if p else "") + f"{nome} {ultima.year}", m.start("p") if p else m.start("m3")
+        return risposta[m.start():da] + nuova
+    return _LA_FINE.sub(giusta, risposta)
+
+
 def nota(fatti: dict) -> str:
     righe = _tabella(fatti)
     mostra = righe if len(righe) <= MOSTRA else [*righe[:60], ["…"], *righe[-20:]]
     return ("\n\n(Dall'app, non dall'utente) RIGHE GIA' CALCOLATE da Jack con un programma, seguendo la richiesta qui sopra: usa queste, senza rifarle a mente e senza ricontrollarle una per una.\n" + "\n".join(" | ".join(conti_a_programma._bello(x) if not isinstance(x, str) else x for x in r) for r in mostra)
-            + (f"\nSono {len(righe) - 1} righe." if len(righe) > 21 else "")
+            + (f"\nSono {len(righe) - 1} righe." if len(righe) > 21 else "") + (f"\nSi comincia il {_a_parole(date[0])} e si finisce il {_a_parole(date[-1])}." if (date := _le_date(fatti)) else "")
             + ("\nTotali: " + ", ".join(f"{k} {conti_a_programma._bello(v)}" for k, v in list(fatti["totali"].items())[:12]) if fatti.get("totali") else "") + ("\nCome sono state fatte: " + "; ".join(fatti["note"]) if fatti.get("note") else "")
             + f"\nPer metterle nel file non ricopiarle: scrivi \"righe\": \"{PRONTE}\", e l'app ci mette la testata e tutte le righe. Un foglio Excel: crea_file con " + json.dumps({"formato": "excel", "titolo": "…", "fogli": [{"nome": "…", "righe": PRONTE}]}, ensure_ascii=False)
             + f"; un Word o un PDF: \"tabella\": \"{PRONTE}\". Nella risposta di' in una o due frasi quello che voleva sapere, coi numeri di qui. Se una regola non e' quella che ha detto l'utente, scrivi tu le righe giuste.)")
@@ -127,6 +163,7 @@ def metti(stato: dict, a: dict) -> dict:
     for k in ("righe", "tabella", "fogli"):
         if e_lei(fuori.get(k)):
             fuori[k] = [{"nome": "Foglio 1", "righe": _tabella(fatti)}] if k == "fogli" else _tabella(fatti)
+            stato["righe_pronte_usate"] = True
     if isinstance(fuori.get("fogli"), str) and PRONTE in fuori["fogli"][:20_000]:   # l'elenco scritto come testo
         try:
             fuori["fogli"] = json.loads(fuori["fogli"])
@@ -134,6 +171,7 @@ def metti(stato: dict, a: dict) -> dict:
             return fuori
     for k in ("fogli", "sezioni"):
         if isinstance(fuori.get(k), list):
+            stato["righe_pronte_usate"] = stato.get("righe_pronte_usate") or any(isinstance(f, dict) and any(e_lei(f.get(q)) for q in ("righe", "tabella")) for f in fuori[k])
             fuori[k] = [{**f, **{q: _tabella(fatti) for q in ("righe", "tabella") if e_lei(f.get(q))}} if isinstance(f, dict) else f for f in fuori[k]]
     return fuori
 

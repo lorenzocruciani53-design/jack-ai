@@ -102,8 +102,20 @@ r, volte, _v = una("NIENTE", CREA(sbagliata))
 ver(len([x for x in celle() if x and "20" in str(x[0])]) == 12, "senza programma decide l'AI, come prima")
 r, volte, viste = una(PROG, CREA([["Spesa"], ["Pane"]]), testo="Fammi un foglio Excel sul desktop con la lista della spesa: pane, latte, uova.")
 ver(not any("programmin" in str(v[0].get("content")) for v in viste), "per la lista della spesa nessun programma")
+# la data dell'ultima riga la dice il programma
+RATE = {"righe": [{"Data": datetime.date(2027 + (m + 1) // 12, (m + 1) % 12 + 1, 5), "Rata": 150} for m in range(13)]}   # dal 5 febbraio 2027 al 5 febbraio 2028
+S1 = lambda **k: {"conti_dalla_richiesta": RATE, "righe_pronte_usate": True, "chiesto": "150 euro al mese, si comincia il 5 febbraio 2027", **k}  # noqa: E731
+for era, dopo in (("13 pagamenti, ultimo il 5 agosto 2028.", "13 pagamenti, ultimo il 5 febbraio 2028."), ("Ha finito di pagare il 05/08/2028, di sabato", "Ha finito di pagare il 05/02/2028, di sabato"), ("Finisce ad agosto 2028.", "Finisce a febbraio 2028."),
+                  ("L'ultima rata è quella di aprile 2028.", "L'ultima rata è quella di febbraio 2028."), ("The last one is 5 agosto 2028", "The last one is 5 febbraio 2028")):
+    ver(C.la_fine(S1(), era) == dopo, f"la fine: {era}", C.la_fine(S1(), era))
+for resta in ("L'ultima rata è il 5 febbraio 2028.", "Finisce a febbraio 2028.", "L'ultima volta che ti ha pagato prima dell'estate è il 5 luglio 2027.", "Ho finito il foglio. Il 5 agosto 2029 ne riparliamo.", "Il 5 agosto 2028 è il suo compleanno.", "Ultima cosa: ricordati il 5 agosto.", "", "Fatto."):
+    ver(C.la_fine(S1(), resta) == resta, f"non si tocca: {resta}", C.la_fine(S1(), resta))
+ver(C.la_fine(S1(righe_pronte_usate=False), "ultimo il 5 agosto 2028") == "ultimo il 5 agosto 2028" and C.la_fine({}, "ultimo il 5 agosto 2028") == "ultimo il 5 agosto 2028", "se le righe le ha scritte l'AI, la data e' la sua")
+ver("si finisce il 5 febbraio 2028" in C.nota({**RATE, "totali": {}, "note": []}), "all'AI si dice quando finisce")
+r, volte, _v = una(PROG, CREA("PRONTE"), "Il foglio è sul desktop: tredici pagamenti, l'ultimo il 5 agosto 2028.")
+ver("5 marzo 2028" in r["reply"] and "agosto 2028" not in r["reply"], "per intero: nella risposta la data giusta", r["reply"][:300])
 for lungo in ("150 euro al mese " * 230, "rate " * 800, "excel fammi " + "aumenta " * 480, "a" * 4000, "1 " * 2000):
     t0 = time.perf_counter()
-    C.serve({}, lungo)
+    C.serve({}, lungo), C.la_fine(S1(), lungo + " ultimo " * 400)
     ver(time.perf_counter() - t0 < 0.3, f"veloce: {lungo[:20]!r}", round(time.perf_counter() - t0, 2))
 fine()

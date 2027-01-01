@@ -10839,6 +10839,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = await prova_sui_dati.rimetti(stato, onesta)
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
+        onesta = conti_dalla_richiesta.la_fine(stato, onesta)   # «ultimo il 5 agosto 2028», e nel foglio l'ultima riga era di marzo (1/1/2027)
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))
         onesta = pagine_dirette.col_link(stato, film_in_chat.anche_al_cinema(stato, in_che_citta.chiedila(stato, onesta)))   # «per gli orari guarda sul sito»: li guarda Jack, appena sa la citta'
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
