@@ -387,7 +387,7 @@ _RE_UNO_DIVERSO = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di
 
 # «87,60 in 3, io ho bevuto 12 euro in più»: anche detto cosi' la parte non e' uguale per tutti, e «diviso 3 fa 29,2» portava fuori strada (1/1/2027).
 _RE_UNO_IN_PIU = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di|da)) (?:il conto (?:di|da) )?(?:€ ?)?{_N}{_EURO}? (?:in|tra|fra) (\d{{1,3}})\b(?! ?(?:rate|mesi|anni))[^.!?\d]{{0,60}}?\bh[oa] [^.!?\d]{{0,40}}?(?:€ ?)?{_N}{_EURO}? (?:in|di) (meno|piu)\b")
-_RE_NON_UGUALI = re.compile(r"\d[^.!?]{0,20}\b(?:in|di) (?:piu|meno)\b|\b(?:tranne|solo io|a parte|doppio|triplo|la meta|di piu|di meno|non uguali)\b")
+_RE_NON_UGUALI = re.compile(r"\d[^.!?]{0,20}\b(?:in|di) (?:piu|meno)\b|\b(?:tranne|solo io|a parte|doppio|triplo|la meta|di piu|di meno|non uguali|in base|in proporzione|a seconda|solo in)\b")
 
 
 def fatti(messaggio: str) -> list[str]:

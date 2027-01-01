@@ -17,12 +17,18 @@ for chiesto, dentro in {
     "3x2 sui detersivi da 4,50, ne prendo 6 quanto spendo?": ("18 €", "27 €"), "se 3 operai fanno un muro in 8 ore, 4 operai quanto ci mettono?": ("6 ore",), "se 2 imbianchini finiscono in 6 giorni, 3 imbianchini?": ("4 giorni",),
     "media ponderata: 28 da 6 cfu e 24 da 12 cfu": ("25,33", "92,89"), "una piscina 8x4 profonda 1,5 metri quanti litri contiene?": ("48.000 litri",), "quante piastrelle 30x30 per una stanza di 4x5 metri?": ("223", "246"),
     "aumento del 10% e poi sconto del 10% su 200 euro, torno a 200?": ("198 €", "non si torna"), "parcheggio 2,50 la prima ora e 1,50 le successive, sto 4 ore": ("7 €",),
+    "compro 3 magliette da 20 euro, la terza a metà prezzo, quanto spendo?": ("50 €",), "spesa di 84 euro con il 15% di sconto, pago con 100, quanto resto?": ("71,40 €", "28,60 €"),
+    "cena 96 euro in 4, ma il vino da 24 lo hanno bevuto solo in 2": ("30 €", "18 €"), "1000 euro al 3% composto per 5 anni": ("1.159,27 €",), "quanti litri di pittura per una parete 4x3 due mani, 10 mq al litro?": ("2,4 litri",),
+    "bolletta 138 euro divisa in 3 in base ai giorni: 30, 20 e 10": ("69 €", "46 €", "23 €"), "scala 1:50, 7 cm quanti metri sono?": ("3,5 metri",), "scala 1:25.000, 4 cm sulla mappa": ("1 km",), "compro a 40 e rivendo a 65, che margine ho?": ("38,46%", "62,5%"),
+    "ho 23 caramelle e 4 bambini, quante a testa e quante avanzano?": ("5 a testa", "avanzano 3"), "200 dollari con cambio 1,08 quanti euro sono?": ("185,19 €",), "affitto 650 euro, aumento istat 1,4%": ("659,10 €",),
+    "lavoro 36 ore a settimana a 9,50 l'ora, quanto al mese?": ("1.482 €",), "quanto sono 5 piedi e 9 pollici in cm?": ("175,26 cm",),
     "mio figlio ha 8 anni e io 41, tra quanti anni avrò il doppio della sua età?": ("fra 25 anni",),
 }.items():
     note = C.fatti(chiesto)
     chk(chiesto[:70], note and all(d in note[0] for d in dentro), note)
 
 for chiesto in ("devo imbiancare una stanza 4x5 alta 2,70, due mani, la pittura fa 10 mq al litro: quanti litri?", "dividi 120 euro in 4 rate", "compro 3 magliette a 15 euro l'una, la terza a metà prezzo", "dividi 90 euro in 3, a metà mese",
+                "compro 6 magliette da 20 euro, la terza a metà prezzo, quanto spendo?", "affitto 650 euro dal 2024, aumento 1,4%", "scala 1:50", "1000 euro al 3% per 5 anni", "affitto 650 euro, la mail per l'aumento",
                 "quanto costava prima il pane?", "3x2 metri di tappeto a 40 euro", "ha 8 anni e io 41"):
     chk(f"zitto: {chiesto[:60]}", P.fatti(C._liscia(chiesto)) == [], P.fatti(C._liscia(chiesto)))
 for chiesto in ("dividi 120 euro in 4 ma uno paga doppio", "il 15% di mancia su 64 euro diviso in 2", "dividi 300 euro tra 3 fratelli, al più piccolo la metà degli altri"):

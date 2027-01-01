@@ -149,8 +149,159 @@ def _eta(t: str) -> list[str]:
     return []
 
 
+def _un_solo(rx: str, t: str):
+    """Il pezzo cercato, solo se c'e' una volta sola."""
+    trovati = list(re.finditer(rx, t))
+    return trovati[0] if len(trovati) == 1 else None
+
+
+def _numeri(t: str) -> int:
+    return len(re.findall(r"\d+(?:[.,]\d+)*", t))
+
+
+def _una_scontata(t: str) -> list[str]:
+    """«3 magliette da 20 euro, la terza a meta' prezzo»."""
+    m = re.search(rf"\b(\d{{1,2}}) [a-z]+ (?:da|a) {_N} ?(?:€|euro)(?: l'un[ao]| ciascun[ao])?,? (?:e |con |ma )?(?:la|il|l')? ?(second|terz|quart|ultim)[ao] (?:e |in |viene )?(?:a |al )?(meta prezzo|gratis|omaggio|regalo|\d{{1,2}}%)", t)
+    if not m or _numeri(t) != (3 if m[4][0].isdigit() else 2) or not _QUANTO.search(t):
+        return []
+    n, prezzo, ogni = int(m[1]), _num(m[2]), {"second": 2, "terz": 3, "quart": 4}.get(m[3], int(m[1]))
+    if n != ogni:   # 6 magliette con la terza a meta': una o due scontate? dipende dal negozio
+        return []
+    if m[4][0].isdigit():   # «la terza al 50%»: di sconto o del prezzo?
+        if m[4] != "50%":
+            return []
+        una = prezzo / 2
+    else:
+        una = prezzo / 2 if m[4].startswith("meta") else 0
+    return [f"{n - 1} a {_euro(prezzo)} e una {'a ' + _euro(una) if una else 'gratis'}: {_euro(prezzo * (n - 1) + una)} invece di {_euro(prezzo * n)}"]
+
+
+def _resto_scontato(t: str) -> list[str]:
+    """«84 euro con il 15% di sconto, pago con 100: quanto resto?»"""
+    s, q, p = _un_solo(rf"{_N} ?(?:€|euro)(?= (?:con|meno|scontat\w+|e (?:ho|c'e)))", t), _un_solo(rf"{_N}%", t), _un_solo(rf"\b(?:pago|do|dato|pagato|pagando|paga) (?:con )?(?:una banconota da |un pezzo da )?{_N}", t)
+    if not s or not q or not p or _numeri(t) != 3 or not re.search(r"\bresto\b", t) or not re.search(r"\bscont\w+|\bmeno (?:il|l')", t):
+        return []
+    da_pagare = round(_num(s[1]) * (1 - _num(q[1]) / 100), 2)
+    if not 0 < _num(q[1]) < 100 or _num(p[1]) < da_pagare:
+        return []
+    return [f"{_euro(_num(s[1]))} meno il {scritto(_num(q[1]))}% = {_euro(da_pagare)}; pagando con {_euro(_num(p[1]))} il resto è {_euro(_num(p[1]) - da_pagare)}"]
+
+
+def _una_voce_non_di_tutti(t: str) -> list[str]:
+    """«Cena 96 euro in 4, ma il vino da 24 lo hanno bevuto solo in 2»."""
+    m = re.search(rf"{_N} ?(?:€|euro) (?:in|tra|fra|per) (\d{{1,2}})\b[^.?!\d]{{0,12}}\b(?:ma|pero|di cui|e) (?:il |la |le |i |l')?([a-z]+) (?:da |di |costa(?:va)? |era |sono |e )?{_N} ?(?:€|euro)?[^.?!\d]{{0,30}}\b(?:bevut\w+|pres\w+|mangiat\w+|us\w+|divid\w+|pag\w+)[^.?!\d]{{0,12}}\b(?:solo |soltanto )?in (\d{{1,2}})\b", t)
+    if not m or _numeri(t) != 4:
+        return []
+    totale, n, voce, parte, pochi = _num(m[1]), int(m[2]), m[3], _num(m[4]), int(m[5])
+    if not 0 < pochi < n or not 0 < parte < totale:
+        return []
+    base = (totale - parte) / n
+    return [f"tolti i {_euro(parte)} ({voce}) restano {_euro(totale - parte)}, in {n} fanno {_euro(base)} a testa; i {pochi} della voce «{voce}» aggiungono {_euro(parte / pochi)} a testa: pagano {_euro(base + parte / pochi)} loro e {_euro(base)} gli altri "
+            f"{n - pochi} (se i {_euro(parte)} erano già compresi nei {_euro(totale)})"]
+
+
+def _composto(t: str) -> list[str]:
+    m = re.search(rf"{_N} ?(?:€|euro) (?:investit\w+ |mess\w+ )?(?:al|a un tasso del|con interesse del|col) {_N}%[^.?!\d]{{0,35}}\b(?:per|dopo|in) (\d{{1,2}}) anni", t)
+    if not m or not re.search(r"\bcompost[oi]\b", t) or _numeri(t) != 3 or re.search(r"\bmes[ei]\b|\bmensil\w+|\bal giorno\b", t):
+        return []
+    c, q, n = _num(m[1]), _num(m[2]), int(m[3])
+    fine = c * (1 + q / 100) ** n
+    return [f"{_euro(c)} al {scritto(q)}% l'anno composto: × {scritto(1 + q / 100, 4)} per {n} volte = {_euro(fine)}, cioè {_euro(fine - c)} di interessi prima delle tasse (con interesse semplice sarebbero {_euro(c * q / 100 * n)})"]
+
+
+def _in_proporzione(t: str) -> list[str]:
+    """«138 euro divisa in 3 in base ai giorni: 30, 20 e 10»."""
+    m = re.search(rf"{_N} ?(?:€|euro)[^.?!\d]{{0,30}}(?:\b(?:in|tra|fra) (\d{{1,2}})\b[^.?!\d]{{0,20}})?\b(?:in base a\w*|in proporzione a\w*|a seconda de\w*)\b([^.?!\d]{{0,30}}?)((?:\d{{1,5}}(?:,\d+)?[a-z ]{{0,12}}(?:, | e |; )){{1,11}}\d{{1,5}}(?:,\d+)?)\b", t)
+    if not m:
+        return []
+    pesi = [_num(x) for x in re.findall(r"\d+(?:,\d+)?", m[4])]
+    if (m[2] and int(m[2]) != len(pesi)) or _numeri(t) != len(pesi) + 1 + bool(m[2]) or not all(pesi):
+        return []
+    totale, somma = _num(m[1]), sum(pesi)
+    return [f"{_euro(totale)} diviso {scritto(somma)} in tutto = {scritto(totale / somma, 4)} € per ciascuno; quindi " + ", ".join(f"a chi ne ha {scritto(p)} toccano {_euro(totale * p / somma)}" for p in pesi)]
+
+
+def _parete(t: str) -> list[str]:
+    """«Pittura per una parete 4x3, due mani, 10 mq al litro»: una parete, non la stanza intera (quella la sa conti_comuni)."""
+    m = re.search(rf"\b(?:una|la) parete (?:di |da )?{_N} ?(?:m|metri)? ?(?:x|per) ?{_N}", t)
+    resa = _un_solo(rf"{_N} ?(?:mq|m2|metri quadr\w+) (?:al|per|con un) litro", t)
+    mani = _un_solo(r"\b(\d|un[ao]?|due|tre) man[oi]\b", t)
+    if not m or not resa or not mani or _numeri(t) != 3 + mani[1].isdigit() or not _num(resa[1]):
+        return []
+    quante = {"u": 1, "d": 2, "t": 3}.get(mani[1][0]) or int(mani[1])
+    area = _num(m[1]) * _num(m[2])
+    return [f"{scritto(_num(m[1]))} × {scritto(_num(m[2]))} = {scritto(area)} metri quadrati, per {quante} {'mano' if quante == 1 else 'mani'} {scritto(area * quante)}; a {scritto(_num(resa[1]))} al litro servono {scritto(area * quante / _num(resa[1]))} litri"]
+
+
+def _scala(t: str) -> list[str]:
+    m = re.search(r"\bscala (?:di )?1 ?[:/] ?(\d{1,3}(?:\.\d{3})+|\d{1,8})\b", t)
+    if not m:
+        return []
+    resto, n = t[:m.start()] + " " + t[m.end():], int(m[1].replace(".", ""))
+    d = _un_solo(rf"{_N} ?(cm|centimetri|mm|millimetri|km|chilometri|m|metri)\b", resto)
+    if not d or _numeri(resto) != 1 or not n:
+        return []
+    metri = _num(d[1]) * {"c": .01, "k": 1000}.get(d[2][0], .001 if d[2] in ("mm", "millimetri") else 1)
+    if d[2][0] == "c" or d[2] in ("mm", "millimetri"):
+        vero = metri * n
+        return [f"in scala 1:{scritto(n)}, {scritto(_num(d[1]))} {d[2]} sul disegno sono {scritto(vero / 1000) + ' km' if vero >= 1000 else scritto(vero) + ' metri'} veri"]
+    return [f"in scala 1:{scritto(n)}, {scritto(_num(d[1]))} {d[2]} veri sono {scritto(metri / n * 100)} cm sul disegno"]
+
+
+def _guadagno(t: str) -> list[str]:
+    m = re.search(rf"\b(?:compr\w+|acquist\w+|pag\w+|mi costa|costa)\b[^.?!\d]{{0,20}}{_N}{_E}[^.?!\d]{{0,20}}\b(?:rivend\w+|vend\w+)\b[^.?!\d]{{0,12}}{_N}", t)
+    if not m or not re.search(r"\b(?:margin\w+|ricaric\w+|guadagn\w+|percentual\w+)\b", t) or _numeri(t) != 2:
+        return []
+    a, b = _num(m[1]), _num(m[2])
+    if not 0 < a < b:
+        return []
+    return [f"{_euro(b)} meno {_euro(a)} = {_euro(b - a)} di guadagno; il margine (sul prezzo di vendita) è il {scritto((b - a) / b * 100)}%, il ricarico (sul costo) è il {scritto((b - a) / a * 100)}%; tasse e spese a parte"]
+
+
+def _avanzano(t: str) -> list[str]:
+    m = re.search(r"\b(\d{1,5}) [a-z]+ (?:e|per|tra|fra|da dividere (?:tra|fra)|divis\w+ (?:tra|fra)) (\d{1,4}) [a-z]+\b", t)
+    if not m or not re.search(r"\b(?:a testa|ciascuno|per uno|ognuno)\b", t) or not re.search(r"\b(?:avanz\w+|rest\w+ fuori|ne restano|resto)\b", t) or _numeri(t) != 2 or not int(m[2]):
+        return []
+    a, b = int(m[1]), int(m[2])
+    return [f"{a} diviso {b} = {a // b} a testa, e ne {'avanza 1' if a % b == 1 else f'avanzano {a % b}' if a % b else 'avanzano 0'}"]
+
+
+def _col_cambio(t: str) -> list[str]:
+    m, c = _un_solo(rf"{_N} ?(dollari|\$|sterline|£|franchi|euro|€)", t), _un_solo(rf"\bcambio (?:a |di |e |euro[ /]dollaro (?:a |di )?)?{_N}", t)
+    if not m or not c or _numeri(t) != 2 or not _num(c[1]):
+        return []
+    v, k = _num(m[1]), _num(c[1])
+    altra = re.search(r"\b(dollari|sterline|franchi)\b", t)
+    if m[2] in ("euro", "€"):
+        return [f"{scritto(v)} euro × {scritto(k, 4)} = {scritto(round(v * k, 2))} {altra[1]}, se il cambio dice quanti {altra[1]} vale un euro"] if altra else []
+    nome = {"$": "dollari", "£": "sterline"}.get(m[2], m[2])
+    return [f"{scritto(v)} {nome} diviso {scritto(k, 4)} = {_euro(v / k)}, se il cambio dice quanti {nome} vale un euro (il modo solito di scriverlo); al contrario sarebbero {_euro(v * k)}"]
+
+
+def _rincaro(t: str) -> list[str]:
+    m = re.search(rf"\b(?:affitto|canone|stipendio|abbonamento|retta|rata|prezzo)\b[^.?!\d]{{0,20}}{_N} ?(?:€|euro)[^.?!\d]{{0,20}}\b(?:aument\w+|rincar\w+|istat|adeguament\w+)\b[^.?!\d]{{0,20}}{_N}%", t)
+    if not m or _numeri(t) != 2:
+        return []
+    a, q = _num(m[1]), _num(m[2])
+    return [f"il {scritto(q)}% di {_euro(a)} è {_euro(a * q / 100)}: diventa {_euro(a * (1 + q / 100))}"]
+
+
+def _paga_mensile(t: str) -> list[str]:
+    m = re.search(rf"\b(\d{{1,2}}) ore (?:a|alla) settimana[^.?!\d]{{0,15}}{_N} ?(?:€|euro)?[^.?!\d]{{0,8}}\b(?:l'ora|all'ora|ora|orari\w*)\b", t)
+    if not m or not re.search(r"\bal mese\b|\bmensil\w+", t) or _numeri(t) != 2:
+        return []
+    ore, paga = int(m[1]), _num(m[2])
+    return [f"{ore} ore a {_euro(paga)} = {_euro(ore * paga)} a settimana; in un anno ci sono 52 settimane, quindi al mese in media {_euro(ore * paga * 52 / 12)} (non × 4, che fa {_euro(ore * paga * 4)})"]
+
+
+def _piedi_e_pollici(t: str) -> list[str]:
+    m = _un_solo(r"\b(\d) pied[ei] (?:e )?(\d{1,2})(?: pollic[ei])?\b", t)
+    return [f"{m[1]} piedi e {m[2]} pollici sono {scritto((int(m[1]) * 12 + int(m[2])) * 2.54)} cm"] if m and int(m[2]) < 12 else []
+
+
 def fatti(t: str) -> list[str]:
-    for regola in (_parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta):
+    for regola in (_parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+                   _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici):
         if note := regola(t):
             return note
     return []
