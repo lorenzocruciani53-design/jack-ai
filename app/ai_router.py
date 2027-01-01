@@ -199,7 +199,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import chi_non_ci_va, conta_messaggi, conti_a_programma, conto_dritto, lasciali_stare, per_gruppo, programmino, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import chi_non_ci_va, conta_messaggi, conti_a_programma, conto_dritto, file_preparato, lasciali_stare, per_gruppo, programmino, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -6040,13 +6040,13 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
-    note = ""
+    note, a = "", file_preparato.metti(stato, a)
     for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
         note += nota
-    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or file_preparato.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6447,9 +6447,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             uno += "" if esito.get("a_meta") else biglietto.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + presenze.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + await argini.in_corsia("documenti", orari_a_lettere.nota, stato, estranei.intera(stato), {suo: esito.get("parole", "")})
-            if not esito.get("a_meta"):
-                uno += (fatti := per_gruppo.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})) + await _conti_dei_messaggi(stato, {suo: esito.get("parole", "")})
-                uno += "" if fatti else await _conti_a_programma(stato, suo, esito.get("parole", ""))
+            uno += "" if esito.get("a_meta") else await _i_conti_suoi(stato, {suo: esito.get("parole", "")})
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
@@ -7048,6 +7046,40 @@ async def _conti_dei_messaggi(stato: dict, testi: dict[str, str]) -> str:
     return fuori
 
 
+async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
+    """Quello che ha chiesto di contare, gia' contato da un programma: le somme per gruppo, i messaggi di una chat, un numero per ogni riga, il file nel formato di un altro (1/1/2027)."""
+    fuori = (fatti := per_gruppo.nota(stato, estranei.intera(stato), testi)) + await _conti_dei_messaggi(stato, testi)
+    if not fatti:
+        for doc, testo in testi.items():
+            fuori += await _conti_a_programma(stato, doc, testo)
+    letti = stato.setdefault("testi_per_il_file", {})
+    letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
+    return fuori + await _file_preparato(stato, letti)
+
+
+async def _file_preparato(stato: dict, letti: dict[str, str]) -> str:
+    """«Un file come lo vuole il corriere»: come si trasforma una riga lo scrive l'AI, tutte le righe le fa il computer (file_preparato.py)."""
+    chiesto = estranei.intera(stato)
+    if not (quali := file_preparato.serve(stato, chiesto, letti)):
+        return ""
+    stato["file_preparato"] = {}
+    tt, come, errore, prog = file_preparato.i_dati(letti[quali[0]]), letti[quali[1]], "", ""
+    for _volta in range(2):
+        try:
+            detto = await _una_riga(file_preparato.domanda(chiesto, tt, come, errore, prog), _solo_riservate(stato), file_preparato.TEMPO, file_preparato.GETTONI, campo=scelta_ai.RILEGGE)
+            if not (prog := file_preparato.codice(detto)):
+                return ""
+            stato["file_preparato"] = await argini.in_corsia("documenti", file_preparato.fai, prog, tt, come)
+            return file_preparato.nota(stato["file_preparato"])
+        except programmino.Fermo as exc:
+            errore = str(exc)
+            print(f"[file preparato] si e' fermato: {errore[:120]}")
+        except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+            print(f"[file preparato] saltato: {type(exc).__name__}")
+            return ""
+    return ""
+
+
 async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
     """Le medie, le giacenze, le ore: il conto riga per riga lo scrive un'AI e lo fa il computer (conti_a_programma.py, 1/1/2027). Se non va, decide l'AI come prima."""
     chiesto = estranei.intera(stato)
@@ -7095,8 +7127,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, chiesto, interi, [str(d.get("dove") or "") for d in tutti if d.get("a_meta")])
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + biglietto.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
-            + per_gruppo.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
-            + await _conti_dei_messaggi(stato, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
+            + await _i_conti_suoi(stato, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
             + presenze.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
             + await argini.in_corsia("documenti", orari_a_lettere.nota, stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + diversi + estranei.RICORDA

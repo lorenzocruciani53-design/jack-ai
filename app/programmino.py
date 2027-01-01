@@ -10,6 +10,7 @@ import ast
 import datetime
 import operator
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 PASSI, GRANDE, FONDO = 400_000, 60_000, 24
 _SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "festivo", "print", "bool"))
@@ -36,7 +37,7 @@ class _Continua(Exception):
 
 _DUE = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow, ast.BitOr: operator.or_, ast.BitAnd: operator.and_}
 _CONFRONTI = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Is: operator.is_, ast.IsNot: operator.is_not, ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
-_METODI = {str: set("strip lstrip rstrip lower upper split replace startswith endswith find join isdigit isalpha title capitalize count index partition rpartition removeprefix removesuffix splitlines casefold".split()), list: set("append extend sort index count pop insert reverse copy remove".split()),
+_METODI = {str: set("zfill strip lstrip rstrip lower upper split replace startswith endswith find join isdigit isalpha title capitalize count index partition rpartition removeprefix removesuffix splitlines casefold".split()), list: set("append extend sort index count pop insert reverse copy remove".split()),
            dict: set("get items keys values setdefault update pop copy".split()), set: set("add update discard union intersection difference copy issubset".split()), tuple: {"index", "count"}, float: {"is_integer"},
            datetime.date: {"weekday", "isoweekday", "isoformat"}}
 _CAMPI = {datetime.date: {"year", "month", "day"}, datetime.timedelta: {"days"}}
@@ -67,6 +68,15 @@ def ore(x) -> float | None:
         return float(x)
     m = re.match(r"\s*(\d{1,3})[:.](\d{2})(?::(\d{2}))?\s*$", str(x)[:20])
     return int(m[1]) + int(m[2]) / 60 + int(m[3] or 0) / 3600 if m else None
+
+
+def tondo(x, n=None):
+    """round() come lo fanno tutti: 6,125 → 6,13. Quello di Python, a meta' esatta, va al pari."""
+    if not isinstance(x, (int, float)) or isinstance(x, int) and not (n or 0) < 0:
+        return round(x, n) if n else round(x)
+    n = max(-12, min(int(n or 0), 12))
+    v = Decimal(str(round(x, 9))).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP)
+    return float(v) if n > 0 else int(v)
 
 
 def festivo(x) -> bool:
@@ -110,7 +120,7 @@ class _Giro:
         finiti = lambda x: list(x) if isinstance(x, (list, tuple, set, dict, str, range)) or type(x).__name__ in ("dict_items", "dict_keys", "dict_values", "list_reverseiterator", "generator") else list(iter(x))  # noqa: E731
         self.sue = {
             "len": len, "sum": lambda x, da=0: _misura(sum(finiti(x), da) if not isinstance(da, (str, list)) else self._no("sum")), "abs": abs, "bool": bool, "any": lambda x: any(finiti(x)), "all": lambda x: all(finiti(x)),
-            "min": lambda *x, **k: min(*x, **self._chiave(k)), "max": lambda *x, **k: max(*x, **self._chiave(k)), "sorted": lambda x, **k: sorted(finiti(x), **self._chiave(k)), "round": lambda x, n=0: round(x, n) if n else float(round(x)) if isinstance(x, float) else round(x),
+            "min": lambda *x, **k: min(*x, **self._chiave(k)), "max": lambda *x, **k: max(*x, **self._chiave(k)), "sorted": lambda x, **k: sorted(finiti(x), **self._chiave(k)), "round": tondo,
             "int": lambda x=0: int(x) if not isinstance(x, str) or len(x) < 30 else self._no("int"), "float": lambda x=0.0: float(x), "str": lambda x="": _misura(str(x)), "list": lambda x=(): _misura(finiti(x)), "tuple": lambda x=(): _misura(tuple(finiti(x))), "set": lambda x=(): _misura(set(finiti(x))),
             "dict": lambda x=(), **k: _misura({**dict(finiti(x) if not isinstance(x, dict) else x), **k}), "range": lambda *x: range(*x) if len(range(*x)) <= GRANDE else self._no("range"), "enumerate": lambda x, start=0: list(enumerate(finiti(x), start)), "zip": lambda *x: list(zip(*map(finiti, x))),
             "map": lambda f, *x: [self._chiama(f, list(v), {}) for v in zip(*map(finiti, x))], "filter": lambda f, x: [v for v in finiti(x) if (self._chiama(f, [v], {}) if f else v)], "reversed": lambda x: finiti(x)[::-1], "isinstance": lambda x, t: isinstance(x, _tipi(t)),
