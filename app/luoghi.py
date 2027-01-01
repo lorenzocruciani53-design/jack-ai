@@ -19,7 +19,7 @@ def _dati() -> dict:
     d = json.loads((pathlib.Path(__file__).parent / "luoghi_dati.json").read_text(encoding="utf-8"))
     nudo = lambda n: re.sub(r"(?i)\A(?:(?:il|lo|la|i|gli|le) |l')", "", n).lower()   # noqa: E731
     return {"stati": {nudo(n): (n, *v) for n, v in d["stati"].items()}, "capitali": {v[0].lower().split(" (")[0]: n for n, v in d["stati"].items() if v[0]},
-            "sigle": d["province"], "province": {v[0].lower(): s for s, v in d["province"].items()}, "prefissi": {k.lower(): (k, v) for k, v in d["prefissi"].items()}}
+            "monete": d["monete"], "lingue": d["lingue"], "sigle": d["province"], "province": {v[0].lower(): s for s, v in d["province"].items()}, "prefissi": {k.lower(): (k, v) for k, v in d["prefissi"].items()}}
 
 
 def _stato(x: str):
@@ -33,6 +33,40 @@ def _di(n: str) -> str:
         if n.startswith(a):
             return d + n[len(a):]
     return "di " + n
+
+
+def _in(n: str) -> str:
+    """«In Australia», «Negli Stati Uniti», «A Cuba»."""
+    for a, d in (("il Principato", "Nel Principato"), ("gli ", "Negli "), ("le ", "Nelle "), ("i ", "Nei "), ("il Regno", "Nel Regno"), ("l'", "In "), ("il ", "In "), ("lo ", "In "), ("la ", "In ")):
+        if n.startswith(a):
+            return d + n[len(a):]
+    return ("In " if n in ("Israele", "Andorra") else "A ") + n
+
+
+def _moneta_e_lingua(t: str) -> str:
+    """«Moneta della Svizzera», «che lingua si parla in Brasile», «in Polonia c'è l'euro?»."""
+    if m := re.fullmatch(rf"(?i)(?:(?:qual|quale) (?:è|e'|e) |che |quale |dimmi )?(?:la )?(?:moneta|valuta)(?: ufficiale| nazionale)?(?: (?:si usa|usano|hanno|c'è|ha))?(?: {_DEL}| a)? ?{_NOME}|(?:in|a|nel|nei|negli|nelle) {_NOME} che (?:moneta|valuta|soldi) (?:si usa|si usano|usano|hanno|c'è|ci sono)|che soldi (?:si usano|usano) (?:in|a|nel|nei|negli|nelle) {_NOME}", t):
+        s = _stato(m[1] or m[2] or m[3])
+        v = s and _dati()["monete"].get(s[0])
+        return f"{_in(s[0])} si usa **{' e '.join(v)}**." if v and len(v) > 1 else f"La moneta {_di(s[0])} è {_con_articolo(v[0])}." if v else ""
+    if m := re.fullmatch(rf"(?i)(?:in|a|nel|nei|negli|nelle) {_NOME} (?:c'è|hanno|si usa|usano) l'euro|(?:c'è|si usa) l'euro (?:in|a|nel|nei|negli|nelle) {_NOME}", t):
+        s = _stato(m[1] or m[2])
+        v = s and _dati()["monete"].get(s[0])
+        return "" if not v else f"**Sì**, {_in(s[0])[0].lower()}{_in(s[0])[1:]} si usa l'euro." if v == ["euro"] else f"**No**: {_in(s[0])[0].lower()}{_in(s[0])[1:]} si usa {' e '.join(map(_con_articolo, v))}."
+    if m := re.fullmatch(rf"(?i)(?:che|quale|quali) lingu[ae] (?:si parlano|si parla|parlano|c'è) (?:in|a|nel|nei|negli|nelle) {_NOME}|(?:(?:qual|quale) (?:è|e'|e) |quali sono )?(?:la |le )?lingu[ae] (?:ufficial[ei] |parlat[ae] |nazional[ei] )?(?:{_DEL}|a|nel|nei|negli|nelle) ?{_NOME}|(?:in|a|nel|nei|negli|nelle) {_NOME} che lingu[ae] (?:si parla|si parlano|parlano)|cosa (?:si parla|parlano) (?:in|a|nel|nei|negli|nelle) {_NOME}", t):
+        s = _stato(m[1] or m[2] or m[3] or m[4])
+        v = s and _dati()["lingue"].get(s[0])
+        if not v:
+            return ""
+        return f"{_in(s[0])} si parla **{v[0]}**." if len(v) == 1 else f"{_in(s[0])} le lingue ufficiali sono {len(v)}: **{', '.join(v[:-1])} e {v[-1]}**."
+    return ""
+
+
+def _con_articolo(moneta: str) -> str:
+    return ("l'" if moneta[0] in "aeiou" else "la " if moneta.split()[0] in _FEMMINILI else "lo " if moneta[0] in "yzź" or moneta[:2] in ("sc", "zł") else "il ") + f"**{moneta}**"
+
+
+_FEMMINILI = frozenset("corona grivnia lempira lira naira ouguiya pula rufiyaa rupia sterlina".split())
 
 
 def _nella(reg: str) -> str:
@@ -126,4 +160,4 @@ def risposta(testo) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 90:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
-    return _capitale(t) or _prefisso(t) or _provincia(t) or _comune(t)
+    return _capitale(t) or _moneta_e_lingua(t) or _prefisso(t) or _provincia(t) or _comune(t)
