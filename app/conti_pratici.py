@@ -807,7 +807,7 @@ def _in_tasca(t: str) -> list[str]:
         v = [_num(x) for x in re.findall(_N, m[1])]
         return [f"{' + '.join(scritto(x) for x in v)} = {_euro(sum(v))}"] if _numeri(t) == len(v) > 1 else []
     if _numeri(t) == 1 and (m := re.search(rf"{_SOLDI} (al|ogni) (mese|giorno)\b", t)) and re.search(r"\b(?:in un|all'|ogni|al) ?anno\b", t) and _QUANTO.search(t) and not re.search(r"\bann[oi] scors|\blord\w+|\bnett\w+|\bstipendio\b", t):
-        k = 12 if m[3] == "mese" else 365
+        k = (14 if "quattordicesima" in t else 13 if "tredicesima" in t else 12) if m[3] == "mese" else 365
         return [f"{_euro(_num(m[1]))} × {k} = {_euro(_num(m[1]) * k)} in un anno"]
     return []
 

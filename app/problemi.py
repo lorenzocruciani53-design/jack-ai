@@ -37,7 +37,7 @@ def _forchetta(t: str) -> list[str]:
 
 def _quanti_dentro(t: str) -> list[str]:
     m = re.search(rf"\bda {_N} ?{_U}[^.?!\d]{{0,25}}\bquant[ie] [a-z]+(?: [a-z]+)? (?:da|di) {_N} ?{_U}", t)
-    if not m or _numeri(t) != 2 or not _num(m[3]):
+    if not m or _numeri(t) != 2 or not _num(m[3]) or re.search(r"\bne (?:ho )?(?:bev\w+|tolg\w+|us\w+)|\bmezz[oa]\b|\brest\w+", t):
         return []
     a, b = _num(m[1]) * _LITRI[m[2]], _num(m[3]) * _LITRI[m[4]]
     n = a / b

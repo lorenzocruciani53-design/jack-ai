@@ -252,6 +252,8 @@ _LUNGA = re.compile(rf"(?i)(?<![\w:.,/])(?P<n>{_N})\s*(?P<u>giorn[oi]|gg\b|setti
 def _durate(testo: str) -> list[tuple[int, int, int]]:
     """(dove comincia, dove finisce, minuti) per ogni durata in ore e minuti."""
     fuori = []
+    if re.search(rf"(?i)\b{_N}\s+(?:ore|lezioni|turni)\s+da\s+{_N}\s*(?:minuti|min)\b", testo):   # «3 ore da 50 minuti» non sono 3 ore e 50: con le pause di mezzo non si sa
+        return fuori
     for m in _DURATA.finditer(testo):
         if m["mezz"]:
             minuti = 30.0
@@ -343,6 +345,8 @@ def _ogni_tanto(testo: str, adesso: datetime) -> str:
     fatto = f"una volta ogni {_durata_scritta(passo)} per {volte} volte: tra la prima e l'ultima ci sono {volte - 1} intervalli, cioè {_durata_scritta(totale)}"
     if totale % 1440 and totale > 1440:
         fatto += f" ({totale / 60:g} ore in tutto)"
+    if re.search(r"(?i)\b(?:quanti giorni|quanto dur|per quanto|mi bast)", testo):   # quanto dura la scatola: ogni dose copre anche le ore dopo di se'
+        fatto += f"; {volte} dosi bastano per {_durata_scritta(volte * passo)}"
     ore, giorni = _ore(resto), _date(resto, adesso.date())
     giorno = giorni[0][2] if giorni else adesso.date()
     if ore:
