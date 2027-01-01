@@ -199,7 +199,8 @@ COL_PC = ["\n", "a\n", "a ", "*", "1,", "ok\n\n", "l'ho chiuso. ", "apri ", "è 
 
 def _prova_chat(parte, quanti, gia_fatte, segna):
     from fastapi.testclient import TestClient
-    from app import ai_router, main
+    from app import ai_router, main, manuale
+    manuale.prepara()   # come fa il sito quando si accende: se no i secondi per leggerlo finiscono tutti sul primo messaggio
     risposta = [""]
 
     async def ai_finta(messages, model, tools):
