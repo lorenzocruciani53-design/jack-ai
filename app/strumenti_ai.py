@@ -649,18 +649,18 @@ TOOLS = [
             "name": "lavora_allegati",
             "description": (
                 "Lavora i file che l'utente ha allegato in questa chat e gli dà quelli nuovi: unire PDF e foto in un PDF solo, prendere, togliere o separare pagine, girarle, far pesare meno "
-                "un PDF o una foto, cambiare formato a una foto (jpg, png, webp, pdf), ritagliarla, metterla in bianco e nero, farne un collage, metterli in uno zip; numerare le pagine, metterci una scritta o una password (o toglierla), il PDF in Word; specchiare, schiarire, misure in pixel, bordo, GIF, fototessere da stampare. Usala subito, senza chiedere e senza mandarlo su altri siti."
+                "un PDF o una foto, cambiare formato a una foto (jpg, png, webp, pdf), ritagliarla, metterla in bianco e nero, farne un collage, metterli in uno zip; numerare le pagine, metterci una scritta o una password (o toglierla), il PDF in Word; specchiare, schiarire, misure in pixel, bordo, GIF, fototessere da stampare; «foglio» sugli Excel e CSV; un Word in PDF. Usala subito, senza chiedere e senza mandarlo su altri siti."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "azione": {"type": "string", "enum": ["unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip", "numera", "scritta", "password", "senza_password", "inverti", "sposta", "doppia", "a_meta", "due_per_foglio", "senza_bianche", "testo", "immagini", "com_e", "specchia", "luce", "seppia", "misura", "bordo", "angoli", "gif", "affianca", "fototessere", "senza_dati"]},
+                    "azione": {"type": "string", "enum": ["unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip", "numera", "scritta", "password", "senza_password", "inverti", "sposta", "doppia", "a_meta", "due_per_foglio", "senza_bianche", "testo", "immagini", "com_e", "specchia", "luce", "seppia", "misura", "bordo", "angoli", "gif", "affianca", "fototessere", "senza_dati", "foglio", "word_pdf"]},
                     "file": {"type": "array", "items": {"type": "string"}, "description": "i nomi degli allegati, nell'ordine giusto; vuoto = quelli dell'ultimo messaggio"},
                     "pagine": {"type": "string", "description": "«3-5» un file con quelle; «1-3; 4-6» due file; «2, 7»; «ultima»; vuoto = una per file. Con «gira»: quali girare"},
                     "togli": {"type": "boolean", "description": "true: le pagine dette si tolgono, le altre restano"},
                     "gradi": {"type": "integer", "description": "90 = verso destra, 180, 270 = verso sinistra"},
                     "formato": {"type": "string", "description": "per «converti»: jpg, png, webp, pdf; per «ritaglia»: quadrata, fototessera, verticale, orizzontale o 4:5; per «testo»: word"},
-                    "testo": {"type": "string", "description": "per «scritta»"},
+                    "testo": {"type": "string", "description": "per «scritta»; per «foglio» la richiesta corta, coi nomi veri delle colonne: «ordina per Data dal più recente», «totale di Importo per Cliente», «togli i doppioni», «solo Ancona», «un file per Cliente», «grafico di Importo per mese», «in csv»"},
                     "dove": {"type": "string", "description": "«scritta»: alto, basso, centro, traverso; «sposta»: inizio, fine o il numero"},
                     "password": {"type": "string", "description": "solo quella detta dall'utente"},
                     "come": {"type": "string", "enum": ["chiara", "scura", "contrasto", "morbida", "colori", "spenta", "nitida"], "description": "per «luce»"},

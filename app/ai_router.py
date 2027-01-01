@@ -244,6 +244,7 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
+from . import ritocchi_fogli  # ordinare, totali, doppioni, confronti sugli Excel e CSV mandati in chat
 from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
 from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
@@ -9898,6 +9899,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "lavora_allegati":
         try:
             nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)
+        except ritocchi_fogli.AllAI as exc:
+            risposta(f"NON FATTO ({exc}): con «foglio» si fa una cosa sola, coi nomi veri delle colonne. Se non basta leggi il file con leggi_allegato e fai il nuovo con crea_file.")
         except (file_allegati.Errore, ValueError) as exc:
             risposta(f"NON FATTO: {exc}")
         else:
@@ -10025,6 +10028,8 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
     stato = {"username": username, "media": []}
     try:
         nuovi, detto = await _lavora_allegati(stato, username, presi, argomenti)
+    except ritocchi_fogli.AllAI:   # aperto il foglio, la richiesta dice altro o non e' una tabella semplice
+        return None
     except (file_allegati.Errore, ValueError) as exc:
         return {"reply": f"Non ci sono riuscito. {str(exc)[:1].upper()}{str(exc)[1:]}", "passi": [], "fonti": []}
     if not nuovi:

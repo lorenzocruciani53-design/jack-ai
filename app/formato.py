@@ -507,7 +507,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
     if not (_E_CODICE.search(domanda) or _E_CODICE_DENTRO.search(testo)) and (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
         testo = testo[:m.start(1)] + m[1].upper() + testo[m.end(1):]
     coda = [r for r in risposta[blocco.end(1):].split("\n")   # «?" → ?»: erano le virgolette di chi chiede, non un errore
-            if not (m := re.match(r"\s*- (.{1,80}?) ?→ ?(.{1,80}?)(?: \([^()]{0,160}\))?\s*\Z", r)) or re.sub(r"[\s«»\"“”*`]", "", m[1]) != re.sub(r"[\s«»\"“”*`]", "", m[2])]
+            if not (m := re.match(r"\s*- (.{1,80}?) ?→ ?(.{1,80}?)(?: \([^()]{0,160}\))?\s*\Z", r)) or m[1] == m[2] or re.sub(r"[\s«»\"“”*`]", "", m[1]) != re.sub(r"[\s«»\"“”*`]", "", m[2])]
     return risposta[:blocco.start(1)] + testo + "\n".join(coda)
 
 
