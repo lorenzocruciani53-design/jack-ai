@@ -1,11 +1,12 @@
 """Il settimo ricontrollo (1/1/2027): due lettori hanno riletto il lavoro della notte e trovato 43 errori. Qui quelli che non stanno già nella prova del loro modulo. Nomi e numeri inventati, AI finta."""
 import datetime
+import io
 
 from casa_finta import DOC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
 from docx import Document
 from openpyxl import Workbook, load_workbook
 
-from app import file_di_code, mai_detto, non_ho_accesso, orari_a_lettere as O, scritto_grande
+from app import da_non_scrivere, file_di_code, lavoro_pc, mai_detto, non_ho_accesso, orari_a_lettere as O, scritto_grande, tratto_di_giorni
 
 # ---- gli orari delle corriere
 VENERDI = datetime.date(2027, 1, 1)
@@ -119,4 +120,38 @@ for detto, grande in (("Scrivimi una lettera al dottore: mia madre non ci vede b
 for titolo, atteso in (("Cibi da tenere a < 4 gradi", "Cibi da tenere a < 4 gradi"), ("Sconto > 20%", "Sconto > 20%"), ("Borgo Vecchio <-> Fontanella", "Borgo Vecchio - Fontanella"), ("Andata -> Ritorno", "Andata - Ritorno"), ("C++ <vector>", "C++ vector")):
     a = scritto_grande.pulito({"chiesto": "fammi un foglio"}, {"titolo": titolo})[0]
     ver(a["titolo"] == atteso, f"il titolo «{titolo}»", a["titolo"])
+
+# ---- un tratto di giorni: di chi è, che cosa resta fuori
+def turni(**pieni):
+    w = Workbook()
+    w.active.title = "Gennaio 2027"
+    w.active.append(["Nome", *range(1, 32)])
+    for chi in ("Anna", "Bruno", "Carla"):
+        w.active.append([chi, *[pieni.get(chi, {}).get(g) for g in range(1, 32)]])
+    b = io.BytesIO()
+    w.save(b)
+    return b.getvalue()
+
+
+def segnati(detto, chi, giorno, valore="F", spiegazione="", **pieni):
+    riga, gia, riposo = tratto_di_giorni._le_altre(turni(**pieni), {"che": "scrivi", "quale": chi, "colonna": str(giorno), "valore": valore}, spiegazione, detto)
+    return [int(k) for k in list(riga)[1:]], gia, riposo
+
+
+for detto, chi, giorno, atteso in (("metti in ferie Bruno dal 19 al 22", "Bruno", 19, [19, 20, 21, 22]), ("metti in ferie Bruno dall'11 al 15, però il 13 lavora", "Bruno", 11, [11, 12, 14, 15]), ("metti in ferie Bruno dall'11 al 15 tranne il 13", "Bruno", 11, [11, 12, 14, 15]),
+                                   ("Anna fa mattina dal 4 all'8 e Bruno solo il 4", "Bruno", 4, []), ("Anna fa mattina dal 4 all'8 e Bruno solo il 4", "Anna", 4, []), ("Anna in ferie dal 4 all'8, Bruno il 4 pomeriggio", "Bruno", 4, []), ("Anna in ferie dal 4 all'8, Bruno il 4 pomeriggio", "Anna", 4, [4, 5, 6, 7, 8]),
+                                   ("Bruno in ferie dal 19 al 22, anzi no dal 19 al 21", "Bruno", 19, [19, 20, 21]), ("Bruno e Anna in ferie dal 19 al 22", "Bruno", 19, [19, 20, 21, 22]), ("trag Bruno Urlaub ein vom 5. bis 8.", "Bruno", 5, [5, 6, 7, 8])):
+    ver(segnati(detto, chi, giorno)[0] == atteso, f"{chi}, {giorno}: {detto}", segnati(detto, chi, giorno))
+g, gia, _r = segnati("metti in ferie Bruno dal 19 al 22", "Bruno", 19, Bruno={19: "M", 20: "M", 21: "P", 22: "M"})
+ver(g == [19] and len(gia) == 3 and "P" in gia[1], "se c'è già il turno non si copre di nascosto: si dice all'AI", (g, gia))
+
+# ---- quello che non va scritto nel foglio che leggono gli altri
+for riga, chiesto, resta in (("Laminato: non metterlo in cucina, ma in camera va bene", "fammi un foglio Word coi consigli per i pavimenti", True), ("Non dite che non vi avevamo avvisato: sconti fino al 50%", "fammi un volantino per il negozio", True),
+                             ("Sconto a sorpresa per Natale: non perdetelo", "fammi un avviso per la bacheca del negozio", True), ("Caparra di Serra: non scriverlo nel foglio", "fammi un foglio Word con le quote da dare ai soci, da questi appunti", False)):
+    nota = da_non_scrivere.nota_per_se(f"Appunti\n{riga}\nRitrovo alle 9", chiesto)
+    ver((riga[:20] in nota) != resta, f"{'si può scrivere' if resta else 'resta fuori'}: {riga}", nota)
+
+# ---- «una scritta rossa sulla maglietta» non è un colore da cambiare sul PC
+for detto in ("che scritta metto sulle magliette della gara? più grande si legge meglio?", "ricetta della torta con la scritta più grande in cima", "mi fai un disegno col sole più grande?"):
+    ver(not (lavoro_pc._PIU_GRANDI.search(detto) and not lavoro_pc._DI_UN_ALTRA_COSA.search(detto)), f"non è il computer: {detto}")
 fine()
