@@ -247,8 +247,8 @@
   "fonte": "https://www.consob.it/web/investor-education/la-pianificazione-finanziaria"},
  {"nome": "Soldi fermi sul conto e inflazione",
   "chiede": ["lascio i soldi fermi in banca", "quanto perdono i risparmi ogni anno", "quanti soldi conviene tenere da parte", "ho dei soldi da parte cosa ne faccio", "i prezzi salgono e i risparmi no", "i soldi sul conto perdono valore"],
-  "anche": ["cos'è l'inflazione", "cosa vuol dire inflazione", "ha senso tenere 30mila parcheggiati senza rendimento", "il carovita si mangia il mio gruzzolo", "fondo d'emergenza, quante mensilità servono", "conto deposito vincolato per non far svalutare il denaro", "di quanto si è ridotto il potere d'acquisto", "dove metto la liquidità che dorme", "tutto lì a zero interessi, sto sbagliando?", "tra dieci anni cosa compro con la stessa cifra"],
-  "sapere": "I soldi fermi restano gli stessi ma comprano meno: con prezzi saliti del 5,4% in un anno (ISTAT, novembre 2026), 10.000 euro fermi comprano quello che un anno prima costava circa 9.490. Una parte va comunque tenuta subito disponibile per gli imprevisti: fino a 6 volte la spesa media di un mese. Prima di investire conviene chiudere i debiti cari, come le carte a rate. Quello che non serve per qualche anno si può mettere dove rende: conto deposito, titoli di Stato, fondi, sapendo che più rendimento vuol dire più rischio.",
+  "anche": ["perché i prezzi aumentano", "cos'è l'inflazione", "cosa vuol dire inflazione", "ha senso tenere 30mila parcheggiati senza rendimento", "il carovita si mangia il mio gruzzolo", "fondo d'emergenza, quante mensilità servono", "conto deposito vincolato per non far svalutare il denaro", "di quanto si è ridotto il potere d'acquisto", "dove metto la liquidità che dorme", "tutto lì a zero interessi, sto sbagliando?", "tra dieci anni cosa compro con la stessa cifra"],
+  "sapere": "L'inflazione è l'aumento generale dei prezzi. I soldi fermi restano gli stessi ma comprano meno: con prezzi saliti del 5,4% in un anno (ISTAT, novembre 2026), 10.000 euro fermi comprano quello che un anno prima costava circa 9.490. Una parte va comunque tenuta subito disponibile per gli imprevisti: fino a 6 volte la spesa media di un mese. Prima di investire conviene chiudere i debiti cari, come le carte a rate. Quello che non serve per qualche anno si può mettere dove rende: conto deposito, titoli di Stato, fondi, sapendo che più rendimento vuol dire più rischio.",
   "fonte": "https://www.istat.it/comunicato-stampa/prezzi-al-consumo-novembre-2026/",
   "fino": "2027-03-31"},
  {"nome": "Tasse sui guadagni da risparmi e investimenti",
@@ -1076,5 +1076,11 @@
   "chiede": ["come si apre un conto corrente", "cosa serve per aprire un conto", "quale conto corrente scegliere", "aprire un conto online"],
   "anche": ["conto corrente senza spese", "il mio primo conto", "aprire un conto da straniero", "quanto ci vuole per aprire un conto"],
   "sapere": "Servono documento valido, codice fiscale, telefono ed email; la banca può chiedere lavoro e redditi; a chi viene da fuori dall'Unione europea di solito il permesso di soggiorno. Online si fa in pochi minuti con foto dei documenti e un video o lo SPID. Per scegliere, guardare quello che si usa davvero: canone, carta, prelievi da altre banche, bonifici, versare contanti. Nel foglio informativo c'è il costo totale di un anno per vari tipi di famiglia: è il numero da confrontare. Chi cambia banca può far trasferire gratis stipendio, bollette e saldo in 12 giorni lavorativi.",
-  "fonte": "https://www.punto-informatico.it/focus/fintech/conti/come-aprire-conto-corrente/"}
+  "fonte": "https://www.punto-informatico.it/focus/fintech/conti/come-aprire-conto-corrente/"},
+ {"nome": "Borsa e azioni: come funzionano",
+  "chiede": ["come funziona la borsa", "cosa sono le azioni", "come si comprano le azioni", "investire in borsa conviene"],
+  "anche": ["cos'è la borsa", "come si guadagna con le azioni", "cosa sono i dividendi", "giocare in borsa"],
+  "sapere": "Un'azione è un pezzetto di un'azienda: chi la compra ne diventa socio. La Borsa è il mercato dove questi pezzetti passano di mano: il prezzo sale se tanti comprano e scende se tanti vendono. Si guadagna in due modi: rivendendo a un prezzo più alto o con il dividendo, la parte di utili che alcune aziende danno ai soci. Si può perdere anche molto, fino a tutto se l'azienda fallisce: per questo ci vanno solo soldi che non servono per anni, divisi fra tante aziende. Per comprare serve un conto titoli in banca o un intermediario autorizzato: il controllo si fa sul sito della Consob.",
+  "mai": "Dire quali azioni comprare, o promettere un guadagno.",
+  "fonte": "https://www.consob.it/web/investor-education/i-mercati-finanziari"}
 ]

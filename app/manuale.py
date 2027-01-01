@@ -288,7 +288,7 @@ class _Indice:
                 for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
                     if len(k := frozenset(parole(t))) > 1:
                         come.setdefault(k, []).append((len(self.voci) - 1, t))
-                    elif k and (len(_piatta(t).split()) > 2 or _piatta(t).startswith("come ")):   # «come licenziarsi»
+                    elif k and (len(_piatta(t).split()) > 2 or _piatta(t).startswith(("come ", "perche "))):   # «come licenziarsi», «perché sogniamo»
                         self.tali_e_quali.setdefault(_tale(t), set()).add(len(self.voci) - 1)
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
         self.senza_doppie = scritto_di_fretta.doppie(self.conosciute)

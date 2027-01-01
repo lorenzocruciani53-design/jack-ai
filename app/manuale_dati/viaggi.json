@@ -1031,7 +1031,7 @@
   "fonte": "https://www.viaggiaresicuri.it/schede_paese/pdf/ALB.pdf"},
  {"nome": "Aereo perso per il traffico o perché si è arrivati tardi",
   "chiede": ["ho perso l'aereo per il traffico, mi rimborsano?", "perso il volo perché sono arrivato tardi", "cosa fare se si perde l'aereo", "ho perso il volo, posso prendere quello dopo?", "ho perso l'andata, il ritorno vale ancora?"],
-  "anche": ["incidente in autostrada e volo perso", "gate chiuso, siamo rimasti a terra", "mi sono addormentato e ho perso il volo", "treno in ritardo e ho perso l'aereo", "quanto costa spostare un volo perso", "mi ridanno le tasse del volo non preso", "non mi sono presentato all'imbarco, mi annullano il ritorno?", "bloccati in tangenziale, l'aereo è partito senza di noi"],
+  "anche": ["cosa fare se perdo il volo", "ho perso il volo", "incidente in autostrada e volo perso", "gate chiuso, siamo rimasti a terra", "mi sono addormentato e ho perso il volo", "treno in ritardo e ho perso l'aereo", "quanto costa spostare un volo perso", "mi ridanno le tasse del volo non preso", "non mi sono presentato all'imbarco, mi annullano il ritorno?", "bloccati in tangenziale, l'aereo è partito senza di noi"],
   "sapere": "Di solito il biglietto è perso: rimborso e risarcimento spettano quando la colpa è della compagnia, non del traffico. Andare subito al suo banco in aeroporto o chiamarla: molte mettono sul volo dopo con un supplemento (Ryanair circa 100 € a persona, solo fino a un'ora dopo la partenza), se no serve un biglietto nuovo. Chi ha anche il ritorno avvisi per iscritto entro 24 ore che lo userà: alcune compagnie, se no, lo annullano. Dopo chiedere indietro le tasse aeroportuali. Con una polizza viaggio guardare se copre il ritardo, tenendo le prove.",
   "mai": "I 250-600 euro di risarcimento non c'entrano: valgono per i voli in ritardo di almeno 3 ore, cancellati o strapieni.",
   "fonte": "https://www.connexionfrance.com/news/ryanairs-100-missed-departure-fee-now-in-force-including-on-flights-to-and-from-france/722270"},
@@ -1153,5 +1153,11 @@
   "chiede": ["cosa portare al mare", "cosa mettere nella borsa del mare", "cosa serve in spiaggia", "cosa portare in spiaggia con i bambini"],
   "anche": ["lista per il mare", "borsa da spiaggia cosa metterci", "giornata in spiaggia libera", "pranzo in spiaggia cosa portare"],
   "sapere": "In borsa: telo, costume di ricambio e un sacchetto per quello bagnato, crema solare (30 o 50, da rimettere ogni due ore e dopo il bagno), cappello, occhiali, ciabatte, tanta acqua, una maglietta. In spiaggia libera anche ombrellone e sacchetto per i rifiuti. Da mangiare: borsa termica coi ghiaccioli, frutta, panini semplici; niente maionese o uova fuori dal freddo. Utili: scarpette da scoglio, cerotti, caricatore portatile, pochi contanti. Con i bambini: due cambi, maglietta per il bagno, braccioli, ombra dalle 11 alle 16; sotto i 6 mesi mai al sole diretto. Pochi oggetti di valore.",
-  "fonte": "https://www.greenme.it/lifestyle/cosa-portare-in-spiaggia-questestate-consigli-e-idee/"}
+  "fonte": "https://www.greenme.it/lifestyle/cosa-portare-in-spiaggia-questestate-consigli-e-idee/"},
+ {"nome": "Giappone: quanto costa il viaggio",
+  "chiede": ["quanto costa un viaggio in giappone", "quanto costa andare in giappone due settimane", "quanti soldi servono per il giappone", "volo per il giappone quanto costa"],
+  "anche": ["giappone con pochi soldi", "quanto si spende al giorno in giappone", "quando costa meno andare in giappone", "il giappone è caro"],
+  "sapere": "Due settimane a testa, tutto compreso: circa 2.000-2.600 euro stando attenti, 3.500-4.000 comodi. Il volo andata e ritorno va da 600 a 1.200 euro: meno a gennaio-febbraio e a novembre, molto di più con i ciliegi (fine marzo-inizio aprile) e ad agosto. Sul posto, senza volo: 65-100 euro al giorno dormendo in ostelli o alberghetti e mangiando nei posti semplici, 130-230 in albergo normale. Il cibo costa meno che da noi; i treni veloci sono cari. Si risparmia prenotando il volo 3-5 mesi prima e dormendo vicino a una stazione, non in centro.",
+  "fino": "2028-06-30",
+  "fonte": "https://www.airalo.com/it/blog/quanto-costa-un-viaggio-in-giappone"}
 ]

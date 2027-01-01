@@ -144,14 +144,6 @@ def _volte_gli_anni(t: str) -> list[str]:
     return [f"{k} × {m[2]} = {k * int(m[2])} anni"]
 
 
-def _tornare_pari(t: str) -> list[str]:
-    m = _un_solo(r"\b(?:perdo|perde|perso|cala|calato|scende|sceso|crolla|crollato)(?: del| il| di)*(?: l')? ?(\d{1,2}(?:[.,]\d)?) ?(?:%|per cento|percento)", t)
-    if not m or not re.search(r"\bquanto (?:\w+ ){0,3}(?:guadagnare|salire|risalire|crescere|recuperare|fare)\b", t) or not re.search(r"\btornare\b|\bpari\b|\brecuperare\b|\brifarmi\b", t) or _numeri(t) > 3:
-        return []
-    p = _num(m[1])
-    return [f"dopo un calo del {scritto(p)}% restano {scritto(100 - p)} ogni 100: per tornare a 100 bisogna salire del {scritto(100 * p / (100 - p), 2)}%, non del {scritto(p)}%"] if 0 < p < 100 else []
-
-
 def _straordinario(t: str) -> list[str]:
     o, e = _un_solo(r"\b(\d{1,3}) ore\b", t), _un_solo(rf"\b(?:a|da) {_N}{_E}", t)
     p = _un_solo(r"(?:\bpiu|\+|\bmaggiorat[eoi]|\bmaggiorazione|\bcon)(?: il| del| la)?(?: maggiorazione)?(?: del)? ?(\d{1,3}) ?(?:%|per cento|percento)", t)
@@ -162,7 +154,7 @@ def _straordinario(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _tornare_pari, _straordinario):
+    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _straordinario):
         if note := regola(t):
             return note
     return []

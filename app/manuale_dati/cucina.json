@@ -531,7 +531,7 @@
   "fonte": "https://ricette.giallozafferano.it/Cotoletta-alla-milanese.html"},
  {"nome": "Lasagne alla bolognese: dosi per la teglia",
   "chiede": ["lasagne per 8 dosi", "quanta sfoglia per le lasagne", "lasagne quanti strati", "teglia di lasagne per 6", "lasagne asciutte", "lasagne preparate il giorno prima", "besciamella e ragù per lasagne quanti"],
-  "anche": ["pasticcio emiliano per il pranzo di festa", "quanti fogli sovrappongo nella pirofila", "rettangolare da sei persone, quanta roba dentro", "assemblo la sera e cuocio domani?", "quanto ragù serve a una placca stratificata", "esce asciutta agli angoli quella bolognese", "per otto, sfoglia verde quanti etti", "montare la teglia a strati con la balsamella"],
+  "anche": ["come si fanno le lasagne", "pasticcio emiliano per il pranzo di festa", "quanti fogli sovrappongo nella pirofila", "rettangolare da sei persone, quanta roba dentro", "assemblo la sera e cuocio domani?", "quanto ragù serve a una placca stratificata", "esce asciutta agli angoli quella bolognese", "per otto, sfoglia verde quanti etti", "montare la teglia a strati con la balsamella"],
   "sapere": "Teglia 30×20, per 6-8: 250-300 g di sfoglia secca (o 400 di fresca), circa 1,2 kg di ragù, besciamella con 800 ml di latte, 50 g di burro e 50 di farina, 150 g di parmigiano. 5-6 strati sottili: poca besciamella sul fondo, sfoglia, ragù, besciamella, formaggio; in cima condimento fino ai bordi, che sennò seccano. Statico 170-180 gradi, 40-45 minuti, poi 5-10 di riposo. Si montano il giorno prima e si tengono in frigo coperte, o si congelano crude e si scongelano in frigo un giorno.",
   "fonte": "https://ricette.giallozafferano.it/Lasagne-alla-Bolognese.html"},
  {"nome": "Parmigiana di melanzane: dosi",
@@ -676,7 +676,7 @@
   "fonte": "https://www.salepepesicurezza.it/come-riconoscere-pesce-fresco/"},
  {"nome": "Uova: dove tenerle, quanto durano, se galleggiano",
   "chiede": ["uova in frigo o fuori", "uova scadute da una settimana", "uovo che galleggia nell'acqua", "uova sode quanti giorni", "lavare le uova", "uova del contadino senza data", "congelare le uova"],
-  "anche": ["immerso in un bicchiere viene su, è marcio?", "il cartone segnava la scorsa settimana", "le metto nello sportello della porta?", "quanto resistono le chiare avanzate in un barattolino", "quelle del pollaio di zia senza timbro, per quanto", "devo sciacquare il guscio sporco di piume?", "si possono surgelare sgusciate?", "al supermercato stanno sullo scaffale, a casa dove"],
+  "anche": ["come capire se un uovo è buono", "come capire se un uovo è fresco", "immerso in un bicchiere viene su, è marcio?", "il cartone segnava la scorsa settimana", "le metto nello sportello della porta?", "quanto resistono le chiare avanzate in un barattolino", "quelle del pollaio di zia senza timbro, per quanto", "devo sciacquare il guscio sporco di piume?", "si possono surgelare sgusciate?", "al supermercato stanno sullo scaffale, a casa dove"],
   "sapere": "In frigo, nel loro cartone, su un ripiano centrale e non nello sportello. Durano 28 giorni da quando sono state deposte: è la data sulla scatola. Per un paio di giorni dopo si possono usare solo ben cotte, con albume e tuorlo sodi. Crude o poco cotte (carbonara, tiramisù, maionese) solo freschissime, entro il nono giorno. Non si lavano: bagnato, il guscio lascia entrare i batteri. Sode: una settimana in frigo. Tuorli e albumi crudi 2-3 giorni, chiusi; si congelano solo senza guscio.",
   "mai": "La prova dell'uovo nell'acqua dice quanto è vecchio, non se è sicuro: con la salmonella un uovo fresco affonda lo stesso.",
   "fonte": "https://www.salepepesicurezza.it/uova-fresche-allungato-periodo-vendita/"},
@@ -1035,7 +1035,7 @@
   "fonte": "https://blog.giallozafferano.it/ilcaldosaporedelsud/antipasti-di-pesce-da-fare-il-giorno-prima/"},
  {"nome": "Cena veloce con quello che c'è in casa",
   "chiede": ["cosa cucino stasera", "cena veloce con poco", "ho il frigo vuoto cosa mangio stasera", "cosa faccio con uova e zucchine", "ricetta svuotafrigo", "cena pronta in 15 minuti", "non ho voglia di cucinare"],
-  "anche": ["idea al volo per stasera, sono stanca", "in dispensa ho solo tonno e ceci", "ho due uova e un pomodoro, che ci faccio", "secondo piatto rapido per la famiglia", "primo rapido con scatolette", "mi serve un'idea per la cena"],
+  "anche": ["cosa cucinare per cena", "idea al volo per stasera, sono stanca", "in dispensa ho solo tonno e ceci", "ho due uova e un pomodoro, che ci faccio", "secondo piatto rapido per la famiglia", "primo rapido con scatolette", "mi serve un'idea per la cena"],
   "sapere": "In 15-25 minuti, con le cose di dispensa: pasta al tonno, in bianco o col pomodoro; pasta con tonno e cannellini o con piselli; pasta e ceci coi ceci in scatola; spaghetti aglio, olio e peperoncino. Con le uova: frittata con le verdure rimaste (zucchine, patate lesse, spinaci), oppure uova al pomodoro: si rompono in un sugo già caldo e si coprono finché l'albume è fermo. Senza cucinare: insalata di fagioli, tonno e cipolla. Scorta che salva la cena: pasta, passata, tonno, legumi in scatola, uova, verdure surgelate.",
   "fonte": "https://blog.giallozafferano.it/atavolacontea/12-ricette-salvacena-veloci-cosa-cucinare-con-il-frigo-vuoto/"},
  {"nome": "Spaghetti aglio, olio e peperoncino",
@@ -1168,5 +1168,10 @@
   "chiede": ["che vino bere con il pesce", "cosa bere con il pesce", "che vino abbinare alla carne", "vino rosso o bianco con il pollo"],
   "anche": ["abbinamento cibo e vino", "che vino porto a cena", "che vino con i formaggi", "vino per il dolce"],
   "sapere": "La regola che non sbaglia: piatto leggero, vino leggero; piatto forte, vino forte. Pesce e crostacei: bianchi freschi come Vermentino, Falanghina, Pinot grigio; col fritto le bollicine. Zuppe di pesce e tonno: rosato o rosso leggero. Carni bianche: bianco corposo o rosso giovane. Arrosti, brasati, selvaggina: rossi strutturati come Chianti, Barbera, Aglianico, Barolo. Pizza: birra o bollicine. Formaggi freschi col bianco, stagionati col rosso, erborinati con un vino dolce. Dolci: un vino dolce almeno quanto il dolce, non lo spumante secco. A una cena lo spumante va quasi con tutto.",
-  "fonte": "https://www.gamberorosso.it/vino/guida-abbinamento-cibo-vino/"}
+  "fonte": "https://www.gamberorosso.it/vino/guida-abbinamento-cibo-vino/"},
+ {"nome": "Pane fatto in casa: dosi e forno",
+  "chiede": ["come si fa il pane", "ricetta del pane in casa", "quanto lievito per mezzo chilo di farina", "quanto deve lievitare il pane"],
+  "anche": ["il pane non lievita", "pane senza impasto", "a quanti gradi si cuoce il pane", "pane duro come un sasso"],
+  "sapere": "Per una pagnotta: 500 g di farina 0, 320 g di acqua tiepida, 10 g di lievito di birra fresco (o 4-5 secco), 10 g di sale. Sciogliere il lievito nell'acqua, unire la farina, il sale per ultimo; impastare 10 minuti finché è liscio. Coprire e aspettare che raddoppi, 2 ore al caldo; fare la forma, ancora 45 minuti. Taglio sopra, forno già caldo a 230 gradi con un pentolino d'acqua sotto: 15 minuti, poi 200 gradi per altri 25. È cotto se battendo sotto suona vuoto. Raffreddarlo su una griglia prima di tagliarlo. Più buono: 3 g di lievito e una notte in frigo.",
+  "fonte": "https://tg24.sky.it/lifestyle/ricette/ricetta-pane-in-casa"}
 ]

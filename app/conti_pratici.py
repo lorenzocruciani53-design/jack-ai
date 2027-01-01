@@ -610,8 +610,9 @@ def _stipendio_meno_voci(t: str) -> list[str]:
 
 
 def _tornare_pari(t: str) -> list[str]:
-    q = _un_solo(rf"\b(?:perso|perdo|sceso|scende|calato|cala|perdita)[^.?!\d]{{0,20}}{_N}%", t)
-    if not q or not re.search(r"\btornar\w* (?:in |a )?(?:pari|pareggio|prima)\b|\brecuper\w+", t) or _numeri(t) > 2 or not 0 < _num(q[1]) < 100:
+    t = re.sub(rf"\b(?:ho|avevo) {_N}( (?:€|euro))?(?= (?:e|ma) perd)(.*)\btornare a \1(?! ?\d)", r"\3 tornare pari", t)   # «ho 100 e perdo il 50%: quanto per tornare a 100?»
+    q = _un_solo(rf"\b(?:perso|perdo|perde|sceso|scende|calato|cala|crolla|crollato|perdita)[^.?!\d]{{0,20}}{_N} ?(?:%|per cento|percento)", t)
+    if not q or not re.search(r"\btornar\w* (?:in |a )?(?:pari|pareggio|prima)\b|\brecuper\w+|\brifar(?:mi|si)\b", t) or _numeri(t) > 2 or not 0 < _num(q[1]) < 100:
         return []
     p = _num(q[1])
     nota = f"dopo un calo del {scritto(p)}% per tornare pari serve un aumento del {scritto((1 / (1 - p / 100) - 1) * 100)}%, non del {scritto(p)}%"

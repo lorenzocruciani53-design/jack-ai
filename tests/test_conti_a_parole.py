@@ -9,7 +9,7 @@ for q, atteso in {
     "quante ore sono dal lunedì alle 9 al mercoledì alle 17": "56 ore", "quante ore da venerdì alle 18:30 a lunedì alle 8": "61 ore e 30", "quante ore ci sono da lunedì alle 9 a lunedì alle 8": "167 ore",
     "se bevo 2 caffè al giorno a 1,20 quanto spendo in un anno": "876 €", "quanti kg di vernice per 45 metri quadri con resa 10": "4,5 kg", "ho preso 1450 di stipendio e ne spendo 600 di affitto e 320 di spesa quanto mi resta": "530 €",
     "se lavoro 38 ore in 5 giorni quante ore al giorno": "7 ore e 36", "devo dare 35 euro in 4 quanto a testa": "8,75 €", "quante bottiglie da 0,75 per fare 6 litri": "servono 8", "quante bottiglie da 75 cl per 10 litri": "servono 14", "ho il triplo degli anni di mia figlia che ne ha 12": "36 anni",
-    "se ho 100 e perdo il 50% quanto devo guadagnare per tornare a 100": "salire del 100%", "quanto prendo di straordinario 5 ore a 12 euro più 25%": "75 €"}.items():
+    "se ho 100 e perdo il 50% quanto devo guadagnare per tornare a 100": "aumento del 100%", "quanto prendo di straordinario 5 ore a 12 euro più 25%": "75 €"}.items():
     note = " ".join(C.fatti(q))
     if atteso not in note: male += 1; print("FAIL", q, note)
 for q in ("siamo in 7 e il conto è 154 euro e il vino 20 ma uno paga solo 10 quanto pagano gli altri", "da 36 a 42 che taglia porto", "da 20 a 30 anni che differenza di prezzo c'è nell'assicurazione", "ho 2 figli nel 2027 in che anno andranno a scuola", "prendo 2 pastiglie al giorno quanto costano",
