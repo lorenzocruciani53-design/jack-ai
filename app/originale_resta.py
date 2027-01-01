@@ -21,7 +21,9 @@ _RESTA = (r"(?:cosi com\W?e|com\W?e(?:ra)?\b|cosi com\W?e(?:ra)?|(?:non|senza) (
 _legame = lambda q: rf"\b{q}\b[^.;\n]{{0,70}}?\b{_RESTA}|\b{_RESTA}[^.;:\n]{{0,25}}\b{q}\b"  # noqa: E731
 _VUOLE = re.compile(_legame(_QUELLO) + r"|\b(?:senza|non) (?:\w{2,5} )?(?:sovrascriver|sostituir)\w* (?:il (?:file|documento|foglio|vecchio|word)|l'(?:original|excel))|\b(?:salv\w+|fa\w+) (?:\w+ )?con un altro nome\b|\bsave (?:it )?(?:as|under) (?:a )?(?:new|another|different)\b")
 _VUOLE_SE = re.compile(_legame(_QUELLO_E_BASTA))
-_COPIA_E_CAMBIA = re.compile(r"\b(?:fa\w*|prepar\w*|crea\w*|make) (?:\w{2,4} )?una copia\b[^.;\n]{0,60}\b(?:e|and|dove|con)\b[^.;\n]{0,30}\b(?:cambi|modific|togli|aggiung|corregg|sostitu|aggiorn|lavor|chang|edit|remov|updat)\w*")
+_COPIA_E_CAMBIA = re.compile(r"\b(?:fa\w*|prepar\w*|crea\w*|make) (?:\w{2,4} )?una copia\b(?! (?:di (?:sicurezza|riserva|backup|scorta)|(?:in|nell'|per l')\s?archivio|(?:in|nella|nell'|sul|sulla|dentro)\b))[^.;\n]{0,60}\b(?:e|and|dove|con)\b[^.;\n]{0,30}\b(?:cambi|modific|togli|aggiung|corregg|sostitu|aggiorn|lavor|chang|edit|remov|updat)\w*")
+_NELLA_COPIA = re.compile(r"\b(?:nella|sulla|quella|la|the|dalla) cop(?:ia|y)\b|\bin quella\b")
+_COPIATO = re.compile(r"Copiat\w in (.{1,300}?): 1\b.{0,120}?«([^»]{1,200})»")
 _MODIFICA = ("cambia_testo", "sposta_righe", "foglio", "scrivi")
 _SI = ("true", "si", "sì", "1")
 _TIPI = (".docx", ".docm", ".odt", ".xlsx", ".xlsm", ".ods", ".txt", ".md", ".csv", ".rtf", ".pptx")
@@ -42,11 +44,30 @@ def nuovo(percorso: str) -> str:
     return f"{davanti} (versione nuova){punto}{tipo}" if punto and "/" not in tipo else f"{percorso} (versione nuova)"
 
 
+def copiato(stato: dict, azione: str, a: dict, testo) -> None:
+    """La copia l'ha gia' fatta l'AI: si cambia quella, e non se ne fa un'altra."""
+    di = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    if azione == "copia" and len(di) == 1 and di[0] and (m := _COPIATO.search(str(testo or ""))):
+        stato.setdefault("copie_fatte", {})[liscio(solo(di[0]))] = f"{m[1].strip()}/{m[2]}"
+
+
+def forte(chiesto) -> bool:
+    """«L'originale non toccarlo», «cambialo nella copia»; non solo «fanne una copia e cambia la data»."""
+    piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
+    return bool(_VUOLE.search(piano) or _NELLA_COPIA.search(piano) or _UN_ALTRO_FILE.search(piano) and _VUOLE_SE.search(piano))
+
+
 def _suo(stato: dict, file: str) -> bool:
     """Nato in questa richiesta: si puo' cambiare."""
     corto = liscio(solo(file))
     nati = [*(str(x.get("file") or "") for x in stato.get("scritti_davvero") or () if isinstance(x, dict) and x.get("nuovo")), *(stato.get("versioni_nuove") or {}).values()]
-    return any(liscio(solo(n)) == corto for n in nati if n)
+    if any(liscio(solo(n)) == corto for n in nati if n):
+        return True
+    for di, copia in (stato.get("copie_fatte") or {}).items():
+        pezzi = [liscio(x) for x in re.split(r"[\\/]", str(file).strip()) if x]
+        if corto == liscio(solo(copia)) and (corto != di or len(pezzi) > 1 and liscio(copia).replace("\\", "/").endswith("/".join(pezzi[-2:]))):
+            return True
+    return False
 
 
 def cambia(stato: dict, azione: str, a: dict, chiesto) -> str:
@@ -61,4 +82,6 @@ def cambia(stato: dict, azione: str, a: dict, chiesto) -> str:
         dentro = any(str(a.get(k)).lower() in _SI for k in ("in_fondo", "in_cima", "sostituisci")) or str(a.get("cerca") or "").strip()
         if not dentro and not any(liscio(solo(d)) == corto for d in stato.get("documenti_letti") or ()):
             return ""
+    if liscio(solo(file[0])) in (stato.get("copie_fatte") or {}) and not forte(chiesto):
+        return ""   # «fanne una copia e cambia la data»: com'era c'e' gia', nella copia
     return str(file[0])

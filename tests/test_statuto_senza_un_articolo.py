@@ -4,6 +4,7 @@ import re
 import time
 
 import docx
+import openpyxl
 
 from casa_finta import DOC, SC, fine, jack, pulita, ver
 from app import articoli_in_fila as A, originale_resta as O, stesso_documento as S
@@ -56,7 +57,7 @@ for si in ("Fammelo in un file nuovo, che quello di adesso mi serve per l'archiv
     ver(O.vuole(si), f"deve restare: {si}")
 for no in ("segna la spesa in spese.xlsx e il totale mettilo in un file nuovo", "contratto.docx lascialo com'è e cambia la data in invito.docx", "cambia il prezzo vecchio con quello nuovo", "togli la riga vecchia e lascia quella nuova", "sostituisci il file vecchio con quello nuovo", "lasciami il titolo com'è e cambia il resto",
            "Aggiungi a opere.txt le opere nuove, quelle che ci sono già lasciale stare", "aumentami i prezzi del 5 per cento, ma senza toccare quelli di adesso", "aggiungi Dora agli iscritti, senza sovrascrivere quelli che ci sono", "Completa la rubrica: non toccare quello che c'è già",
-           "cambia il prezzo del pane e quello di adesso tienilo in una colonna accanto", "", None):
+           "fai una copia di sicurezza e poi cambia la data", "fai una copia in Archivio e aggiorna i prezzi", "cambia il prezzo del pane e quello di adesso tienilo in una colonna accanto", "", None):
     ver(not O.vuole(no), f"non l'ha detto: {no}")
 
 # per intero, col PC finto
@@ -119,6 +120,29 @@ file, uguale = lettera(INTERO("avviso.docx", sostituisci=True), testo="In avviso
 ver(not uguale and file.get("avviso.docx") == DIVERSA, "riscritto sopra: l'aspetto resta", file)
 file, uguale = lettera([("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/verbale.docx"], "testo": "Verbale\nEravamo in sei.\nSi e' parlato della festa.\nAlle 20 tutti a casa."})], testo="Leggi avviso.docx nei Documenti e poi scrivimi verbale.docx con: eravamo in sei, si è parlato della festa, alle 20 tutti a casa.")
 ver(uguale and "verbale.docx" in file and file["verbale.docx"][1] == "", "un documento tutto nuovo resta nuovo", file)
+
+# quando la copia l'ha gia' fatta l'AI, e con un foglio Excel
+def spese(testo, *mosse):
+    pulita()
+    w = openpyxl.Workbook()
+    for r in (["Voce", "Euro"], ["Pane", 12.5], ["Luce", 60]):
+        w.active.append(r)
+    w.save(DOC / "spese.xlsx")
+    era = (DOC / "spese.xlsx").read_bytes()
+    jack(testo, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/spese.xlsx"]})], *mosse, *["Fatto."] * 3)
+    return (DOC / "spese.xlsx").read_bytes() == era, {str(f.relative_to(DOC)).replace("\\", "/"): [c.value for c in list(openpyxl.load_workbook(f).active.iter_rows())[-1]] for f in DOC.rglob("*.xlsx") if f.parent != DOC or f.name != "spese.xlsx"}
+
+
+METTI = lambda dove="Documenti/spese.xlsx", voce="Gas", euro=45: [("pc_foglio", {"che": "aggiungi", "file": dove, "righe": [{"Voce": voce, "Euro": euro}]})]  # noqa: E731
+COPIA = lambda dove: [("pc_file_cambia", {"azione": "copia", "file": ["Documenti/spese.xlsx"], "in": dove})]  # noqa: E731
+DUE = "Aggiungi a spese.xlsx, nei Documenti, il gas, 45 euro, e l'acqua, 20 euro. L'originale però lascialo com'è, fammi una copia."
+NELLA = "Nel foglio spese.xlsx dei Documenti va messo il gas, 45 euro. Fanne una copia e aggiungilo nella copia."
+for come, torna, aspetto in (("due righe, una copia sola", spese(DUE, METTI(), METTI(voce="Acqua", euro=20)), (True, {"spese (versione nuova).xlsx": ["Acqua", 20]})),
+                             ("la copia l'ha fatta l'AI, e cambia quella", spese(NELLA, COPIA("Documenti/spese copia.xlsx"), METTI("Documenti/spese copia.xlsx")), (True, {"spese copia.xlsx": ["Gas", 45]})),
+                             ("la copia l'ha fatta l'AI, e cambiava l'originale", spese(NELLA, COPIA("Documenti/spese copia.xlsx"), METTI()), (True, {"spese copia.xlsx": ["Gas", 45]})),
+                             ("una copia con lo stesso nome in un'altra cartella", spese(NELLA, COPIA("Documenti/Copie"), METTI("Documenti/Copie/spese.xlsx")), (True, {"Copie/spese.xlsx": ["Gas", 45]})),
+                             ("una copia di sicurezza, e si cambia l'originale", spese("Fai una copia di sicurezza di spese.xlsx, che sta nei Documenti, in Documenti/Archivio, e poi aggiungi il gas, 45 euro.", COPIA("Documenti/Archivio"), METTI()), (False, {"Archivio/spese.xlsx": ["Luce", 60]}))):
+    ver(torna == aspetto, come, torna)
 
 # le righe nuove dentro allo stesso documento
 d = io.BytesIO()

@@ -6199,7 +6199,9 @@ async def _nella_versione_nuova(stato: dict, pc: dict, azione: str, a: dict, di_
     """(gli argomenti sulla copia, la nota, il rifiuto). La prima volta la copia la fa l'app; un testo scritto per intero non ha bisogno della copia, basta il nome nuovo."""
     corto = lambda p: quale_riga.liscio(originale_resta.solo(p))  # noqa: E731
     dove = next((d for d in stato.get("documenti_letti") or () if corto(d) == corto(di_prima)), "") or (di_prima if re.search(r"[\\/]", di_prima) else "/".join(filter(None, (str(a.get("cartella") or "").rstrip("/\\"), di_prima))))
-    nuovi, nuovo = stato.setdefault("versioni_nuove", {}), originale_resta.nuovo(dove)
+    nuovi, nuovo = stato.setdefault("versioni_nuove", {}), (stato.get("copie_fatte") or {}).get(corto(di_prima)) or originale_resta.nuovo(dove)
+    if (stato.get("copie_fatte") or {}).get(corto(di_prima)):
+        nuovi.setdefault(corto(di_prima), nuovo)   # la copia c'e' gia': l'ha fatta l'AI
     a = {k: v for k, v in a.items() if k not in ("cartella", "sostituisci")}
     if corto(di_prima) not in nuovi and (azione != "scrivi" or any(a.get(k) for k in ("in_fondo", "in_cima", "cerca"))):
         esito = await _esegui_file(stato, "pc_file_cambia", {"azione": "copia", "file": [dove], "in": nuovo}, pronto=True)
@@ -6798,6 +6800,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += await due_colonne.dopo(stato, a, esito, estranei.chiesto_da_lui(stato), del_foglio)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
+    originale_resta.copiato(stato, azione, a, esito.get("testo"))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
         return f"{pc['nome']}: {disfatta}"
     if int(esito.get("quanti") or 0) or azione == "annulla":
