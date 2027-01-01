@@ -415,6 +415,9 @@ def fatti(messaggio: str) -> list[str]:
     t = re.sub(r"\s+", " ", cifre(testo).translate(str.maketrans("àèéìòù", "aeeiou")))
     if not re.search(r"\d", t) or _RE_PER_MILLE.search(testo) or re.search(r"\d ?(?:mila|milion|miliard)", t):
         return []
+    from . import conti_quotidiani   # sigarette, dosi, sonno, abbonamenti: la domanda e' tutta li', coi suoi numeri contati
+    if suo := conti_quotidiani.fatti(t):
+        return suo
     note: list[str] = []
     if m := _RE_UNO_DIVERSO.search(t) or _RE_UNO_IN_PIU.search(t):   # «187,50 in 5, Luca paga 10 euro in meno degli altri»: l'AI toglieva 10 dalla quota uguale, e la somma non era piu' quella che diceva lui (31/12/2026)
         totale, n, diff = _num(m[1]), int(m[2]), _num(m[3]) * (-1 if m[4] == "meno" else 1)

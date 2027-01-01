@@ -452,7 +452,7 @@ def _voti(t: str) -> list[str]:
             or not re.search(r"\bmedia\b|\bche voto (?:devo|dovrei|mi serve|serve)\b", t) or re.search(r"\b(?:km|kg|euro|ore|cfu|crediti|velocita|eta|anni|gradi|mg)\b|€", t):
         return []
     obiettivo = None
-    if m := re.search(rf"\b(?:per (?:avere|arrivare|portar\w+|ottenere|prendere)|arrivare|alzar\w+|portar\w+) (?:\w+ ){{0,4}}?(?:il |al |a |la media (?:del |al |a )|di )?{_VOTO}", t):
+    if m := re.search(rf"\b(?:per (?:avere|arrivare|portar\w+|ottenere|prendere)|arrivare|alzar\w+|portar\w+) (?:\w+ ){{0,4}}?(?:il |al |a |(?:la |una )?media (?:del |dell ?'? ?|al |all ?'? ?|a |di )|di )?{_VOTO}", t):
         obiettivo = float(m[1]) + (float("0" + m[2].replace(",", ".")) if m[2] else 0.5 if (m[3] or "").endswith("mezzo") else 0)
         t = t[:m.start()] + t[m.end():]
     if m := re.search(rf"\bmedia (?:del |di |dell')?{_VOTO}.{{0,30}}?\b(\d{{1,2}}) (?:voti|verifiche|interrogazioni|compiti)\b", t):
