@@ -198,6 +198,7 @@ from . import casella_di_altri  # la riga e' quella, la casella no
 from . import appello  # chi non l'ha ancora mandata: l'elenco e i file, confrontati nome per nome
 from . import unire_in_ordine  # quali PDF vanno uniti, e in che ordine: si leggono, non si sceglie dal nome
 from . import cambi_a_regole  # un cambio detto con una regola: le caselle le trova il computer
+from . import cartelle_per_ognuno  # una cartella per ogni lavoro accettato, con dentro quello che serve
 from . import in_fila  # un ordine o dei turni con delle regole: lo cerca il computer
 from . import modulo_com_e  # il modulo da compilare si riempie, non si riscrive da capo
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
@@ -6550,6 +6551,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente, in_piu = stato["username"], e_una_copia
+    if not pronto and cartelle_per_ognuno.sua(stato, azione, a):   # una per ogni lavoro accettato (1/1/2027)
+        return await _crea_le_cartelle(stato, pc)
     if not pronto and da_modello.sua(azione, a):   # gli attestati, le lettere: uno per ognuno, dal suo modello (1/1/2027)
         return await _documenti_dal_modello(stato, pc, a)
     if not pronto and (no := da_modello.fermo(stato, azione, a)):
@@ -7632,6 +7635,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         return pronti
     stessi_codici = await argini.in_corsia("documenti", codici_in_comune.nota, stato, estranei.intera(stato), testi)   # quali stanno in tutti e due gli elenchi (1/1/2027)
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
+    if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
+        return allergie + cartelle
     davanti, basta = await _dal_modello(stato, testi)
     davanti += allergie
     if basta:
@@ -7664,13 +7669,105 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     return fuori + await _file_preparato(stato, letti)
 
 
+async def _le_cartelle(stato: dict, testi: dict[str, str]) -> str:
+    """«Una cartella per ogni lavoro accettato, con dentro Disegni, Foto e la scheda»: per chi lo dice un programma scritto dall'AI, che cosa manca lo guarda l'app (cartelle_per_ognuno.py, 1/1/2027)."""
+    chiesto = estranei.intera(stato)
+    if stato.get("modo") == "piano" or not (quali := cartelle_per_ognuno.serve(stato, chiesto, testi)) or isinstance(pc := _pc_scelto(stato, None), str):
+        return ""
+    stato["cartelle_per"] = {}
+
+    async def vedi(cartella: str) -> tuple[list[str], list[str]]:
+        e = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": cartella}, attesa=40)
+        if "\n… altri " in str(e.get("testo") or ""):
+            raise ValueError("troppe cose in quella cartella")
+        return cartelle_per_ognuno.voci(e.get("testo")) if e.get("ok") else ([], [])
+
+    try:
+        dove = "/".join(re.split(r"[\\/]", quali[0])[:-1]) or "Documenti"
+        cc, ff = await vedi(dove)
+        vicino = {"dove": dove, "cartelle": cc, "file": {}, "nominata": "", "gia": {}}
+        if n := cartelle_per_ognuno.nominata(chiesto, cc):
+            vicino["nominata"] = f"{dove}/{n}"
+            for x in (await vedi(vicino["nominata"]))[0][:80]:
+                sue, suoi = await vedi(f"{vicino['nominata']}/{x}")
+                vicino["gia"][x] = [*(f"{d}/" for d in sue), *suoi]
+        for li in [x for x in (vicino["nominata"], "Desktop", "Documenti", "Download") if x and x != dove]:   # il modello da copiare puo' stare altrove
+            with contextlib.suppress(Exception):
+                vicino["file"].update({f: li for f in cartelle_per_ognuno.detti(chiesto, (await vedi(li))[1])})
+        vicino["file"].update({f: dove for f in ff})
+        tabelle = [d for d in quali if da_modello._tipo(d) in da_modello.DATI]
+        tt, titoli = await argini.in_corsia("documenti", da_modello._tutte_le_tabelle, testi, tabelle)
+        scritti, errore, prog, seconda = {d: testi[d] for d in quali if d not in tabelle}, "", "", False
+        for _volta in range(3):
+            try:
+                if not (prog := cartelle_per_ognuno.codice(await _una_riga(cartelle_per_ognuno.domanda(chiesto, tt, titoli, scritti, vicino, errore, prog), _solo_riservate(stato), cartelle_per_ognuno.TEMPO, cartelle_per_ognuno.GETTONI, campo=scelta_ai.RILEGGE, pensa=cartelle_per_ognuno.PENSA))):
+                    return ""
+                c = await argini.in_corsia("documenti", cartelle_per_ognuno.fai, prog, tt, scritti, vicino, seconda)
+                break
+            except programmino.Fermo as exc:
+                errore, seconda = str(exc), isinstance(exc, cartelle_per_ognuno.Strano)
+                print(f"[cartelle per ognuno] si e' fermato: {errore[:120]}")
+        else:
+            return ""
+        nomi, gia = {quale_riga.liscio(n) for n, _s, _f in c["cartelle"]}, {}
+        for x in (await vedi(c["dove"]))[0]:
+            if quale_riga.liscio(x) in nomi:
+                gia[x] = await vedi(f"{c['dove']}/{x}")
+        c["mancano"] = cartelle_per_ognuno.mancano(c, gia)
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[cartelle per ognuno] saltato: {type(exc).__name__}")
+        return ""
+    stato["cartelle_per"] = c
+    if c["mancano"]["crea"] or c["mancano"]["copia"]:
+        al_posto_suo.promessa(stato, [cartelle_per_ognuno.chiamata(c)])
+    return cartelle_per_ognuno.nota(c, c["mancano"])
+
+
+async def _crea_le_cartelle(stato: dict, pc: dict) -> str:
+    """Le cartelle preparate, create tutte: un permesso solo con davanti l'elenco, e quello che c'era gia' resta com'era."""
+    c = stato["cartelle_per"]
+    m = c["mancano"]
+    if c.get("fatto"):
+        return "GIA' FATTO. " + cartelle_per_ognuno.esito(c, m, [])
+    if not m["crea"] and not m["copia"]:
+        c["fatto"] = "niente"
+        return cartelle_per_ognuno.esito(c, m, [])
+    if stato.get("schermo_fermato"):
+        return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
+    if (modo := stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
+        return permessi_code.motivo_blocco(modo, "normale")
+    if modo != "ignora" and not await _file_sottinteso(stato, modo, "crea_cartella") and (no := await _autorizza(stato, "archivio", "normale", {
+            "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": cartelle_per_ognuno.elenco(c, m)[:3000], "perche": ""})):
+        return no
+    ricevute, oltre, male, prima = list(stato.get("ricevute") or []), list(stato.get("ricevute_oltre") or []), [], stato.get("gia_permessi")
+    stato["gia_permessi"] = True
+    try:
+        da_fare = [{"azione": "crea_cartella", "cartella": c["dove"], "file": [f"{c['dove']}/{x}" for x in m["crea"]]}] if m["crea"] else []
+        for x in [*da_fare, *({"azione": "copia", "file": [da], "in": a} for da, a, _n in m["copia"])]:
+            esito = await _esegui_file(stato, "pc_file_cambia", x, pronto=True)
+            if ragionamento.fallito("pc_file_cambia", esito):
+                male.append(esito[:200])
+                if x in da_fare or len(male) > 2 or esito.startswith("FERMATO"):
+                    break
+    finally:
+        stato.pop("gia_permessi", None)
+        if prima:
+            stato["gia_permessi"] = prima
+    if male and not m["crea"] or len(male) > 2 or male and male[0].startswith("FERMATO"):
+        return male[0] if len(male) == 1 else "NON FATTO. " + " ".join(male[:3])
+    c["fatto"] = "si"
+    stato["ricevute"], stato["ricevute_oltre"] = ricevute, oltre
+    _ricevuta(stato, f"Create {len(m['nuove'])} cartelle in «{c['dove']}» ({pc['nome']})" if m["nuove"] else f"Completate {len(m['aggiunte'])} cartelle in «{c['dove']}» ({pc['nome']})")
+    return f"{pc['nome']}: {cartelle_per_ognuno.esito(c, m, male)}"
+
+
 async def _dal_modello(stato: dict, testi: dict[str, str]) -> tuple[str, bool]:
     """«Uno per ognuno», dal modello in Word e dalla tabella: chi, e con quali dati, lo dice un programma scritto dall'AI (da_modello.py). (che cosa dirle, e basta cosi': non c'e' altro da contare)."""
     chiesto, letti = estranei.intera(stato), stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if d in letti or len(letti) < 12})
     if da_modello.gia_dentro(stato, testi):
         return "", True
-    if stato.get("modo") == "piano" or not stato.get("sul_pc") or isinstance(pc := _pc_scelto(stato, None), str):
+    if stato.get("modo") == "piano" or not stato.get("sul_pc") or (stato.get("cartelle_per") or {}).get("cartelle") or isinstance(pc := _pc_scelto(stato, None), str):
         return "", False
     del_pc = lambda x: collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", x, attesa=40)  # noqa: E731
     che, dove = da_modello.che_manca(stato, chiesto, letti)
