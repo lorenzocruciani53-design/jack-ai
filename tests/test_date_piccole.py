@@ -22,14 +22,15 @@ for chiesto, dentro in {
     "che giorno è l'ultimo venerdì di marzo?": "**venerdì 26 marzo 2027**", "il primo lunedì di febbraio": "**lunedì 1° febbraio 2027**", "quanti lunedì ci sono a maggio 2027?": "**5**: 3, 10, 17, 24 e 31", "quanti giorni ha febbraio 2028?": "**29 giorni**",
     "quando cambia l'ora?": "**domenica 28 marzo 2027**", "quando torna l'ora solare?": "**domenica 31 ottobre 2027**", "in che settimana dell'anno siamo?": "**53** del 2026",
     "quanti giorni di ferie mi servono dal 4 al 15 gennaio?": "**9 giorni**, se lavori dal lunedì al venerdì (mercoledì 6 gennaio è festa e non si conta). Se lavori anche il sabato sono 10.",
-    "quanti giorni di ferie mi servono dal 27 dicembre al 7 gennaio?": "**7 giorni**", "in che anno compio 50 anni se sono del 1984?": "**2034**",
+    "quanti giorni di ferie mi servono dal 27 dicembre al 7 gennaio?": "**7 giorni**", "in che anno compio 50 anni se sono del 1984?": "**2034**", "sono nato nel 1995 quanti anni ho?": "**31**", "mio nonno è nato nel 1938 e morto nel 2011 quanti anni aveva?": "**73**",
+    "quanti giorni mancano al 30 febbraio?": "non esiste", "che giorno è il 31 aprile?": "ha 30 giorni", "ho 25 anni, tra quanti anni ne avrò 40?": "**15 anni**",
 }.items():
     r = D.risposta(chiesto, ORA)
     chk(chiesto[:70], dentro in r, r)
 chk("d'estate Tokyo e' a sette ore", "**16:00** (7 ore avanti)" in D.risposta("che ore sono a Tokyo?", ESTATE), D.risposta("che ore sono a Tokyo?", ESTATE))
 chk("chi sta altrove parte da casa sua", "Qui" not in D.risposta("che ore sono a Roma?", ORA.astimezone(ZoneInfo("America/New_York"))) and "**09:20** (6 ore avanti)" in D.risposta("che ore sono a Roma?", ORA.astimezone(ZoneInfo("America/New_York"))))
 chk("tutti i posti hanno un fuso vero", all(D.risposta(f"che ore sono a {c}?", ORA) for c in D._CITTA if c not in ("roma",)), [c for c in D._CITTA if not D.risposta(f"che ore sono a {c}?", ORA)])
-for altro in ("che ore sono?", "che ore sono a Verdolandia?", "a che ora chiude la farmacia a Roma?", "che tempo fa a Tokyo?", "quanti giorni mancano a marzo?", "quando cambia l'orario dei treni?", "il primo marzo", "ferie dal 4 al 15 gennaio, scrivi la mail",
+for altro in ("che ore sono?", "che ore sono a Verdolandia?", "a che ora chiude la farmacia a Roma?", "che tempo fa a Tokyo?", "quanti giorni mancano a marzo?", "quando cambia l'orario dei treni?", "il primo marzo", "quanti giorni mancano al 30 marzo?", "che giorno è il 29 febbraio 2028?", "ferie dal 4 al 15 gennaio, scrivi la mail",
               "che giorno è oggi?", "quanti lunedì devo lavorare?", "se sono le 27 a Roma che ore sono a Londra?", None, 5, ""):
     chk(f"non e' sua: {altro!r}", D.risposta(altro, ORA) == "", D.risposta(altro, ORA))
 n = ragionamento.fatti_certi("incinta, ultime mestruazioni il 10 novembre, quando nasce?", datetime(2027, 1, 1, 9))

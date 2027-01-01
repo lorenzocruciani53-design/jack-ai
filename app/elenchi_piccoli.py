@@ -122,6 +122,37 @@ def _espressione(t: str) -> str:
     return f"{m[1].strip()} = {'' if abs(v - round(v, 4)) < 1e-9 else 'circa '}**{scritto(v, 4)}**" if abs(v) < 1e14 else ""
 
 
+_TEMPI = {"second": 1, "minut": 60, "or": 3600, "giorn": 86400}
+_PESI = {"grammi": 1, "grammo": 1, "g": 1, "etti": 100, "etto": 100, "kg": 1000, "chili": 1000, "chilo": 1000}
+
+
+def _misure_miste(t: str) -> str:
+    """«3 ore e 20 minuti in minuti», «2 kg e 300 grammi in grammi», «1 ora e 90 minuti», e i conti a mente che ingannano."""
+    u = r"(second|minut|or|giorn)[oaie]"
+    if m := re.fullmatch(rf"(?i)(?:quant[iea] \w+ (?:sono|fanno) )?(\d{{1,5}}|un'|una|un) ?{u} e (\d{{1,5}}) {u}(?: (?:in|quant[iea]) {u}(?: sono| fanno)?)?", t):
+        s = (int(m[1]) if m[1].isdigit() else 1) * _TEMPI[m[2].lower()] + int(m[3]) * _TEMPI[m[4].lower()]
+        if _TEMPI[m[4].lower()] >= _TEMPI[m[2].lower()]:
+            return ""
+        if m[5]:
+            v, nome = s / _TEMPI[m[5].lower()], {"second": ("secondo", "secondi"), "minut": ("minuto", "minuti"), "or": ("ora", "ore"), "giorn": ("giorno", "giorni")}[m[5].lower()]
+            return f"Sono {'' if abs(v - round(v, 2)) < 1e-9 else 'circa '}**{scritto(v)} {nome[0] if v == 1 else nome[1]}**."
+        if int(m[3]) * _TEMPI[m[4].lower()] >= _TEMPI[m[2].lower()] and m[2].lower() == "or" and m[4].lower() == "minut":
+            return f"Sono **{s // 3600} ore" + (f" e {s % 3600 // 60} minuti" if s % 3600 else "") + "**."
+        return ""
+    if m := re.fullmatch(r"(?i)(?:quanti \w+ (?:sono|fanno) )?(\d{1,5}(?:,\d{1,3})?) ?(kg|chili|chilo|etti|etto) e (\d{1,5}) ?(etti|etto|grammi|g)(?: in (grammi|g|etti|kg|chili))", t):
+        v = (_num(m[1]) * _PESI[m[2].lower()] + int(m[3]) * _PESI[m[4].lower()]) / _PESI[m[5].lower()]
+        return f"Sono **{scritto(v, 3)} {'grammi' if m[5].lower() == 'g' else m[5].lower()}**."
+    if re.fullmatch(r"(?i)(?:quanto fa |quanto è )?\d{1,12}(?:,\d+)? ?(?:diviso|:|/|÷|fratto) ?(?:0|zero)", t):
+        return "Non si può: dividere per zero non ha un risultato."
+    if m := re.fullmatch(r"(?i)(?:quanto fa )?-(\d{1,9}(?:,\d+)?) ?([+\-−]) ?(\d{1,9}(?:,\d+)?)", t):
+        v = -_num(m[1]) + _num(m[3]) * (1 if m[2] == "+" else -1)
+        return f"−{m[1]} {m[2].replace('-', '−')} {m[3]} = **{scritto(v).replace('-', '−')}**."
+    if m := re.fullmatch(r"(?i)(?:quanto fa )?(\d{1,9}) ?(?:diviso|:|/) ?(\d{1,6}) (?:con|col) (?:il )?resto|(?:qual è il )?resto (?:di|della divisione) (\d{1,9}) ?(?:diviso|:|/|per) ?(\d{1,6})", t):
+        a, b = int(m[1] or m[3]), int(m[2] or m[4])
+        return f"{a} : {b} = **{a // b} con resto {a % b}**." if b else ""
+    return ""
+
+
 _DATA = r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})"
 
 
@@ -164,7 +195,7 @@ def _lettere(t: str) -> str:
 
 def risposta(testo) -> str:
     """La risposta pronta, o "" se non e' una di queste, tutta intera."""
-    if not isinstance(testo, str) or not 5 <= len(testo) <= 4000 or "```" in testo:
+    if not isinstance(testo, str) or not 4 <= len(testo) <= 4000 or "```" in testo:
         return ""
     t = testo.replace("’", "'").strip().rstrip(" ?.!,")
     t = re.sub(r"(?i)\A(?:(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi|puoi|sai) ){0,4}", "", t) if re.match(r"(?i)(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi|puoi|sai) ", t) and not re.search(r"(?i)\bmorse\b", t) else t
@@ -174,4 +205,4 @@ def risposta(testo) -> str:
     if len(t) > 1500:
         return ""
     t = re.sub(r"[ \t]+", " ", t)
-    return _espressione(t) or _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)
+    return _espressione(t) or _misure_miste(t) or _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)

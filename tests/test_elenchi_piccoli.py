@@ -19,6 +19,7 @@ for chiesto, dentro in {
     "la sequenza di fibonacci fino a 100": "55, 89**", "conta alla rovescia da 10": "3, 2, 1, 0.", "potenze di 2 fino a 1024": "| 2^10 | 1024 |", "alfabeto al contrario": "Z, V, U, T",
     "codice morse di SOS": "... --- ...", "scrivi ciao in codice morse": "-.-. .. .- ---", "fammi lo spelling di Rossi": "**R** come Roma, **O** come Otranto", "spelling di Ada in inglese": "**A** come Alfa, **D** come Delta",
     "quante vocali ci sono in precipitevolissimevolmente?": "**11**", "quante consonanti in casa?": "**2**: c-s", "quante vocali e quante consonanti ci sono in farfalla?": "**3 vocali** e **5 consonanti**", "quante vocali ci sono in perché?": "**2**: e-e",
+    "3 ore e 20 minuti in minuti": "**200 minuti**", "1 ora e 90 minuti": "**2 ore e 30 minuti**", "2 kg e 300 grammi in grammi": "**2.300 grammi**", "quanto fa 5 diviso 0?": "Non si può", "-5 + 3": "**−2**", "18 diviso 4 con resto": "**4 con resto 2**",
     "(12+8)*3-10:2": "**55**", "quanto fa (3,5 + 1,5) x 4?": "**20**", "{[(2+3)*4]-5}:3": "**5**", "2(3+4)-1": "**13**", "(1+2)/7": "circa **0,4286**", "2 alla 10": "**1.024**",
     "togli gli spazi doppi: ciao   come   stai": "\nciao come stai\n", "metti in ordine di data: 3/5/2026, 1/2/2025, 12/12/2024": "12/12/2024\n1/2/2025\n3/5/2026", "metti in ordine di data dalla più recente: 1/2/2025, 3/5/2026": "3/5/2026\n1/2/2025",
 }.items():

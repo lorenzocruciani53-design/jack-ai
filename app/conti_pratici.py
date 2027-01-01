@@ -547,6 +547,21 @@ def _percento_e_poi(t: str) -> list[str]:
     return []
 
 
+def _mutuo_che_serve(t: str) -> list[str]:
+    q = _un_solo(rf"\banticip\w+ (?:del |di |il )?{_N}%|\b{_N}% di anticipo", t)
+    if not q or _numeri(t) != 2 or not re.search(r"\bmutuo\b|\bfinanzia\w+|\bprestito\b", t):
+        return []
+    v, p = _num(re.search(_N, t[:q.start()] + " " + t[q.end():])[1]), _num(q[1] or q[2])
+    return [f"anticipo del {scritto(p)}% su {_euro(v)}: {_euro(v * p / 100)}; da finanziare restano {_euro(v * (1 - p / 100))}, più le spese (notaio, imposte, perizia), che di solito non rientrano nel mutuo"] if 0 < p < 100 and v > 1000 else []
+
+
+def _resto_semplice(t: str) -> list[str]:
+    m = re.search(rf"\b(?:pago|spesa di|conto di|devo) {_SOLDI} (?:e (?:do|pago)|con|do)(?: con)?(?: una banconota| un pezzo)?(?: da)? {_SOLDI}", t)
+    if not m or _numeri(t) != 2 or not re.search(r"\bresto\b", t) or _num(m[2]) < _num(m[1]):
+        return []
+    return [f"{_euro(_num(m[2]))} meno {_euro(_num(m[1]))} = {_euro(_num(m[2]) - _num(m[1]))} di resto"]
+
+
 def _comprato_a_rate(t: str) -> list[str]:
     """«Una bici da 400 euro in 10 rate da 45»: 400 e' il prezzo, non si somma alle rate."""
     r = _un_solo(rf"\b(\d{{1,3}}) rate (?:mensili |fisse )?(?:da|di) {_SOLDI}", t)
@@ -718,7 +733,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+    for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _mutuo_che_serve, _resto_semplice, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):

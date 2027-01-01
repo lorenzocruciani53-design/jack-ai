@@ -139,6 +139,25 @@ def _sul_calendario(t: str, oggi: date) -> str:
     return ""
 
 
+def _eta(t: str, oggi: date) -> str:
+    if m := re.fullmatch(r"(?i)(?:se )?(?:io )?sono (?:nat[oa] nel|del) ((?:19|20)\d{2}),? (?:quanti anni ho|che età ho)|quanti anni ho se sono (?:nat[oa] nel|del) ((?:19|20)\d{2})", t):
+        n = oggi.year - int(m[1] or m[2])
+        return f"**{n}** se quest'anno li hai già compiuti, altrimenti **{n - 1}**." if 1 <= n <= 120 else ""
+    if m := re.fullmatch(r"(?i)[^\d?]{0,40}\bnat[oa] nel (1\d{3}|20\d{2})[^\d?]{0,20}\bmort[oa] nel (1\d{3}|20\d{2}),? (?:quanti anni aveva|a quanti anni è mort[oa]|quanto ha vissuto|quanti anni ha vissuto)", t):
+        n = int(m[2]) - int(m[1])
+        return f"**{n}** se li aveva già compiuti quell'anno, altrimenti **{n - 1}**." if 1 <= n <= 122 else ""
+    if m := re.fullmatch(r"(?i)(?:io )?ho (\d{1,2}) anni,? (?:tra|fra) quanti anni ne (?:avrò|faccio|compio|farò) (\d{2,3})", t):
+        n = int(m[2]) - int(m[1])
+        return f"Tra **{n} {'anno' if n == 1 else 'anni'}**, nel {oggi.year + n} o poco dopo: dipende da quando li compi." if 0 < n < 100 else ""
+    if m := re.search(rf"(?i)\b(3[01]|29|30|31)(?: (?:di )?)({_M})\b(?: (\d{{4}}))?", t):
+        g, mese = int(m[1]), _MESI.index(m[2].lower()) + 1
+        lungo = 29 if mese == 2 and not m[3] else calendar.monthrange(int(m[3] or 2028), mese)[1]
+        if g > lungo and re.match(r"(?i)(?:quant|che giorno|quando|in che)", t):
+            quanti = f"{calendar.monthrange(int(m[3]), mese)[1]} giorni" if m[3] else "28 giorni, 29 negli anni bisestili" if mese == 2 else f"{lungo} giorni"
+            return f"Il {g} {m[2].lower()}{' ' + m[3] if m[3] else ''} non esiste: {m[2].lower()} ha {quanti}."
+    return ""
+
+
 def risposta(testo, adesso: datetime) -> str:
     """La risposta pronta, o "" se non e' una di queste, tutta intera. adesso: l'ora di chi scrive, col suo fuso."""
     if not isinstance(testo, str) or not 8 <= len(testo) <= 160:
@@ -146,7 +165,7 @@ def risposta(testo, adesso: datetime) -> str:
     t = re.sub(r"\s+", " ", testo.replace("’", "'")).strip(" ?!.,")
     t = re.sub(r"(?i)\A(?:(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi dici|sai dirmi|dimmi|mi sai dire)[ ,]+)+|[ ,]+(?:per favore|grazie)\Z", "", t).strip(" ?!.,")
     try:
-        return _fusi(t, adesso) or _nel_mese(t, adesso.date()) or _sul_calendario(t, adesso.date())
+        return _fusi(t, adesso) or _nel_mese(t, adesso.date()) or _sul_calendario(t, adesso.date()) or _eta(t, adesso.date())
     except (KeyError, IndexError, OverflowError):   # un fuso che manca sul computer: ci pensa l'AI
         return ""
 
