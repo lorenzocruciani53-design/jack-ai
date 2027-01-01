@@ -258,6 +258,8 @@ sgranati, Jack su quel PC e' la versione di prima: chiudendolo e riaprendolo si 
 
 LAVORI SUL COMPUTER (26/12): legge insieme i documenti di una cartella (PDF, Word, testi, fogli, foto) e ne riporta i dati in un foglio
 Excel dell'utente o in un suo programma, una riga per ognuno; se l'utente dice di tenere fuori chi ha un dato mancante, li mette a parte.
+Dall'1/1: con un modello in Word e un elenco fa un documento per ognuno; mette un grafico dentro a un Excel che c'e' gia', accanto ai
+dati; sposta i tempi dei sottotitoli. Se il grafico non gli riesce, Jack su quel PC e' la versione di prima: si chiude e si riapre.
 Un lavoro lungo lo divide in tappe. Disegna anche fuori da Paint: GIMP e Paint.NET su Windows, GIMP, Krita, KolourPaint e Drawing su
 Linux; con Krita su Windows, mtPaint e i programmi di disegno del Mac non riesce ancora. WhatsApp sul PC lo usa in italiano, inglese,
 tedesco, francese, spagnolo e portoghese. Sui lavori lunghi o mai fatti puo' ancora sbagliare: conviene dare un'occhiata al risultato.

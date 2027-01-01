@@ -22,7 +22,14 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
+  const inItalianoAlComputer = () => (window.LINGUA_APP || "it") === "it" && !matchMedia("(pointer: coarse)").matches; // i file sono quelli del computer, in Chat e in Code
   const PASSI = [
+    { id: "un-documento-per-ognuno", dove: "#form-invio", solo: inItalianoAlComputer,
+      titolo: "Un modello, un documento per ognuno", testo: "Attestati, lettere, inviti: di' a Jack qual è il modello in Word e in che foglio sono i nomi. Ti prepara un documento per ogni persona, già compilato.",
+      prova: "Con il modello attestato.docx e il foglio iscritti.xlsx, che sono nei Documenti, preparami un attestato per ognuno" },
+    { id: "grafico-nel-tuo-excel", dove: "#form-invio", solo: inItalianoAlComputer,
+      titolo: "Il grafico, dentro al tuo Excel", testo: "Chiedilo, e Jack lo mette nel foglio accanto ai dati. Quando cambi un numero, cambia anche il grafico.",
+      prova: "Metti in spese.xlsx, nei Documenti, un grafico a colonne delle spese mese per mese" },
     { id: "fogli-da-stampare", dove: "#form-invio", solo: inItaliano, // le frasi che li fanno partire sono in italiano
       titolo: "Fogli pronti da stampare", testo: "Cruciverba, sudoku, calendari, cartelli, etichette, cartelle della tombola: scrivi quale ti serve e hai il PDF. Se gli dai i numeri, Jack ti disegna anche il grafico.",
       prova: "Fammi un cruciverba con 10 parole sul mare" },
