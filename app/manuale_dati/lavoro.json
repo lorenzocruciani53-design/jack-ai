@@ -1314,5 +1314,10 @@
   "anche": ["infermiere in svizzera quanto guadagna", "infermiere turnista stipendio netto", "infermiere in clinica privata stipendio"],
   "sapere": "In un ospedale pubblico chi comincia, col contratto rinnovato nel 2026, prende circa 1.830-1.870 euro netti al mese senza turni, per 13 mesi; notti, festivi e straordinari si aggiungono e possono portare oltre 2.000. Nel privato dipende dal contratto: in media circa 1.500, a volte meno in cooperative. Il netto cambia anche con Regione, Comune e figli. All'estero di più: circa 2.800 in Olanda, 3.500 in Germania, 5.500 in Svizzera, ma dove costa di più anche vivere. Con partita IVA si è pagati a ora, ma tasse, contributi, ferie e malattia sono a carico proprio.",
   "fino": "2028-01-01",
-  "fonte": "https://www.money.it/quanto-guadagna-infermiere-in-italia-stipendi-aggiornati"}
+  "fonte": "https://www.money.it/quanto-guadagna-infermiere-in-italia-stipendi-aggiornati"},
+ {"nome": "Certificazione Unica (l'ex CUD)",
+  "chiede": ["cosa è il cud", "che cos'è la cu", "quando arriva la certificazione unica", "dove scarico il cud"],
+  "anche": ["il datore non mi dà la cu", "cud pensionati come si scarica", "ho perso il cud", "ho due cu"],
+  "sapere": "È il foglio che dice quanto si è guadagnato nell'anno prima e quante tasse sono già state tolte. Il CUD si chiama così dal 2015. La dà il datore di lavoro entro il 16 marzo; per la pensione, la disoccupazione e la maternità pagate dall'INPS si scarica da MyINPS con SPID o CIE, dall'app INPS, oppure al CAF o telefonando allo 803 164. Serve per il 730, l'ISEE, un mutuo, un affitto. Chi ha cambiato lavoro ne riceve una da ognuno e di solito deve fare il 730 per mettere insieme i conti. Se non arriva: chiederla per iscritto; intanto si può vedere nel cassetto fiscale dell'Agenzia delle Entrate.",
+  "fonte": "https://www.investireoggi.it/scadenze-della-cu-2027-tre-date-per-linvio-al-fisco-e-una-sola-per-la-consegna/"}
 ]

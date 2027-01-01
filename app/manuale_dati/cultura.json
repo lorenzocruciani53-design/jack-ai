@@ -1211,5 +1211,20 @@
   "chiede": ["come imparo a disegnare", "imparare a disegnare da adulti", "da dove si comincia a disegnare", "esercizi per imparare a disegnare"],
   "anche": ["non so disegnare", "quanto ci vuole per imparare a disegnare", "che matita usare per disegnare", "come si fanno le ombre"],
   "sapere": "Bastano matita HB e 2B, gomma e un quaderno; 15-20 minuti al giorno. Settimana 1: linee, cerchi e ovali, a mano leggera. Settimana 2: cubo, sfera, cilindro, cono: quasi tutto si costruisce con questi. Settimana 3: oggetti veri (tazza, bottiglia, scarpa), guardando più l'oggetto che il foglio. Settimana 4: ombre, scegliendo da dove viene la luce e tratteggiando dal chiaro allo scuro. Poi prospettiva, mani e volti. Copiare da foto o da disegni bravi va bene: è così che si impara. Mettere la data e non buttare niente: dopo due mesi la differenza si vede.",
-  "fonte": "https://design.tutsplus.com/it/tutorials/how-to-learn-to-draw-stage-one-manual-skills--cms-23304"}
+  "fonte": "https://design.tutsplus.com/it/tutorials/how-to-learn-to-draw-stage-one-manual-skills--cms-23304"},
+ {"nome": "Poker: le regole del Texas Hold'em",
+  "chiede": ["regole del poker", "come si gioca a poker", "quali sono i punti del poker", "cosa batte il full a poker"],
+  "anche": ["scala batte tris", "ordine dei punti a poker", "texas hold'em per principianti", "cosa sono i bui a poker"],
+  "sapere": "Ognuno riceve 2 carte coperte; sul tavolo se ne scoprono 5 per tutti: prima 3 (flop), poi 1 (turn), poi 1 (river). Vince la migliore combinazione di 5 carte fra queste 7. I due a sinistra del mazziere mettono i bui, puntate obbligatorie. Si punta quattro volte: prima del flop, dopo flop, turn e river; a ogni giro si può vedere, rilanciare, lasciare o, se nessuno ha puntato, passare. Punti dal più alto: scala reale, scala colore, poker, full, colore, scala, tris, doppia coppia, coppia, carta alta. Si vince anche se tutti gli altri lasciano. Per imparare giocare con le fiches, senza soldi.",
+  "fonte": "https://it.wikipedia.org/wiki/Texas_hold_%27em"},
+ {"nome": "UNO: come si gioca a carte",
+  "chiede": ["come si gioca a uno", "regole di uno", "regole del gioco uno con le carte", "si può rispondere a un +2 con un altro +2"],
+  "anche": ["quante carte si danno a uno", "cosa succede se non dico uno", "quando si può usare il +4"],
+  "sapere": "Sette carte a testa, una scoperta al centro. A turno si scarta una carta dello stesso colore, numero o simbolo; se non si può, se ne pesca una, e se va bene si gioca subito. Salta giro: il prossimo perde il turno. Cambio giro: si gira al contrario. +2: il prossimo ne pesca due e salta. Jolly: si sceglie il colore. +4: il prossimo ne pesca quattro; solo se non si ha il colore in tavola. Con una carta sola si dice «UNO»: se un altro se ne accorge prima, se ne pescano 2. Vince chi finisce le carte. Sommare +2 su +2 non è nel regolamento: vale solo se lo si decide prima, tutti d'accordo.",
+  "fonte": "https://visu.network/it/articoli/regole-uno-come-si-gioca/"},
+ {"nome": "Monopoly: come si gioca",
+  "chiede": ["come si gioca a monopoly", "regole del monopoli", "quanti soldi si danno all'inizio a monopoly", "come si esce di prigione a monopoly"],
+  "anche": ["quando si possono costruire le case a monopoly", "monopoly dura troppo", "cosa succede se finisco i soldi a monopoly"],
+  "sapere": "Nell'edizione classica 1.500 a testa. Si tirano due dadi e si avanza: un terreno libero si può comprare, su quello di un altro si paga l'affitto. Passando dal Via si ritirano i soldi scritti sulla casella. Con tutti i terreni di un colore si costruiscono case, in modo uguale su ognuno, poi l'albergo. Un numero doppio fa tirare ancora; tre doppi di fila mandano in prigione. Se ne esce con un doppio, pagando o con la carta. Chi non può pagare vende case o ipoteca; se non basta è fuori. Vince l'ultimo rimasto. Per finire prima: un'ora di tempo e vince il più ricco.",
+  "fonte": "https://it.wikipedia.org/wiki/Monopoly"}
 ]
