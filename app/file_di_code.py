@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, dappertutto, estranei, per_intero, programma_intero
+from . import al_posto_suo, azioni_pc, dappertutto, estranei, per_intero, prima_riga, programma_intero
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -453,6 +453,8 @@ def manca(stato: dict, risposta) -> str:
     """Sta per rispondere, e un file chiesto per nome nessuno l'ha scritto (o aperto, se andava cambiato). "" = va bene."""
     if isinstance(risposta, str) and (rotto := programma_intero.manca(stato)):   # quello che ha cambiato non parte piu' (31/12/2026)
         return f"(Controllo automatico di Jack, non dell'utente) {rotto}"
+    if isinstance(risposta, str) and (sola := prima_riga.manca(stato)):   # il rientro di un attrezzo gia' uscito due volte (1/1/2027)
+        return f"(Controllo automatico di Jack, non dell'utente) {sola}"
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
         return resta
     if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
