@@ -12,7 +12,7 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-from . import argini, pagine_pdf, ritocchi_file, ritocchi_fogli
+from . import argini, attachments, pagine_pdf, ritocchi_file, ritocchi_fogli, sottotitoli
 
 AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip", *ritocchi_file.FA, *ritocchi_fogli.FA)
 _ANCHE = {"merge": "unisci", "pdf": "unisci", "dividi": "pagine", "estrai": "pagine", "togli": "pagine", "split": "pagine", "ruota": "gira", "rotate": "gira", "comprimi": "alleggerisci",
@@ -444,7 +444,21 @@ def _collage(file: list, a: dict) -> tuple[list, str]:
     return [_salvata(foglio, _nome(a.get("nome") or "Collage"), "jpg", 92)], f"Un collage con {len(file)} foto."
 
 
-_FA = {"ritaglia": _ritagliate, "bianco_nero": _bianco_nero, "collage": _collage, "unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip, **ritocchi_file.FA, **ritocchi_fogli.FA}
+def _sottotitoli(file: list, a: dict) -> tuple[list, str]:
+    """«Arrivano 3 secondi in ritardo»: i tempi si spostano tutti, il testo non si tocca (sottotitoli.py)."""
+    nome, _tipo, dati = file[0]
+    if not (f := sottotitoli.sposta(attachments.decodifica_testo(dati), float(a["secondi"]))):
+        raise ritocchi_fogli.AllAI()
+    di = abs(float(a["secondi"]))
+    quanto = f"{di:g}".replace(".", ",") + (" secondo" if di == 1 else " secondi")
+    detto = f"I sottotitoli ora arrivano {quanto} {'prima' if float(a['secondi']) < 0 else 'dopo'}: {f['quanti']} in tutto, il testo è quello di prima."
+    if f["via"]:
+        detto += f" {len(f['via'])} finivano prima dell'inizio del video e li ho tolti." if len(f["via"]) > 1 else " Uno finiva prima dell'inizio del video e l'ho tolto."
+    fine = ".vtt" if f["testo"].lstrip().upper().startswith("WEBVTT") else ".srt"
+    return [(f"{_nome(nome)} a tempo{fine}", "text/plain", f["testo"].encode("utf-8"))], detto
+
+
+_FA = {"sottotitoli": _sottotitoli, "ritaglia": _ritagliate, "bianco_nero": _bianco_nero, "collage": _collage, "unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip, **ritocchi_file.FA, **ritocchi_fogli.FA}
 
 
 def lavora(file: list[tuple[str, str, bytes]], a: dict) -> tuple[list[tuple[str, str, bytes]], str]:

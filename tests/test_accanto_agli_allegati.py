@@ -77,5 +77,16 @@ t = time.monotonic()
 a.note("che cosa è cambiato, quanto ho speso in tutto e per ogni mese?", [D("a.csv", SPESE * 1500), D("b.csv", SPESE * 1400)])
 prova("due fogli grandi restano svelti", time.monotonic() - t < 12, time.monotonic() - t)
 
+# i sottotitoli fuori tempo
+from app import file_allegati as f, ritocchi_fogli, sottotitoli  # noqa: E402
+SRT = "1\n00:00:01,000 --> 00:00:02,500\nCiao\n\n2\n00:00:05,000 --> 00:00:07,000\nCome stai?\n"
+nuovi, detto = f.lavora([("film.srt", "text/plain", SRT.encode())], {"azione": "sottotitoli", "secondi": sottotitoli.di_quanto("i sottotitoli arrivano 3 secondi in ritardo")})
+prova("sottotitoli spostati", nuovi[0][0].endswith(".srt") and "00:00:02,000 --> 00:00:04,000" in nuovi[0][2].decode() and "Ciao" not in nuovi[0][2].decode() and "l'ho tolto" in detto, (nuovi, detto))
+try:
+    f.lavora([("lettera.txt", "text/plain", b"Cara Gina, sono in ritardo")], {"azione": "sottotitoli", "secondi": -3.0})
+    prova("una lettera non e' un film", False)
+except ritocchi_fogli.AllAI:
+    prova("una lettera non e' un film", True)
+
 print("\nTutto a posto." if not fallite else f"\n{fallite} da guardare")
 sys.exit(bool(fallite))

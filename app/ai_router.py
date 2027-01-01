@@ -11172,6 +11172,8 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
     else:   # «adesso togli l'ultima pagina»: il file e' nei due messaggi appena sopra
         presi = (file_allegati.nella_chat((history or [])[-2:]) or [[]])[-1]
     argomenti = file_allegati.chiesto(testo, [url for _n, url in presi])
+    if not argomenti and len(presi) == 1 and presi[0][1].split("?")[0].lower().endswith(".txt") and len(testo) <= 300 and (secondi := sottotitoli.di_quanto(testo)) is not None:
+        argomenti = {"azione": "sottotitoli", "secondi": secondi}   # se non sono sottotitoli decide l'AI (1/1/2027)
     # Senza un file nuovo «fanne un PDF» puo' voler dire il testo che Jack ha appena scritto: decide l'AI, che lo legge.
     if not argomenti or not marcatori and (argomenti["azione"] in ("unisci", "testo") or argomenti.get("formato") == "pdf"):
         return None
