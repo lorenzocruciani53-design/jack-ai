@@ -38,10 +38,14 @@ _USO = re.compile(
     r"\b(?:nel|sul|col|dal|il|al) (?:programma|gestionale|browser|computer|pc|portatile|mac|sito|desktop|monitor|carrello|cestino|foglio)\b|\bnell?['’ ](?:app|applicazione)\b|"
     r"\b(?:finestr[ae]|schermo|schermat[ae]|desktop|scrivania|sfondo|stampant[ei]|tastiera|mouse|cestino|carrello|bluetooth|wi-?fi|volume|luminosit[aà]|monitor|"
     r"programmi|applicazioni|(?:ho|c['’]è|è|sono|sta) apert[oaie]|modalit[aà] (?:scura|chiara|notte)|tema (?:scuro|chiaro)|risoluzione|screenshot|programm[ai] (?:aperti|aperto|in esecuzione)|cartella|download|documenti|\.zip|\bzip\b|spazio (?:libero|(?:su|ne)l disco)|disco (?:[c-h]|fisso|rigido|pieno)|hard ?disk|memoria ram|\bram|processore|scheda video|"
-    r"disk space|free space|hard drive|speicherplatz|festplatte|espacio libre|disco duro|espace (?:libre|disque)|disque dur|espaço livre)\b|"
+    r"menu start|barra (?:delle applicazioni|di windows)|salvaschermo|screen ?saver|schermata di blocco|icone (?:del|sul|dello|sullo) (?:desktop|pc|computer|schermo)|"
+    r"(?:foto|immagine) (?:del|di) (?:profilo|blocco|mio account) (?:del|di|su) (?:pc|windows|computer)|disk space|free space|hard drive|speicherplatz|festplatte|espacio libre|disco duro|espace (?:libre|disque)|disque dur|espaço livre)\b|"
     r"\b(?:open|close|launch|click|press|print|install|uninstall|book a|fill (?:in|out)|scroll|drag|go to|log ?in to|on my (?:pc|computer|mac|screen|desktop)|window|screen|folder|wallpaper|dark mode)\b|"
     r"\b(?:abre|cierra|imprime|pantalla|ventana|escritorio|carpeta|reserva|haz clic|en mi ordenador)\b|\b(?:ouvre|ferme|imprime|fenêtre|écran|bureau|dossier|réserve|clique|sur mon (?:pc|ordinateur))\b|"
     r"\b(?:öffne|schließe|drucke|fenster|bildschirm|ordner|klicke|buche|auf meinem (?:pc|computer|rechner))\b|\b(?:abra|feche|imprima|janela|tela|ecrã|pasta|reserve|clique|no meu (?:pc|computador))\b", _I)
+# «Metti le icone più piccole», «fai le scritte più grandi che non ci vedo»: lo schermo, se non parla di un sito o di un foglio
+_PIU_GRANDI = re.compile(r"\b(?:mett\w+|fa(?:i|mmi|re)|vorrei|voglio|ingrandi\w+|rimpiccioli\w+)\b[^.\n]{0,30}\b(?:icone|scritte|caratteri)\b[^.\n]{0,15}\b(?:grand|piccol)[ie]\b", _I)
+_DI_UN_ALTRA_COSA = re.compile(r"\b(?:sit[oi]|pagin[ae]|app|men[uù]|gioco|titol[oi]|logo|volantin\w+|locandin\w+|document\w+|word|excel|fogli\w*|letter\w+|invit\w+|cartell\w+|biglietto|slide|presentazion\w+|pulsant\w+|qui|risposte|chat)\b", _I)
 # Qui si scrivono file o codice: restano gli strumenti di sempre.
 _CODICE = re.compile(
     r"\b(?:codice|codic[ei] sorgente|script|html|css|javascript|typescript|python|java|php|sql|c\+\+|c#|react|vue|node|npm|pip|git|github|commit|branch|merge|pull request|deploy|localhost|api|bug|debug|"
@@ -190,7 +194,7 @@ def _del_computer(testo: str) -> bool:
 
 
 def _uso_dei_programmi(testo: str) -> bool | None:
-    return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
+    return True if _USO.search(testo) or _PIU_GRANDI.search(testo) and not _DI_UN_ALTRA_COSA.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 
 def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool = False) -> bool:

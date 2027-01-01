@@ -165,7 +165,7 @@ def da_fare(chiesto) -> bool:
     return any(per_favore.chiede_di_fare(f) if f.rstrip().endswith("?") else _DA_FARE.search(f) for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))   # «Mi segni che Conti ha pagato?» e' una richiesta
 
 
-def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = (), certo: str = "") -> list[dict]:
+def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = (), certo: str = "", gia: list | tuple = ()) -> list[dict]:
     """intera, prima: quando «chiesto» e' una tappa sola di un lavoro piu' lungo (tappe.py), tutta la richiesta e quello che hanno gia' cambiato le altre tappe. certo: quello che il programma ha gia' visto da
     se' nella pagina davanti (ultimo_clic.fatto_certo). Sta in fondo: messo fra i fatti, un'AI vera e piccola ha risposto «ok, l'utente ha premuto Conferma» (26/12/2026)."""
     righe = [f"{k}. {nome} {a}\n   → {esito if k > len(fatti) - 2 else _breve(esito, 420)}" for k, (nome, a, esito) in enumerate(fatti, 1)]
@@ -178,6 +178,8 @@ def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: l
                  f"mancano non e' un errore):\n{_breve(intera, 2000)}")
         if prima:
             parte += "\n\nGIA' SUCCESSO NELLE ALTRE PARTI:\n" + "\n".join(f"- {nome} {_breve(a, 200)} → {_breve(esito, 260)}" for nome, a, esito in prima[-10:])
+    if gia:   # «Sì, procedi»: la foto doppia l'aveva buttata nella risposta di prima, e qui risultava che mancava (1/1/2027)
+        parte += "\n\nGIA' FATTO NELLA RISPOSTA DI PRIMA, riuscito e sicuro (non manca, e non si rifa'):\n" + "\n".join(f"- {_breve(p, 200)}" for p in gia[-14:])
     return [{"role": "system", "content": ISTRUZIONI},
             {"role": "user", "content": f"{parte}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}" + (f"\n\nVISTO ADESSO DAL PROGRAMMA, e' sicuro: {certo} Questo va in «manca»." if certo else "")}]
 
@@ -260,7 +262,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     detto, certo = "", ultimo_clic.fatto_certo(stato)
     stato["controllo_finale"] = True if stato.get("controllo_finale") else _cambiati(stato)   # una volta sola per richiesta; una seconda se dopo cambia altro, e poi basta
     try:
-        detto = manca(await chiedi(domanda(_che_cosa(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
+        detto = manca(await chiedi(domanda(_che_cosa(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo, dove_eravamo.fatti_prima(stato))))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
     if detto and inventa(stato, detto, risposta):

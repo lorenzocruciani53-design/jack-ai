@@ -69,6 +69,11 @@ def _prima(stato: dict) -> dict | None:
     return r
 
 
+def fatti_prima(stato: dict) -> list[str]:
+    """Quello che era riuscito nella richiesta di prima, se questa la continua: «Sì, procedi»."""
+    return list(r["passi"]) if (r := _prima(stato)) and _continua(stato) else []
+
+
 def muri(stato: dict) -> list[str]:
     """I siti che nella richiesta di prima non hanno fatto entrare Jack: due minuti dopo e' uguale."""
     return list((_prima(stato) or {}).get("muri") or ())
