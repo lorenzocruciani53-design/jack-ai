@@ -17,7 +17,7 @@ affinché|affinchè|L'accento è acuto, come in «perché».
 benché|benchè|L'accento è acuto, come in «perché».
 cioè|cioé|L'accento è grave, come in «è» e «caffè».
 caffè|caffé|L'accento è grave, come in «è», «tè» e «cioè».
-ce n'è|c'è n'è;ce nè;cè ne|«Ce» qui non ha l'accento né l'apostrofo; l'apostrofo è solo in «n'è».
+ce n'è|c'è ne;c'e ne;c'è n'è;ce nè;cè ne|«Ce» qui non ha l'accento né l'apostrofo; l'apostrofo è solo in «n'è».
 ce ne sono|c'è ne sono;c'e ne sono|Qui «ce» è il pronome: niente apostrofo.
 c'è|cè;ce|È «ci è»: l'apostrofo segna la «i» caduta.
 c'era|cera|È «ci era». «Cera» è quella delle candele.
@@ -87,6 +87,53 @@ facessi|fascessi;facesi|Congiuntivo imperfetto di «fare»: che io facessi.
 dessi|dassi|Congiuntivo imperfetto di «dare»: che io dessi, che lui desse.
 stessi|stassi|Congiuntivo imperfetto di «stare»: che io stessi, che lui stesse.
 vada|vadi|Congiuntivo di «andare»: che lui vada. Anche nel Lei: «vada pure».
+un po'|po;pò;un pò di;un po di;po'|È «un poco» accorciato: l'apostrofo sta al posto di «co».
+efficienza|efficenza|Con la «i», come «efficiente».
+sufficienza|sufficenza|Con la «i», come «sufficiente».
+deficienza|deficenza|Con la «i», come «deficiente».
+fa|fà|Senza accento, sempre: «lui fa», «un anno fa». «Fa'» con l'apostrofo è l'ordine: «fa' presto».
+sta|stà|Senza accento: «lui sta bene». «Sta'» con l'apostrofo è l'ordine: «sta' fermo».
+va|và|Senza accento: «lui va via». «Va'» con l'apostrofo è l'ordine: «va' a casa».
+sto|stò|Senza accento: «io sto bene».
+so|sò|Senza accento: «lo so».
+su|sù|Senza accento: «vieni su».
+qui|quì|Senza accento, come «qua». Lo vogliono «lì» e «là».
+qua|quà|Senza accento, come «qui». Lo vogliono «lì» e «là».
+fu|fù|Senza accento: «fu lui».
+do|dò|«Io do» va senza accento. Con l'accento si trova, per non confonderlo con la nota, ma non serve.
+infatti|in fatti;infati|Si scrive unito, con due «t».
+almeno|al meno;allmeno|Si scrive unito.
+buon pomeriggio|buonpomeriggio|Sono due parole.
+d'altronde|daltronde;d altronde|Con l'apostrofo: «di altronde».
+d'altra parte|daltra parte;daltraparte|Con l'apostrofo.
+senz'altro|senzaltro;senza altro|Con l'apostrofo, quando vuol dire certamente.
+quest'anno|questanno;quest anno|Con l'apostrofo: «questo anno».
+davvero|d'avvero;davero|Si scrive unito, con due «v».
+innocuo|innoquo;inocuo|Con «cu», e due «n».
+proficuo|profiquo|Con «cu».
+acquisto|aquisto;accuisto|Con «cqu», come «acqua».
+acqua|aqua;accua|Con «cqu».
+taccuino|tacquino;taquino|Con «ccu».
+soqquadro|socquadro;soquadro|È l'unica parola italiana di uso comune con «qq».
+riscuotere|risquotere|Con «cu», come «scuotere».
+evacuare|evaquare|Con «cu».
+esterrefatto|esterefatto;esterrefato|Con due «r» e due «t».
+collutorio|colluttorio|Con una «t»: viene dal latino «colluere», sciacquare.
+colluttazione|collutazione|Con due «l» e due «t».
+ubriaco|ubbriaco|Con una «b» sola.
+pubblico|publico|Con due «b».
+repubblica|republica|Con due «b».
+soprannome|sopranome|Con due «n»: «sopra» fa raddoppiare la consonante.
+piuttosto|piutosto;più tosto|Con due «t».
+finché|finchè|L'accento è acuto, come in «perché».
+purché|purchè|L'accento è acuto, come in «perché».
+nonché|nonchè|L'accento è acuto, come in «perché».
+giacché|giacchè|L'accento è acuto, come in «perché».
+sicché|sicchè|L'accento è acuto, come in «perché».
+macché|macchè|L'accento è acuto, come in «perché».
+anziché|anzichè;anzi che|L'accento è acuto, come in «perché».
+cosicché|cosicchè|L'accento è acuto, come in «perché».
+ventitré|ventitrè;ventitre|«Tre» da solo non ha l'accento, i suoi composti sì, e acuto: ventitré, trentatré.
 venga|venghi|Congiuntivo di «venire»: che lui venga. Anche nel Lei: «venga pure».
 """
 # Si puo' scrivere in due modi
@@ -99,8 +146,45 @@ familiare|famigliare|Vanno bene tutti e due; «familiare» è il più usato.
 lo pneumatico|il pneumatico|La forma consigliata è «lo pneumatico, gli pneumatici»; «il pneumatico» è molto usato nel parlato.
 devo|debbo|Vanno bene tutti e due; «devo» è il più usato.
 visto|veduto|Vanno bene tutti e due; «visto» è il più usato.
+pressappoco|press'a poco|Vanno bene tutti e due; unito è il più usato.
+tè|thè|La forma consigliata è «tè». «Thè» si trova, «the» è inglese.
+buonasera|buona sera|Vanno bene tutti e due; unito è il più usato. Lo stesso per «buongiorno» e «buonanotte».
+buongiorno|buon giorno|Vanno bene tutti e due; unito è il più usato.
+buonanotte|buona notte|Vanno bene tutti e due; unito è il più usato.
+mezz'ora|mezzora|Vanno bene tutti e due; con l'apostrofo è il più usato.
+tutt'al più|tuttalpiù|Vanno bene tutti e due.
+sennò|se no|Vanno bene tutti e due, quando vuol dire altrimenti.
+oltretutto|oltre tutto|Vanno bene tutti e due; unito è il più usato.
 perso|perduto|Vanno bene tutti e due; «perso» è il più usato.
 """
+# Giuste tutte e due, ma dicono cose diverse
+_DIPENDE = tuple((frozenset(r.split("|")[0].split(";")), r.split("|")[1]) for r in """
+lì;li|**Lì** con l'accento è il posto: «è lì». **Li** senza è il pronome: «li ho visti».
+là;la|**Là** con l'accento è il posto: «vai là». **La** senza è l'articolo o il pronome: «la casa», «la vedo».
+dà;da;da'|**Dà** con l'accento è il verbo dare: «lui dà». **Da** senza è la preposizione: «vengo da Roma». **Da'** è l'ordine: «da' una mano».
+sì;si|**Sì** con l'accento è il contrario di no. **Si** senza è il pronome: «si lava», «si dice».
+né;ne;nè|**Né** con l'accento acuto nega: «né io né te». **Ne** senza è il pronome: «ne voglio due».
+sé;se;sè|**Sé** con l'accento acuto è la persona: «pensa a sé». **Se** senza introduce un'ipotesi: «se piove».
+è;e|**È** con l'accento è il verbo essere: «è tardi». **E** senza unisce: «pane e olio».
+ho;o|**Ho** con la «h» è il verbo avere: «ho fame». **O** senza vuol dire oppure.
+hai;ai|**Hai** con la «h» è il verbo avere: «hai ragione». **Ai** senza è la preposizione: «ai bambini».
+ha;a|**Ha** con la «h» è il verbo avere: «ha sonno». **A** senza è la preposizione: «a casa».
+hanno;anno|**Hanno** con la «h» è il verbo avere: «hanno fame». **Anno** senza sono i dodici mesi.
+dì;di;di'|**Dì** con l'accento è il giorno: «due volte al dì». **Di** senza è la preposizione. **Di'** è l'ordine: «di' la verità».
+tè;te|**Tè** con l'accento è la bevanda. **Te** senza è il pronome: «penso a te».
+gli ho detto;le ho detto|**Gli** ho detto: a lui. **Le** ho detto: a lei. Per «a loro» oggi si usa «gli».
+gli;le|Come pronome, **gli** vuol dire a lui e **le** a lei. Per «a loro» oggi si usa «gli».
+avrei;avessi;se avrei;se avessi;io avrei;io avessi|Dopo «se» ci vuole **avessi**; **avrei** va nell'altra metà: «se avessi tempo, avrei già finito».
+sarei;fossi;se sarei;se fossi;io sarei;io fossi|Dopo «se» ci vuole **fossi**; **sarei** va nell'altra metà: «se fossi in te, sarei più prudente».
+potrei;potessi;se potrei;se potessi|Dopo «se» ci vuole **potessi**; **potrei** va nell'altra metà: «se potessi, verrei».
+avallo;avvallo|**Avallo** è la garanzia, l'approvazione. **Avvallo** viene da avvallare, cioè abbassarsi come una valle.
+""".strip().split("\n"))
+_FEMMINILI = dict(x.split(":") for x in """attore:attrice;dottore:dottoressa;professore:professoressa;studente:studentessa;poeta:poetessa;scrittore:scrittrice;pittore:pittrice;direttore:direttrice;imperatore:imperatrice;lettore:lettrice;autore:autrice;infermiere:infermiera;cameriere:cameriera;parrucchiere:parrucchiera;
+cuoco:cuoca;maestro:maestra;sindaco:sindaca;ministro:ministra;architetto:architetta;ingegnere:ingegnera;avvocato:avvocata;medico:medica;chirurgo:chirurga;notaio:notaia;impiegato:impiegata;operaio:operaia;principe:principessa;duca:duchessa;conte:contessa;barone:baronessa;re:regina;eroe:eroina;dio:dea;gallo:gallina;leone:leonessa;
+elefante:elefantessa;cane:cagna;bue:mucca;toro:mucca;montone:pecora;marito:moglie;padre:madre;fratello:sorella;genero:nuora;maschio:femmina;uomo:donna;celibe:nubile;mago:maga;strega:strega;ladro:ladra;amico:amica;nonno:nonna;zio:zia;nipote:nipote;cantante:cantante;insegnante:insegnante;presidente:presidente;giudice:giudice;artista:artista;
+dentista:dentista;giornalista:giornalista;farmacista:farmacista;regista:regista;atleta:atleta;collega:collega;paziente:paziente;cliente:cliente;vigile:vigile;preside:preside;custode:custode;abate:badessa;stregone:strega;campione:campionessa;vincitore:vincitrice;inventore:inventrice;nuotatore:nuotatrice;lavoratore:lavoratrice;senatore:senatrice""".replace("\n", "").split(";"))
+_NOTE_FEMMINILI = {"avvocato": "Si usa anche «avvocatessa», e molte preferiscono «avvocato».", "medico": "Molte preferiscono «medico»: «la dottoressa è un bravo medico».", "ingegnere": "Molte preferiscono «ingegnere».", "architetto": "Molte preferiscono «architetto».", "presidente": "Cambia l'articolo: «la presidente».", "notaio": "Molte preferiscono «notaio».",
+                   "sindaco": "Si trova ancora «il sindaco» anche per una donna.", "ministro": "Si trova ancora «il ministro» anche per una donna.", "poeta": "Oggi si usa anche «la poeta».", "chirurgo": "Molte preferiscono «chirurgo».", "toro": "Si dice anche «vacca».", "bue": "Si dice anche «vacca»."}
 _DOMANDE = {
     r"(?:si (?:può dire|dice)|è giusto|è corretto)(?: dire)? a me mi(?: piace)?": "Nel parlato si usa, e non è un errore grave. In un testo scritto o a scuola è meglio **«a me piace»** oppure **«mi piace»**: «a me» e «mi» dicono la stessa cosa.",
     r"(?:si (?:può dire|dice)|è giusto|è corretto)(?: dire)? ma però": "Sì, si può dire: lo dicono anche i dizionari. In un testo scritto però è più pulito usarne **uno solo**, «ma» oppure «però».",
@@ -115,7 +199,7 @@ problema problemi;tema temi;poeta poeti;programma programmi;sistema sistemi;pian
 capostazione capistazione;capoluogo capoluoghi;cassaforte casseforti;pomodoro pomodori;francobollo francobolli;arcobaleno arcobaleni;ferrovia ferrovie;altoparlante altoparlanti;portafoglio portafogli;asciugamano asciugamani;passaporto passaporti;pianoforte pianoforti;capolavoro capolavori;terracotta terrecotte;caposquadra capisquadra;palcoscenico palcoscenici;apribottiglie apribottiglie;portachiavi portachiavi
 """
 _NOTE_PLURALI = {"braccio": "«I bracci» sono quelli di una gru o di una croce.", "dito": "«I diti» si dice solo col nome del dito: «i diti mignoli».", "osso": "«Gli ossi» sono quelli degli animali, per il brodo o per il cane.", "muro": "«Le mura» sono quelle di una città o di una casa.", "ginocchio": "Si può dire anche «i ginocchi».", "lenzuolo": "«Le lenzuola» sono il paio del letto; presi uno per uno, «i lenzuoli».",
-                 "labbro": "«I labbri» sono quelli di una ferita.", "ciglio": "«I cigli» sono quelli della strada.", "sopracciglio": "Si può dire anche «i sopraccigli».", "euro": "Non cambia: un euro, due euro.", "chirurgo": "Si trova anche «chirurgi», ormai raro.", "stomaco": "Si può dire anche «stomachi».",
+                 "labbro": "«I labbri» sono quelli di una ferita.", "ciglio": "«I cigli» sono quelli della strada.", "sopracciglio": "Si può dire anche «i sopraccigli».", "euro": "Un euro, due euro.", "chirurgo": "Si trova anche «chirurgi», ormai raro.", "stomaco": "Si può dire anche «stomachi».",
                  "provincia": "Si trova anche «provincie», ormai antico.", "membro": "«Le membra» sono le parti del corpo.", "riso": "«Le risa» sono le risate; il riso da mangiare fa «i risi».", "manico": "Si può dire anche «manichi».", "dio": "Con l'articolo si dice «gli dèi».", "pomodoro": "Si trova anche «pomidoro», ormai antico.", "miglio": "«I migli» sono i chicchi del cereale."}
 _PARTICIPI = {"esigere": "esatto", "redigere": "redatto", "dirimere": "non si usa", "cuocere": "cotto", "muovere": "mosso", "scuotere": "scosso", "spegnere": "spento", "cogliere": "colto", "porgere": "porto", "espellere": "espulso", "aprire": "aperto", "offrire": "offerto", "morire": "morto", "nascere": "nato", "vivere": "vissuto", "rimanere": "rimasto", "valere": "valso", "piacere": "piaciuto",
               "cadere": "caduto", "rompere": "rotto", "stringere": "stretto", "dipingere": "dipinto", "correggere": "corretto", "dividere": "diviso", "mettere": "messo", "nascondere": "nascosto", "risolvere": "risolto", "assumere": "assunto", "bere": "bevuto", "succedere": "successo", "concedere": "concesso", "scendere": "sceso", "spendere": "speso", "vincere": "vinto", "togliere": "tolto",
@@ -176,6 +260,38 @@ def _dubbio(t: str) -> str:
     return ""
 
 
+def _diversi(t: str) -> str:
+    """«Lì o li», «differenza tra e ed è», «sì con l'accento quando»."""
+    if m := re.fullmatch(r"(?i)(?:(?:che|qual è la) )?differenza (?:c'è )?(?:tra|fra) [«\"“]?(.{1,20}?)[»\"”]? (?:e|ed) [«\"“]?(.{1,20})", t):
+        pezzi = [_piatto(m[1]), _piatto(m[2])]
+    elif m := re.fullmatch(r"(?i)(?:quando (?:si (?:scrive|usa|mette) )?)?[«\"“]?(\S{1,6}?)[»\"”]? (?:con|vuole) (?:o senza )?(?:l'|la )?(?:accento|h|acca|apostrofo)(?: quando(?: si (?:usa|scrive|mette))?)?", t):
+        pezzi = [_piatto(m[1])]
+    else:
+        chiede = _SCRIVE.match(t)
+        pezzi = [_piatto(x) for x in re.split(r"(?i) (?:o|oppure) ", _CODA.sub("", t[chiede.end():] if chiede else t).strip()) if x.strip()]
+        if len(pezzi) == 3 and "o" in t.lower().split() and re.fullmatch(r"(?i)ho o o", t):
+            pezzi = ["ho", "o"]
+        if re.fullmatch(r"(?i)ho o o", t):
+            pezzi = ["ho", "o"]
+        pezzi = [re.sub(r" a (?:lui|lei|maria|luca|mia madre|mio padre)\Z", "", p) for p in pezzi]
+        if len(pezzi) != 2:
+            return ""
+    if len(set(pezzi)) != len(pezzi):
+        return ""
+    for forme, detto in _DIPENDE:
+        if all(p in forme for p in pezzi):
+            return detto if len(pezzi) > 1 or len(pezzi[0]) <= 5 else ""
+    return ""
+
+
+def _femminile(t: str) -> str:
+    m = re.fullmatch(r"(?i)(?:(?:qual è|quale è|come si (?:fa|dice|scrive)|dimmi) )?(?:il )?femminile (?:di|della parola|del nome) [«\"“]?([a-zà-ÿ]{2,15})[»\"”]?", t)
+    if not m or (p := m[1].lower()) not in _FEMMINILI or _FEMMINILI[p] == p == "strega":
+        return ""
+    f = _FEMMINILI[p]
+    return (f"**{f.capitalize()}**." if f != p else f"Non cambia: **la {p}**." if p not in ("artista", "atleta", "insegnante") else f"Non cambia: **un'{p}**.") + (f" {_NOTE_FEMMINILI[p]}" if p in _NOTE_FEMMINILI and p != "presidente" else "")
+
+
 def _plurale(t: str) -> str:
     m = re.fullmatch(r"(?i)(?:(?:qual è|quale è|come si (?:fa|dice|scrive)|dimmi) )?(?:il )?plurale (?:di|della parola|del nome|di una) [«\"“]?([a-zà-ÿ]{2,20})[»\"”]?", t)
     if not m or (p := m[1].lower()) not in _PLUR:
@@ -225,4 +341,4 @@ def risposta(testo) -> str:
     for cerca, detto in _DOMANDE.items():
         if re.fullmatch(f"(?i)(?:{cerca})", t):
             return detto
-    return _plurale(t) or _participio(t) or _lingue(t) or _dubbio(t)
+    return _plurale(t) or _femminile(t) or _participio(t) or _lingue(t) or _dubbio(t) or _diversi(t)

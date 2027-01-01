@@ -35,6 +35,12 @@ confuse = [(f, v[0]) for f, v in D._UNA.items() if f != v[0] and f in giuste]
 chk("nessuna forma giusta data per sbagliata", not confuse, confuse)
 chk("ogni lingua ha tutto", all(len(x["numeri"].split()) == 20 and all(len(x[k].split()) == len(D._ITALIANE[k]) for k in D._ITALIANE) for x in D._LINGUE.values()))
 chk("100 numeri inglesi tutti diversi", len({D._in_inglese(n) for n in range(1, 101)}) == 100 and D._in_inglese(42) == "forty-two" and D._in_inglese(80) == "eighty")
+for q, dentro in (("lì o li", "**Lì** con l'accento"), ("differenza tra e ed è?", "**È** con l'accento"), ("che differenza c'è tra da e dà", "**Dà**"), ("sì con l'accento quando si usa", "**Sì**"), ("anno o hanno", "**Hanno**"), ("si dice se avrei o se avessi", "**avessi**"), ("si scrive po o pò", "**un po'**"), ("ce n'è o c'è ne", "**ce n'è**"),
+                  ("fa o fà", "**fa**"), ("efficienza o efficenza", "**efficienza**"), ("femminile di attore", "**Attrice**"), ("qual è il femminile di presidente?", "la presidente"), ("femminile di artista", "un'artista"), ("plurale di euro", "Non cambia: **euro**. Un euro, due euro."), ("press'a poco o pressappoco", "Vanno bene")):
+    chk(q, dentro in D.risposta(q), D.risposta(q))
+for q in ("li o la", "differenza tra iva e ires", "differenza tra me e te", "e o o", "sì", "è", "da o di", "gli", "femminile di sedia", "femminile", "se avessi tempo", "dì", "ha con la febbre", "pizza con l'acciuga", "la differenza tra noi e loro"):
+    chk(f"tace: {q}", not D.risposta(q), D.risposta(q))
+chk("nessuna forma giusta fra le sbagliate di un'altra", not [f for r in D._DUBBI.strip().split("\n") for f in r.split("|")[1].split(";") if f in {x.split("|")[0] for x in D._DUBBI.strip().split("\n")} and f != "do"], [f for r in D._DUBBI.strip().split("\n") for f in r.split("|")[1].split(";") if f in {x.split("|")[0] for x in D._DUBBI.strip().split("\n")}])
 t0 = time.perf_counter()
 for brutto in ("come si scrive " * 8, "o " * 65, "numeri " * 18, "qual è " * 18, "," * 130):
     D.risposta(brutto)
