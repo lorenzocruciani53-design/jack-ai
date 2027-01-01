@@ -260,7 +260,8 @@ FATTI = {"righe": [{"chi": "ines", "pagato": 500, "quota": 218.96666, "deve": -2
 TT = {"Spese": [{"Che cosa": "Voli", "Chi ha pagato": "Ines", "Quanto": 480}, {"Che cosa": "Taxi", "Chi ha pagato": "Ugo", "Quanto": 46.5}]}
 gia = [json.loads(x) for x in conti_a_programma.pronte(FATTI, TT, "Documenti/viaggio.xlsx", CHIESTO)]
 ver(gia and gia[0]["che"] == "foglio" and gia[0]["foglio"] == "Conti" and gia[0]["righe"][1] == {"Nome": "Ugo", "Pagato": 46.5, "Quota": 218.97, "Deve": 172.47}, "coi conti gia' fatti, la chiamata e' pronta", gia)
-ver(conti_a_programma.pronte(FATTI, TT, "Documenti/viaggio.xlsx", "In viaggio.xlsx metti in un foglio nuovo quanto deve ognuno") == [], "senza il nome non se lo inventa, e non tocca l'altro foglio")
+senza = [json.loads(x) for x in conti_a_programma.pronte(FATTI, TT, "Documenti/viaggio.xlsx", "In viaggio.xlsx metti in un foglio nuovo quanto deve ognuno")]
+ver(len(senza) == 1 and senza[0]["che"] == "foglio" and senza[0]["foglio"] == "Conti", "senza il nome il foglio nuovo si chiama «Conti», e l'altro non si tocca", senza)
 
 # ------------------------------------------------------------------ i numeri detti nella risposta
 in_fila = {"che": "foglio", "foglio": "Conti", "righe": [["Nome", "Mi deve"], ["Ines", 12.5], ["Ugo", 172.47]]}

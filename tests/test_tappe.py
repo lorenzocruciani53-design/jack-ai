@@ -225,6 +225,11 @@ fatture()
 r = jack(RICHIESTA, [SPOSTA, COMPRIMI], "Ho spostato 3 fatture nella cartella «Fatture» e l'ho compressa in «Fatture.zip».", "La cartella è già compressa in «Fatture.zip» sul desktop.", [CREA], FATTO[2])
 ver(r["reply"].count("✓") == 3 and "già compressa" in r["reply"] and "tappe" not in r, "se si e' portato avanti, la tappa dopo e' gia' fatta e non si rifa'", (r["reply"], len(LETTI)))
 ver(any("già compressa" in c and "comprimi" in c for c in CONTROLLI), "ma prima si guarda nei fatti se e' vero", CONTROLLI)
+fatture()   # «L'ho tolta dal curriculum», e non aveva toccato niente: chi rilegge lo diceva, e si andava avanti lo stesso (1/1/2027)
+r = jack(RICHIESTA, [SPOSTA], FATTO[0], "L'ho messa in uno zip: adesso è tutto insieme sul desktop.", [COMPRIMI], FATTO[1], [CREA], FATTO[2])
+ver((S / "Fatture.zip").exists() and r["reply"] == "\n".join(f"✓ {x}" for x in FATTO), "una tappa detta e non fatta si fa davvero", r["reply"])
+ver([bool(controllo_finale.detto_e_non_fatto({"tappa_non_fatta": "manca"}, x)) for x in ("L'ho tolta dal curriculum.", "Ho già aggiornato il telefono.", "Ho letto il curriculum: la baby sitter è l'ultima.", "Non ho trovato doppioni da buttare.", "Non sono riuscito a toglierla.")] == [True, True, False, False, False],
+    "solo quando dice di averlo fatto")
 
 # ------------------------------------------------------------------ si ferma a meta'
 fatture()

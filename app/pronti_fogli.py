@@ -164,7 +164,7 @@ def dentro(chiesto) -> bool:
 
 _LINGUETTA = r"(?:fogli[oa]|linguett[ae]|sched[ae]|pagin[ae]|tab|(?:work)?sheet|tabellenblatt|blatt|feuille|hoja|folha|aba)"
 _FOGLIO_NUOVO = re.compile(rf"\b(?:nuov[oa]|altr[oa]|new|another|neu(?:es|en)?|nouvelle|otra|nueva|nova|outra)\s{{1,3}}{_LINGUETTA}\b|\b{_LINGUETTA}\s{{1,3}}(?:excel\s)?(?:nuov[oa]|in\s(?:pi[uù]|fondo)|a\sparte|chiamat[oa]|che\ssi\schiam\w+|nouvelle|nueva|nova)\b|"
-                           rf"\b(?:aggiung\w+|cre[ai]\w*|fa(?:i|mmi|cci|re)?|add|create|make|insert)\s{{1,3}}(?:ci\s|mi\s)?(?:un[oa']?|a)\s{{1,3}}{_LINGUETTA}\b", _I)
+                           rf"\b(?:aggiung\w+|cre[ai]\w*|fa(?:i|mmi|cci|re)?|add|create|make|insert)\s{{1,3}}(?:ci\s|mi\s)?(?:(?:anche|pure|l[iìà]|qui|dentro|l[iì] dentro|in fondo)\s{{1,3}}){{0,3}}(?:un[oa']?|a)\s{{1,3}}{_LINGUETTA}\b", _I)
 # «C'e' un altro foglio con le uscite», «nel foglio nuovo che ho fatto ieri»: c'e' gia' (ricontrollo dell'1/1/2027: ne nasceva un terzo, e la riga finiva li')
 _C_E_GIA_PRIMA = re.compile(r"(?:\bc['’]\s?(?:è|e['’]?)|\bho|\bha|\bhai|\besiste|\bsta|\btrovi|\bthere(?:['’]s| is))\s(?:gi[aà]\s|anche\s|pure\s)?(?:un[ao]?['’]?\s?)?\Z|\b(?:nell|all|dall|sull|dell|quell|l)['’]\s?\Z", _I)
 _C_E_GIA_DOPO = re.compile(r"\s(?:excel\s)?(?:che|dove|with)\s(?:ho|hai|abbiamo|ha|avevo|c['’]|ci\s|esiste|sta\b|mi\shai|I\s)", _I)

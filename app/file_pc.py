@@ -631,9 +631,11 @@ def cerca(a: dict) -> dict:
         tutte = dentro[0]["voto"] >= 0.99
         a_pezzi = [v for v in dentro if v["voto"] < 0.99] if tutte else []
         dentro = dentro[:len(dentro) - len(a_pezzi)]
+        sigle = [w for w in filtro.split() if _e_una_sigla(w)] if tutte and len(filtro.split()) > 1 else []
+        sigle = [w for w in sigle if not any(piatto(w) in piatto(v["riga"] or "") for v in a_pezzi)]   # «attestato haccp»: chi ha solo «attestato» non e' quello (1/1/2027)
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
-                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:" if not _e_una_sigla(filtro) or any(v.get("cioe") for v in a_pezzi) else f"In questi «{filtro}» NON c'e' scritto: hanno solo altre parole che ha detto l'utente (se cerca proprio «{filtro}», il file e' quello di sopra):", *map(uno, a_pezzi)] if a_pezzi else []),
+                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:" if not sigle and (not _e_una_sigla(filtro) or any(v.get("cioe") for v in a_pezzi)) else f"In questi «{sigle[0] if sigle else filtro}» NON c'e' scritto: hanno solo altre parole che ha detto l'utente (se cerca proprio «{sigle[0] if sigle else filtro}», il file e' quello di sopra):", *map(uno, a_pezzi)] if a_pezzi else []),
                           "Se la risposta e' gia' in quelle righe, dalla" + (": guarda quale riga parla proprio di quella cosa, non di un'altra" if len(dentro) + len(a_pezzi) > 1 else "") + "; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
             nomi_vicini = [f"- {bella(v['p'])}{'/' if v['d'] else ''}, {_data(v['t'])}" for v in buoni[:4] if vicine and v["voto"] >= 0.75]   # «assicurazione auto.pdf», cercando la polizza della macchina

@@ -336,9 +336,39 @@ def _in_che_foglio(risultati: list[dict], tt: dict[str, list[dict]], piano: str)
     return trovati[0] if len(trovati) == 1 else None
 
 
+_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+
+
+def _nome_suo(chiesto, tt: dict) -> str:
+    """Il foglio nuovo, quando non ha detto come si chiama: «Conti di dicembre», o «Conti»."""
+    mesi = [m for m in _MESI if re.search(rf"\b{m}\b", liscio(str(chiesto or "")[:6000]))]
+    nome = f"Conti di {mesi[0]}" if len(mesi) == 1 else "Conti"
+    gia = {liscio(t).strip() for t in tt}
+    return next((n for n in (nome, f"{nome} 2", f"{nome} 3") if liscio(n).strip() not in gia), "")
+
+
+_PER_OGNUNO = re.compile(r"\b(?:a|per|di|da) (?:ognun\w|ciascun\w|testa)\b|\b(?:per|a|di) ogni (?!capo|articolo|riga|voce|pezzo|giorno|vendita)\w+|\bognun[oa]\b|\b(?:each|every) (?:person|customer|one)\b")
+
+
+def una_per_ognuno(stato: dict, a: dict, chiesto) -> str:
+    """«Un foglio con quanto devo dare a ognuno»: una riga per persona, gia' pronta; l'AI ci metteva una riga per ogni vestito venduto (1/1/2027). "" = va bene, o l'ha gia' sentito."""
+    pronta = stato.get("foglio_per_ognuno")
+    righe = a.get("righe")
+    if not pronta or a.get("che") not in ("foglio", "aggiungi") or not isinstance(righe, list) or stato.get("foglio_per_ognuno_detto") or not _PER_OGNUNO.search(liscio(str(chiesto or "")[:6000])):
+        return ""
+    sue = json.loads(pronta)["righe"]
+    sua = next(iter(sue[0]))
+    nomi = [liscio(str(r[sua])).strip() for r in sue]
+    ci_sono = [n for r in righe if isinstance(r, dict) for v in r.values() if isinstance(v, str) and (n := liscio(v).strip()) in nomi and not _TOTALE.match(n)]
+    if len(ci_sono) == len(set(ci_sono)):   # nessuno due volte
+        return ""
+    stato["foglio_per_ognuno_detto"] = True
+    return f"NON AGGIUNTO: l'utente vuole una riga sola per ognuno, e qui qualcuno c'e' piu' volte ({', '.join(dict.fromkeys(x for x in ci_sono if ci_sono.count(x) > 1))}). Le righe giuste, contate dal programma, sono gia' pronte: pc_foglio con {pronta}. Se invece l'elenco voce per voce l'ha chiesto lui, ripeti la stessa chiamata."
+
+
 def _in_uno_nuovo(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
     """«Mettimelo in un foglio nuovo li' dentro che si chiama Conti»: tutti i risultati in una linguetta nuova."""
-    nome, risultati = pronti_fogli.come_si_chiama(chiesto), c.get("righe") or []
+    nome, risultati = pronti_fogli.come_si_chiama(chiesto) or _nome_suo(chiesto, tt), c.get("righe") or []
     if not nome or not 0 < len(risultati) <= 400 or any(r.get("chi") is None for r in risultati):
         return []
     sua = next((k for righe in tt.values() for k in righe[0] if not re.search(r"pag|dev|vers|^colonna ", liscio(k)) and all(any(_uguali(q[k], r["chi"]) for q in righe) for r in risultati)), "Nome")
@@ -348,6 +378,11 @@ def _in_uno_nuovo(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> lis
     dice = lambda k, x: (round(x, 2) if k in soldi else round(x, 4)) if numero(x) else None if x is None else str(x)[:200]  # noqa: E731
     scritti = {liscio(v).strip(): v.strip() for righe in tt.values() for q in righe[:2000] for v in q.values() if isinstance(v, str)}   # come l'ha scritto lui nel file
     righe = [{sua: r["chi"] if numero(r["chi"]) else scritti.get(liscio(str(r["chi"])).strip()) or _bello(r["chi"]), **{k[:1].upper() + k[1:]: d for k in nomi if (d := dice(k, r.get(k))) is not None}} for r in risultati]
+    if re.search(r"\b(?:total[ei]|somma|in tutto|sum)\b", liscio(str(chiesto or "")[:6000])) and len(risultati) > 1 and not any(_TOTALE.match(liscio(str(r["chi"]))) for r in risultati):   # «e il totale in fondo»: quelli che il programma ha sommato
+        detti = [v for v in (c.get("totali") or {}).values() if numero(v)]
+        somme = {k: round(s, 2) for k in nomi if k in soldi and all(r.get(k) is None or numero(r[k]) for r in risultati) and any(abs((s := sum(r.get(k) or 0 for r in risultati)) - v) < 0.06 for v in detti)}
+        if somme:
+            righe.append({sua: "Totale", **{k[:1].upper() + k[1:]: v for k, v in somme.items()}})
     return [json.dumps({"file": [file], "che": "foglio", "foglio": nome, "righe": righe}, ensure_ascii=False)]
 
 

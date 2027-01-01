@@ -306,4 +306,16 @@ async def gia_fatta(stato: dict, risposta, chiedi) -> bool:
     except Exception as exc:  # noqa: BLE001
         print(f"[controllo finale] saltato: {type(exc).__name__}")
         return False
-    return bool(re.search(r"\{.*\}", str(testo or ""), re.S)) and not manca(testo)
+    stato["tappa_non_fatta"] = manca(testo)
+    return bool(re.search(r"\{.*\}", str(testo or ""), re.S)) and not stato["tappa_non_fatta"]
+
+
+_DICE_FATTO = re.compile(r"(?i)(?<![\w'’])(?:l['’]ho|li ho|le ho|lo ho|la ho|ho|abbiamo|è stat[oa]|e' stat[oa]|sono stat[ei])\s+(?:gi[àa]\s+|anche\s+)?(?!lett|trovat|guardat|controllat|vist|cercat|verificat|capit|provat)\w{2,}(?:t|s)[oaie]\b|\bnon c['’](?:è|e')\s+pi[ùu]\b|^\W*fatto\b")
+
+
+def detto_e_non_fatto(stato: dict, risposta) -> str:
+    """«L'ho tolta dal curriculum: non c'è più la baby sitter», senza aver toccato niente; chi rilegge l'aveva visto, e nessuno gli dava retta (1/1/2027). "" = non e' il caso."""
+    no = stato.pop("tappa_non_fatta", "")
+    if not no or not isinstance(risposta, str) or not _DICE_FATTO.search(risposta) or ammette(risposta) or _NON_SERVIVA.search(risposta):
+        return ""
+    return f"(Controllo automatico di Jack, non dell'utente) In questa tappa non hai usato nessuno strumento, e fra le cose fatte prima non c'e': «{no}». Fallo adesso davvero, con lo strumento giusto. Se invece non si puo' fare, di' in una frase perche'."

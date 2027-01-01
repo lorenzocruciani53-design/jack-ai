@@ -367,16 +367,21 @@ def punti(testo_piatto: str, come: list[tuple]) -> list[float]:
 
 def _riga(t: str, parole: list[str], sue: list[str] = (), come: list[tuple] | None = None, come_sue: list[tuple] | None = None) -> str:
     """Le una o due righe del testo che parlano di piu' di quelle parole, e fra quelle le piu' vicine a come l'ha detto l'utente."""
-    voti, come, come_sue = [], come or ricerche(parole), (come_sue or ricerche(sue)) if sue else []
+    voti, come, come_sue, ce = [], come or ricerche(parole), (come_sue or ricerche(sue)) if sue else [], {}
     for n, r in enumerate(t.splitlines()):
         r = " ".join(r.split())
         if not r:
             continue
         p = piatto(r)
-        quante, vicino = sum(punti(p, come)), sum(punti(p[:600], come_sue)) if come_sue and len(voti) < 400 else 0
+        quante, vicino = sum(suoi := punti(p, come)), sum(punti(p[:600], come_sue)) if come_sue and len(voti) < 400 else 0
         if quante or vicino >= 2 * VICINA:   # senza nemmeno una delle parole cercate, ma con due di quelle dell'utente
             voti.append((-quante, -vicino, n, r))
-    scelte = sorted(((q, n, r) for q, _s, n, r in sorted(voti)[:2]), key=lambda v: v[1])
+            ce[n] = suoi
+    voti.sort()
+    if len(voti) > 2:   # la seconda riga e' quella con le parole che nella prima non ci sono: «ATTESTATO» l'hanno tutti, «HACCP» uno solo, e non si vedeva (1/1/2027: l'AI ha aperto quello sbagliato)
+        prima = ce[voti[0][2]]
+        voti[1:] = sorted(voti[1:], key=lambda v: (-sum(max(0.0, x - y) for x, y in zip(ce[v[2]], prima, strict=True)), v))
+    scelte = sorted(((q, n, r) for q, _s, n, r in voti[:2]), key=lambda v: v[1])
     if len(scelte) == 2 and -scelte[0][0] != -scelte[1][0] and max(-v[0] for v in scelte) == len(parole):
         scelte = [max(scelte, key=lambda v: -v[0])]   # una sola le ha tutte: basta quella
     corte = []

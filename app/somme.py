@@ -14,7 +14,7 @@ import itertools
 import re
 from collections import Counter
 
-from . import conta_righe, conti_giusti, date_campo, quale_media, venduti_a_prezzo
+from . import conta_righe, conti_giusti, date_campo, quale_media, stesso_nome, venduti_a_prezzo
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -279,7 +279,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
         elif colonna := _numeri(nome, celle, inglese, excel):
             somme.append(colonna)
         elif not all(_cifra(c) for c in piene):
-            voci.append((nome, celle))
+            voci.append((nome, stesso_nome.in_colonna(celle)))
     somme = [c for c in somme if not _MAI_SOMMATE.match(c.nome.strip())]
     quanti = next((c for c in somme if _QUANTITA.fullmatch(c.nome.strip()) and not c.ore), None)
     prezzo = next((c for c in somme if _PREZZO.fullmatch(c.nome.strip()) and not c.ore), None)

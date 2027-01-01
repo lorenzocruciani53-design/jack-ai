@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import allergia, codici_in_comune, con_calma, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -5050,7 +5050,7 @@ async def _chiudi_tappa(stato: dict, msg: dict, usa_tools: bool = True) -> bool:
     if testo and usa_tools and not quaderno.passi and not a_vuoto:
         gia = await controllo_finale.gia_fatta(stato, testo, lambda m: _una_riga(m, _solo_riservate(stato), controllo_finale.TEMPO, controllo_finale.GETTONI))
         spinte = stato.get("tappa_a_vuoto", 0)
-        if not gia and (nota := _tappa_a_vuoto(stato, testo, spinte > 0)):
+        if not gia and (nota := _tappa_a_vuoto(stato, testo, spinte > 0) or controllo_finale.detto_e_non_fatto(stato, testo)):
             if spinte < 2:
                 stato["tappa_a_vuoto"] = spinte + 1
                 _cervello_grande(stato)
@@ -5257,6 +5257,13 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), di_conseguenza.nota_dopo(fai[1])
             continue
+        if stato.get("luogo_pc") and con_calma.serve(stato, msg.get("content")):   # «quale sera lo metto fuori?»: un documento pieno di regole, e aveva risposto d'istinto (1/1/2027)
+            _passo(stato, "Ricontrollo tutto")
+            ragionata = await con_calma.ripensaci(stato, msg["content"], oggi_per_jack(), lambda m: _una_riga(m, _solo_riservate(stato), con_calma.TEMPO, con_calma.GETTONI, campo=scelta_ai.RILEGGE, pensa=con_calma.PENSA))
+            if ragionata != msg["content"]:
+                msg["content"] = ragionata
+                _evento("reset")
+                _evento("testo", ragionata)
         if domanda := quale_dei_due.mai_fatta(stato, msg.get("content"), tappe.attive(stato)):   # «chiedigli quale Conti», e ha risposto senza chiederlo
             msg = {"role": "assistant", "content": domanda}
             if not tappe.attive(stato):
@@ -5956,6 +5963,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
         argomenti, riempite = vuoto_ma_c_era.nel_foglio(stato, argomenti)   # il telefono che nell'altro elenco c'era (1/1/2027)
+        if no := conti_a_programma.una_per_ognuno(stato, argomenti, estranei.intera(stato)):
+            return no
         argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi", "confronta") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
@@ -6102,7 +6111,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, conti_dalla_richiesta.rimasta(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6234,18 +6243,20 @@ async def _detto_e_non_scritto(stato: dict, risposta) -> tuple[str, dict] | None
 
 
 async def _stesso_word(stato: dict, pc: dict | None, quale: str, righe: list[str]) -> bytes | None:
-    """Il testo intero di un Word letto poco fa, con qualche riga cambiata: le righe nuove dentro allo stesso documento. None = non e' quello, o non si riesce."""
+    """Il testo intero di un Word letto poco fa, con qualche riga cambiata: le righe nuove dentro allo stesso documento. None = non e' quello, o non si riesce. In stato["nota_word"]: la scritta in cima che non si e' ripresa, perche' era di un altro."""
     tipo = "." + str(quale).rsplit(".", 1)[-1].lower()
     if pc is None or tipo not in stesso_documento.TIPI or len(righe) < 3:
         return None
     corto = lambda p: quale_riga.liscio(originale_resta.solo(p))  # noqa: E731
     letti = {d: t for d, t in (stato.get("documenti_letti") or {}).items() if str(d).lower().endswith(tipo)}
     for dove, testo in sorted(letti.items(), key=lambda x: corto(x[0]) != corto(quale))[:4]:
-        if not stesso_documento.somiglia(stesso_documento.pulite(testo), righe):
+        if not stesso_documento.somiglia(prima := stesso_documento.pulite(testo), righe):
             continue
         dati, nome, _dove = await _il_file_intero(stato, pc, dove)
-        if dati and (fatto := await argini.in_corsia("documenti", stesso_documento.rifatto, dati, nome, righe)):
-            return fatto
+        chiesto, lo_stesso = estranei.intera(stato), corto(dove) == corto(quale) or originale_resta.vuole(estranei.intera(stato))
+        if dati and (fatto := await argini.in_corsia("documenti", stesso_documento.riscritto, dati, nome, prima, righe, chiesto, lo_stesso)):
+            stato["nota_word"] = fatto[1]
+            return fatto[0]
     return None
 
 
@@ -6395,7 +6406,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if not pronto and articoli_in_fila.sua(stato, azione, a):   # lo statuto senza l'articolo 5, gia' rinumerato (1/1/2027)
         return await _senza_l_articolo(stato, pc, a)
-    if not pronto and (no := articoli_in_fila.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
+    if not pronto and (no := allergia.fermo(stato, azione, a, estranei.intera(stato)) or articoli_in_fila.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
         return no
     if not pronto and (di_prima := originale_resta.cambia(stato, azione, a, estranei.intera(stato))):   # «quello di adesso mi serve cosi' com'e'»: si lavora su una copia (1/1/2027)
         a, detto_li, no = await _nella_versione_nuova(stato, pc, azione, a, di_prima)
@@ -6519,20 +6530,21 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["file"] = [li]
         if azione == "scrivi" and "dati" not in a and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), [{"righe": tabelle_scritte.dal_testo(a.get("testo"))}], stato["fogli_visti"])):
             return pronti_fogli.E_IL_SUO + await _esegui_file(stato, pronti_fogli.NOME, {**suo, "azione": "foglio"})   # la tabella intera scritta come testo dentro a un .xlsx
-        if azione == "scrivi" and not any(str(a.get(k)).lower() in ("true", "si", "sì", "1") for k in ("in_fondo", "in_cima")) and not str(a.get("cerca") or "").strip() and not lavoro_pc.da_aggiungere(chiesto):   # «cerca»: una riga sotto a quella, nel file che c'e'
+        if azione == "scrivi" and not any(str(a.get(k)).lower() in ("true", "si", "sì", "1") for k in ("in_fondo", "in_cima")) and not str(a.get("cerca") or "").strip() and (not lavoro_pc.da_aggiungere(chiesto) or stesso_documento.c_e_tutto(stato, a)):   # «cerca»: una riga sotto a quella, nel file che c'e'
             quale = a["file"] if isinstance(a.get("file"), str) else next((str(x) for x in a.get("file") or []), "")
             if no := nella_cartella.non_e_un_testo(quale, a.get("testo")):
                 return no
             if stesso := await _stesso_word(stato, pc, quale, stesso_documento.pulite(a.get("testo"))):   # il Word di prima con qualche riga cambiata: titoli, grassetti e intestazione restano (1/1/2027)
                 a["dati"] = base64.b64encode(stesso).decode()
                 a.pop("testo")
+                in_piu += stato.pop("nota_word", "")
             elif nella_cartella.si_compone(quale, a.get("testo")):   # un Word o un PDF scritto come testo: il documento vero lo fa l'app, con quelle parole
                 try:
                     _tipo, dati, _che = await asyncio.to_thread(documenti.crea, nella_cartella.formato(quale), "", nella_cartella.sezioni(a.pop("testo")))
                 except ValueError as exc:
                     return f"NON SCRITTO: {exc}"
                 a["dati"] = base64.b64encode(dati).decode()
-        if azione == "scrivi" and "dati" not in a and lavoro_pc.da_aggiungere(chiesto):   # «aggiungi in fondo la riga…»: anche se riscrive tutto, il PC ci mette solo quello che manca
+        if azione == "scrivi" and "dati" not in a and lavoro_pc.da_aggiungere(chiesto) and not stesso_documento.c_e_tutto(stato, a):   # «aggiungi in fondo la riga…»: anche se riscrive tutto, il PC ci mette solo quello che manca
             a["in_fondo"] = True
             a.pop("sostituisci", None)
         if lavoro_pc.di_testa_sua(azione, estranei.chiesto(stato)):   # solo i file nati facendo questo lavoro: quelli dell'utente restano dove sono
@@ -6860,6 +6872,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     originale_resta.copiato(stato, azione, a, esito.get("testo"))
+    esito["testo"] = allergia.tolte(stato, esito.get("testo"))
     if azione == "cambia_testo" and esito.get("ok"):   # «L'otorino mi disse»: non e' il nonno (1/1/2027)
         esito["testo"] = minuscola.nota(stato, a, esito.get("testo"), estranei.intera(stato)) + di_conseguenza.nota(stato, azione, a, estranei.intera(stato))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
@@ -7336,7 +7349,10 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     """Quello che ha chiesto di contare, gia' contato da un programma: le somme per gruppo, i messaggi di una chat, un numero per ogni riga, il file nel formato di un altro (1/1/2027)."""
     if pronti := sottotitoli.nota(stato, estranei.intera(stato), testi):   # i tempi di un .srt (1/1/2027)
         return pronti
+    stessi_codici = await argini.in_corsia("documenti", codici_in_comune.nota, stato, estranei.intera(stato), testi)   # quali stanno in tutti e due gli elenchi (1/1/2027)
+    allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     davanti, basta = await _dal_modello(stato, testi)
+    davanti += allergie
     if basta:
         return davanti
     fuori = davanti + (fatti := per_gruppo.nota(stato, estranei.intera(stato), testi)) + await _conti_dei_messaggi(stato, testi)
@@ -7476,17 +7492,21 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
         return ""
     stato["conti_a_programma"] = doc
     tt, errore, prog = conti_a_programma.tabelle(testo), "", ""
+    due_modi = stesso_nome.nelle_tabelle(tt)   # «Gina Bossi» e «gina bossi» (1/1/2027)
     for _volta in range(2):
         try:
             detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog, conti_a_programma.sopra(testo)), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE, pensa=conti_a_programma.PENSA)
             if not (prog := conti_a_programma.codice(detto)):
                 return ""
             fatti = await argini.in_corsia("documenti", conti_a_programma.fai, prog, tt)
+            fatti["note"] = [*due_modi, *fatti["note"]]
             stato["risultati_a_programma"] = fatti
             if al_posto := conti_a_programma.cambiate(fatti, tt, doc, chiesto):   # «aumentami tutto del 5 per cento»: se non li scrive lei, li scrive l'app
                 stato["gia_chieste"] = [("pc_foglio", json.loads(x)) for x in al_posto]
                 al_posto_suo.promessa(stato, stato["gia_chieste"])
-            return conti_a_programma.nota(fatti, al_posto or conti_a_programma.pronte(fatti, tt, doc, chiesto))
+            pronte = al_posto or conti_a_programma.pronte(fatti, tt, doc, chiesto)
+            stato["foglio_per_ognuno"] = next((x for x in pronte if json.loads(x).get("che") == "foglio"), "")
+            return conti_a_programma.nota(fatti, pronte)
         except programmino.Fermo as exc:
             errore = str(exc)
             print(f"[conti a programma] si e' fermato: {errore[:120]}")
