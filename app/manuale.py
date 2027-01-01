@@ -197,6 +197,11 @@ def parole(testo: str) -> list[str]:
     return [radice(p) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())]
 
 
+def _in_fila(testo: str) -> tuple[tuple[str, str], ...]:
+    """Le parole piene nel loro ordine, ognuna con le sue prime lettere: «foto cancellate» non e' «cancellare foto», «forare» non e' «for»."""
+    return tuple(dict.fromkeys((radice(p), p[:4]) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())))
+
+
 _COMUNI = frozenset(map(radice, _senza_accenti(_COMUNI_SCRITTE).split()))
 _GENERICHE = _COMUNI | frozenset(map(radice, _DI_OGNI_COSA.split()))
 
@@ -305,6 +310,15 @@ class _Indice:
         self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
         self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
         self.titoli = [self._titolo(v["nome"]) for _, v in self.voci]
+        self.capi: tuple[dict[tuple, set[int]], dict[tuple, set[int]]] = ({}, {})   # il titolo prima dei due punti; lo stesso senza l'ultima parola piena
+        for n, (capitolo, v) in enumerate(self.voci):
+            capo = re.split(r"[:(,;]", v["nome"])[0]
+            if v.get("detto") or not (piene := _in_fila(capo)):
+                continue
+            self.capi[0].setdefault(piene, set()).add(n)
+            # «ragù» e' quello alla bolognese; «stipendio» non e' quello in malattia: una parola sola non basta fuori dalla cucina
+            if len(piene) > (1 if capitolo == "cucina" else 2) and not re.search(r"(?i)\b(?:non|senza|niente|dopo)\b", capo):
+                self.capi[1].setdefault(piene[:-1], set()).add(n)
         self.uguali: dict[frozenset, set[int]] = {}   # un modo di chiederla, con almeno due parole → le voci che ce l'hanno scritto
         for n, chiavi in enumerate(self.chiavi):
             for k in chiavi:
@@ -541,6 +555,27 @@ def _la_stessa(domanda: str) -> list[dict]:
     return buone if len(buone) == len(quali) or len(quali) == 1 else []
 
 
+_NIENT_ALTRO = frozenset("il lo la i gli le l un uno una di del della dei delle a al alla in casa come si fa fanno fare fatto fatta fatti fatte ricetta ricette riassunto "
+                         "spiegazione spiegato spiegata semplice breve cos cosa che e sono".split())
+
+
+def _il_titolo(domanda: str) -> list[dict]:
+    """«pesto», «la cellula», «prima guerra mondiale riassunto»: poche parole, e sono proprio il titolo di una scheda sola. Restavano fra le «forse» perche'
+    quelle parole stanno anche altrove (la cipolla del ragu' fa male al cane) (1/1/2027)."""
+    dette = _PAROLA.findall(_senza_accenti(domanda))
+    if not 0 < len(dette) <= 8:
+        return []
+    sue = _in_fila(" ".join(p for p in dette if p not in _NIENT_ALTRO))
+    if not sue or _GENERICHE.issuperset(x[0] for x in sue) or sum(p not in _NIENT_ALTRO for p in dette) > len(sue):   # «quanto», «perche'», «con»: chiede una cosa precisa
+        return []
+    ind, oggi = _carica(), date.today().isoformat()
+    for capi in ind.capi:
+        buone = [n for n in capi.get(sue, ()) if ind.voci[n][1].get("fino", "9999") >= oggi]
+        if buone:
+            return [ind.voci[buone[0]][1]] if len(buone) == 1 and not (buone[0] in ind.vuole and not ind.vuole[buone[0]] & {x[0] for x in sue}) else []
+    return []
+
+
 def _senza_nomi(domanda: str) -> str:
     return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
 
@@ -661,7 +696,7 @@ def _scelte(domanda: str, history: list[dict] | None = None, vocale: bool = Fals
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
-    if stessa := _la_stessa(domanda):
+    if stessa := _la_stessa(domanda) or _il_titolo(domanda):
         return stessa, []
     pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)
