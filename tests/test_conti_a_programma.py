@@ -276,4 +276,11 @@ RIGA[0] = None
 detti = "\n".join(str(m.get("content")) for v in volte for m in v)
 ver(len(fatte) == 2 and "KeyError" in fatte[1][-1]["content"], "il primo non andava: glielo si dice, una volta", [str(f[-1])[:200] for f in fatte])
 ver("- Bassi Nora: Media 6,83" in detti and "- Conti Ivan: Media 5,58" in detti and "- Riva Rita: Media 8,42" in detti, "sotto al foglio letto ci sono i conti fatti", detti[-1500:])
+# un CSV si conta come un foglio (1/1/2027)
+t = C.tabelle('Data;Causale;Importo\n01/12/2026;Spesa Coop;-45,90\n02/12/2026;"Stipendio; dicembre";1.250,00\n')
+ver([r["Importo"] for r in t["dati"]] == [-45.9, 1250.0] and t["dati"][1]["Causale"] == "Stipendio; dicembre", "un CSV col punto e virgola", t)
+ver(C.tabelle("nome,ore,tariffa\nIvo,3,10\nLea,4.5,12\n")["dati"][1] == {"nome": "Lea", "ore": 4.5, "tariffa": 12}, "e con la virgola")
+for testo in ("Ciao, come va\nDomani, se piove, resto\nAllora, a presto\n", "Nota\nuna\ndue", "Cara Ada,\nti scrivo, come promesso, due righe.\nA presto,\nIvo", "a;b\n1;2|3\n4;5"):
+    ver(not C.tabelle(testo), f"non e' un CSV: {testo[:20]!r}", C.tabelle(testo))
+
 fine()

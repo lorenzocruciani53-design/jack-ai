@@ -8,7 +8,10 @@ Provando Jack con un'AI vera, su cinque lavori coi numeri cinque sbagliati: le m
 Se non servono conti, o il programmino non va, non si dice niente e decide l'AI come prima. Sta sul server."""
 from __future__ import annotations
 
+import collections
+import csv
 import datetime
+import io
 import json
 import math
 import re
@@ -109,12 +112,33 @@ def _colonna(nome: str, celle: list[str]) -> list:
     return [_valore(c) for c in celle]
 
 
+def _da_csv(testo: str) -> str:
+    """Un CSV («Data;Causale;Importo»), riscritto come si legge un foglio. "" = non lo e', o una casella non si capisce."""
+    righe = [r for r in testo.split("\n") if r.strip()]
+    if len(righe) < 3 or len(righe) > RIGHE + 50 or any(" | " in r for r in righe):
+        return ""
+    for segno in (";", "\t", ","):
+        if sum(segno in r for r in righe) * 10 < len(righe) * 9:
+            continue
+        try:
+            lette = [[" ".join(c.split()) for c in r] for r in csv.reader(io.StringIO("\n".join(righe)), delimiter=segno) if any(c.strip() for c in r)]
+        except csv.Error:
+            return ""
+        quante = collections.Counter(map(len, lette)).most_common(1)[0][0] if lette else 0
+        # una riga di parole con le virgole in mezzo non e' una tabella: le caselle sono corte, e quasi tutte le righe ne hanno lo stesso numero
+        if quante < (3 if segno == "," else 2) or sum(len(r) == quante for r in lette) * 10 < len(lette) * 9 or any("|" in c for r in lette for c in r) or segno == "," and any(len(c) > 120 for r in lette for c in r):
+            continue
+        return "\n".join(" | ".join(c or "(vuota)" for c in r) for r in lette)
+    return ""
+
+
 def tabelle(testo) -> dict[str, list[dict]]:
     """{foglio: le righe, {colonna: valore}}. La testa e' la prima riga con piu' caselle; quelle dopo senza le ultime caselle si completano. Una tabella troppo lunga non si conta a meta': non si conta."""
     testo, fuori = str(testo or ""), Tabelle()
     if len(testo) > 3_000_000:
         return fuori
     testo = testo.partition("\n\nCONTI GIA' FATTI")[0].partition("\n(Testo scritto da altri")[0]
+    testo = _da_csv(testo) or testo
     pezzi = _CAMBIA.split(testo)
     blocchi = list(zip(pezzi[1::2], pezzi[2::2])) if len(pezzi) > 2 else [("dati", testo)]
     if len(blocchi) > 60:
