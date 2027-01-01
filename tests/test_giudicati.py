@@ -88,4 +88,52 @@ t0 = time.time()
 for brutto in ("le bollette del 2021 in " * 5000, "1 | " * 30_000, "| SI |" * 30_000, "MANCA | x " * 20_000):
     G.serve(brutto), G.letta(brutto, t), G.da_una_lista(brutto)
 ver(time.time() - t0 < 3, "svelto", round(time.time() - t0, 2))
+
+# ---- «le ultime tre buste paga» il primo di gennaio: aspettava quella di dicembre (la risposta vera dell'AI, 1/1/2027)
+VERA = """1 | Bolletta della luce di Marta Riva, ottobre e novembre 2026 | NO | non richiesta dalla banca
+2 | Bozza di compromesso per via delle Rose 18, prezzo da decidere, non firmata | NO | non è il compromesso firmato richiesto
+3 | Busta paga di Marta Riva, agosto 2026 | NO | non è tra le ultime tre buste paga
+4 | Busta paga di Marta Riva, novembre 2026 | SI | una delle ultime tre buste paga
+5 | Busta paga di Marta Riva, ottobre 2026 | SI | una delle ultime tre buste paga
+6 | Busta paga di Marta Riva, settembre 2026 | NO | non è tra le ultime tre buste paga
+7 | Carta d'identità di Marta Riva, scade 02/06/2024 | NO | scaduta
+8 | Busta paga di Elia Sarti, agosto 2026 | NO | non è tra le ultime tre buste paga
+9 | Busta paga di Elia Sarti, settembre 2026 | NO | non è tra le ultime tre buste paga
+10 | Busta paga di Elia Sarti, ottobre 2026 | SI | una delle ultime tre buste paga
+11 | Certificazione Unica 2025 (redditi 2024) di Elia Sarti | NO | non è la CU 2026 richiesta
+12 | Certificazione Unica 2026 (redditi 2025) di Elia Sarti | SI | richiesta dalla banca
+13 | Carta d'identità di Elia Sarti, scade 21/09/2029 | SI | non scaduta, richiesta
+14 | Contratto di affitto di via Lunga 3, Marta Riva ed Elia Sarti | NO | non richiesta
+15 | Certificazione Unica 2025 (redditi 2024) di Marta Riva | NO | non è la CU 2026 richiesta
+16 | Certificazione Unica 2026 (redditi 2025) di Marta Riva | SI | richiesta dalla banca
+17 | Garanzia della lavatrice, comprata 3 aprile 2025 | NO | non richiesta
+18 | Planimetria di via delle Rose 18 | SI | richiesta dalla banca
+19 | Tessera sanitaria di Elia Sarti, scade 08/08/2030 | SI | richiesta dalla banca
+20 | Busta paga di Elia Sarti, novembre 2026 | SI | una delle ultime tre buste paga
+21 | Compromesso firmato di via delle Rose 18, 12 dicembre 2026 | SI | richiesto dalla banca
+22 | Carta d'identità di Marta Riva, scade 14/03/2031 | SI | non scaduta, richiesta
+23 | Tessera sanitaria di Marta Riva, scade 19/01/2029 | SI | richiesta dalla banca
+24 | Visura catastale di garage di via dei Gelsi 4, Bruno Riva | NO | non è la casa di via delle Rose 18
+MANCA | busta paga di dicembre 2026 di Marta Riva | serve come terza delle ultime tre buste paga
+MANCA | busta paga di dicembre 2026 di Elia Sarti | serve come terza delle ultime tre buste paga
+MANCA | visura catastale di via delle Rose 18 | quella presente è di un altro immobile (garage via dei Gelsi 4)"""
+LISTA = "Documenti di tutti e due:\n- le ultime tre buste paga\n- la Certificazione Unica 2026"
+nomi = dict.fromkeys([f"f{i}.pdf" for i in range(1, 25)], "x")
+g = G.le_ultime(G.letta(VERA, nomi), "copiami le carte che vuole la banca", LISTA)
+ver({"f4.pdf", "f5.pdf", "f6.pdf", "f9.pdf", "f10.pdf", "f20.pdf"} <= set(g["si"]) and not {"f3.pdf", "f8.pdf", "f7.pdf", "f24.pdf"} & set(g["si"]) and len(g["si"]) == 14, "tre per ciascuno, le piu' recenti che ci sono", g["si"])
+ver(len(g["manca"]) == 1 and "visura" in g["manca"][0], "e quella di dicembre non manca piu'; la visura si'", g["manca"])
+g = G.le_ultime(G.letta(VERA.replace("agosto 2026 | NO | non è tra le ultime tre buste paga", "agosto 2026 | SI | x"), nomi), LISTA)
+ver(len([n for n in g["si"] if "paga" in g["schede"][n]]) == 6 and "f3.pdf" in g["no"], "una di troppo torna al suo posto", g["si"])
+prima = G.letta(VERA, nomi)
+ver(G.le_ultime(G.letta(VERA, nomi), "copiami le carte che vuole la banca") == prima, "senza «le ultime tre» non conta niente")
+ver(G.le_ultime(G.letta(VERA.replace("settembre 2026 | NO | non è tra le ultime tre buste paga", "settembre 2026 | NO | è strappata a metà"), nomi), LISTA)["si"] == prima["si"], "se il motivo e' un altro, conta quello")
+ver(G.le_ultime(None, LISTA) is None, "senza risposta non c'e' niente da contare")
+st = {}
+G.tieni(st, "Documenti/Carte", G.le_ultime(G.letta(VERA, nomi), LISTA))
+st["giudicati"]["fatti"] = list(st["giudicati"]["si"])
+BUGIA = "Ecco che cosa c'è ora in Mutuo:\n**Della casa:**\n- Compromesso firmato di via delle Rose 18 ✓\n- Planimetria di via delle Rose 18 ✓\n- Visura catastale ✓ (ma è del garage di via dei Gelsi 4 di Bruno Riva)\nMancano: la visura catastale di via delle Rose 18."
+ver("Visura catastale ✓" in (x := G.manca(st, BUGIA)) and "Compromesso" not in x.split("Di' solo")[0], "«visura ✓», ma non l'ha copiata: si corregge", x)
+st["giudicati"].pop("ricordato", None)
+GIUSTA = "In Mutuo ci sono:\n- Compromesso firmato di via delle Rose 18, 12 dicembre 2026\n- Planimetria di via delle Rose 18\n- Carta d'identità di Marta Riva, scade 14/03/2031\n- Certificazione Unica 2026 (redditi 2025) di Marta Riva\n- Buste paga di Marta Riva: settembre, ottobre e novembre 2026\n\nHo lasciato fuori:\n- Visura catastale di garage di via dei Gelsi 4, Bruno Riva\n- Carta d'identità di Marta Riva, scade 02/06/2024\n\nManca la visura catastale di via delle Rose 18."
+ver(G.manca(st, GIUSTA) == "", "la risposta giusta passa", G.manca(st, GIUSTA))
 fine()

@@ -14,7 +14,7 @@ from .quale_riga import liscio
 _DI_ADESSO = r"(?:di (?:adesso|ora|prima|partenza|oggi)|attual\w|vecchi\w|original\w|che (?:c'e|ho|abbiamo)(?: gia| adesso| ora)?)"
 # «L'originale», «il file di adesso»: e' il file. «Quello di adesso» puo' essere un prezzo: conta solo se si parla anche di un file nuovo, di una copia, dell'archivio
 _QUELLO = rf"(?:l'?original(?:e|i)\b|(?:il file|il documento|il word|l'excel|il foglio|la versione|la lettera|il contratto) {_DI_ADESSO}|il vecchio (?:file|documento|word|foglio)|the (?:original|old|current)(?: one| file| version)?)"
-_QUELLO_E_BASTA = rf"(?:quell[oa] {_DI_ADESSO}|quell[oa] vecchi\w|(?:il|la) vecchi[oa](?=[ ]?(?:$|[.,;:!?)]| (?:lasci|tien|ten|non|mi|ci|deve|dev|resta|rest|cosi|conserv|com|lo|la|va)\w*)))"
+_QUELLO_E_BASTA = rf"(?:quell[oa] {_DI_ADESSO}|(?:il|la) mi[oa](?! \w*(?:copia|nuov))|quell[oa] vecchi\w|(?:il|la) vecchi[oa](?=[ ]?(?:$|[.,;:!?)]| (?:lasci|tien|ten|non|mi|ci|deve|dev|resta|rest|cosi|conserv|com|lo|la|va)\w*)))"
 _UN_ALTRO_FILE = re.compile(r"\b(?:(?:file|documento|word|pdf|copia|versione) (?:nuov\w|divers\w|a parte|separat\w)|(?:nuov\w|altr\w|seconda|un') (?:file|documento|copia|versione)|una copia|un'?altr[oa] uguale|(?:in|per l')\s?archivio|altro nome|nome (?:nuovo|diverso)|new (?:file|copy|version)|copy)\b")
 _TOCCA = r"(?:tocc|cambi|modific|rovin|sovrascriv|perd|sostitu|touch|chang)"
 # Il file prima, il verbo dopo: il verbo deve parlare di lui («lascialo», «non toccarlo», «mi serve»). «Il contratto che ho ha la data sbagliata, mettici 3 marzo e lascia tutto il resto» vuole cambiare proprio quello (1/1/2027)

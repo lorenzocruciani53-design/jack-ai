@@ -72,7 +72,7 @@ def domanda(chiesto, oggi: str, testi: dict[str, str], altri: dict[str, str] | N
              "SI = e' uno di quelli che l'utente vuole spostati o copiati. NO = deve restare dov'e'. Se dal testo non si capisce, scrivi ? al posto di SI o NO.\n"
              "- Conta quello che c'e' scritto dentro, non il nome del file: un nome puo' avere la data di quando e' stato scansionato, o dire una cosa sbagliata.\n"
              "- Fai attenzione ai limiti: le date, gli anni compresi o esclusi, le persone, l'indirizzo, e quello che l'utente ha detto di lasciare.\n"
-             "- Se di una cosa ci sono piu' versioni (scaduta e valida, bozza e firmata, di un altro anno) SI solo a quella che serve. Se ne servono un certo numero, le piu' recenti e non di piu'.\n"
+             "- Se di una cosa ci sono piu' versioni (scaduta e valida, bozza e firmata, di un altro anno) SI solo a quella che serve. Se ne servono un certo numero, le piu' recenti e non di piu'. «Le ultime tre» sono le tre piu' recenti fra quelle che CI SONO qui: se il mese appena finito non c'e' ancora, valgono i tre prima.\n"
              "Dopo i file, se l'utente o il documento chiedono delle cose e qui dentro non ci sono (o ci sono solo scadute, o di un'altra persona o casa), una riga per ognuna:\nMANCA | che cosa, e di chi | perche'"}]
 
 
@@ -101,6 +101,48 @@ def letta(risposta, testi: dict[str, str]) -> dict | None:
     if len(schede) != len(nomi):
         return None
     return {"si": si, "no": no, "boh": boh, "schede": schede, "manca": manca[:12]}
+
+
+_ULTIME = re.compile(r"\b(?:ultim[ei]|piu' recenti|last|latest) (due|tre|quattro|cinque|sei|dodici|two|three|four|six|\d{1,2}) ([a-z]{4,})")
+_QUANTE = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "dodici": 12, "two": 2, "three": 3, "four": 4, "six": 6}
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+_QUANDO = re.compile(r"(?:\b(\d{1,2}) )?\b(" + "|".join(_MESI) + r") (20\d\d)\b|\b(\d{1,2})/(\d{1,2})/(20\d\d)\b|\b(20\d\d)[-/](\d{1,2})\b")
+
+
+def _di_quando(che: str) -> tuple[int, int, int] | None:
+    trovate = [(int(m[3]), _MESI.index(m[2]) + 1, int(m[1] or 0)) if m[2] else (int(m[6]), int(m[5]), int(m[4])) if m[6] else (int(m[7]), int(m[8]), 0) for m in _QUANDO.finditer(_piano(che))]
+    return trovate[0] if len(trovate) == 1 else None
+
+
+def le_ultime(esito: dict | None, *testi) -> dict | None:
+    """«Le ultime tre buste paga», il primo di gennaio: l'AI aspettava quella di dicembre, e ne lasciava fuori una per ciascuno (1/1/2027). Quali sono le piu' recenti fra quelle che ci sono lo conta il programma, persona per persona."""
+    if not esito:
+        return esito
+    for m in _ULTIME.finditer(_piano(" ".join(str(t or "")[:6000] for t in testi))):
+        quante, che = _QUANTE.get(m[1]) or int(m[1]), m[2][:4]
+        gruppi: dict[str, list[str]] = {}
+        for n, scheda in esito["schede"].items():
+            di_che = _piano(scheda.split(": ")[0])
+            if re.search(rf"\b{che}", di_che) and n not in esito["boh"]:
+                gruppi.setdefault(" ".join(re.findall(r"[a-z]{3,}", _QUANDO.sub(" ", di_che))), []).append(n)
+        for suoi in gruppi.values():
+            date = {n: _di_quando(esito["schede"][n].split(": ")[0]) for n in suoi}
+            if not all(date.values()) or not any(n in esito["si"] for n in suoi) or len(set(date.values())) < len(suoi) or any(n in esito["no"] and not re.search(r"ultim|recent|vecchi|last|latest", _piano(esito["schede"][n].partition(": ")[2])) for n in suoi):
+                continue   # scaduta, di un'altra persona: c'e' un altro motivo, e conta quello
+            buone = sorted(suoi, key=date.get, reverse=True)[:quante]
+            for n in suoi:
+                va = n in buone
+                if va != (n in esito["si"]):
+                    esito["si" if va else "no"].append(n)
+                    esito["no" if va else "si"].remove(n)
+                    esito["schede"][n] = esito["schede"][n].split(": ")[0] + (f": e' fra le ultime {quante} che ci sono" if va else f": le ultime {quante} sono piu' recenti")
+            if len(buone) == quante:
+                persona = [p for p in re.findall(r"[a-z]{3,}", _piano(esito["schede"][suoi[0]].split(": ")[0])) if not p.startswith(che) and p not in _MESI]
+                esito["manca"] = [x for x in esito["manca"] if not (re.search(rf"\b{che}", _piano(x)) and sum(p in _piano(x) for p in persona) * 2 >= len(persona))]
+    ordine = list(esito["schede"])
+    esito["si"].sort(key=ordine.index)
+    esito["no"].sort(key=ordine.index)
+    return esito
 
 
 # ---- dentro al lavoro
@@ -189,7 +231,7 @@ def sistema(stato: dict, azione: str, a: dict) -> tuple[dict, str, str]:
     detto += ("\nAGGIUNTI, che mancavano:\n" + "\n".join(_riga(g, n) for n in mancavano)) if mancavano else ""
     detto += ("\nMANCANO proprio, e all'utente vanno dette nella risposta:\n" + "\n".join(f"- {x}" for x in g["manca"])) if g["manca"] else ""
     detto += ("\nNON SI CAPISCE che cosa sono, e vanno detti: " + ", ".join(f"«{n}»" for n in g["boh"])) if g["boh"] else ""
-    return {**{k: v for k, v in a.items() if k != "file"}, "file": restano, "cartella": g["cartella"]}, detto + "\nRacconta all'utente questi, non quelli che avevi scelto tu.", ""
+    return {**{k: v for k, v in a.items() if k != "file"}, "file": restano, "cartella": g["cartella"]}, detto + "\nRacconta all'utente questi e solo questi, non quelli che avevi scelto tu:\n" + "\n".join(f"- «{n}»: {g['schede'][n].split(': ')[0]}" for n in restano), ""
 
 
 def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
@@ -202,6 +244,25 @@ def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
 _VUOTE = {"documento", "documenti", "certificato", "copia", "della", "delle", "dello", "degli", "nella", "altra", "altro", "questa", "quella", "persona", "famiglia", "valida", "valido", "manca", "mancano", "attestazione", "dichiarazione"}
 
 
+_NON_MESSI = re.compile(r"\b(?:non|no|manca\w*|fuori|lasciat\w|resta\w*|rimast\w|esclus\w|scadut\w|scartat\w|tolt\w|invece|serve|serviva|altri|altre|chied\w+|cerca\w*|not|missing|left|expired|vecchi\w)\b")
+
+
+def non_messi(g: dict, risposta: str) -> list[str]:
+    """«Visura catastale ✓», e la visura e' rimasta dov'era perche' e' di un'altra casa."""
+    parole = lambda t: {p for p in re.findall(r"[a-z]{4,}|\d{2,}", _piano(t)) if p not in _VUOTE}  # noqa: E731
+    di_si, di_no, sopra, fuori = [parole(g["schede"][n].split(": ")[0]) for n in g["fatti"]], {n: parole(g["schede"][n].split(": ")[0]) for n in g["no"]}, "", []
+    for riga in risposta.splitlines()[:200]:
+        if not re.match(r"\s*(?:[-*•✓✔]|\d+[.)])\s", riga):
+            sopra = riga if riga.strip() else sopra
+            continue
+        if _NON_MESSI.search(_piano(riga)) or _NON_MESSI.search(_piano(sopra)):
+            continue
+        sue = parole(riga)
+        if n := next((n for n, p in di_no.items() if len(p) >= 3 and len(p & sue) * 10 >= len(p) * 7 and all(len(p & sue) > len(s & sue) for s in di_si)), ""):
+            fuori.append(f"«{' '.join(riga.split())[:110]}», e «{n}» invece non c'e' ({g['schede'][n][:140]})")
+    return fuori
+
+
 def manca(stato: dict, risposta) -> str:
     """Le carte che non ci sono, e la risposta non lo dice. Una volta sola."""
     g = stato.get("giudicati")
@@ -210,7 +271,10 @@ def manca(stato: dict, risposta) -> str:
     detta = _piano(risposta)
     zitte = [x for x in g["manca"] if not any(p[:max(5, len(p) - 1)] in detta for p in re.findall(r"[a-z]{4,}", _piano(re.sub(r"\(.*", "", x))) if p not in _VUOTE)]
     zitte += [f"«{n}», che non si capisce che cos'e'" for n in g["boh"] if liscio(n) not in detta and liscio(n.rpartition(".")[0]) not in detta]
-    if not zitte:
+    false = non_messi(g, risposta)
+    if not zitte and not false:
         return ""
     g["ricordato"] = True
+    if false:
+        return ("hai detto che c'e' " + "; ".join(false[:4]) + ". Di' solo quelli che ci sono: " + ", ".join(f"«{n}»" for n in g["fatti"][:40]) + (", e che mancano: " + "; ".join(zitte[:6]) if zitte else "") + ". Ridai la risposta per intero")
     return "non hai detto all'utente quello che non c'era: " + "; ".join(zitte[:6]) + ". Ridai la risposta per intero, e diglielo"

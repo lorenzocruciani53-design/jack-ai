@@ -188,6 +188,7 @@ from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import colonna_vuota  # una colonna nuova senza niente dentro non e' una colonna fatta
 from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il foglio era in ordine di data
+from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si riconosce»: riga per riga, e riletta
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
 from . import entro_giorni  # «entro 5 giorni da quando è successo»: l'ultimo giorno lo conta un programma
 from . import giorni_chiusi  # i giorni delle lezioni, tolti quelli in cui e' chiuso: li conta un programma
@@ -6346,6 +6347,69 @@ async def _senza_l_articolo(stato: dict, pc: dict, a: dict) -> str:
             + (f" «{originale_resta.solo(dove)}» non e' stato toccato." if not sopra else "") + (" Da dire all'utente: era nominato anche qui, e ora non c'e' piu': «" + "»; «".join(" ".join(x.split())[:160] for x in fatto[1][:4]) + "»." if fatto[1] else ""))
 
 
+async def _i_nomi_da_togliere(stato: dict, testi: dict[str, str]) -> str:
+    """La copia dove una persona non si riconosce: quali righe cambiano lo dice una domanda a parte, col tempo di pensarci; la copia la scrive l'app (senza_nomi.py, 1/1/2027)."""
+    chiesto = estranei.intera(stato)
+    if "senza_nomi" in stato or stato.get("modo") == "piano" or not stato.get("sul_pc") or not senza_nomi.serve(chiesto) or not (dove := senza_nomi.quale(testi, chiesto)) or isinstance(pc := _pc_scelto(stato, None), str):
+        return ""
+    stato["senza_nomi"] = None   # una volta sola, comunque vada
+    try:
+        dati, nome, dove = await _il_file_intero(stato, pc, dove)
+        righe = await argini.in_corsia("documenti", cambia_parole.righe_di, dati, nome) if dati else []
+        if not (pezzi := senza_nomi.a_pezzi(righe)):
+            return ""
+        chiedi = lambda m: _una_riga(m, _solo_riservate(stato), senza_nomi.TEMPO, senza_nomi.GETTONI, campo=scelta_ai.RILEGGE, pensa=senza_nomi.PENSA)  # noqa: E731
+        nuove: dict[int, str] = {}
+        for pezzo in pezzi:
+            nuove |= {n: r for n, r in senza_nomi.lette(await chiedi(senza_nomi.domanda(chiesto, righe, dict.fromkeys(pezzo, ""))), righe).items() if n in pezzo}
+        if not nuove:
+            return ""
+        adesso = lambda: [nuove.get(i, r) for i, r in enumerate(righe, 1)]  # noqa: E731
+        via = senza_nomi.tolti(chiesto, righe, nuove)
+        if ancora := senza_nomi.rimasti(via, adesso(), chiesto):   # la scuola nominata anche in fondo, il soprannome: solo quelle righe, un'altra volta
+            nuove |= {n: r for n, r in senza_nomi.lette(await chiedi(senza_nomi.domanda(chiesto, adesso(), ancora, sorted({x for v in ancora.values() for x in v}))), adesso()).items() if n in ancora}
+            nuove = senza_nomi.per_forza(chiesto, nome, righe, nuove, via)
+            ancora = senza_nomi.rimasti(via := via | senza_nomi.tolti(chiesto, righe, nuove), adesso(), chiesto)
+        senza_nomi.tieni(stato, chiesto, dove, righe, nuove, via, ancora)
+    except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
+        print(f"[senza nomi] saltato: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return ""
+    al_posto_suo.promessa(stato, [senza_nomi.chiamata(stato["senza_nomi"])])
+    return senza_nomi.nota(stato)
+
+
+async def _scrivi_senza_nomi(stato: dict, pc: dict, a: dict) -> str:
+    """La copia, rifatta dentro allo stesso documento e riletta."""
+    c, chiesto = stato["senza_nomi"], estranei.intera(stato)
+    c["fatto"] = "provato"
+    dati, nome, dove = await _il_file_intero(stato, pc, c["dove"])
+    try:
+        nuovo, _righe, resta = await argini.in_corsia("documenti", senza_nomi.rifatto, dati, nome, c["righe"], c["via"]) if dati else (b"", [], [])
+    except (ValueError, KeyError, nel_documento.Errore, cambia_parole.Errore) as exc:
+        print(f"[senza nomi] non rifatto: {type(exc).__name__}: {exc}", file=sys.stderr)
+        nuovo = b""
+    if not nuovo:
+        senza_nomi.ritira(stato)
+        return "NON SCRITTO: in questo documento l'app non riesce a farlo da sola. Fallo tu: crea un documento nuovo con crea_file, con tutte le righe di prima e queste cambiate cosi':\n" + senza_nomi._come(c, 60)
+    detta = senza_nomi.col_nome_suo(c, next((str(x) for x in (a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) if x), c["in"]))
+    sopra = quale_riga.liscio(detta) == quale_riga.liscio(c["dove"])
+    messo = {"azione": "scrivi", "file": [detta], **({"sostituisci": True} if sopra else {})}
+    di_testo = nome.lower().endswith((".txt", ".md"))
+    if di_testo:
+        messo["testo"] = nuovo.decode("utf-8")
+    stato["gia_permessi"] = sopra
+    try:
+        esito = await _esegui_file(stato, "pc_file_cambia", messo, pronto=True, suoi={} if di_testo else {"dati": base64.b64encode(nuovo).decode()})
+    finally:
+        stato.pop("gia_permessi", None)
+    if ragionamento.fallito("pc_file_cambia", esito):
+        c["fatto"] = ""
+        return esito
+    c["fatto"] = detta
+    senza_nomi.ritira(stato)
+    return esito + senza_nomi.detto(c, detta, [*resta, *(f"la riga «{r}»" for r in c["ancora"])])
+
+
 async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, come: str, chiedi, solo: bool) -> str:
     nome, dove = str(d.get("nome") or "documento"), str(d.get("dove") or "")
     chiesto, dentro = estranei.chiesto(stato), "." + nome.rsplit(".", 1)[-1].lower() in stesso_aspetto.TIPI
@@ -6431,9 +6495,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return await _documenti_dal_modello(stato, pc, a)
     if not pronto and (no := da_modello.fermo(stato, azione, a)):
         return no
+    if not pronto and senza_nomi.sua(stato, azione, a):   # la copia dove il ragazzo non si riconosce (1/1/2027)
+        return await _scrivi_senza_nomi(stato, pc, a)
     if not pronto and articoli_in_fila.sua(stato, azione, a):   # lo statuto senza l'articolo 5, gia' rinumerato (1/1/2027)
         return await _senza_l_articolo(stato, pc, a)
-    if not pronto and (no := allergia.fermo(stato, azione, a, estranei.intera(stato)) or articoli_in_fila.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
+    if not pronto and (no := allergia.fermo(stato, azione, a, estranei.intera(stato)) or articoli_in_fila.fermo(stato, azione, a) or senza_nomi.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
         return no
     if not pronto and (di_prima := originale_resta.cambia(stato, azione, a, estranei.intera(stato))):   # «quello di adesso mi serve cosi' com'e'»: si lavora su una copia (1/1/2027)
         a, detto_li, no = await _nella_versione_nuova(stato, pc, azione, a, di_prima)
@@ -7354,7 +7420,7 @@ async def _scelti_da_dentro(stato: dict, pc: dict, testo: str) -> str:
         if sum(bool(t.strip()) for t in testi.values()) < max(2, len(testi) // 2):
             return ""
         detto = await _una_riga(giudicati.domanda(chiesto, oggi_per_jack(), testi, giudicati.altri(stato, cartella, file)), _solo_riservate(stato), giudicati.TEMPO, 60 * len(testi) + 500, campo=scelta_ai.RILEGGE, pensa=giudicati.PENSA)
-        if esito := giudicati.letta(detto, testi):
+        if esito := giudicati.le_ultime(giudicati.letta(detto, testi), chiesto, *giudicati.altri(stato, cartella, file).values()):
             giudicati.tieni(stato, cartella, esito)
     except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
         print(f"[giudicati] saltato: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -7439,6 +7505,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
     fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
     fuori += await argini.in_corsia("documenti", pdf_per_ognuno.nota, stato, estranei.intera(stato), testi)   # di chi e' ogni pagina del PDF da dividere (1/1/2027)
+    fuori += await _i_nomi_da_togliere(stato, testi)
     if articoli_in_fila.prepara(stato, estranei.intera(stato), testi):   # via l'articolo 5, e gli altri in fila (1/1/2027)
         al_posto_suo.promessa(stato, [articoli_in_fila.chiamata(stato["articoli"])])
         fuori += articoli_in_fila.nota(stato)
