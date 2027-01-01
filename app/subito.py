@@ -467,9 +467,11 @@ async def risposta(messaggio: str, adesso: datetime, username: str = "", vocale:
 
 def da_segnare(messaggio: str, adesso: datetime) -> tuple[str, dict] | None:
     """(strumento, argomenti) se la frase chiede solo di segnare una cosa, e c'e' tutto. Le chiavi con «_» servono a dirlo (detto), non allo strumento."""
-    from . import promemoria_detto
+    from . import battitura, promemoria_detto
     if not _puo_servire(messaggio):
         return None
+    if re.search(r"(?i)\b(?:ricorda|svegl|promemor|avvisa)", corretto := battitura.corretta(messaggio)):   # «ricordami dmn alle 18»: prima si capisce il giorno, se no «dmn» finiva nel testo
+        messaggio = corretto
     if p := promemoria(messaggio, adesso) or promemoria_detto.da_creare(messaggio, adesso):   # il secondo: le sveglie, «fra due ore», «ogni lunedì alle 19» (1/1/2027)
         return "crea_promemoria", p
     if v := spesa(_domanda(messaggio)):

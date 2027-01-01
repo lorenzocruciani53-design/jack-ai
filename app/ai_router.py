@@ -245,6 +245,7 @@ from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, 
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
 from . import promemoria_detto  # «svegliami alle 7», «ricordami di…»: il giorno e l'ora detti, senza AI
+from . import battitura  # «fammi un sudocu»: la frase coi tasti giusti, solo per chi risponde senza AI
 from . import pronte  # le risposte che il programma da' da solo, anche ai numeri detti a parole
 from . import lettere_e_parole  # sillabe, morse, sigle, elenco puntato, dal piu' grande al piu' piccolo: lettera per lettera, senza AI
 from . import risposte_svelte  # «quanti giorni ha il 2028?», «lunedì prossimo che giorno è?», «quanti ml sono due cucchiai?»
@@ -3657,7 +3658,8 @@ async def chat_completion(
     # L'ora a Tokyo, 5 miglia in km, «ricordami domani alle 9 di…»: se c'e' tutto lo fa il programma, senza nessuna AI (subito.py, 26/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or nel_team.testo)
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
-            and (pronta := await _senza_ai(chiesto, adesso_da_lui, username, conv_id_corrente, prefs, vocale))):
+            and (pronta := await _senza_ai(chiesto, adesso_da_lui, username, conv_id_corrente, prefs, vocale)
+                 or (battuta := battitura.corretta(chiesto)) and await _senza_ai(battuta, adesso_da_lui, username, conv_id_corrente, prefs, vocale))):   # «sveglia ore 7 dmn» (1/1/2027)
         for compito in (significato, lettura_app):
             if compito:
                 compito.cancel()
@@ -3695,7 +3697,8 @@ async def chat_completion(
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := await _disegnato(sul_conto, username, prefs, vocale))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
+            and (fatto := await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
