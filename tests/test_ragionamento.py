@@ -98,12 +98,12 @@ chiamate.clear()
 
 async def finta_facile(messages, model, tools):
     chiamate.append(model)
-    return {"choices": [{"message": {"role": "assistant", "content": "Canberra."}}]}
+    return {"choices": [{"message": {"role": "assistant", "content": "Leonardo."}}]}
 
 
 r._chiama_con_riserve = finta_facile
-esito = asyncio.run(r.chat_completion([], "Qual è la capitale dell'Australia?", username="prova_ragionamento"))
-ok(chiamate == [r.MODELLO_GENERICO] and esito["reply"] == "Canberra." and not esito["passi"], "domanda facile: una chiamata sola")
+esito = asyncio.run(r.chat_completion([], "Chi ha dipinto la Gioconda?", username="prova_ragionamento"))
+ok(chiamate == [r.MODELLO_GENERICO] and esito["reply"] == "Leonardo." and not esito["passi"], "domanda facile: una chiamata sola")
 
 # Livelli: 3 pensa piu' a fondo di 2.
 pensieri: list[str] = []
