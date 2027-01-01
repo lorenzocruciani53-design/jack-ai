@@ -73,6 +73,8 @@ def dal_testo(testo) -> list[list] | None:
         if sep == "," and sum("\t" in r for r in voci) * 2 > len(voci):   # le colonne le divide il tab, e la virgola e' quella dei centesimi: «1.950,00» diventava due caselle (AI vera, 27/12/2026)
             return []
         testa, corpo = _spezza(voci[da], sep), [_spezza(r, sep) for r in voci[da + 1:]]
+        if sep == ";" and "; " not in voci[da]:   # «10455;Set regalo; tre pezzi;3»: quel punto e virgola e' del nome, e la riga scivolava di una casella (AI vera, 1/1/2027)
+            corpo = [unite if len(c) > len(testa) and len(unite := [x.strip().strip('"') for x in re.split(r";(?! )", r)]) == len(testa) else c for r, c in zip(voci[da + 1:], corpo)]
         bastano = max(1, len(corpo) - 2)   # in fondo ci puo' stare un totale
         if sep == ",":
             unite = [_centesimi(r, c, testa) for r, c in zip(voci[da + 1:], corpo)]

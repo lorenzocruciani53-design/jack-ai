@@ -106,7 +106,7 @@ def righe_csv(dati: bytes) -> tuple[list[list[str]], str]:
                 return 0, 0
             piu = max(set(larghe), key=larghe.count) if larghe else 0
             return (larghe.count(piu), piu) if piu > 1 else (0, 0)
-        voti = {s: quanto(s) for s in ";\t|,"}
+        voti = {s: quanto(s) for s in ";\t|,^~"}
         segno = max(voti, key=lambda s: voti[s][0])
         if voti[segno][0] < max(1, 0.6 * len(prime)):
             if any(voti[s][0] > 1 for s in voti):   # un po' si divide e un po' no: non si indovina
@@ -379,6 +379,43 @@ def di_quante(stato: dict, argomenti: dict) -> str:
 
 
 # ---- il foglio lo scrive l'AI, ma gli zeri davanti sono i suoi
+
+_VUOLE_ALTRI_SEGNI = re.compile(r"\b(?:virgol|punteggiatur|puli(?:sc|t|zi)|apostrof|parentesi|trattin|segni\b|simbol|caratteri|senza (?:i |le |gli )?(?:punt|spaz)|norm[ae]l?i[sz]z|uniform|sistem\w{1,4} (?:i |le |gli )?(?:nom|voc|scritt)|accorci|abbrevi|clean|punctuation)", _I)
+
+
+def _osso(t: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", t))
+
+
+def coi_suoi_segni(stato: dict, argomenti: dict, chiesto="") -> dict:
+    """Nel file c'era «Set regalo; tre pezzi», e nel foglio l'AI ha scritto «Set regalo tre pezzi»: stesse parole, in fila, e i segni tornano com'erano (1/1/2027)."""
+    if not isinstance(argomenti, dict) or not stato.get("tabelle_aperte") or _VUOLE_ALTRI_SEGNI.search(str(chiesto or "")[:6000]):
+        return argomenti
+    di: dict[str, set[str]] = {}
+    for dove, dati in stato["tabelle_aperte"].items():
+        if len(dati) > 1_000_000:
+            continue
+        for r in (righe_csv(dati)[0] if dove.lower().endswith((".csv", ".tsv")) else righe_excel(dati))[:20_000]:
+            for c in r:
+                if isinstance(c, str) and 3 < len(c) < 300 and re.search(r"[^\W\d_]{3}", c) and " " in (o := _osso(c)):
+                    di.setdefault(o, set()).add(" ".join(c.split()))
+    if not any(len(v) == 1 and next(iter(v)) != o for o, v in di.items()):
+        return argomenti
+
+    def suo(v):
+        if not isinstance(v, str) or len(v) > 300 or len(com_era := di.get(_osso(v)) or ()) != 1 or v.lstrip()[:1] == "=":
+            return v
+        return v if re.sub(r"\s", "", v) == re.sub(r"\s", "", giusto := next(iter(com_era))) else giusto
+
+    def tabella(righe):
+        return [{k: suo(v) for k, v in r.items()} if isinstance(r, dict) else [suo(v) for v in r] if i and isinstance(r, list) else r for i, r in enumerate(righe)] if isinstance(righe, list) else righe
+    nuovi = dict(argomenti)
+    if isinstance(nuovi.get("fogli"), list):
+        nuovi["fogli"] = [{**f, "righe": tabella(f.get("righe"))} if isinstance(f, dict) and f.get("righe") else f for f in nuovi["fogli"]]
+    if nuovi.get("tabella"):
+        nuovi["tabella"] = tabella(nuovi["tabella"])
+    return nuovi
+
 
 def con_gli_zeri(stato: dict, argomenti: dict) -> dict:
     """La colonna «Arnia» di arnie.csv dice 007 e l'AI scrive 7: torna «007». Solo nella colonna con lo stesso nome, e solo se quel numero era scritto in un modo solo."""

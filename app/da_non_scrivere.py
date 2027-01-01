@@ -89,7 +89,7 @@ def pulito(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         if not modello:
             dentro.extend(m[0] for r in tenute for m in _SEGNAPOSTO.finditer(r))
         return "\n".join(tenute).rstrip() if len(tenute) < len(righe) else testo
-    nuovi = {k: _in_ogni_testo(v if k in ("testo", "contenuto") else _vero(v), fai) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
+    nuovi = {k: _in_ogni_testo(v if k in ("testo", "contenuto") and not re.match(r"\s*\[\s*\[", v if isinstance(v, str) else "") else _vero(v), fai) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
     if dentro and not stato.get("segnaposto_detto"):
         stato["segnaposto_detto"] = True
         return argomenti, "", (f"NON SCRITTO: nel testo hai lasciato {', '.join(f'«{d}»' for d in dict.fromkeys(dentro))}. Scrivi al suo posto quello vero: sta nella richiesta dell'utente o nei file che hai letto. Se non lo sai togli quella parte e, "

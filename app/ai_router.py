@@ -6209,7 +6209,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if com_e.get("dati"):
                 with contextlib.suppress(attachments.AttachmentError, ValueError):
                     scritto = (await _parole_di(com_e))[0]
-            if quella := data_in_fondo.la_vecchia(a, scritto or com_e.get("testo")):
+            if quella := data_in_fondo.la_vecchia(a, scritto or com_e.get("testo"), intero):
                 (a, detto_li), azione = quella, "cambia_testo"
                 da_dire += detto_li
         if azione == "cambia_testo":
@@ -9878,7 +9878,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _col_nome(stato, (di_chi := re.split(r"[\\/]", copia["da"])[-1].rpartition(".")[0]))
         risposta(detto + await _sul_suo_pc(stato, {**argomenti, "titolo": argomenti.get("titolo") or di_chi}, tipo, dati))
     elif nome == "crea_file":
-        argomenti = tabella_com_e.con_gli_zeri(stato, argomenti)
+        argomenti = tabella_com_e.coi_suoi_segni(stato, tabella_com_e.con_gli_zeri(stato, argomenti), estranei.intera(stato))
         if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), argomenti, True):
             return risposta(no)
         argomenti, dell_app = foglio_dai_documenti.al_posto(stato, estranei.intera(stato), argomenti)   # la ditta, il prezzo e la scadenza li legge l'app: con l'AI il foglio usciva giusto due volte su sei (28/12/2026)

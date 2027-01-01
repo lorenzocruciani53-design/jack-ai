@@ -19,7 +19,7 @@ EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", 
 _I = re.IGNORECASE
 
 # Chi vuole un documento fatto e finito: gli strumenti per crearlo ci sono subito, senza doverli chiedere. Non «apri Word e scrivi…», ne' «esporta l'elenco in Excel»: quello si fa nel programma.
-_CREA = (r"(?:fa(?:mmi|i|rmi|re|mmelo)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+|gener\w+|compil\w+|realizz\w+|butta(?:mi)? gi[uù]|mi serv(?:e|ono|irebbe|irebbero|iranno)|ci serv(?:e|ono)|ho bisogno di|vorrei|voglio|make|create|write|draft|prepare|generate|i need|"
+_CREA = (r"(?:fa(?:mmi|i|rmi|re|mmelo|mmen[eo]|rmene|cci|ccene|temi|temene)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+|gener\w+|compil\w+|realizz\w+|butta(?:mi)? gi[uù]|mi serv(?:e|ono|irebbe|irebbero|iranno)|ci serv(?:e|ono)|ho bisogno di|vorrei|voglio|make|create|write|draft|prepare|generate|i need|"
          r"mach\w*|erstell\w*|schreib\w*|fais|fais-moi|crée\w*|écri\w*|prépar\w*|haz\w*|escrib\w*|prepár\w*|faz\w*|cri[ae]\w*|escrev\w*)")
 _UN_DOCUMENTO = (r"(?:(?:due|tre|quattro|cinque|sei|\d{1,2}|alcuni|altri|two|three|four|five|some|zwei|drei|deux|trois|dos|tres|dois)\s+(?:nuovi |altri |new |other )?(?:document[is]|dokumente|documentos|(?:file|fogli)\s+(?:word|excel|pdf|di testo))\b(?!\s+(?:che|dove|in cui|that|which|where)\b)|"   # «mi servono due documenti» (25/12/2026)
                  r"(?:in|su|un|uno|il|lo|a|an|the|ein|einen|im|en|un|el|um|no|como|come|as|als|formato|file|foglio|documento|document|dokument|archivo|fichier|di)\s+(?:nuovo |new )?(?:file |documento |foglio |formato )?"

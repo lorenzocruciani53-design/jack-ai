@@ -7,6 +7,7 @@ in fondo c'era ancora quella vecchia. Due cose che si vedono dalle parole, senza
 Nel dubbio resta com'e'."""
 from __future__ import annotations
 
+import json
 import re
 
 from .quale_riga import liscio
@@ -37,6 +38,17 @@ def _di_chiusura(riga) -> re.Match | None:
     """La riga col luogo e la data, o con «Data: …», o la data da sola."""
     m = _CHIUSURA.fullmatch(str(riga or "")[:200])
     return m if m and (not m["luogo"] or _un_posto(m["luogo"]) or re.match(r"(?i)l[iì]|add", m["li"] or "") and len(m["luogo"].split()) < 4) else None
+
+
+# «Aggiornato il 4 gennaio 2027»: l'utente aveva detto «mettici la data», e quella parola ce l'ha messa l'AI (1/1/2027)
+_PAROLA_SUA = re.compile(r"\s*(?:(?:documento|regolamento|testo|data(?:\s(?:di|dell['’]))?)\s?)?(?:ultim[oa]\s)?(?:aggiorna(?:to|ta|mento)|modifica(?:to|ta)?|revision[ae]|rivist[oa]|versione|redatt[oa]|approvat[oa])(?:\s(?:al|il|in data|del|a|l[iì]))?\s?:?\s{0,2}", _I)
+
+
+def _sola(testo, chiesto) -> str:
+    """La data senza la parola che l'utente non ha detto. Se l'ha detta, resta."""
+    t = str(testo or "").strip()
+    m = _PAROLA_SUA.match(t[:120])
+    return t[m.end():] if m and _UNA_DATA.match(t, m.end()) and not re.search(r"(?i)aggiorna(?:t|ment)|ultima modifica|revision|rivist|version|redatt|approvat", str(chiesto or "")[:6000]) else t
 
 
 def _uno(a: dict) -> str:
@@ -74,7 +86,7 @@ def sistema(a: dict, chiesto) -> dict | None:
 
 def solo_una_data(a: dict, chiesto) -> bool:
     """Si sta aggiungendo in fondo a un documento una data e basta: prima si guarda se ce n'e' gia' una."""
-    return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(a.get("testo")))
+    return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(_sola(a.get("testo"), chiesto)))
             and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]))
 
 
@@ -89,10 +101,45 @@ def _come_quella(vecchia: re.Match, nuova: re.Match) -> str:
     return f"{g:02d}{vecchia['s']}{m:02d}{vecchia['s']}{a if len(vecchia['a2']) == 4 else a % 100:02d}" if due else f"{g}{vecchia['s']}{m}{vecchia['s']}{a if len(vecchia['a2']) == 4 else a % 100}"
 
 
-def la_vecchia(a: dict, scritto) -> tuple[dict, str] | None:
+def _di_che_giorno(m: re.Match) -> tuple[int, int, int]:
+    a = int(m["a"] or m["a2"])
+    return int(m["g"] or m["g2"]), _MESI.index(m["m"].lower()) + 1 if m["m"] else int(m["m2"]), a + 2000 if a < 100 else a
+
+
+def manca(stato: dict, risposta, chiesto) -> str:
+    """Ha detto «in fondo mettici la data del 4 gennaio 2027», e Jack finisce senza averla messa, o gli chiede come la vuole scritta (1/1/2027). "" = c'e', o non l'ha chiesta."""
+    voluta = None
+    for frase in re.split(r"[.;!?\n]\s", str(chiesto or "")[:6000]):
+        if _IN_FONDO.search(frase) and re.search(r"(?i)\bdat[ae]\b", frase) and len(date := list(_UNA_DATA.finditer(frase))) == 1:
+            voluta = date[0]
+    if not voluta:
+        return ""
+    nomi, fatte = {}, []
+    for m in stato.get("messages") or []:
+        for c in m.get("tool_calls") or []:
+            try:
+                a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if not isinstance(a, dict):
+                continue
+            if (f := _uno(a)).lower().endswith(_DOCUMENTI + _DI_TESTO):
+                nomi[re.split(r"[\\/]", f)[-1].lstrip("*").lower()] = f
+            if str((c.get("function") or {}).get("name") or "") not in ("pc_file_leggi", "calcola", "cerca_web"):
+                fatte += [_di_che_giorno(d) for d in _UNA_DATA.finditer(json.dumps(a, ensure_ascii=False, default=str)[:60_000])]
+    letti = [t for d, t in (stato.get("documenti_letti") or {}).items() if str(d).lower().endswith(_DOCUMENTI + _DI_TESTO)]
+    if len(nomi) != 1 or _di_che_giorno(voluta) in fatte or any(_di_che_giorno(voluta) == _di_che_giorno(d) for t in letti for d in _UNA_DATA.finditer(str(t)[-600:])):
+        return ""
+    return (f"L'utente l'ha gia' detto: in fondo al documento ci va la data «{voluta[0]}», e non c'e' ancora. Mettila adesso, senza chiedergli come la vuole scritta: pc_file_cambia con "
+            + json.dumps({"azione": "scrivi", "file": next(iter(nomi.values())), "testo": voluta[0], "in_fondo": True}, ensure_ascii=False)
+            + ". Se in fondo c'e' gia' una data, l'app cambia quella e tiene il suo aspetto. Poi racconta all'utente tutto quello che hai cambiato.")
+
+
+def la_vecchia(a: dict, scritto, chiesto="") -> tuple[dict, str] | None:
     """(il cambio da fare, che cosa dirne) quando in fondo c'e' gia' la riga col luogo e la data. scritto: il documento com'e' adesso."""
     righe = [r.strip() for r in str(scritto or "").splitlines() if r.strip()]
     ultime = [(r, m) for r in righe[max(len(righe) - 8, len(righe) // 2):] if len(r) < 90 and (m := _di_chiusura(r)) and _UNA_DATA.match(r) is None]
+    a = {**a, "testo": _sola(a.get("testo"), chiesto)}
     nuova = _UNA_DATA.search(str(a.get("testo") or "")[:200])
     if len(ultime) != 1 or not nuova or sum(r == ultime[0][0] for r in righe) != 1:
         return None

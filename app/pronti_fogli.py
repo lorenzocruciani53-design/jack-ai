@@ -123,6 +123,9 @@ def tutto_nuovo(nome: str, a: dict, esito, chiesto, visti=()) -> dict | None:
     from . import nella_cartella, tabelle_scritte   # solo qui: si appoggiano a questo
     chiesto, esito = str(chiesto or ""), str(esito or "")
     file = a.get("file")
+    if nome == "pc_file_cambia" and isinstance(file, list) and len(file) > 1 and all(isinstance(r, list) for r in file) and isinstance(a.get("in"), str) and a["in"].lower().endswith(TIPI) and esito.startswith("Errore"):   # le righe al posto del nome, e il nome in «in» (1/1/2027)
+        a, esito = {**a, "file": a["in"], "testo": file}, "NON SCRITTO: un foglio Excel non e' un file di testo"
+        file = a["file"]
     file = str(file if isinstance(file, str) else next(iter(file or []), "")) if isinstance(file, (str, list)) else ""
     solo = re.split(r"[\\/]", file)[-1]
     titolo = re.sub(r"\.[A-Za-z]{2,5}\Z", "", solo).strip()
@@ -137,7 +140,7 @@ def tutto_nuovo(nome: str, a: dict, esito, chiesto, visti=()) -> dict | None:
             return None
         righe = tabelle_scritte.righe(a["righe"])
     elif nome == "pc_file_cambia" and esito.startswith("NON SCRITTO: un foglio Excel non e' un file di testo"):
-        righe = tabelle_scritte.dal_testo(a.get("testo")) or []
+        righe = tabelle_scritte.righe(a.get("testo"))
     else:
         return None
     if len(righe) < 2 or any(re.search(r"\A\s*(?:…|\.\.\.)\s*\Z", str(c)) for r in righe for c in r):
