@@ -193,6 +193,9 @@ visto = "\n".join(str(x.get("content")) for v in volte for x in v)
 ver("I NUMERI DI PAGINA" in visto and "li ho girati in quelli del file: 10-13, 17-19, 22-23" in visto and "stampat" in str(r), "la nota, il cambio detto all'AI, e la risposta che lo dice", str(r)[-400:])
 ver(not any(str(x.get("content")).startswith("NON ") for v in volte for x in v), "nessun rifiuto per strada")
 
+for detto, quali in (("pagina sei sette e otto", [(6, 6), (7, 7), (8, 8)]), ("stampami la pagina 2 3 volte", [(2, 2)]), ("pagina sei sette righe", [(6, 6)])):
+    ver(K._dette(detto)[0] == quali, f"a voce: {detto}", K._dette(detto)[0])
+
 # ---- quante pagine e quanti fogli: «sono 8 pagine, 2 fogli», ed erano nove (AI vera, 1/1/2027)
 pulita()
 pdf(DOWN / "dispensa giardino.pdf", libro())

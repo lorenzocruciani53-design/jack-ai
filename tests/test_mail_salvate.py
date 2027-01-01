@@ -261,4 +261,7 @@ FRENO = lambda detto: x.fermo({"allegati_da_tirare": ["Download/a.eml"]}, "spost
 ver(FRENO("Mettimi gli allegati delle mail in una cartella sul desktop").startswith("NON FATTO") and FRENO("Metti i PDF che stanno nelle mail in una cartella").startswith("NON FATTO"), "gli allegati, non le mail")
 for detto in ("Tirami fuori gli allegati e poi sposta le mail in Archivio", "Salvami gli allegati sul desktop e archivia anche le tre mail", "Estrai gli allegati, e copia quelle mail nei Documenti"):
     ver(FRENO(detto) == "", f"vanno spostate anche le mail: {detto[-35:]}", FRENO(detto))
+# ---- a voce
+for detto, si in (("gli allegati delle mail li voglio in una cartella sul desktop", True), ("gli allegati di quelle tre mail mi servono sul desktop", True), ("gli allegati delle mail non li voglio", False), ("gli allegati delle mail li voglio leggere con te", False), ("gli allegati mi servono? dimmelo tu", False)):
+    ver(x.vuole(detto) == si, f"a voce: {detto}", x.vuole(detto))
 fine()

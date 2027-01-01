@@ -226,7 +226,7 @@ def _sequenza(tt: list[tuple[str, int, int]], i: int, piano: str) -> tuple[list[
         while k < len(tt) and k - i < 9 and (tt[k][0] in _RIEMPIE or tt[k][0] in _LEGA):
             lega = lega or tt[k][0] in _LEGA or tt[k][0] in ("da", "dalla", "from")   # a voce, senza virgole: «da 6 a 9 da 14 a 17»
             k += 1
-        lega = lega or k == i and plurale and fuori[-1][1] and _numero(tt[k][0]) > fuori[-1][1]   # «pagine 6 7 8 e 9»
+        lega = lega or k == i and fuori[-1][1] and (plurale and _numero(tt[k][0]) > fuori[-1][1] or _numero(tt[k][0]) == fuori[-1][1] + 1)   # «pagine 6 7 8 e 9», «pagina sei sette e otto»
         if k >= len(tt) or not lega or not (n := _numero(tt[k][0])) or tt[k][0] == "sei" and not primo and k + 1 < len(tt) and tt[k + 1][0].isalpha() and tt[k + 1][0] not in _FINO_A | _LEGA:
             break
         dopo = tt[k + 1][0] if k + 1 < len(tt) else ""
