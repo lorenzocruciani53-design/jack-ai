@@ -33,8 +33,17 @@ for chiesto in ("20 sigarette al giorno da 15 anni, a 6 euro il pacchetto, quant
     chk(f"tace: {chiesto}", conti_quotidiani.fatti(t) == [], conti_quotidiani.fatti(t))
 note = conti_detti.fatti("che voto mi serve per avere la media dell'8 se ho 7, 7 e 8?") or conti_comuni.fatti("che voto mi serve per avere la media dell'8 se ho 7, 7 e 8?", [])
 chk("il voto che serve per la media dell'8", "col prossimo voto serve 10" in str(note), note)
+for chiesto, dentro in (("divido il conto di 86,50 in 5 con 10% di mancia", "19,03 € a testa"), ("ho dormito dalle 23:40 alle 6:55", "7 ore e 15 minuti"), ("la bolletta è di 128 euro per 2 mesi in 3 persone", "21,33 € a testa"), ("ho 3 figli di 5, 8 e 12 anni, quanto fa la somma delle età", "25 anni"),
+                        ("2000 euro al 3% per 5 anni", "2.318,55 €"), ("quanto è il 4% di interesse su 1500", "60 € all'anno"), ("12 caffè a 1,20", "14,40 €"), ("auto 130 km/h per 2 ore e 15", "292,5 km"), ("3 kg di mele a 1,80 al chilo e 2 kg di pere a 2,40", "in tutto 10,20 €"), ("quanti bicchieri da 200 ml in 1,5 litri", "7 bicchieri pieni"),
+                        ("bevo 2 litri al giorno quanti in un anno", "730 litri"), ("stampo 3 copie di 48 pagine fronte retro quanti fogli", "72 fogli"), ("quanta ghiaia per 10 mq alta 5 cm", "0,5 metri cubi"), ("quanto terriccio per 2 mq alto 10 cm", "4 sacchi da 50 litri")):
+    note = conti_detti.fatti(chiesto)
+    chk(chiesto, dentro in str(note), note)
+for chiesto in ("quanti fogli a4 ci stanno in un pacco da 2,5 kg", "500 g a 2,50 e 750 g a 3,45: quanto spendo?", "abbiamo vinto 3 set a 1, quanto manca alla finale?", "ho 2 figli a 12 km da scuola, quanto ci metto?", "quanto costano 4 gomme a 17 pollici?", "una bolletta di 128 euro", "quanta sabbia c'è nel deserto?", "vendo 12 caffè a 1,20, quanto guadagno?", "2 litri al giorno fanno bene?"):
+    chk(f"tace: {chiesto}", conti_detti.fatti(chiesto) == [], conti_detti.fatti(chiesto))
+note = conti_comuni.fatti("da fahrenheit 98.6 a celsius", [])
+chk("i Fahrenheit detti prima del numero", "98,6 °F sono 37 °C" in str(note), note)
 t0 = time.perf_counter()
-for brutto in ("per 4 " * 99, "3 mele costano " * 39, "a letto alle 11 " * 36, "40x30x30 " * 65, "1 " * 299, "% " * 299):
+for brutto in ("per 4 " * 99, "3 mele costano " * 39, "a letto alle 11 " * 36, "40x30x30 " * 65, "1 " * 299, "% " * 299, "3 kg di mele a 1,80 " * 29, "2 litri al giorno " * 33, "di 5, " * 99):
     conti_detti.fatti(brutto + "?")
 chk("testi strani: veloce", time.perf_counter() - t0 < .8, time.perf_counter() - t0)
 print("\nCI SONO ERRORI" if male else "\ntutto ok")

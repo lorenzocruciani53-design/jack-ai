@@ -126,6 +126,11 @@ def _mese_o_anno(t: str) -> list[str]:
 
 
 def _sonno(t: str) -> list[str]:
+    if (s := re.search(r"\bdormito dalle (\d{1,2})(?:[:.](\d\d))? alle (\d{1,2})(?:[:.](\d\d))?\b", t)) and _quanti_numeri(t) == 2 and int(s[1]) < 25 and int(s[3]) < 24:
+        a, b = int(s[1]) % 24 * 60 + int(s[2] or 0), int(s[3]) * 60 + int(s[4] or 0)
+        if 7 <= int(s[1]) <= 12 and int(s[3]) <= 10 and a >= b:
+            a += 720
+        return [f"dalle {a // 60 % 24:02d}:{a % 60:02d} alle {b // 60:02d}:{b % 60:02d} sono {_ore((b - a) % 1440)}"]
     m = re.search(r"\b(?:dorm\w+|addorment\w+|(?:vado|andato|andata|vai|andando) a (?:letto|dormire|nanna))\b.{0,12}?\b(?:alle|all|a|dalle) ?'? ?(\d{1,2}|mezzanotte)(?:[:.](\d{2})| e (mezza))?\b.{0,40}?\b(?:svegli\w+|alz\w+|fino)\b.{0,10}?\b(?:alle|all) ?'? ?(\d{1,2})(?:[:.](\d{2})| e (mezza))?\b", t)
     if not m or "quant" not in t or _quanti_numeri(t) != 1 + (m[1] != "mezzanotte"):
         return []
@@ -230,7 +235,119 @@ def _scatoloni(t: str) -> list[str]:
     return [f"uno da {m[1]}×{m[2]}×{m[3]} cm occupa {scritto(uno, 3)} metri cubi: in {scritto(_num(m[4]))} ce ne starebbero {math.floor(n)} senza vuoti; nella realtà si perde spazio, circa {math.floor(n * .8 / 10) * 10 or math.floor(n * .8)}"]
 
 
-_REGOLE = (_sigarette, _schermo, _rende, _dosi, _paga, _ogni_anno, _aumento, _mese_o_anno, _sonno, _tanti_turni, _pieno, _mancia, _parte_di_parte, _a_rate_uguali, _un_po_al_giorno, _costano, _lavaggi, _meta_mese, _scatoloni)
+
+def _quante_volte(t: str) -> list[str]:
+    """«Quanti bicchieri da 200 ml in 1,5 litri?»"""
+    m = re.search(rf"\bquant[ie] (bicchier[ei]|bottigli\w+|tazz\w+|lattin\w+|vasett\w+|porzion\w+|dosi|sacchett\w+|flacon\w+|boccett\w+) da {_N} ?(ml|cl|l|litri|litro|g|grammi|kg)\b.{{0,30}}?\b(?:in|con|da) {_N} ?(ml|cl|l|litri|litro|g|grammi|kg|chili|chilo)\b", t)
+    k = {"ml": 1, "cl": 10, "l": 1000, "litri": 1000, "litro": 1000, "g": 1, "grammi": 1, "kg": 1000, "chili": 1000, "chilo": 1000}
+    if not m or _quanti_numeri(t) != 2 or (m[3] in ("g", "grammi", "kg")) != (m[5] in ("g", "grammi", "kg", "chili", "chilo")):
+        return []
+    n = _num(m[4]) * k[m[5]] / (_num(m[2]) * k[m[3]])
+    intere = math.floor(n + 1e-9)
+    return [f"{scritto(_num(m[4]))} {m[5]} diviso {scritto(_num(m[2]))} {m[3]} = {scritto(n)}" + (f": {intere} {m[1]} pien{'i' if m[1].startswith(('bicchier', 'vasett', 'sacchett', 'flacon')) else 'e'} e ne avanza un po'" if n - intere > 1e-6 and intere else "")]
+
+
+def _tanti_prezzi(t: str) -> list[str]:
+    """«3 kg di mele a 1,80 al chilo e 2 kg di pere a 2,40», «12 caffe' a 1,20»"""
+    if re.search(r"\b(?:scont\w+|iva|rata|rate|mese|mensil\w+|anno|persone|testa|ciascuno guadagn\w+|vend\w+|guadagn\w+|resto|%|per cento|g|gr|grammi|ml|cl|conviene|pacco|pacchi|confezion\w+|formato|mq|metri|km|gol|set|punti|reti|pari|gradi|ci stanno|ore|ora|giorn\w+|minut\w+|al litro|cent(?:esimi)?)\b|%", t) and not re.search(r"\bal litro\b", t):
+        return []
+    pezzi = re.findall(rf"(?<![\d.,a-z]){_N} ?(?:(kg|chili|chilo|litri|litro|l|etti|etto) )?(?:di |d')?([a-z' ]{{0,24}}?)\b(?:a (?:€ ?)?|da (?=\d[\d.,]* ?(?:€|euro)))(?! ?(?:€ ?)?\d[\d.,]* ?(?:km|kg|cm|mm|ml|cl|m\b|l\b|g\b|gradi|punti|set|gol|watt|pollici|posti|piazze)){_N}(?:{_E})?(?: (?:l'uno|l'una|ciascun[oa]|cadaun[oa]|al (?:chilo|kg|litro|pezzo|etto)|a pezzo|ognun[oa]))?(?![\d.,%]|[.,]\d)", t)
+    if not 1 <= len(pezzi) <= 8 or _quanti_numeri(t) != 2 * len(pezzi) or any(not p[1] and not p[2].strip() for p in pezzi) or any(p[2].split()[:1] in (["a"], ["da"], ["per"]) for p in pezzi):
+        return []
+    if re.search(r"\bal kg\b|\bal chilo\b", t) and any(p[1] in ("etti", "etto") for p in pezzi) or len(pezzi) == 1 and not re.search(r"\bquant|\bcost|\btotal|\bcont", t) and not re.fullmatch(rf"{_N} [a-z' ]{{3,24}} a {_N}(?:{_E})?\W*", t):
+        return []
+    righe = [(_num(q), _num(p), (f"{u} di " if u else "") + nome.strip()) for q, u, nome, p in pezzi]
+    if any(not q or q > 10000 for q, _p, _n in righe):
+        return []
+    conto = [f"{scritto(q)} {n.strip()} × {_euro(p)} = {_euro(q * p)}" for q, p, n in righe]
+    return ["; ".join(conto) + (f"; in tutto {_euro(sum(q * p for q, p, _n in righe))}" if len(righe) > 1 else "")]
+
+
+def _somma_di(t: str) -> list[str]:
+    """«Di 5, 8 e 12 anni, quanto fa la somma delle eta'?»"""
+    if not re.search(r"\bsomma (?:delle|dell'|di tutte le) eta\b", t):
+        return []
+    eta = re.search(r"\b(?:di|hanno) ((?:\d{1,3}(?: anni)?(?:, | e |,)){1,9}\d{1,3}) anni\b", t)
+    n = [int(x) for x in re.findall(r"\d+", eta[1])] if eta else []
+    fuori = re.findall(r"\d+", t.replace(eta[0], " ")) if eta else []
+    if not 2 <= len(n) <= 10 or any(int(x) != len(n) for x in fuori):
+        return []
+    return [f"{' + '.join(map(str, n))} = {sum(n)} anni in tutto"]
+
+
+def _conto_con_mancia(t: str) -> list[str]:
+    """«Divido il conto di 86,50 in 5 con il 10% di mancia»"""
+    if "mancia" not in t or _quanti_numeri(t) != 3:
+        return []
+    c = re.search(rf"\bcont[oi] (?:e |di |da |totale di |e di )?(?:€ ?)?{_N}(?! ?%)", t)
+    p, n = re.search(rf"{_N} ?(?:%|per cento)", t), re.search(r"\b(?:in|siamo in|siamo|tra|fra) (\d{1,2})\b(?! ?(?:%|€|euro))", t)
+    if not c or not p or not n or not 2 <= int(n[1]) <= 60 or not 0 < _num(p[1]) <= 30:
+        return []
+    tot = _num(c[1]) * (1 + _num(p[1]) / 100)
+    return [f"{_euro(_num(c[1]))} più il {scritto(_num(p[1]))}% di mancia ({_euro(tot - _num(c[1]))}) fa {_euro(tot)}: diviso {n[1]}, {_euro(tot / int(n[1]))} a testa"]
+
+
+def _bolletta(t: str) -> list[str]:
+    """«La bolletta e' di 128 euro per 2 mesi in 3 persone»"""
+    m = re.search(rf"\b(?:bolletta|affitto|spesa|abbonamento)\b.{{0,25}}?{_N}{_E}.{{0,25}}?\b(?:per|in|ogni) (\d{{1,2}}) mesi\b.{{0,20}}?\b(?:in|siamo in|siamo|per|tra|fra) (\d{{1,2}})(?: persone| coinquilini)?\b", t)
+    if not m or _quanti_numeri(t) != 3 or not int(m[2]) or int(m[3]) < 2:
+        return []
+    tot, mesi, n = _num(m[1]), int(m[2]), int(m[3])
+    return [f"{_euro(tot)} diviso {n} sono {_euro(tot / n)} a testa; al mese {_euro(tot / mesi)} in tutto, {_euro(tot / mesi / n)} a testa"]
+
+
+def _interesse(t: str) -> list[str]:
+    """«2000 euro al 3% per 5 anni», «il 4% di interesse su 1500»"""
+    if m := re.search(rf"\b(?:il |al )?{_N} ?% (?:di )?interess\w+ (?:annu\w+ )?su (?:€ ?)?{_N}", t):
+        if _quanti_numeri(t) == 2:
+            return [f"il {scritto(_num(m[1]))}% di {_euro(_num(m[2]))} è {_euro(_num(m[1]) * _num(m[2]) / 100)} all'anno, lordi"]
+    m = re.fullmatch(rf"(?:quanto (?:fanno|diventano|rendono) )?{_N}{_E} (?:al|all') ?{_N} ?% (?:annuo )?(?:per|in|dopo) (\d{{1,2}}) anni\W*", t)
+    if not m or not 0 < _num(m[2]) <= 30 or not int(m[3]):
+        return []
+    c, p, n = _num(m[1]), _num(m[2]), int(m[3])
+    return [f"se sono soldi messi da parte al {scritto(p)}% per {n} anni: {_euro(c * (1 + p / 100) ** n)} lasciando dentro gli interessi, {_euro(c * (1 + p * n / 100))} se gli interessi si prendono ogni anno (lordi)"]
+
+
+def _quanta_strada(t: str) -> list[str]:
+    """«Auto a 130 km/h per 2 ore e 15»"""
+    m = re.search(rf"{_N} ?(?:km/h|km all'ora|chilometri all'ora|all'ora|km orari|chilometri orari)\b.{{0,15}}?\b(?:per|in) (?:(\d{{1,2}}) or[ae](?: e (?:(mezza|un quarto|tre quarti)|(\d{{1,2}})(?: minuti)?))?|(\d{{1,3}}) minuti)\b", t)
+    if not m or _quanti_numeri(t) != 2 + bool(m[4]) or re.search(r"\b(?:frena\w*|arresto|multa|autovelox)\b", t):
+        return []
+    minuti = int(m[5]) if m[5] else int(m[2]) * 60 + ({"mezza": 30, "un quarto": 15, "tre quarti": 45}.get(m[3], 0) if m[3] else int(m[4] or 0))
+    return [f"a {scritto(_num(m[1]))} km/h per {_ore(minuti)} si fanno {scritto(_num(m[1]) * minuti / 60)} km"] if minuti else []
+
+
+def _materiale(t: str) -> list[str]:
+    """«Quanta ghiaia per 10 mq alta 5 cm?»"""
+    m = re.search(rf"\bquant[aoi] (ghiaia|terra|terriccio|sabbia|cemento|calcestruzzo|massetto|corteccia|pacciamatura|lapillo|argilla espansa)\b.{{0,40}}?{_N} ?(?:mq|m2|m²|metri quadr\w+)\b.{{0,40}}?{_N} ?(?:cm|centimetri)\b", t)
+    if not m or _quanti_numeri(t) != 2:
+        return []
+    v = _num(m[2]) * _num(m[3]) / 100
+    peso = {"ghiaia": 1.5, "sabbia": 1.5, "cemento": 2.4, "calcestruzzo": 2.4, "massetto": 2.0}.get(m[1])
+    return [f"{scritto(_num(m[2]))} mq × {scritto(_num(m[3]))} cm = {scritto(v, 3)} metri cubi, cioè {scritto(v * 1000, 0)} litri" + (f"; di {m[1]} pesano circa {scritto(v * peso, 2)} tonnellate" if peso else f": {math.ceil(v * 1000 / 50)} sacchi da 50 litri")]
+
+
+def _al_giorno(t: str) -> list[str]:
+    """«Bevo 2 litri al giorno, quanti in un anno?»"""
+    m = re.search(rf"\b{_N} ([a-z]{{2,12}})(?: d[i'] ?[a-z]{{2,12}})? (?:al|ogni) giorno\b.{{0,30}}?\b(?:in|ogni|all') ?(?:un |1 )?(settimana|mese|anno)\b", t)
+    if not m or not re.search(r"\bquant", t) or _quanti_numeri(t) != 1 + bool(re.search(r"\b1 (?:settimana|mese|anno)\b", t)) or m[2] in ("euro", "volte", "volta", "ore", "ora", "sigarette"):
+        return []
+    x, n = _num(m[1]), {"settimana": 7, "mese": 30, "anno": 365}[m[3]]
+    return [f"{scritto(x)} {m[2]} al giorno per {n} giorni = {scritto(x * n)} {m[2]}"]
+
+
+def _fogli(t: str) -> list[str]:
+    """«Stampo 3 copie di 48 pagine fronte retro, quanti fogli?»"""
+    m = re.search(r"\b(\d{1,4}) copie (?:di|da) (?:un \w+ (?:di|da) )?(\d{1,4}) pagine\b|\b(\d{1,4}) pagine (?:per|in) (\d{1,4}) copie\b", t)
+    if not m or not re.search(r"\bquanti fogli\b|\bquanta carta\b", t) or _quanti_numeri(t) != 2:
+        return []
+    copie, pagine = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+    due = re.search(r"\bfronte[ -]?(?:e )?retro\b", t)
+    a_copia = math.ceil(pagine / 2) if due else pagine
+    return [f"{pagine} pagine {'fronte e retro' if due else 'su una facciata'} sono {a_copia} fogli a copia: per {copie} copie {a_copia * copie} fogli" + ("" if due else f" ({math.ceil(pagine / 2) * copie} se si stampa fronte e retro)")]
+
+
+_REGOLE = (_quante_volte, _conto_con_mancia, _bolletta, _somma_di, _interesse, _quanta_strada, _materiale, _fogli, _al_giorno, _sigarette, _schermo, _rende, _dosi, _paga, _ogni_anno, _aumento, _mese_o_anno, _sonno, _tanti_turni, _pieno, _mancia, _parte_di_parte, _a_rate_uguali, _un_po_al_giorno, _costano, _lavaggi, _meta_mese, _scatoloni, _tanti_prezzi)
 
 
 def fatti(t: str) -> list[str]:

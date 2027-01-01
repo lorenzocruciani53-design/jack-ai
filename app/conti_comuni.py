@@ -635,6 +635,9 @@ def _misure(t: str) -> list[str]:
     if m := re.search(rf"(?<![\d.,])(-?\d{{1,4}}(?:[.,]\d)?) ?{gradi}(?:f|fahrenheit)\b", t):
         v = float(m[1].replace(",", "."))
         note.append(f"{scritto(v)} °F sono {scritto((v - 32) * 5 / 9, 1)} °C")
+    elif (m := re.search(rf"\b(?:da |dai )?(?:gradi )?fahrenheit (-?\d{{1,4}}(?:[.,]\d)?)(?![\d.,]) (?:a|in) (?:gradi )?(?:celsius|centigradi)\b", t)):   # «da fahrenheit 98.6 a celsius»
+        v = _num(m[1])
+        note.append(f"{scritto(v)} °F sono {scritto((v - 32) * 5 / 9, 1)} °C")
     elif "fahrenheit" in t and (m := re.search(rf"(?<![\d.,])(-?\d{{1,4}}(?:[.,]\d)?) ?{gradi}(?:c|centigradi|celsius)?\b", t)):
         v = float(m[1].replace(",", "."))
         note.append(f"{scritto(v)} °C sono {scritto(v * 9 / 5 + 32, 1)} °F")
