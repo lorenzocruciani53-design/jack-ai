@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import da_stampare
+from .tempo import _pasqua as da_stampare_pasqua
 from .conti_esatti import _di_lavoro, _GIORNI, _MESI
 
 _FUSI = {
@@ -186,3 +187,82 @@ def volo(testo) -> str:
     la = casa + timedelta(hours=avanti)
     quando = lambda d: f"{d:%H:%M}" + {9: " del giorno prima", 10: "", 11: " del giorno dopo"}.get(d.day, " di due giorni dopo")
     return f"all'arrivo qui sono le {quando(casa)}; là, col fuso di {avanti:+d} ore, l'orologio segna le {quando(la)}"
+
+
+_QUANDO = rf"(?:il |l'|dal |dall')?(\d{{1,2}})(?:°)?(?:[/.-](\d{{1,2}})(?:[/.-](\d{{4}}|\d{{2}}))?| ({_M})(?: (?:del )?(\d{{4}}))?)(?![\d/])"
+_PASSATE = re.compile(r"(?i)\b(?:comprat\w+|acquistat\w+|arrivat\w+|ricevut\w+|consegnat\w+|pres[oa]|ritirat\w+|iniziat\w+|firmat\w+|notificat\w+)\b")
+
+
+def _trova(m, k: int, oggi: date, passata: bool) -> date | None:
+    """La data nei gruppi k..k+4 di _QUANDO. Senza l'anno: quella passata piu' vicina, o la prossima."""
+    try:
+        mese = int(m[k + 1]) if m[k + 1] else _MESI.index(m[k + 3].lower()) + 1
+        anno = m[k + 2] or m[k + 4]
+        d = date((int(anno) + (2000 if len(anno) == 2 else 0)) if anno else oggi.year, mese, int(m[k]))
+        if not anno and passata and d > oggi:
+            d = d.replace(year=d.year - 1)
+        return d if anno or passata or d >= oggi else d.replace(year=d.year + 1)
+    except ValueError:
+        return None
+
+
+def _piu(d: date, n: int, unita: str) -> date:
+    u = unita[0].lower()
+    if u in "gs":
+        return d + timedelta(n * (7 if u == "s" else 1))
+    mesi = d.year * 12 + d.month - 1 + n * (12 if u == "a" else 1)
+    return date(mesi // 12, mesi % 12 + 1, min(d.day, calendar.monthrange(mesi // 12, mesi % 12 + 1)[1]))
+
+
+_QUANTI = r"(\d{1,3}|un[oa']?|due|tre|quattro|cinque|sei|sette|dieci|quindici) ?(giorn[oi]|settiman[ae]|mes[ei]|ann[oi])"
+_IN_CIFRE = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "dieci": 10, "quindici": 15}
+
+
+def _quanti(x: str) -> int:
+    return int(x) if x.isdigit() else 1 if x.lower().startswith("un") else _IN_CIFRE[x.lower()]
+
+
+def scadenze_e_orari(testo, adesso: datetime) -> str:
+    """Una data piu' o meno un tempo, le medicine ogni tante ore, un turno di notte. "" se non e' una di queste, da sola."""
+    if not isinstance(testo, str) or not 8 <= len(testo) <= 200:
+        return ""
+    t, oggi = re.sub(r"\s+", " ", testo.replace("’", "'")), adesso.date()
+    if (m := re.fullmatch(r"(?i)(?:il |un |faccio il |ho il )?turno (?:dalle |di notte )?(\d{1,2})(?:[:.](\d{2}))?(?: ?- ?| alle | a )(\d{1,2})(?:[:.](\d{2}))?,? (?:quante ore (?:sono|fa|faccio|dura)|quanto dura)[ ?.]*", t)) and int(m[1]) <= 24 and int(m[3]) <= 24:
+        minuti = (int(m[3]) * 60 + int(m[4] or 0) - int(m[1]) * 60 - int(m[2] or 0)) % 1440
+        return f"dalle {m[1]}{':' + m[2] if m[2] else ''} alle {m[3]}{':' + m[4] if m[4] else ''} sono {minuti // 60} ore" + (f" e {minuti % 60} minuti" if minuti % 60 else "") + (" (finisce il giorno dopo)" if int(m[3]) < int(m[1]) else "")
+    lavorativi = re.search(r"(?i)\blavorativ\w+|\bferial\w+", t)
+    date_dette = list(re.finditer(rf"(?i)(?<![\d/.,:]){_QUANDO}", t))
+    if len(date_dette) == 1 and not lavorativi:
+        passata = bool(_PASSATE.search(t))
+        d = _trova(date_dette[0], 1, oggi, passata)
+        senza = t[:date_dette[0].start()] + " # " + t[date_dette[0].end():]
+        durate = list(re.finditer(rf"(?i)\b{_QUANTI}\b", senza))
+        if d and re.search(r"(?i)\bogni\b", senza) and len(durate) == 1 and (k := re.search(r"(?i)\b(?:prossime|prime) (\d{1,2}) (?:date|volte|scadenze)|\b(\d{1,2}) (?:date|volte|scadenze)", senza)):
+            n, quante = _quanti(durate[0][1]), int(k[1] or k[2])
+            if 1 <= quante <= 30 and n:
+                return f"a partire da {_detta(d)}, ogni {durate[0][0]}: " + "; ".join(_detta(_piu(d, n * i, durate[0][2])) for i in range(quante)) + " (la prima è il giorno di partenza)"
+        elif d and len(durate) == 1 and not re.search(r"\d", re.sub(rf"(?i)\b{_QUANTI}\b", "", senza)):
+            n, u = _quanti(durate[0][1]), durate[0][2]
+            if re.search(r"(?i)\bprima (?:del|dell'|di|della)? ?(?:l'|il )?#", senza.replace("  ", " ")):
+                return f"{durate[0][0]} prima di {_detta(d)}: {_detta(_piu(d, -n, u))}"
+            if passata or re.search(r"(?i)#\s*(?:piu|più|\+)\s*(?:\d|un|due|tre)|\bdopo (?:il |l')?\s?#|\ba (?:partire |contare )?#|\bdal?\s*#|#\s*(?:dura|per|vale)", senza):
+                return f"{durate[0][0]} dopo {_detta(d)}: {_detta(_piu(d, n, u))}"
+    if date_dette:
+        return ""
+    if m := re.search(r"(?i)\bogni (\d{1,2}|due|tre|quattro|sei|otto|dodici) ore\b", t):
+        ogni = {"due": 2, "tre": 3, "quattro": 4, "sei": 6, "otto": 8, "dodici": 12}.get(m[1].lower()) or int(m[1])
+        resto = t[:m.start()] + " " + t[m.end():]
+        prima = re.findall(r"(?i)\b(?:dalle|alle) (?:ore )?(\d{1,2})(?:[:.](\d{2}))?\b", resto)
+        if ogni in (2, 3, 4, 6, 8, 12) and len(prima) == 1 and len(re.findall(r"\d+", resto)) == 1 + bool(prima[0][1]) and int(prima[0][0]) < 24 and not re.search(r"(?i)\b(?:terza|quarta|quinta|ultima|ennesima|saltat\w+|dimenticat\w+)\b", resto):
+            inizio = datetime(2027, 1, 1, int(prima[0][0]) + (12 if re.search(r"(?i)\bdi sera\b|\bdel pomeriggio\b", resto) and int(prima[0][0]) < 12 else 0), int(prima[0][1] or 0))
+            return f"ogni {ogni} ore: {', '.join(f'{inizio + timedelta(hours=ogni * k):%H:%M}' for k in range(24 // ogni))}, e poi di nuovo alle {inizio:%H:%M}; sono {24 // ogni} volte al giorno"
+    if m := re.search(rf"(?i)\b(?:quando (?:è|cade|inizia|viene)|che giorno è) (?:il )?(carnevale|martedì grasso|giovedì grasso|le ceneri|mercoledì delle ceneri|(?:la )?pentecoste|(?:l')?ascensione)(?: (?:nel |del )?(\d{{4}}))?", t):
+        anno = int(m[2]) if m[2] else oggi.year
+        if 1900 < anno < 2100:
+            quale = lambda a: da_stampare_pasqua(a) + timedelta({"g": -52, "c": -46}.get("g" if m[1].lower().startswith("gio") else "c" if "ceneri" in m[1].lower() else "", 49 if "pentec" in m[1].lower() else 39 if "ascens" in m[1].lower() else -47))
+            d = quale(anno)
+            if not m[2] and d < oggi:
+                d = quale(anno + 1)
+            extra = f"; il giovedì grasso è {_detta(d - timedelta(5))}, le Ceneri {_detta(d + timedelta(1))} (a Milano il carnevale finisce il sabato dopo, {_detta(d + timedelta(4))})" if m[1].lower() in ("carnevale", "martedì grasso") else ""
+            return f"{'martedì grasso' if extra else m[1]}: {_detta(d)}{extra}"
+    return ""

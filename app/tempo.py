@@ -440,7 +440,10 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
     fuori += _tra_quanto(testo, oggi, dette)
     if not fuori:
         if len(precise) == 2 and re.search(r"(?i)\b(?:dal|dall['’]|da|tra|fra)\b", testo[:precise[0][0]]):
-            a, b = sorted((precise[0][2], precise[1][2]))
+            a, b = precise[0][2], precise[1][2]
+            if a > b and precise[0][3] == precise[1][3] == "senza anno":   # «dal 28 dicembre al 3 gennaio»: a cavallo di due anni, non 359 notti
+                a, b = (_stesso_giorno(a, a.year - 1), b) if b >= oggi else (a, _stesso_giorno(b, b.year + 1))
+            a, b = sorted((a, b))
             n = (b - a).days
             fuori.append(f"da {giorno_scritto(a)} a {giorno_scritto(b)} passano {_giorni_scritti(n)}: {_conta(n, 'notte', 'notti')}, "
                          f"{_conta(n + 1, 'giorno', 'giorni')} contando il primo e l'ultimo")

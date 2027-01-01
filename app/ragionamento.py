@@ -293,7 +293,7 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
                  + ". Usa questo numero, non ricontare a mente.]")
     if conti := conti_detti.fatti(testo):
         fuori += "\n\n[Nota dell'app, conti esatti fatti da un programma: " + "; ".join(conti) + ". Se servono alla risposta usa questi numeri, non rifarli a mente.]"
-    sua = date_piccole.gravidanza(testo, (adesso or datetime.now()).date()) or date_piccole.volo(testo)   # li' la data detta e' passata, e l'ora e' quella di un altro posto
+    sua = date_piccole.gravidanza(testo, (adesso or datetime.now()).date()) or date_piccole.volo(testo) or date_piccole.scadenze_e_orari(testo, adesso or datetime.now())   # li' la data detta e' passata, e l'ora e' quella di un altro posto
     if con_date := [sua] if sua else tempo.fatti(testo, adesso or datetime.now()):
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")

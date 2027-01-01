@@ -37,15 +37,26 @@ chk("le ultime mestruazioni sono passate", "17 agosto 2027" in n and "7 settiman
 n = ragionamento.fatti_certi("volo di 11 ore e 20, parto alle 13:10, fuso +7, che ora è quando arrivo?", datetime(2027, 1, 1, 9))
 chk("all'arrivo l'ora e' quella di la'", "07:30 del giorno dopo" in n, n)
 chk("il fuso indietro", "le 18:00" in D.volo("parto alle 14, volo di 10 ore, fuso -6") and "segna le 18:00" in D.volo("parto alle 14, volo di 10 ore, fuso -6"), D.volo("parto alle 14, volo di 10 ore, fuso -6"))
+for chiesto, dentro in {
+    "dal 28 dicembre al 3 gennaio quante notti?": ("6 notti", "28 dicembre 2026"), "quanti giorni tra il 15 marzo e il 2 aprile?": ("18 giorni",), "3 giorni prima del 2 marzo": ("sabato 27 febbraio 2027",), "il 31 gennaio più un mese": ("28 febbraio 2027",),
+    "ogni 15 giorni a partire dal 7 gennaio, dimmi le prossime 4 date": ("22 gennaio", "6 febbraio", "21 febbraio"), "antibiotico ogni 8 ore, prima dose alle 7": ("07:00, 15:00, 23:00", "3 volte"), "ho 14 giorni per restituire, pacco arrivato il 28 dicembre": ("lunedì 11 gennaio 2027",),
+    "garanzia 2 anni comprato il 15/3/2025": ("15 marzo 2027",), "turno 22-6 quante ore sono?": ("sono 8 ore",), "quando è carnevale 2027?": ("martedì 9 febbraio 2027", "10 febbraio"), "quando è la pentecoste 2027?": ("domenica 16 maggio 2027",),
+}.items():
+    n = ragionamento.fatti_certi(chiesto, datetime(2027, 1, 1, 9, 20))
+    chk(chiesto[:60], all(x in n for x in dentro), n)
+for altro in ("il 15 marzo ho il dentista e poi 2 giorni di ferie", "quando è il compleanno di Ada?", "turno 22-6 domani, avvisa Ada", "ogni 8 ore bevo", "ho saltato la dose, ogni 8 ore dalle 7", "30 giorni lavorativi prima del 2 marzo", "compleanno il 12 luglio", "", None):
+    chk(f"niente scadenza: {altro!r}", D.scadenze_e_orari(altro, datetime(2027, 1, 1, 9)) == "", D.scadenze_e_orari(altro, datetime(2027, 1, 1, 9)))
 frasi = set()
 for f in [*RADICE.glob("scripts/**/*.json"), *RADICE.glob("app/manuale_dati/*.json")]:
     frasi |= {x for x in re.findall(r'"((?:[^"\\]|\\.){8,160})"', f.read_text(encoding="utf-8", errors="replace"))}
 t = time.time()
 prese = [x for x in frasi if D.risposta(x, ORA)]
+sole = [(x, r) for x in frasi if (r := D.scadenze_e_orari(x, datetime(2027, 1, 1, 9)))]
+print("   scadenze:", len(sole), *sole[:25], sep="\n      ")
 chk(f"su {len(frasi)} frasi vere ne prende poche", len(prese) < 40, prese[:10])
 print("   ", prese[:20])
 for x in ("se " * 50, "che ore sono a " * 10, "quanti giorni di ferie " * 7, "parto alle 1 fuso " * 20):
-    D.risposta(x, ORA); D.volo(x); D.gravidanza(x, date(2027, 1, 1))
+    D.risposta(x, ORA); D.volo(x); D.scadenze_e_orari(x, ORA); D.gravidanza(x, date(2027, 1, 1))
 chk("veloce", time.time() - t < 15, time.time() - t)
 print("\nCI SONO ERRORI" if male else "\ntutto ok")
 sys.exit(1 if male else 0)
