@@ -352,7 +352,7 @@ _FA = (("media", re.compile(r"\bmedi[ae]\b|\bin media\b")), ("massimo", re.compi
        ("totale", re.compile(r"\b(?:somm\w+|total[ei]|quanto (?:fa|viene|fanno|vengono|(?:ho|hai|ha|abbiamo|hanno) (?:speso|incassato|venduto|pagato|guadagnato|fatturato)))\b")))
 _CHI = re.compile(r"\b(?:chi (?:e che )?|(?:qual e (?:il |la |l )?|quale |che )(\w+) (?:che )?)(?:ha|hanno) (?:speso|incassato|venduto|pagato|guadagnato|fatturato|comprato) (?:di )?(piu|meno)\b(?: di tutti)?")
 _QUANTI = re.compile(r"\bquant[ei] (\w+)(?: (?:divers[ie]|different[ie]|unic[ih]e?))?(?: (?:ci sono|ho|abbiamo))?\b|\bconta\w*(?: le righe)?(?= per )|\bconta\w* quante volte (?:c e|compare|ci sono)?|\bquante volte (?:c e|compare|ci sono)")
-_RINOMINA = re.compile(r"(?i)\b(?:rinomina|chiama|cambia (?:il )?nome (?:al)?la?)\s+(?:la\s+)?colonna\s+[«\"“']?(.{1,40}?)[»\"”']?\s+(?:in|con)\s+[«\"“']?(.{1,40}?)[»\"”']?[.!]?$")
+_RINOMINA = re.compile(r"(?i)\b(?:rinomina|chiama|cambia (?:il )?nome (?:al)?la?) (?:la )?colonna [«\"“']?(.{1,40}?)[»\"”']? (?:in|con) [«\"“']?(.{1,40}?)[»\"”']?[.!]?$")
 _EVIDENZIA = re.compile(r"\b(?:evidenzia|colora|segna)\w* (?:i |le )?(?:righe )?(?:doppion[ei]|duplicat[ei]|doppie)\b(?: in giallo)?")
 _RIGHE_VUOTE = re.compile(r"\b(?:togli|elimina|cancella|leva|rimuovi)\w* (?:tutte )?(?:le )?righe (?:vuote|bianche)\b")
 _CONTA = re.compile(r"\bquant[ei] (?:righe|voci|record|element[oi])\b(?: (?:ci sono|ha|sono|contiene))?|\bconta\w* le righe\b")
@@ -367,7 +367,7 @@ _UNISCI = re.compile(r"\bunisci\w*|\bmett\w* insieme\b|\buno solo\b|\bun (?:solo
 _CONFRONTA = re.compile(r"\bconfronta\w*|\bdifferenz[ae]\b|\bcosa (?:e )?cambia\w*|\bcos e cambiato\b|\bcosa e cambiato\b|\bchi manca\b|\bcosa manca\b")
 _TUTTI = (_ORDINA, _DOPPI, _CI_SONO_DOPPI, *(r for _n, r in _FA), _CONTA, _GRAFICO, _FILTRA, _DIVIDI, _UN_FOGLIO_PER, _TOGLI_COL, _IN_CSV, _IN_EXCEL, _CHI, _QUANTI, _RINOMINA, _EVIDENZIA, _RIGHE_VUOTE)
 _PAROLE_DOCX = re.compile(r"\bquante parole\b|\bconta\w* le parole\b|\bquanto e lungo\b(?= *(?:$|il |questo |documento|file|testo))")
-_CAMBIA = re.compile(r"(?i)^(?:per favore )?(?:sostituisci|cambia|rimpiazza|metti)\s+(?:la parola |il nome |ogni |tutti i |tutte le )?[«\"“']?([^«»\"“”]{2,60}?)[»\"”']?\s+(?:con|in|al posto di)\s+[«\"“']?([^«»\"“”]{1,60}?)[»\"”']?(?:\s+(?:dappertutto|ovunque|in tutto il (?:documento|testo|file)))?[.!]?$")
+_CAMBIA = re.compile(r"(?i)^(?:per favore )?(?:sostituisci|cambia|rimpiazza|metti) (?:la parola |il nome |ogni |tutti i |tutte le )?[«\"“']?([^«»\"“”]{2,60}?)[»\"”']? (?:con|in|al posto di) [«\"“']?([^«»\"“”]{1,60}?)[»\"”']?(?: (?:dappertutto|ovunque|in tutto il (?:documento|testo|file)))?[.!]?$")
 
 
 def chiesto(testo: str, t: str, fini: list[str]) -> dict | None:

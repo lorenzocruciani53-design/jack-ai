@@ -134,7 +134,7 @@ _DATA = re.compile(
     rf"(?i)\b(?P<g>\d{{1,2}}|primo|1[°º]|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|"
     rf"diciassette|diciotto|diciannove|vent\w*|trent\w*)\s+(?:di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|"
     rf"(?<![\d/.,])(?P<g2>\d{{1,2}})/(?P<m2>\d{{1,2}})(?:/(?P<a2>\d{{4}}|\d{{2}}))?(?![\d/])|\b(?P<iso>\d{{4}}-\d{{2}}-\d{{2}})\b|"
-    rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:del\s+)?(?P<af>\d{{4}}))?|"
+    rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:(?:del|nel|di)\s+)?(?P<af>\d{{4}}))?|"
     rf"\b(?P<vicino>oggi|stasera|stamattina|stanotte|adesso|dopo domani|domani l['’]altro|domani|domattina|dopodomani|posdomani|ieri|l['’]altro ieri|avantieri)\b|"
     rf"\b(?P<sett>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?!\s+\d)(?P<quale>\s+(?:scors[oa]|passat[oa]))?")
 # «A fine giugno», «a meta' marzo»: l'ultimo del mese, il 15, il primo.
