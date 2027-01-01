@@ -19,6 +19,18 @@ FRASI = (
      "Careful: the test also changed your data, and I couldn't put it back as it was: {}.", "Achtung: Der Test hat auch deine Daten geändert, und ich konnte sie nicht wiederherstellen: {}.",
      "Attention : l'essai a aussi modifié tes données, et je n'ai pas réussi à les remettre comme avant : {}.", "Atención: la prueba también cambió tus datos y no he podido dejarlos como estaban: {}.",
      "Atenção: o teste também mudou os teus dados e não consegui repô-los como estavam: {}."),
+    ("Attenzione: provando il programma ho scritto anche in {}, e dopo l'ho cambiato ancora: controlla che i dati siano giusti.",
+     "Careful: while testing the program I also wrote to {}, and then changed it again: please check that the data is right.",
+     "Achtung: Beim Testen des Programms habe ich auch in {} geschrieben und es danach noch einmal geändert: Prüf bitte, ob die Daten stimmen.",
+     "Attention : en essayant le programme j'ai aussi écrit dans {}, puis je l'ai encore modifié : vérifie que les données sont justes.",
+     "Atención: al probar el programa también escribí en {}, y después lo volví a cambiar: comprueba que los datos sean correctos.",
+     "Atenção: ao testar o programa também escrevi em {} e depois voltei a alterá-lo: confirma que os dados estão certos."),
+    ("Il lavoro sul computer è andato avanti fin qui. Scrivimi «controlla» e guardo che non manchi niente.",
+     "That's how far the work on your computer has got. Write «check» and I'll make sure nothing is missing.",
+     "So weit ist die Arbeit am Computer gekommen. Schreib mir «prüfen», dann sehe ich nach, ob noch etwas fehlt.",
+     "Le travail sur l'ordinateur en est là. Écris-moi « vérifie » et je regarde qu'il ne manque rien.",
+     "El trabajo en el ordenador ha llegado hasta aquí. Escríbeme «comprueba» y miro que no falte nada.",
+     "O trabalho no computador chegou até aqui. Escreve-me «verifica» e vejo se não falta nada."),
     ("Nel foglio manca «{}» di {}: quella riga non è nel conto.",
      "In the sheet, “{}” is missing for {}: that row isn't included in the total.", "In der Tabelle fehlt „{}“ bei {}: Diese Zeile ist nicht mitgerechnet.",
      "Dans la feuille, « {} » manque pour {} : cette ligne n'est pas comptée.", "En la hoja falta «{}» de {}: esa fila no está en la cuenta.",
@@ -491,7 +503,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:
