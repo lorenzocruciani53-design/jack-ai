@@ -977,7 +977,7 @@ TOOLS_SISTEMA = [
                 "pagine": {"type": "string", "description": "dividi: quali, es. «3-5», «2, 7», «ultima», «1-3; 4-6» (due file), «ogni 2»; vuoto = un file per ogni pagina"},
                 "gira": {"type": "string", "enum": ["90", "180", "270"], "description": "dividi: gira le pagine (90 = verso destra)"},
                 "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
-                         "solo con {n} per numerarli tutti («Sardegna {n}»)"},
+                         "solo con {n} per numerarli tutti («Sardegna {n}»); comprimi: come si chiamano dentro allo zip"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
                 "testo": {"type": "string", "description": "scrivi: il testo del file; cambia_testo: come devono diventare quelle parole; traduci: «in inglese»; riscrivi: come («piu' formale»)"},
                 "righe": {"type": "array", "items": {"type": "object"}, "description": "sposta_righe: quali righe, e sotto a quale titolo vanno"},
@@ -987,7 +987,7 @@ TOOLS_SISTEMA = [
                 "in_cima": {"type": "boolean", "description": "scrivi: true per aggiungerlo in cima"},
                 "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
                 "formato": {"type": "string", "description": "converti: jpg, png, webp, gif, bmp, tiff, ico o pdf"},
-                "lato": {"type": "integer", "description": "converti: il lato piu' lungo in pixel, per rimpicciolire (per una mail 1600)"},
+                "lato": {"type": "integer", "description": "converti, comprimi: il lato piu' lungo in pixel, per rimpicciolire (per una mail 1600)"},
                 "peso": {"type": "string", "description": "converti un PDF in PDF: quanti megabyte al massimo"},
                 "stampante": {"type": "string", "description": "stampa: quale (vuoto = la predefinita). «pdf» = ne fa un PDF, in «in» col nome in «nomi»"},
                 "copie": {"type": "integer"},
