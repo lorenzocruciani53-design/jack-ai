@@ -1287,5 +1287,10 @@
   "chiede": ["cena vegetariana", "cosa cucinare a un vegetariano", "secondo senza carne", "piatti vegetariani veloci"],
   "anche": ["ospite vegetariano cosa preparo", "cena vegana veloce"],
   "sapere": "In 20-30 minuti: pasta e ceci; shakshuka, uova cotte nel sugo di pomodoro e peperoni; frittata di verdure; cous cous con verdure e feta; curry di ceci e latte di cocco col riso; burger di legumi; insalata di farro. Da fare prima: parmigiana, lasagne alle verdure, torta salata. Ogni piatto deve avere una proteina: legumi, uova, formaggio, tofu. Attenzione agli ingredienti nascosti: brodo di carne, pancetta, acciughe, strutto, gelatina; parmigiano, grana e pecorino sono fatti col caglio animale, quindi alcuni vegetariani non li mangiano. Vegano vuol dire anche senza uova, latte, burro e miele.",
-  "fonte": "https://www.greenme.it/mangiare/vegetariano-a-vegano/ricette-vegetariane/"}
+  "fonte": "https://www.greenme.it/mangiare/vegetariano-a-vegano/ricette-vegetariane/"},
+ {"nome": "Antipasti veloci per gli ospiti",
+  "chiede": ["antipasti veloci", "antipasti facili", "antipasti freddi", "antipasto per 10 persone"],
+  "anche": ["cosa preparo per un aperitivo in casa", "antipasti last minute"],
+  "sapere": "Quanti: 2-3 pezzi a testa prima di una cena, 5-6 se sostituiscono la cena. In dieci minuti, senza forno: crostini con pomodoro e basilico; crostini con robiola e salmone; melone o fichi e prosciutto; spiedini di mozzarella e pomodorini; girelle di piadina con formaggio spalmabile e tonno, in frigo mezz'ora e poi a fette; ceci frullati con olio e limone e bastoncini di verdura. Col forno: pasta sfoglia pronta a quadretti con wurstel o verdure, 15-20 minuti a 200 gradi. Tre o quattro tipi bastano, uno senza carne. Chiedere prima di allergie. Pesce e creme fuori dal frigo al massimo due ore.",
+  "fonte": "https://blog.giallozafferano.it/vickyart/ricetta-antipasti-idee-veloci-allultimo-minuto/"}
 ]

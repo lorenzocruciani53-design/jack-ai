@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import re
 
+from . import lavoro_in_tanti
 from .conti_detti import _N, _num, scritto
 
 _E = r" ?(?:€|euro)?"
@@ -74,9 +75,16 @@ def _tre_per_due(t: str) -> list[str]:
 _CHI = r"(?:operai[oe]?|person[ae]|murator[ei]|imbianchin[oi]|amic[hi]+|collegh[ie]|rubinett[oi]|pomp[ae]|macchin[ae]|cuoch[ie]|contadin[oi]|uomini|tubi|stampanti)"
 
 
+_DURA_UGUALE = re.compile(r"\b(?:viaggi\w*|percor\w+|volo|strada|cammin\w+|concert\w*|sinfoni\w*|film|partita)\b")   # in quattro il viaggio non dura la meta'
+
+
 def _in_piu_persone(t: str) -> list[str]:
     m = re.search(rf"\b(\d{{1,3}}) ({_CHI})\b[^.?!\d]{{0,50}}\bin (\d{{1,3}}) (ore|giorni|minuti)\b[^.?!\d]{{0,30}}\b(\d{{1,3}}) (?:{_CHI})?\b(?! ?(?:ore|giorni|minuti))", t)
     if not m or not _QUANTO.search(t) or len(re.findall(r"\d+", t)) != 3 or not int(m[5]) or not int(m[1]):
+        return []
+    if _DURA_UGUALE.search(t):
+        return [f"la durata non cambia col numero di persone: in {m[1]} o in {m[5]} ci vogliono sempre {m[3]} {m[4]}"]
+    if lavoro_in_tanti._NON_SI_DIVIDE.search(t):
         return []
     lavoro = int(m[1]) * int(m[3])
     return [f"{m[1]} {m[2]} per {m[3]} {m[4]} fanno {lavoro} {m[4]} di lavoro: in {m[5]} ci mettono {scritto(lavoro / int(m[5]))} {m[4]}, se lavorano tutti allo stesso ritmo"]

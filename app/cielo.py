@@ -43,6 +43,9 @@ _IL_NUMERO = re.compile(r"\b(?:il|per il|al) (?P<n>[12]?\d|3[01])\b(?! (?:euro|k
 _NON_E_FUORI = re.compile(r"\b(?:perche (?:piove|nevica|grandina|fa|c'e)|faceva|pioveva|nevicava|ha (?:fatto|piovuto|nevicato)|a neve|pioggia acida|come si (?:forma|dice)|significa|vuol dire|tradu\w+|in inglese|proverbio|poesia|"
                           r"analisi|che tempo (?:verbale|e il verbo)|scrivi\w*|racconta\w*|storia|favola|serra|frase|soggetto|verbo|impersonale|sinonim\w+|modo di dire|grammatica\w*|avverbi\w*|complement\w+)\b")
 
+# «Casa piccola e piove: organizzami il pomeriggio», «cosa faccio se piove»: che tempo fa lo dice lui, e Jack gli chiedeva la citta' per controllare (1/1/2027).
+_LO_DICE = re.compile(r"(?:(?<!dimmi)(?<!sapere)(?<!vedi)(?<!vedere)(?<!guarda)(?<!guardi)(?<!controlla)(?<!capire)(?<!sai)(?<!dirmi) se| e|,? ma|\b(?:siccome|visto che|dato che|poiche|quando|anche se|e se)) (?:oggi |fuori |qui |poi |invece )?"
+                      r"(?:piove|nevica|diluvia|grandina|fa (?:\w+ )?(?:caldo|freddo|fresco|brutto|bello)|c'e (?:il )?(?:sole|brutto tempo|bel tempo|maltempo|nebbia|neve|temporale))\b(?! ?\?)")
 _PREP = r"(?:a|ad|in|per|su|sul|sulla|sullo|verso|di|da|fino a|vicino a|dalle parti di|zona|provincia di)"
 _CON_LA_MAIUSCOLA = re.compile(r"(?<![\w'’])(?P<prep>(?i:" + _PREP + r")) (?P<p>[A-ZÀ-Þ][\wà-ÿ'’-]*(?: (?:(?:di|del|della|dei|delle|sul|sulla|in|al|d['’]) ?)?[A-ZÀ-Þ][\wà-ÿ'’-]*){0,3})")
 _SENZA_MAIUSCOLA = re.compile(r"\b(?P<prep>a|ad|in) (?P<p>[a-z'-]{3,}(?: (?:di|del|della|al|sul) [a-z'-]{3,})?)\b")
@@ -235,7 +238,7 @@ def cosa_guardare(domanda, adesso: datetime) -> Cielo | None:
     if not isinstance(domanda, str) or not 8 <= len(domanda) <= 400:
         return None
     t = campi._piatto(domanda)
-    del_tempo = bool(_DEL_TEMPO.search(t))
+    del_tempo = bool(_DEL_TEMPO.search(_LO_DICE.sub(" ", t)))
     fuori = bool(_ALL_APERTO.search(t))
     if not (del_tempo or fuori) or _NON_E_FUORI.search(t) or _IN_CASA.search(t):
         return None

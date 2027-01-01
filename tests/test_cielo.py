@@ -36,8 +36,12 @@ for frase, luogo, giorno in (
     c = cielo.cosa_guardare(frase, ADESSO)
     ver(f"si guarda: {frase}", c and (c.luogo, c.giorno) == (luogo, giorno), c)
 for frase in ("perché piove?", "come si montano gli albumi a neve?", "a che temperatura cuocio l'arrosto a Natale?", "mi piace andare al mare a Rimini", "scrivi un tema sulla pioggia", "domani al mare che mi porto?",
-              "quanto costa il traghetto per Capri domani?", "ieri a Bari ha piovuto?", "che tempo verbale è «andavo»?", "ho freddo", "fa freddo in casa, che faccio?", "quando si semina il prato a marzo?", "", None, 7):
+              "quanto costa il traghetto per Capri domani?", "ieri a Bari ha piovuto?", "che tempo verbale è «andavo»?", "ho freddo", "fa freddo in casa, che faccio?", "quando si semina il prato a marzo?", "", None, 7,
+              "Mia figlia fa 6 anni sabato, casa piccola e piove. Organizzami il pomeriggio", "cosa facciamo sabato se piove", "siccome fa freddo che minestra faccio domani?"):
     ver(f"non si guarda: {frase}", cielo.cosa_guardare(frase, ADESSO) is None, cielo.cosa_guardare(frase, ADESSO))
+
+for frase in ("dimmi se domani piove", "sabato gita, piove?", "domani esco, e se piove?"):
+    ver(f"si guarda: {frase}", cielo.cosa_guardare(frase, ADESSO) is not None)
 
 # ---------------------------------------------------------------- un posto, non una persona: lo dicono le parole prima
 for frase, luogo in (

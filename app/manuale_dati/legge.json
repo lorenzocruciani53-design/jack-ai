@@ -1084,5 +1084,10 @@
   "chiede": ["affittare casa documenti", "che documenti servono per prendere casa in affitto", "cerco casa in affitto a cosa devo stare attento", "cosa chiede il proprietario per affittare"],
   "anche": ["busta paga per l'affitto è obbligatoria", "documenti per dare in affitto una casa", "prendere in affitto senza busta paga"],
   "sapere": "Chi prende: documento, codice fiscale e di solito ultime buste paga o Certificazione Unica (autonomi: dichiarazione dei redditi). Nessuna legge obbliga a mostrarle, ma senza può dire di no; si può offrire un garante o una fideiussione. Chi dà: documento, atto o visura, planimetria e APE, che va mostrato. Contratto scritto, registrato entro 30 giorni; cauzione al massimo 3 mesi. Da controllare: visitare di persona, chi è il vero proprietario (visura), caldaia, muffa, spese di condominio. Mai pagare prima di aver visto casa e contratto: l'affitto bassissimo di chi «è all'estero» è una truffa.",
-  "fonte": "https://www.money.it/casa-affitto-proprietario-puo-chiedere-busta-paga-per-contratto"}
+  "fonte": "https://www.money.it/casa-affitto-proprietario-puo-chiedere-busta-paga-per-contratto"},
+ {"nome": "Muro o recinzione del vicino sul confine",
+  "chiede": ["il vicino ha costruito un muro sul confine", "posso fare un muro sul confine", "muro di confine altezza massima", "recinzione tra due giardini regole"],
+  "anche": ["il muro del vicino è nel mio terreno", "chi paga il muro di confine"],
+  "sapere": "Di regola sì: ognuno può chiudere il suo terreno, e un muro di cinta isolato, alto fino a 3 metri, può stare proprio sul confine e non conta per le distanze. Oltre i 3 metri, o se è parte di una costruzione, vale la distanza di almeno 3 metri dalla casa del vicino. Il regolamento del Comune può chiedere altezze più basse e un permesso: chiedere all'ufficio tecnico. Se sta anche solo in parte sul terreno dell'altro, può essere chiesto di spostarlo: prima mappa e misura di un geometra, poi una lettera. Non aspettare 20 anni. Prima della causa serve tentare la mediazione. Mai abbatterlo da soli.",
+  "fonte": "https://www.money.it/muro-confine-proprieta-altezza-massima-regole-sanzioni"}
 ]

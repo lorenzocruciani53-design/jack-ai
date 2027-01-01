@@ -1541,5 +1541,15 @@
   "chiede": ["come lasciare qualcuno", "come lasciare il mio ragazzo", "come lasciare la mia ragazza", "voglio lasciare il mio fidanzato"],
   "anche": ["cosa dire quando si lascia una persona", "lasciarsi per messaggio"],
   "sapere": "Prima essere sicuri: se è una minaccia per cambiare l'altro, meglio parlarne. Di persona, in un posto tranquillo dove tutti e due possano andare via, non prima di un esame o di una festa. Parole brevi e chiare: «Ci ho pensato a lungo, per me la nostra storia finisce qui». Dire quello che si sente, non l'elenco dei difetti. Niente «forse un giorno» se non è vero. Ascoltare, senza discutere per ore né tornare indietro per pena. Poi un periodo senza sentirsi aiuta tutti e due. Se l'altro è violento o controlla tutto: non da soli e non a casa; il 1522 è gratuito, giorno e notte.",
-  "fonte": "https://www.unobravo.com/post/come-separarsi-con-rispetto-parole-giuste-e-coraggio"}
+  "fonte": "https://www.unobravo.com/post/come-separarsi-con-rispetto-parole-giuste-e-coraggio"},
+ {"nome": "Scrivere una lettera d'amore",
+  "chiede": ["lettera d'amore", "come scrivere una lettera d'amore", "scrivere una lettera alla mia ragazza", "lettera per il mio fidanzato"],
+  "anche": ["lettera per l'anniversario", "cosa scrivere a una persona che ami"],
+  "sapere": "Meglio vera che bella, a mano, mezza pagina. Cominciare dal nome e dal perché scrivi oggi. Poi un ricordo preciso, con un particolare che sapete solo voi due; che cosa fa quella persona che ti fa stare bene; che cosa è cambiato in te; un desiderio per domani. Chiudere con una frase sola, semplice. Evitare frasi prese da internet, paragoni con altri e promesse enormi. Rileggerla ad alta voce: se una frase non la diresti mai, toglierla. Se vuoi che la scriva io, dimmi il nome, da quanto vi conoscete, un ricordo e che cosa ti piace di più.",
+  "fonte": "https://www.matrimonio.com/articoli/tutti-i-segreti-per-scrivere-una-lettera-damore-romantica--c10976"},
+ {"nome": "Figlio adolescente sempre al telefono",
+  "chiede": ["adolescente sempre al telefono", "figlio sempre al cellulare", "quanto tempo al telefono a 14 anni", "togliere il telefono a mio figlio"],
+  "anche": ["regole per il telefono ai figli", "mia figlia è dipendente dal telefono"],
+  "sapere": "I pediatri italiani consigliano il primo smartphone dopo i 13 anni e i social il più tardi possibile; molti ragazzi ci stanno 3-6 ore al giorno. Funzionano poche regole uguali per tutti, genitori compresi: niente telefono a tavola, mentre si studia e in camera di notte, a caricare in cucina. Deciderle insieme, scriverle, e proporre altro: sport, amici in casa. Toglierlo per settimane crea solo liti; meglio un limite di tempo. Chiedere che cosa ci fa, senza spiare. Parlarne col medico se non dorme, lascia scuola, amici e sport, o esplode quando si spegne.",
+  "fonte": "https://tg24.sky.it/salute-e-benessere/2019/05/30/smartphone-adolescenti-regole-pediatri"}
 ]
