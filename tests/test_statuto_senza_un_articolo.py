@@ -6,6 +6,7 @@ import time
 import docx
 import openpyxl
 
+import casa_finta
 from casa_finta import DOC, SC, fine, jack, pulita, ver
 from app import articoli_in_fila as A, originale_resta as O, stesso_documento as S
 
@@ -91,6 +92,13 @@ file, uguale, detto, _r = prova(LEGGI, SOPRA, SOPRA)
 ver(uguale and file.get(NOME) == TUTTO and len(file) == 2, "se insiste, il suo testo finisce nella copia, con l'aspetto di prima", (list(file), file.get(NOME), detto[-600:]))
 file, uguale, detto, _r = prova(LEGGI, [("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/statuto.docx"], "testo": "PRONTO", "sostituisci": True})], testo=CHIEDE)
 ver(not uguale and file.get("statuto.docx") == TUTTO and len(file) == 1, "senza «in un file nuovo», si cambia quello", (list(file), detto[-300:]))
+for modo in ("manuale", "accetta"):   # scriveva sopra senza chiedere in ogni modalita' (1/1/2027)
+    pulita()
+    documento(DOC / "statuto.docx", STATUTO, "Associazione Amici di Campo Vecchio", "Approvato dall'assemblea")
+    era, casa_finta.RISPOSTA[0] = (DOC / "statuto.docx").read_bytes(), "L'utente NON ha dato il permesso: non e' stato fatto."
+    jack(CHIEDE, LEGGI, [("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/statuto.docx"], "testo": "PRONTO"})], *["Non l'ho toccato."] * 4, modo=modo)
+    ver((DOC / "statuto.docx").read_bytes() == era and casa_finta.DOMANDE, f"in «{modo}» si chiede, e col no non si tocca", len(casa_finta.DOMANDE))
+    casa_finta.RISPOSTA[0] = ""
 
 # la stessa cosa, con una modifica qualunque
 LETTERA = ["**Avviso**", "# Festa", "La festa è il 12 giugno.", "Si comincia alle 18.", "Ognuno porta qualcosa."]

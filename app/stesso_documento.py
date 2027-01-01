@@ -126,7 +126,21 @@ def _cambi(vecchie: list[str], nuove: list[str]) -> list[tuple[int, int, int, in
             fuori[-1][1], fuori[-1][3] = p[1], p[3]
         else:
             fuori.append(p)
-    return [tuple(p) for p in reversed(fuori)]
+    return [tuple(p) for p in reversed(_con_chi_si_sposta(vecchie, nuove, fuori))]
+
+
+def _con_chi_si_sposta(vecchie: list[str], nuove: list[str], punti: list[list[int]]) -> list[list[int]]:
+    """Una riga tolta qui e rimessa piu' giu' e' la stessa riga che cambia posto: i due punti diventano uno, cosi' si porta dietro il suo aspetto (1/1/2027: la bibliografia messa in ordine perdeva i titoli in corsivo)."""
+    i = 0 if len(punti) <= PEZZI else len(punti)
+    while i < len(punti):
+        da, a, n_da, n_a = punti[i]
+        tolte, messe = ({x for x in rr if len(x) > 3} for rr in (vecchie[da:a], nuove[n_da:n_a]))
+        j = next((k for k in range(len(punti) - 1, i, -1) if messe.intersection(vecchie[punti[k][0]:punti[k][1]]) or tolte.intersection(nuove[punti[k][2]:punti[k][3]])), None)
+        if j is None or punti[j][1] - da > INSIEME or punti[j][3] - n_da > INSIEME or any("|" in x for x in (*vecchie[da:punti[j][1]], *nuove[n_da:punti[j][3]])):   # le righe di una tabella hanno la loro strada
+            i += 1
+            continue
+        punti[i:j + 1] = [[da, punti[j][1], n_da, punti[j][3]]]
+    return punti
 
 
 def rifatto(dati: bytes, nome: str, nuove: list[str], chiesto="") -> bytes | None:

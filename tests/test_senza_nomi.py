@@ -191,6 +191,14 @@ r, volte, ci_sono = prova([("pc_file_leggi", {"azione": "leggi", "file": ["Docum
                           fai=lambda p: p.write_text("\n".join(RIGHE), encoding="utf-8"))
 ver("verbale (senza nomi).txt" in ci_sono and "Ines" not in (t := ci_sono["verbale (senza nomi).txt"].read_text("utf-8")) and t.startswith("Relazione di fine anno\nRagazza: I., 13 anni\nI. viene"), "anche un testo semplice", list(ci_sono))
 
+SU_QUELLO = "Il file verbale.txt nei Documenti lo devo mettere in bacheca: togli nomi e cognomi delle persone proprio da quel file, sullo stesso file, non mi serve la copia"
+for modo, no, cambiato in (("auto", "", True), ("manuale", "L'utente NON ha dato il permesso: non e' stato fatto.", False)):   # scriveva sopra senza chiedere in ogni modalita' (1/1/2027)
+    pulita()
+    (DOC / "verbale.txt").write_text("\n".join(RIGHE), encoding="utf-8")
+    CHI["volte"], casa_finta.RIGA[0], casa_finta.RISPOSTA[0] = 0, chi_toglie, no
+    jack(SU_QUELLO, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/verbale.txt"]})], [("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/verbale.txt"], "testo": N.PRONTO})], "Fatto.", modo=modo)
+    ver(((DOC / "verbale.txt").read_text("utf-8") != "\n".join(RIGHE)) == cambiato and len(list(DOC.iterdir())) == 1 and bool(casa_finta.DOMANDE) >= bool(no), f"sullo stesso file, in «{modo}»", (len(casa_finta.DOMANDE), [p.name for p in DOC.iterdir()]))
+casa_finta.RISPOSTA[0] = ""
 casa_finta.RIGA[0] = None
 pulita()
 word(DOC / "relazione Ines Verdolini.docx")

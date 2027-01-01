@@ -225,6 +225,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
+from . import bibliografia_in_ordine, dare_del_lei, scritto_dall_app, segni_scritti  # noqa: E402
 from . import allergia, codici_in_comune, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
@@ -6187,7 +6188,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, stessa_casa.metti):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, stessa_casa.metti, segni_scritti.pulito):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -6374,6 +6375,15 @@ async def _nella_versione_nuova(stato: dict, pc: dict, azione: str, a: dict, di_
         f" (L'utente vuole che «{originale_resta.solo(dove)}» resti com'e': la modifica sta in «{originale_resta.solo(nuovo)}», e quello di prima non e' stato toccato. Da adesso lavora su quello nuovo, e diglielo.)"), ""
 
 
+async def _gia_rifatti(stato: dict, testi: dict[str, str]) -> str:
+    """La bibliografia in ordine coi suoi corsivi, e la lettera passata dal tu al lei: le prepara l'app sul documento vero (bibliografia_in_ordine.py, dare_del_lei.py, 1/1/2027)."""
+    if not stato.get("sul_pc") or isinstance(pc := _pc_scelto(stato, None), str):
+        return ""
+    chiesto, prendi = estranei.intera(stato), lambda d: _il_file_intero(stato, pc, d)
+    chiedi = lambda m: _una_riga(m, _solo_riservate(stato), dare_del_lei.TEMPO, dare_del_lei.GETTONI, campo=scelta_ai.RILEGGE, pensa=dare_del_lei.PENSA)  # noqa: E731
+    return await bibliografia_in_ordine.nota(stato, chiesto, testi, prendi) + await dare_del_lei.nota(stato, chiesto, testi, prendi, chiedi)
+
+
 async def _senza_l_articolo(stato: dict, pc: dict, a: dict) -> str:
     """Il documento senza quell'articolo, con gli altri rinumerati: lo rifa' l'app dentro allo stesso file (articoli_in_fila.py)."""
     c, chiesto = stato["articoli"], estranei.intera(stato)
@@ -6398,7 +6408,7 @@ async def _senza_l_articolo(stato: dict, pc: dict, a: dict) -> str:
         messo["testo"] = nuovo
     else:
         suoi = {"dati": base64.b64encode(nuovo).decode()}
-    stato["gia_permessi"] = sopra   # togliere l'articolo da quel file l'ha chiesto lui, e quello di prima si riprende
+    stato["gia_permessi"] = scritto_dall_app.senza_chiedere(stato, sopra)   # togliere l'articolo da quel file l'ha chiesto lui, e quello di prima si riprende
     try:
         esito = await _esegui_file(stato, "pc_file_cambia", messo, pronto=True, suoi=suoi)
     finally:
@@ -6463,7 +6473,7 @@ async def _scrivi_senza_nomi(stato: dict, pc: dict, a: dict) -> str:
     di_testo = nome.lower().endswith((".txt", ".md"))
     if di_testo:
         messo["testo"] = nuovo.decode("utf-8")
-    stato["gia_permessi"] = sopra
+    stato["gia_permessi"] = scritto_dall_app.senza_chiedere(stato, sopra)
     try:
         esito = await _esegui_file(stato, "pc_file_cambia", messo, pronto=True, suoi={} if di_testo else {"dati": base64.b64encode(nuovo).decode()})
     finally:
@@ -6590,6 +6600,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if not pronto and senza_nomi.sua(stato, azione, a):   # la copia dove il ragazzo non si riconosce (1/1/2027)
         return await _scrivi_senza_nomi(stato, pc, a)
+    for m in (bibliografia_in_ordine, dare_del_lei):   # la bibliografia coi corsivi, la lettera passata al lei (1/1/2027)
+        if not pronto and m.sua(stato, azione, a):
+            return await m.fai(stato, a, lambda d: _il_file_intero(stato, pc, d), _esegui_file)
     if not pronto and articoli_in_fila.sua(stato, azione, a):   # lo statuto senza l'articolo 5, gia' rinumerato (1/1/2027)
         return await _senza_l_articolo(stato, pc, a)
     if not pronto and (no := allergia.fermo(stato, azione, a, estranei.intera(stato)) or articoli_in_fila.fermo(stato, azione, a) or senza_nomi.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
@@ -7694,6 +7707,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     fuori += await argini.in_corsia("documenti", stessa_casa.nota, stato, estranei.intera(stato), testi)   # una busta per casa, e solo a chi va spedita (1/1/2027)
     fuori += await _chi_manca(stato)
     fuori += await _i_nomi_da_togliere(stato, testi)
+    fuori += await _gia_rifatti(stato, testi)   # la bibliografia in ordine, la lettera dal tu al lei (1/1/2027)
     if articoli_in_fila.prepara(stato, estranei.intera(stato), testi):   # via l'articolo 5, e gli altri in fila (1/1/2027)
         al_posto_suo.promessa(stato, [articoli_in_fila.chiamata(stato["articoli"])])
         fuori += articoli_in_fila.nota(stato)
