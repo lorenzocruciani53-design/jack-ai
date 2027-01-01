@@ -96,6 +96,17 @@ def _conti_chiesti(stato: dict, chiesto) -> set[int]:
     return fuori | {round(n * (100 + s * p) / 100 * 100) for p in cento for n in letti for s in (1, -1)} | {round(n * p) for p in cento for n in letti}
 
 
+def _coi_patti(stato: dict, chiesto) -> set[int]:
+    """I centesimi che vengono dai patti scritti nel documento: «3 mesi di ritardo», 650 euro al mese e la mora del 5 per cento fanno 2.047,50 (1/1/2027)."""
+    from .mai_detto import _in_cifre
+    testi = [str(t)[:60_000] for t in (stato.get("documenti_letti") or {}).values()][:8]
+    detto = _in_cifre(str(chiesto or "")[:6000])
+    quanti = [n for n in range(1, 61) if n == 1 or re.search(rf"(?<![\d.,/:]){n} (?:mes[ei]|mensilita|mensilità|settiman\w|giorn\w|nott\w|ann[oi]|person\w|volt\w|rat[ae]|ore|ora|month\w*|day\w*|week\w*)\b", detto, _I)][:5]
+    cento = [0.0, *dict.fromkeys(float(conti_giusti.numero(x)) for t in testi for x in _PER_CENTO.findall(t))][:5]
+    soldi = list(dict.fromkeys(float(conti_giusti.numero(m[1] or m[2] or m[3])) for t in testi for m in list(somme._SOLDI.finditer(t))[:60]))[:60]
+    return {round(s * n * f * 100) for s in soldi for n in quanti for p in cento for f in {1 + p / 100, 1 - p / 100, p / 100 or 1.0}}
+
+
 def verita(stato: dict, risposta: str, chiesto) -> str:
     """La cifra che nessuno ha scritto e' ancora li'."""
     fuori, fonti, detti = [], _fonti(stato, chiesto), [m[1] or m[2] or m[3] for m in list(somme._SOLDI.finditer(risposta[:8000]))[:24]]
@@ -104,6 +115,8 @@ def verita(stato: dict, risposta: str, chiesto) -> str:
         insieme |= {y + somma(x) for y in insieme}
     with contextlib.suppress(ValueError, ArithmeticError):
         insieme |= _conti_chiesti(stato, chiesto)
+    with contextlib.suppress(ValueError, ArithmeticError):
+        insieme |= _coi_patti(stato, chiesto)
     for m in list(somme._SOLDI.finditer(risposta[:8000]))[:12]:
         if somme._inventato(stato, str(chiesto or ""), risposta, m) and somma(m[1] or m[2] or m[3]) not in insieme:
             fuori.append(m[1] or m[2] or m[3])

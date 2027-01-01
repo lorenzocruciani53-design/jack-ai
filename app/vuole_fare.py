@@ -106,6 +106,9 @@ _DOCUMENTO = (r"(?:leter(?:a|ina)|verific[ah]e?|sched\w|schedin\w|scalet\w|preve
               r"presentazion\w|slide\w?|riasunt\w|quiz|eserciz\w|cruciverba|cacia al tesoro|modul[oi]|atestat\w|diplom\w|map[ae]|orari\w?|turni|inventari\w|catalog\w|glosari\w|questionari\w|comunicat\w|convocazion\w|avis[oi]|manifest\w|pieghevol\w|brochure|segnaposto|tesera|tesere|pergamen\w|foglio (?:firm|present|turn)\w*|"
               r"registr[oi]|prospet\w|promemoria|biglietin\w|cartolin\w|letera|sommario|scritta|poesi\w|filastroc\w|raconto|storiel\w|piano|programma di|libreto|manual\w|istruzion\w)")
 _SOLO_NOMI = re.compile(rf"^\W*(?:(?:buongiorno|buonasera|ciao|salve|jack|alora|per favore|urgente|senti)\W+)*(?:(?:un|una|uno|un'|il|la|lo|le|i|gli|due|tre|quatro|cinque|\d{{1,3}}|nuov\w|bel\w?|sempli\w+|mini)\W+){{0,3}}{_DOCUMENTO}\b(?P<dopo>.*)$", re.S)
+# «Il contratto è contratto.txt nei Documenti», «la scheda sta sul desktop»: dice qual e' e dove sta, non che ne vuole uno (1/1/2027)
+_QUAL_E_DOVE = re.compile(rf"^\W*(?:(?:il|la|lo|l'|le|i|gli) ?)(?:\w+ ){{0,1}}{_DOCUMENTO}(?: \w+){{0,4}}? (?:e'|sta|stano|sono|si trova|si chiama|ce l'ho|l'ho)(?: \w+)? ?(?:nei|nel|nela|nele|sul|sula|in|su|[«\"]?[\w' -]{{1,60}}\.\w{{2,5}})(?:\b|$)"
+                          r"|^\W*[\w' -]{1,60}\.(?:docx?|xlsx?|xlsm|pdf|txt|csv|odt|ods|rtf|md|pptx?)\b[»\"]?(?:,? (?:nei|nel|nela|nele|sul|sula|in|tra i|fra i) [\w ]{1,40})?\W*$")
 _HA_UN_VERBO = re.compile(r"^(?:\W*+\w++){0,7}?\W*+(?:e'|era|erano|sono|sara|ha|hano|aveva\w*|ci sono|dice|dicono|scade|scadono|sta|stano|non|mi|ci|gli|si|vi|ti|risulta\w*|dove|quando|quanto|costa\w*|parla\w*|manca\w*|viene|vengono|arriva\w*|ariva\w*|funziona\w*|serve|piace\w*)\b")
 _FORMATI = r"(?:word|docx?|pdf|jpe?g|jpg|png|excel|xlsx?|csv|mp3|mp4|wav|odt|ods|pptx?|power ?point|heic|tif\w*|gif|txt|webp|avi|mov|epub)"
 # Un messaggio senza verbi che dice com'e' il risultato: «quattro copie della locandina», «le tesine in pdf, tutte e nove», «logo nuovo sulla carta intestata al posto del vecchio», «spartiti dal desktop alla cartella Coro»
@@ -270,7 +273,7 @@ def _quale(frase: str) -> str:
         return "vorrei"
     if (m := _VUOLE.search(t)) and (not _VUOLE_SAPERE.search(m["dopo"]) or _DOVE_LO_VUOLE.search(t)) and not re.search(r"\b(?:non|se|che|chi|quando|quant\w|come) (?:\w+ ){0,2}$", t[:m.start()]) or _LEI_VUOLE.search(t) or _NON_PIU.search(t):
         return "serve" if m and _BISOGNO.match(m[0]) and not _NON_PIU.search(t) and not re.search(rf"\b{_DOCUMENTO}\b", m["dopo"]) and not _FILE.search(m["dopo"]) and not _LEI_VUOLE.search(t) else "vorrei"
-    if (m := _SOLO_NOMI.match(t)) and not _HA_UN_VERBO.match(m["dopo"]) and not re.match(r" (?:se|che|quant\w|qual\w?|chi|dove|quando|come)\b", m["dopo"]):
+    if (m := _SOLO_NOMI.match(t)) and not _QUAL_E_DOVE.match(t) and not _HA_UN_VERBO.match(m["dopo"]) and not re.match(r" (?:se|che|quant\w|qual\w?|chi|dove|quando|come)\b", m["dopo"]):
         return "nomi"
     if _DOMANDA.match(t) or _INFO.search(t):
         return ""
@@ -374,6 +377,11 @@ def _senza_dove_guardare(testo: str) -> str:
     return testo if _CI_SCRIVE.search(testo) else _SUL_SITO.sub(" ", testo)
 
 
+# «Mi calcoli quanto devo pagare? contratto.txt nei Documenti», «mi confronti le due offerte?»: basta la risposta (1/1/2027: «Attenzione: ho solo guardato»). «… e mettilo nel foglio» no
+_BASTA_RISPONDERE = re.compile(r"\b(?:mi|ci|me l[aeio]|ce l[aeio]) (?:confronti|paragoni|calcoli|conti|somi|stimi|dici|spieghi|legi|controli|verifichi|guardi|cerchi|trovi|consigli|indichi|confronteresti|calcoleresti|diresti|spiegheresti)\b(?!.{0,200}\b(?:e|poi|e poi|e anche|,) (?:\w+ )?"
+                               r"(?:met\w*|scriv\w*|salv\w*|segn\w*|agiung\w*|cambi\w*|corregg\w*|corregi\w*|agiorn\w*|fa(?:i|m+i|llo|lo|melo)|prepar\w*|cre[ai]\w*|mand\w*|stamp\w*|compil\w*|riempi\w*|tog\w*|spost\w*|rinomin\w*|divid\w*|evidenzi\w*|colora\w*)\b)")
+
+
 def cambiare(chiesto) -> str:
     """Come fare(), ma non basta scrivere la risposta: «fammi un riassunto» si accontenta in chat, «fammi un riassunto e salvalo nella cartella Coro» no."""
     if not isinstance(chiesto, str):
@@ -381,7 +389,7 @@ def cambiare(chiesto) -> str:
     da_qualche_parte, frasi = None, list(_frasi(chiesto))
     for f in frasi:
         if quale := _quale(f):
-            if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi):
+            if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)):
                 continue
             if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale) or _LE_DOSI.match(quale) and re.search(r"\b(?:dos[ei]|ingredient[ei])\b", _piatta(f))) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:

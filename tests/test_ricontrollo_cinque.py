@@ -179,5 +179,19 @@ ver(not due_volte.guarda({"due_volte": {"clienti.csv": [("cognome", {"rossi": 2}
 for t, dove in (("Guarda in un file sul desktop quanto ho speso e fammi un riassunto in Word", ""), ("Fammi la lista della spesa partendo da una tabella sul desktop", ""), ("Scrivimelo in un documento sul desktop", "Desktop"), ("Leggi la bolletta e scrivimi in un foglio nei documenti quanto devo pagare", "Documenti"), ("Riassumi in un documento nei Download quello che dice il contratto", "Download")):
     ver(lavoro_pc.cartella_chiesta(t) == dove, f"dove salvarlo: {t[:60]}", lavoro_pc.cartella_chiesta(t))
 ver(di_conseguenza.da_fare({}, "era 729, ora 702", "a.txt", "acconto 729 euro") is None, "senza la richiesta non scrive niente")
+# ---- una domanda sul contratto non riceve «ho solo guardato», ne' «quel numero non l'ho trovato» se il conto torna
+GIUSTO = "Devi pagare 2.047,50 euro: tre mensilità da 650 euro più la mora del 5 per cento."
+for c in ("Ho 3 mesi di ritardo, quanto devo pagare in tutto? il contratto è in contratto.txt nei documenti", "Che mora devo versare con 3 mesi di ritardo? Il contratto è contratto.txt nei Documenti", "Mi calcoli quanto devo pagare con 3 mesi di ritardo? contratto.txt nei Documenti",
+          "Il mio contratto è contratto.txt nei Documenti: mi confronti il canone con quello di Ugo, 700 euro?"):
+    for dice in (GIUSTO, "In tutto 2.047,50 euro."):
+        pulita()
+        (DOC / "contratto.txt").write_text("CONTRATTO\nIl canone e' di 650 euro al mese.\nIn caso di ritardo oltre 20 giorni si applica una mora del 5%.\n", encoding="utf-8")
+        r, _v = jack(c, LEGGI("Documenti/contratto.txt"), *[dice] * 3)
+        ver("Attenzione" not in r["reply"] or dice != GIUSTO and "Ugo" in c, f"niente avvisi: {c[:50]} / {dice[:12]}", r["reply"][-200:])
+pulita()
+(DOC / "contratto.txt").write_text("CONTRATTO\nIl canone e' di 650 euro al mese.\nMora del 5%.\n", encoding="utf-8")
+r, _v = jack("Quanto devo pagare con 3 mesi di ritardo? contratto.txt nei Documenti", LEGGI("Documenti/contratto.txt"), *["Devi pagare 2.318,40 euro."] * 3)
+ver("2.318,40" in r["reply"] and "Attenzione" in r["reply"], "una cifra inventata si dice ancora", r["reply"][-200:])
+
 ver(not casa_finta.RIGA[0] and SC.exists(), "pulito alla fine")
 fine()

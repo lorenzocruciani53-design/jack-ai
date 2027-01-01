@@ -528,6 +528,7 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
 
 _A_PAROLE = {"due": "2", "tre": "3", "quattro": "4", "cinque": "5", "sei": "6", "sette": "7", "otto": "8", "nove": "9", "dieci": "10", "undici": "11", "dodici": "12", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 _UNA_PAROLA = re.compile(r"\b(?:" + "|".join(_A_PAROLE) + r")\b", _I)
+_PERCENTO = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:%|per\s?cento\b|percent\b|prozent\b)", _I)
 _QUANTI = re.compile(r"(?<![\d.,/:€-])(\d{1,2})\s(?:x\s|per\s)?(?!(?:euro|eur|€|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|anni)\b)[^\W\d_]{3,}", _I)
 
 
@@ -548,12 +549,13 @@ def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool
             altri.append(v)
     if not 2 <= len(altri) <= 8:
         return False
-    uguale = lambda v: abs(v - voluto) < 0.006  # noqa: E731
+    cento = [conti_giusti.numero(x) / 100 for x in dict.fromkeys(_PERCENTO.findall(frase))][:3]   # «tre mensilità da 650 euro più la mora del 5 per cento: 2.047,50» (1/1/2027: passava per inventato)
+    uguale = lambda v: abs(v - voluto) < 0.006 or any(abs(v * q - voluto) < 0.0061 for p in cento for q in (1 + p, 1 - p, p))  # noqa: E731
     due = [(a * b, {i, j}) for i, a in enumerate(altri) for j, b in enumerate(altri) if i < j]
     tre = [(p * c, usati | {k}) for p, usati in due for k, c in enumerate(altri) if k not in usati]
     if any(uguale(abs(a - b)) for i, a in enumerate(altri) for b in altri[i + 1:]):   # incasso, quota del negozio, quota sua: nella stessa riga di tabella, e la differenza torna (27/12/2026)
         return True
-    if any(uguale(v) for v, _u in (*due, *tre)):
+    if any(uguale(v) for v, _u in (*due, *tre)) or cento and any(uguale(v) for v in altri):
         return True
     if any(uguale(p + c) or uguale(p - c) for p, usati in due for k, c in enumerate(altri) if k not in usati) or any(uguale(p + q) for p, u in (*due, *tre) for q, w in (*due, *tre) if not u & w):
         return True
