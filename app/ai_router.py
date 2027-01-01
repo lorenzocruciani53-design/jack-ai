@@ -198,6 +198,7 @@ from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si ri
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
 from . import che_si_ripete  # l'estratto conto: che cosa torna ogni mese, quanto costa adesso e quanto fa in un anno
 from . import conti_dai_testi  # i conti da mettere nel file, fatti prima di scriverlo
+from . import tabella_voluta  # «in PDF, con una tabella», e c'era un elenco
 from . import scritta_chiesta  # «scrivi in alto che i prezzi valgono dal primo febbraio»: una riga sopra alla tabella
 from . import ordine_non_testo  # «in cima mettici Gentile dottor Salani» e' un ordine, non una riga della lettera
 from . import da_ogni_data  # «un anno e mezzo da quando le ho fatte»: una data per ogni cosa, contata da un programma
@@ -6196,7 +6197,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -6529,8 +6530,15 @@ async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, com
         " L'originale e' rimasto com'era." if not messo.get("sostituisci") and "Scritto" in fuori else "")
 
 
+_NELLA_CASELLA = re.compile(r"sta nella casella ([A-Z]{1,3}\d{1,7}), e nel foglio ci sono dei conti")
+
+
 async def _quale_di_questi(stato: dict, pc: dict, azione: str, a: dict, esito: dict) -> str:
     """Quel nome non c'e': l'app cerca chi ce l'ha dentro al suo, e se sono due chiede quale (27/12/2026)."""
+    if azione == "cambia_testo" and (m := _NELLA_CASELLA.search(str(esito.get("errore") or ""))) and isinstance(a.get("testo"), str) and len(suoi := a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) == 1 and suoi[0]:
+        # il costo cambiato come se fosse una parola, in un foglio coi conti: dodici volte «aprilo col suo programma», e la mano che lo fa c'e' (1/1/2027)
+        dove = str(suoi[0]) if not a.get("cartella") or "/" in str(suoi[0]) else f"{a['cartella']}/{suoi[0]}"
+        return await _esegui_file(stato, pronti_fogli.NOME, {"pc": pc["nome"], "azione": "foglio", "file": [dove], "che": "scrivi", "casella": m[1], "valore": a["testo"], "spiegazione": a.get("spiegazione") or ""})
     if not (cerco := quale_file.da_cercare(azione, a, esito.get("errore"), estranei.intera(stato))):
         return ""
     for dove in quale_file.dove_cercarlo(cerco["cartella"]):   # l'aveva cercata in «Pratiche/Chiuse», e sta in «Pratiche/Aperte»
@@ -7702,7 +7710,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle
-    for doc in testi:
+    for doc in pagina_uguale.in_ordine(estranei.intera(stato), testi):   # prima il file di cui parla
         if stato.get("sul_pc") and not isinstance(suo := _pc_scelto(stato, None), str) and not _troppo_vecchio(suo, scritta_chiesta.DA_VERSIONE):
             scritta_chiesta.promessa(stato, estranei.intera(stato), doc)   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
         if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
@@ -7761,41 +7769,39 @@ async def _contati_per_il_file(stato: dict, testi: dict[str, str]) -> str:
 
 
 async def _la_pagina_uguale(stato: dict, pc: dict | None, doc: str) -> str:
-    """«La pagina 2027 uguale a quella del 2026, con le caselle vuote»: quale e da quale lo capisce il codice, e la copia la fa il PC in una volta (pagina_uguale.py, 1/1/2027)."""
+    """«La pagina 2027 uguale a quella del 2026, con le caselle vuote»: quale, da quale e in che file lo capisce il codice, e la copia la fa il PC in una volta (pagina_uguale.py, 1/1/2027)."""
     chiesto = estranei.intera(stato)
-    if "pagina_uguale" in stato or not stato.get("sul_pc") or stato.get("modo") == "piano" or not doc.lower().endswith((".xlsx", ".xlsm")) or not pagina_uguale.vuole(chiesto):
+    if not stato.get("sul_pc") or stato.get("modo") == "piano" or not doc.lower().endswith((".xlsx", ".xlsm")) or not pagina_uguale.da_guardare(stato, chiesto, doc):
         return ""
     pc = pc or _pc_scelto(stato, None)
     if isinstance(pc, str) or _troppo_vecchio(pc, pagina_uguale.DA_VERSIONE):
         return ""
     try:
         dati, _nome, dove = await _il_file_intero(stato, pc, doc)
-        q = pagina_uguale.quale(chiesto, await argini.in_corsia("documenti", pagina_uguale.fogli, dati)) if dati else None
-        riga = await argini.in_corsia("documenti", pagina_uguale.riga, dati, q["uguale_a"]) if q else {}
+        tutte = pagina_uguale.quali(chiesto, await argini.in_corsia("documenti", pagina_uguale.fogli, dati)) if dati else []
+        riga = await argini.in_corsia("documenti", pagina_uguale.riga, dati, tutte[0]) if tutte else {}
     except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
         print(f"[pagina uguale] saltata: {type(exc).__name__}")
         return ""
-    if not q:
-        return ""
-    stato["pagina_uguale"] = {"doc": dove, "q": q, "riga": riga}
-    pagina_uguale.promessa(stato)
-    return pagina_uguale.nota(stato["pagina_uguale"])
+    return pagina_uguale.segna(stato, chiesto, dove, tutte, riga)
 
 
 async def _la_pagina_giusta(stato: dict, pc: dict, a: dict) -> str:
-    """La pagina nuova fatta con la chiamata pronta, comunque l'AI ci abbia provato. "" = questa chiamata e' un'altra cosa."""
+    """Le pagine nuove fatte con la chiamata pronta, comunque l'AI ci abbia provato: se ne ha chieste tre, tutte e tre. "" = questa chiamata e' un'altra cosa."""
     if a.get("che") in ("foglio", "aggiungi", "compila", "scrivi"):
         await _la_pagina_uguale(stato, pc, str(next(iter(a["file"] if isinstance(a.get("file"), list) else [a.get("file")]), "") or ""))
     c = stato.get("pagina_uguale") or {}
-    giusta = pagina_uguale.sua(c, a)
-    if not giusta or c.get("adesso"):
-        return ""
-    c["adesso"] = True
+    if c.get("adesso") or not (tutte := pagina_uguale.sue(c, a)):
+        return "" if c.get("adesso") else pagina_uguale.gia_fatta(c, a)
+    c["adesso"], esiti, fallita = True, [], ""
     try:
-        esito = await _esegui_file(stato, pronti_fogli.NOME, giusta)
+        for giusta in tutte:
+            esiti.append(await _esegui_file(stato, pronti_fogli.NOME, giusta))
+            if fallita := ragionamento.fallito(pronti_fogli.NOME, esiti[-1]):
+                break
     finally:
         c["adesso"] = False
-    return esito if ragionamento.fallito(pronti_fogli.NOME, esito) else esito + pagina_uguale.dopo(stato, a)
+    return pagina_uguale.dopo(stato, a, esiti, bool(fallita))
 
 
 async def _le_cartelle(stato: dict, testi: dict[str, str]) -> str:
@@ -9067,7 +9073,7 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
     chiesto = stato["richiesta_intera"] if stato.get("richiesta_intera") else stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
     return modo == "auto" and bool(stato.get("chieste_pc") or stato.get("programma_nominato") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto) or lo_fa_jack.sul_web(chiesto) or cerca_bene.da_dove(chiesto) or cerca_bene.seguito(stato)[1] or stato.get("scarica_subito") or dove_eravamo.nel_browser(stato)
-                                   or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato)))   # «Paolo, quello dell'interno 11»: risponde a Jack, e il lavoro e' quello che gli aveva chiesto
+                                   or lavoro_pc.e_uso(prima := dopo_la_domanda.aspettava(stato)) or _PARLA_DEL_PC.search(prima))   # «Paolo, quello dell'interno 11»: risponde a Jack, e il lavoro e' quello che gli aveva chiesto. «Sì, procedi», dopo «mettimi i costi nuovi nell'Excel»: dodici permessi, uno per riga (1/1/2027)
 
 
 async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:

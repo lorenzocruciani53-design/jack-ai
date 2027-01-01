@@ -203,6 +203,8 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
     """Sta per rispondere senza aver cambiato niente. "" = va bene cosi'. solo_col_passo: solo se si sa anche qual e' il gesto dopo; se no prima parlano gli altri controlli."""
     if not isinstance(risposta, str) or not risposta.strip():
         return ""
+    from .dopo_la_domanda import coi_pulsanti   # solo qui: si appoggia a tante altre
+    risposta = coi_pulsanti(risposta)   # «Procedo ad aggiornare i 12 costi?», scritto coi pulsanti Sì e No: e' la stessa domanda (1/1/2027)
     permesso = _chiede_il_permesso(stato, risposta)
     if not permesso and (risposta.rstrip("»”\")*_ ").endswith("?") or _domanda_giusta(stato, risposta)) or not (niente_cambiato(stato) or permesso and _mai_toccato_niente(stato)):
         return ""
@@ -237,10 +239,19 @@ def _domanda_giusta(stato: dict, risposta: str) -> bool:
 _NON_C_E = re.compile(r"\b(?:non|nessun\w{0,2})\b[^.!?\n]{0,60}\b(?:trov|vist[oaie]\b|ved[oe]\b|compar|c['’]?[eè]['’]?\b|risult|present|esist)|\bmanca(?:no)?\b|\b(?:ma|per[oò]|tranne|attenzione|invece)\b[^.!?\n]{0,200}[.:]?\s{0,3}[^.!?\n]{0,160}\?\W*$", _I)
 
 
+_UN_CAMBIO = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•–|]|\d{1,3}[.)])[^\n]{0,160}?(?:→|->|=>|\bda\s[^\n]{1,60}\sa\s)")
+_VADO = re.compile(r"\b(?:procedo|procediamo|proceda|vado avanti|vada avanti|confermi|aggiorno|li cambio|le cambio|li metto|le metto|li aggiorno|le aggiorno)\b[^?\n]{0,160}\?\W*$", re.I)
+
+
+def _sa_gia_tutto(risposta: str) -> bool:
+    """Ha scritto i dodici cambi da fare, uno per riga, e quelli che non ha trovato li lascia stare: non manca niente, chiede solo «Procedo?» (1/1/2027)."""
+    return len(_UN_CAMBIO.findall(risposta[:20_000])) >= 2 and bool(_VADO.search(risposta[-600:]))
+
+
 def _chiede_il_permesso(stato: dict, risposta: str) -> bool:
     """«Vuoi che lo segni?», a chi l'ha appena chiesto. «Conti non c'e': vuoi che lo aggiunga?», «Paint non c'e': vuoi che usi Krita?», «quale delle due?» sono domande vere."""
     from . import la_vuole_adesso   # solo qui: si appoggia a chi divide le cartelle
-    return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and not _NON_C_E.search(risposta)
+    return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and (not _NON_C_E.search(risposta) or _sa_gia_tutto(risposta))
                 and not la_vuole_adesso.aspetta(stato))   # «prima però fammi vedere come li divideresti»: qui la domanda l'ha voluta lui (26/12/2026)
 
 

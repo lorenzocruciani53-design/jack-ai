@@ -304,7 +304,7 @@ _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
 
 
 # «Per primo metti quello che costa meno», «in cima metti il titolo»: dice com'e' fatta la tabella appena chiesta. «In cima, al posto di Caro Pietro, mettici Gentile dottor Salani»: la lettera (1/1/2027: in tre tappe, e la prima aggiungeva in fondo proprio questa frase)
-_PER_PRIMO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,]){{0,12}}(?:(?:per\s+(?:prim|ultim)[oaie]|in\s+(?:cima|alto|testa|fondo|prima\s+riga)|all['’]inizio|alla\s+fine)\s*,?\s*(?:(?:al\s+posto|invece)\s+d[^,.;:\n]{{1,80}},?\s*)?|(?:al\s+posto|invece)\s+d[^,.;:\n]{{1,80}},?\s*)"
+_PER_PRIMO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,]){{0,12}}(?:(?:per\s+(?:prim|ultim)[oaie]|in\s+(?:cima|alto|testa|fondo|prima\s+riga)|all['’]inizio|alla\s+fine)\s{{0,20}}+(?:,\s{{0,20}}+)?(?:(?:al\s+posto|invece)\s+d[^,.;:\n]{{1,80}},?\s{{0,20}}+)?|(?:al\s+posto|invece)\s+d[^,.;:\n]{{1,80}},?\s{{0,20}}+)"
                         r"(?:(?:ci|mi)\s+)?(?:mett|scriv)(?:i|ici|imi)\b")
 
 
