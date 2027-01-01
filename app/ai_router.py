@@ -141,6 +141,7 @@ from . import campi, da_scrivere, scelta_ai  # che cosa vuole chi scrive, e qual
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
 from . import chat_indietro  # i messaggi vecchi di una chat: si scorre e si legge tutto in una chiamata sola
 from . import passi_chiave  # «1 Copia → 2 Incolla → 3 Salva»: una chiave da un sito a un altro
+from . import giro_imparato  # il secondo giro uguale al primo lo fa l'app
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import ultimo_clic  # «Controlla e conferma»: che cosa si fa vedere prima di premere l'ultimo pulsante
@@ -8085,6 +8086,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         stato["sul_pc"] = True
     if nome == per_ognuno.NOME:
         return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
+    if nome in ("pc_scrivi_testo", "pc_browser_scrivi") and (di_seguito := giro_imparato.fila(stato, nome, argomenti)):   # il secondo articolo come il primo: cerca, scegli la riga e apri, senza tre domande all'AI
+        return await _esegui_schermo(stato, passi_pc.NOME, di_seguito) + giro_imparato.nota(di_seguito)
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + _righe_pronte(stato) + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila) + la_sua_riga.nota(stato, "pc_browser_clicca" if argomenti.get("dove") == "browser" else "pc_clicca_elemento", argomenti, fila, la_sua_riga.parole(stato))

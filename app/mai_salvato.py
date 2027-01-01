@@ -16,6 +16,7 @@ _RIGHE = ("voce di elenco", "riga")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")
 _OK = re.compile(r"(?i)^(?:ok|va bene|fatto|done|fertig|accetta|aceptar|accepter)$")
 _LASCIA = re.compile(r"(?i)^(?:annull|cancel|abbrech|chiudi|close|esci|elimin|rimuov|delete|ripristin|reset|svuot|scart|discard|indietro|back)")
+_BUTTA = re.compile(r"(?i)^(?:annulla|cancel|abbrechen|annuler|cancelar|chiudi|close)$")
 _DA_SOLO = re.compile(r"(?i)^(?:salva|salvare|save|speichern|guardar|enregistrer|salvar)$")   # il dischetto di un programma di scrittura, non il pulsante di una scheda
 _SENZA_EFFETTO = re.compile(r"non e' cambiato niente|SENZA EFFETTO")
 _SALVA_TASTI = re.compile(r"(?i)\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:(?:shift|maiusc)\s?\+\s?)?s\b")
@@ -96,6 +97,8 @@ def _toccato(prima: dict, dopo: dict, nome: str, a: dict, esito: str, stato: dic
 def segna(stato: dict, nome: str, a: dict, esito) -> str:
     """Dopo ogni gesto. Ritorna la nota da aggiungere: un Invio che non ha salvato niente."""
     testo = str(esito or "")
+    if testo.startswith("Errore") and "non c'e' in questa finestra" in testo and (resta := _resta(stato)) and resta[0][0] != "browser" and resta[1]["dove"] and f"«{resta[1]['dove']}»" in testo:   # cerca gia' il prossimo, e la scheda di prima e' ancora aperta
+        return f"\n(Hai davanti ancora «{resta[1]['dove'][:60]}»: hai cambiato {_in_parole(resta[1])} e non l'hai salvato. Premi «{resta[1]['bottone'][:60]}», e poi vai avanti.)"
     if nome not in (*_SCRIVONO, *_CLICCANO, *_TASTI, "pc_browser_apri", "pc_browser_chiudi", "pc_finestre", "pc_finestra_usa") or testo.startswith(_NON_ANDATA) or not isinstance(a, dict):
         return ""
     chi, dell_elenco = _chi(stato, nome, a, _dove(testo)), elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
@@ -195,6 +198,10 @@ def lascia(stato: dict, nome: str, a: dict) -> str:
     if not mio:
         return ""
     numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False)
+    if tipo == "pulsante" and _BUTTA.match(pc_pagina.piano(suo or str(a.get("nome") or ""))) and not re.search(r"(?i)\bnon (?:\w+ )?salv|\bannull|\blascia", str(stato.get("chiesto") or "")[:3000]):   # «giacenza gia' salvata prima», e non era vero (1/1/2027)
+        stato["da_salvare"].pop(chi, None)
+        return (f"NON CLICCATO: prima salva. In «{mio['dove'][:60]}» hai cambiato {_in_parole(mio)}, e «{mio['bottone'][:60]}» non l'hai premuto: con «{suo[:40]}» il cambio si perde. Premi prima «{mio['bottone'][:60]}»; "
+                "se quello che hai scritto era sbagliato, rifai questa stessa chiamata: questa volta parte.")
     if tipo not in _RIGHE or not numero or elenco_visto.sta_sopra(stato, nome, a, numero):   # una voce della tendina aperta: e' la stessa scheda (26/12/2026)
         return ""
     scelta = next((r for r in elenco_visto._RIGA.finditer((stato.get("letti_pc") or [""])[-1]) if r[0].rstrip().endswith("(scelta)") and r[1] == str(numero)), None)
