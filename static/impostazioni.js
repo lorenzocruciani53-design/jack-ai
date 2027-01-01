@@ -1141,6 +1141,22 @@
   function sezioneMemoria(el, viva) {
     const scheda = h("div", { class: "imp-mem" }, h("div", { class: "imp-scheda" }, ui.caricamento()));
     const conta = h("span", { class: "imp-mem-conta" });
+    // Quello che Jack ha imparato a fare da solo (app/abilita.py): si vede solo se c'e' qualcosa.
+    const elencoSa = h("ul", { class: "imp-elenco imp-scheda" });
+    const gruppoSa = h("section", { class: "imp-gruppo", hidden: true }, h("h4", { class: "imp-gruppo-titolo" }, "Cosa ha imparato a fare"), h("div", { class: "imp-mem" }, elencoSa),
+      h("p", { class: "imp-nota" }, "Jack l'ha imparato rispondendoti. Tocca la × per farglielo dimenticare."));
+    const sa = (a) => h("li", {}, h("span", { class: "imp-ricordo", dir: "auto" }, a.testo), h("button", {
+      type: "button", class: "imp-x", title: "Dimentica", "aria-label": "Dimentica: " + a.testo, html: IC.chiudi,
+      onclick: async (e) => {
+        const li = e.currentTarget.closest("li");
+        li.style.opacity = "0.4";
+        const x = await chiama(`/api/abilita/${encodeURIComponent(a.id)}`, { method: "DELETE" });
+        if (!x.ok) { li.style.opacity = ""; return avviso(x.errore); }
+        ultime.delete("/api/memoria");
+        li.classList.add("via");
+        setTimeout(carica, 180);
+      },
+    }));
     const btnCancella = ui.bottone("Cancella tutta la memoria", async () => {
       const ok = await modalePassword({
         titolo: "Cancellare tutta la memoria?",
@@ -1161,7 +1177,10 @@
       if (!r.ok) return scheda.replaceChildren(h("div", { class: "imp-scheda" }, ui.errore(r.errore, carica)));
       const fatti = r.dati.fatti || [];
       const categorie = r.dati.categorie || [{ id: "altro", nome: "Altro" }];
-      btnCancella.hidden = !fatti.length;
+      const imparate = r.dati.abilita || [];
+      gruppoSa.hidden = !imparate.length;
+      elencoSa.replaceChildren(...imparate.map(sa));
+      btnCancella.hidden = !fatti.length && !imparate.length;
       conta.textContent = fatti.length ? (fatti.length === 1 ? "1 ricordo" : `${fatti.length} ricordi`) : "";
       if (!fatti.length) {
         return scheda.replaceChildren(h("div", { class: "imp-scheda" }, h("p", { class: "imp-vuoto" },
@@ -1229,6 +1248,7 @@
         h("section", { class: "imp-gruppo", dataset: { gruppo: "Cosa ricorda di te" } }, h("h4", { class: "imp-gruppo-titolo imp-mem-titolo" }, "Cosa ricorda di te", conta), scheda,
           h("p", { class: "imp-nota" }, "Tocca un ricordo per correggerlo, la × per farglielo dimenticare.")),
         nuovoRicordo(carica),
+        gruppoSa,
         h("div", { class: "imp-azioni" }, btnCancella));
       carica();
     });

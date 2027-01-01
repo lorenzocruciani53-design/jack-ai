@@ -109,7 +109,7 @@ Se la domanda e' piccola bastano 2 o 3 frasi: niente regole vicine, eccezioni o 
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno. Al massimo 120 parole: dei prezzi e dei casi che hai letto solo quelli che ha chiesto.
 Le fonti le mostra gia' l'app: non elencarle.""",
     campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
-**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
+**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio. Se ha chiesto piu' cose (le dosi di tutta una ricetta, quanto paga ognuno) ci vanno tutte, una per riga: nessuna resta solo nei passaggi.
 Si parte dai numeri che ha scritto lui, o gia' scritti in chat: mai dosi, ingredienti o tariffe di un'altra ricetta o di un altro caso, anche se li hai davanti. Rispondi solo su quello che ha chiesto.
 Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un avvertimento che cambia il conto. Niente domande in fondo.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.

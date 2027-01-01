@@ -187,6 +187,17 @@ def impara(utente: str, nome: str, cosa: str, codice: str, prova: str, dati) -> 
     return "migliorata" if vecchia else "nuova"
 
 
+def dimentica(utente: str, nome=None) -> int:
+    """Ne toglie una, o tutte se non si dice quale (Impostazioni > Memoria). Ritorna quante."""
+    with _GUARDIA:
+        sue = [dict(a) for a in quotidiano._leggi(utente, COSA)]
+        resta = [a for a in sue if nome is not None and _liscio(a.get("nome")) != _liscio(nome)]
+        if len(resta) != len(sue):
+            quotidiano._scrivi(utente, COSA, resta, MASSIMO_ABILITA)
+            _tieni(utente, resta)
+    return len(sue) - len(resta)
+
+
 def segna(utente: str, nome: str, riuscita: bool) -> None:
     """Un'abilita' riusata: quante volte e' servita, e quante di fila ha sbagliato."""
     with _GUARDIA:

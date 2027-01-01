@@ -174,7 +174,7 @@
     let fuori = "";
     if (!m[1]) {
       if (/\b(?:ti|te|\w{2,}(?:arti|erti|irti))\b/i.test(m[2])) return t;
-      fuori = `Vorrei ${mio(m[2])}`;
+      fuori = "Vorrei " + mio(m[2]);
     } else {
       const p = /^(?:(ti|te|lo|la|li|le) )?(?:(lo|la|li|le|ne) )?([a-zàèéìòù]+)(?= |$)(.*)$/i.exec(m[2]);
       const c = p && !/^(?:[A-ZÀ-Ý]|(?:altri|questi|quelli|tutti|molti|domani|entrambi)$)/.test(p[3]) && !/ e (?:poi |anche )?[a-zà-ù]+[ia](?= |$)/.test(p[4]) && comando(p[3]);

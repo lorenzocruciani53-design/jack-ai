@@ -186,7 +186,8 @@ def _pezzi(s: str) -> list[str]:
 DICONO_ALL_AI = ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "parole_aperte.py", "disegno_a_forme.py",
                  "foglio.py", "conti_foglio.py", "nel_foglio.py", "nel_documento.py", "pagine_pdf.py", "righe_intere.py", "stesso_aspetto.py",
                  "date_web.py", "campi_data_mac.py", "campi_data_linux.py", "finestra_file_mac.py", "finestra_file_linux.py", "senza_mouse.py", "senza_mouse_mac.py", "senza_mouse_linux.py",
-                 "disegno_ovunque.py", "foglio_da_disegno.py", "linux_kde.py", "onde_wayland.py")
+                 "disegno_ovunque.py", "foglio_da_disegno.py", "linux_kde.py", "onde_wayland.py",
+                 "da_stampare.py", "file_allegati.py", "file_per_app.py", "codice_fiscale.py", "timer_detto.py", "abilita.py")   # fogli, allegati e abilita' in chat: l'AI legge l'errore e lo spiega
 
 
 def frasi() -> list[str]:
