@@ -19,7 +19,8 @@ _DOVE_LA_TESTA = r"[^.!?]{0,35}\b(?:testa|nuca|capo|fronte|cranio|cranic\w+|temp
 _COLPO = (rf"\b(?:battut\w+|batte|batto|sbattut\w+|sbatte|picchiat\w+|urtat\w+|colpit\w+|ferit\w+){_DOVE_LA_TESTA}|\b(?:botta|colpo (?!di testa)|pugno|taglio|livido|bozzo|trauma){_DOVE_LA_TESTA}|"
           rf"\b(?:cadut\w+|cascat\w+|scivolat\w+|ruzzolat\w+|inciampat\w+|volat\w+){_DOVE_LA_TESTA}|\b(?:testata|zuccata|craniata|capocciata|capata|pallonata|sassata|bernoccol\w+)\b")
 _NEONATO, _BAMBINO, _ADULTO = "Neonato sotto l'anno che soffoca", "Bambino sopra l'anno che soffoca", "Adulto che soffoca con un boccone"
-_SOFFOCA = (r"soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b")
+# «mi si e' incastrata la schiena» faceva partire le manovre per chi soffoca (1/1/2027)
+_SOFFOCA = (r"^(?!.*\bincastrat\w+ (?:la |il |lo |l'|un |una )?(?:schiena|collo|dit[oa]|man[oi]|testa|pied\w+|bracci\w+|gamb\w+|spalla|ginocchi\w+|anell\w+|chiav\w+|porta|cerniera|zip)\b(?!.*\b(?:gola|respir\w+|soffoc\w+)\b)).*(?:soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b)")
 _FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:(?<!sul )(?<!dal )\bfuoco\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat))|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
 _INGHIOTTITO = r"\b(?:bevut\w+|bevendo|ingoiat\w+|inghiottit\w+|ingerit\w+|mangiat\w+|assaggiat\w+|leccat\w+|masticat\w+|succhiat\w+|mandat\w+ giu|(?:messo|messa|in|dalla|nella) bocca|pres[oa]|dato|data|scolat\w+)\b"
 _PERSI, _CORRENTE = "Persi in montagna o nel bosco: cosa fare", "Corrente che porta al largo: come tornare a riva"
@@ -121,6 +122,7 @@ _NON_COSI = r"(?! (?:il|lo|la|i|gli|le|l'|nei|di|del\w*|in un mare di|tra|dal ca
 _DA_SOLE = tuple((re.compile(x), nome) for x, nome in (
     (_CHI_PRIMA + r"\b(?:sta|stanno) (?:annegando|affogando)\b" + _NON_COSI, "Persona che rischia di annegare"),
     (_CHI_PRIMA + r"\b(?:sta|si sta) (?:soffocando|strozzando)\b" + _NON_COSI + r"|\b(?:si e|e) (?:strozzat[oa]|soffocat[oa]) (?:con|col)\b|\b(?:mi sto (?:strozzando|soffocando)|sto soffocando)\b" + _NON_COSI, _ADULTO),
+    (r"^(?!.*\b(?:lisca|lische|spin[ae]|pillol\w+|pastigli\w+|compress\w+|catarro|muco|nodo|parol\w+|osso|ossicino)\b).*\b(?:ha|gli e|le e|mi e|ho) .{0,40}\b(?:incastrat|bloccat|rimast|ferm)[oa] (?:in|nella) gola\b", _ADULTO),
     (r"\b(?:ha|sta avendo|gli sono venute|le sono venute|in preda a)(?: le| delle| una| un)? (?:convulsion\w+|crisi epilettica|attacco epilettico)\b", "Crisi epilettica o convulsioni: come aiutare"),
     (r"\b(?:padell\w+|pentol\w+|friggitrice|olio)\b[^.!?]{0,30}\b(?:(?:va|andando|andat\w) a fuoco|in fiamme|(?:preso|prende|prendendo) fuoco)\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat|fort))", "Olio o padella che prende fuoco"),
     (_SI_E_PERSO, _PERSI), (_LA_CORRENTE, _CORRENTE), (_LA_VALANGA, "Valanga: cosa fare subito"), (_TREMA, "Terremoto mentre si è in casa"), (_IN_ACQUA, "Auto finita in un canale, un fiume o un lago"),
