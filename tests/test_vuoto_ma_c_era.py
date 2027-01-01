@@ -74,4 +74,49 @@ AGGIUNGI = [("pc_foglio", {"file": "Documenti/soci.xlsx", "che": "aggiungi", "ri
 r, volte = jack("aggiungi a soci.xlsx, nei Documenti, Marta Conti e Nora Pace, coi dati che stanno nel foglio del coro di Irma", LEGGI, AGGIUNGI, *["Ho aggiunto Marta Conti e Nora Pace a soci.xlsx, coi dati del foglio di Irma."] * 4)
 righe = list(openpyxl.load_workbook(DOC / "soci.xlsx").active.iter_rows(values_only=True))
 ver(any(x[0] == "Conti" and str(x[2]).endswith("5550453") for x in righe) and any("il telefono di Marta Conti" in str(m.get("content")) for m in volte[-1] if m.get("role") == "tool"), "anche le righe aggiunte a un foglio", righe)
+
+
+# Ricontrollo dell'1/1/2027: un numero sbagliato nel foglio e' peggio di una casella vuota
+def riempie(chiesto, testi, righe, **k):
+    a = {"formato": "excel", "righe": [list(r) for r in righe]}
+    r = V.pulito({"documenti_letti": dict(enumerate(testi)), "richiesta_intera": chiesto, "richiesta": chiesto, "chiesto": chiesto}, a, **k)
+    return [x[1:] for x in a["righe"][1:]], r
+
+
+GENITORI = "Nome | Telefono mamma | Telefono papà\nLeo Berti | 333 5550401 | (vuota)\nAda Moro | (vuota) | 333 5550402"
+fatte, r = riempie("un foglio pulito", [GENITORI], [["Nome", "Telefono mamma", "Telefono papà"], ["Leo Berti", "", ""], ["Ada Moro", "", ""]])
+ver(fatte == [["333 5550401", ""], ["", "333 5550402"]], "il papà non prende il numero della mamma", fatte)
+a, nota = V.nel_foglio({"documenti_letti": {"a": GENITORI}, "richiesta_intera": "aggiungi Leo"}, {"che": "aggiungi", "righe": [{"Nome": "Leo Berti", "Telefono mamma": "", "Telefono papà": ""}]})
+ver(a["righe"][0]["Telefono papà"] == "" and a["righe"][0]["Telefono mamma"] == "333 5550401", "nemmeno aggiungendo una riga", a)
+for testa, riga, vuole, che in (("Numero | Nome | Squadra", "12 | Ugo Conti | rossa", "Telefono", "il pettorale non e' un telefono"), ("Nome | Cellulare", "Ugo Conti | 333 5550403", "Telefono fisso", "il fisso non e' il cellulare"),
+                                ("Nome | Data di nascita", "Ugo Conti | 03/02/1960", "Luogo di nascita", "il luogo non e' la data"), ("Nome | Mail del commercialista", "Ugo Conti | studio@posta.test", "Mail", "la mail di un altro"),
+                                ("Nome | Telefono casa | Telefono lavoro", "Ugo Conti | 0773 555010 | 0773 555011", "Telefono", "due telefoni: quale?")):
+    fatte, r = riempie("fammi un foglio", [f"{testa}\n{riga}\nLea Mori"], [["Nome", vuole], ["Ugo Conti", ""]])
+    ver(fatte == [[""]], che, fatte)
+for testa, vuole in (("Nome | Cell.", "Telefono"), ("Nome | Numero di telefono", "Tel."), ("Nominativo | E-mail", "Posta elettronica"), ("Nome | Data di nascita", "Nato il")):
+    fatte, r = riempie("fammi un foglio", [f"{testa}\nUgo Conti | qui"], [["Nome", vuole], ["Ugo Conti", ""]])
+    ver(fatte == [["qui"]], f"«{testa.split(' | ')[1]}» e «{vuole}» sono la stessa cosa", fatte)
+UNO = "Nome | Telefono\nAda Rossi | 333 5550401\nUgo Conti | 333 5550402"
+for chiesto in ("Fammi un excel uguale ma togli il telefono di Ada Rossi, che non lo vuole dare", "rifallo senza il numero di Ada Rossi", "un elenco pulito, e cancella il telefono di Ada", "il telefono di Ada non metterlo"):
+    fatte, r = riempie(chiesto, [UNO], [["Nome", "Telefono"], ["Ada Rossi", ""], ["Ugo Conti", "333 5550402"]])
+    ver(fatte[0] == [""], f"«{chiesto[:50]}»: resta tolto", fatte)
+fatte, r = riempie("uniscimi i due elenchi e togli i doppioni", [UNO, "Nome | Mail\nAda Rossi | ada@posta.test"], [["Nome", "Telefono", "Mail"], ["Ada Rossi", "", ""], ["Ugo Conti", "333 5550402", ""]])
+ver(fatte[0] == ["333 5550401", "ada@posta.test"], "«togli i doppioni» non e' togliere un dato", fatte)
+DUE_UGO = ["Nome | Data di nascita | Telefono\nUgo Conti | 03/02/1960 | 333 5550401\nUgo Conti | 05/06/1988 | (vuota)", "Nome | Telefono\nUgo Conti | 333 5550409\nAda Rossi | 333 5550403"]
+fatte, r = riempie("uniscili in un foglio solo", DUE_UGO, [["Nome", "Data di nascita", "Telefono"], ["Ugo Conti", "03/02/1960", "333 5550401"], ["Ugo Conti", "05/06/1988", ""], ["Ada Rossi", "", ""]])
+ver(fatte[1][1] == "" and fatte[2][1] == "333 5550403", "due Ugo Conti: il numero non passa dall'uno all'altro", fatte)
+fatte, r = riempie("uniscili in un foglio solo", ["Nome | Data di nascita | Telefono\nUgo Conti | 03/02/1960 | 333 5550401", "Nome | Data di nascita\nAda Rossi | 03/02/1988"], [["Nome", "Data di nascita", "Telefono"], ["Ugo Conti", "1988-06-05", ""], ["Ada Rossi", "1988-02-03", ""]])
+ver(fatte[0][1] == "", "nato un altro giorno: e' un altro", fatte)
+fatte, r = riempie("uniscili in un foglio solo", ["Nome | Telefono\nMarta | 333 5550401", "Nome | Corso\nMarta | nuoto"], [["Nome", "Telefono", "Corso"], ["Marta", "", "nuoto"]])
+ver(fatte[0][0] == "", "solo «Marta»: chissa' quale", fatte)
+for chiesto, no in (("Unisci i due elenchi, ma solo quelli che hanno pagato", False), ("Unisci i due elenchi tranne chi si è ritirato", False), ("Unisci i due elenchi in uno solo, ognuno una volta sola", True)):
+    fatte, r = riempie(chiesto, [UNO, "Nome | Mail | Pagato\nLea Mori | (vuota) | sì\nAda Rossi | (vuota) | no\nIvo Sala | (vuota) | no"], [["Nome", "Telefono"], ["Ada Rossi", "333 5550401"], ["Ugo Conti", "333 5550402"], ["Lea Mori", ""]])
+    ver(bool(r[2]) is no, f"chi resta fuori: «{chiesto}»", r)
+import time  # noqa: E402
+TANTI = ["Nome | Telefono\n" + "\n".join(f"Nome{chr(97 + i % 26)}{chr(97 + i // 26 % 26)} Cognome{chr(97 + i // 676)}{chr(97 + k)} | {3330000000 + i}" for i in range(2900)) for k in range(2)]
+RIGHE_T = [["Nome", "Telefono"], *([x.split(" | ")[0], ""] for t in TANTI for x in t.splitlines()[1:])]
+da = time.process_time()
+fatte, r = riempie("uniscimi i due elenchi in un foglio solo", TANTI, RIGHE_T)
+ver(time.process_time() - da < 1.5 and sum(bool(x[0]) for x in fatte) == 5800, "svelta anche con quasi seimila righe", (time.process_time() - da, sum(bool(x[0]) for x in fatte)))
+ver(V.pulito({"documenti_letti": {"a": UNO}}, {"formato": "excel", "fogli": 5}) == ({"formato": "excel", "fogli": 5}, "", ""), "argomenti strani: non cade")
 fine()

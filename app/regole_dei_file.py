@@ -13,11 +13,21 @@ from .quale_riga import liscio
 
 DA_VERSIONE = 28   # pc_strumenti.VERSIONE: da qui lo zip prende i nomi e il lato
 _PEZZI = r"(?:COGNOME|NOME|TITOLO|CLASSE|SEZIONE|MATRICOLA|DATA|ANNO|NUMERO|AUTORE|SQUADRA|CODICE|SURNAME|NAME|LASTNAME|FIRSTNAME|TITLE|DATE|NUMBER|AUTHOR|ID|N|NN|X|XX|\d{1,3})"
-_MODELLO = re.compile(rf"(?<![\w/\\])((?i:{_PEZZI})(?:[_\-. ](?i:{_PEZZI})){{1,5}})\.([A-Za-z]{{2,5}})(?!\w)")
+# In maiuscolo anche con lo spazio; in minuscolo solo coi trattini e con due parole: «classe 3.pdf» e' un file vero, «cognome_nome.pdf» no
+_MODELLO = re.compile(rf"(?<![\w/\\])({_PEZZI}(?:[_\-. ]{_PEZZI}){{1,5}}|(?i:{_PEZZI})(?:[_\-](?i:{_PEZZI})){{1,5}})\.([A-Za-z]{{2,5}})(?!\w)")
 _LATO = re.compile(r"\blato (?:piu )?(?:lungo|maggiore)\b[^.;\n]{0,60}?\b(\d{3,5}) ?(?:pixel|px)\b|\b(?:massimo|al massimo|max\.?|non (?:piu di|oltre)|non deve superare (?:i )?|fino a) ?(\d{3,5}) ?(?:pixel|px)\b(?: (?:sul|di|per il) lato)?|\blong(?:est|er) (?:side|edge)\b[^.;\n]{0,60}?\b(\d{3,5}) ?(?:pixels?|px)\b")
 _UN_FILE = re.compile(r"\b(?:file|documento|testo|foglio|elenco)\b[^.;\n]{0,60}?\b(?:si chiam\w+|chiamat[oa]|di nome|dal nome|called|named)\s{1,3}[«\"“']?([a-z0-9][\w\-]{1,40}\.[a-z]{2,4})\b")
+# «Il regolamento completo e' nel file chiamato regolamento.pdf sul sito» non lo chiede a lui (ricontrollo dell'1/1/2027)
+_E_GIA_LI = re.compile(r"\bnel(?:l'apposito)? (?:file|documento|testo|foglio)\b|\b(?:sul sito|scaric\w+|disponibil\w+|pubblicat\w+|consult\w+|trov\w+|legg\w+|(?:regolamento|bando) (?:completo|intero)|download|available)\b")
+_MAIUSCOLE = re.compile(r"\b(?:maiuscol\w+|stampatello|uppercase|capital letters|capitals)\b")
+_GRANDI = re.compile(r"\b(?:grand\w+|misur\w+|dimension\w+|risoluzion\w+|qualita|formato|foto|immagini) (?:come sono|com'erano|com'e\b|original\w+|pien\w+|massim\w+|inter\w+)|\bnon (?:le |la |li |lo )?(?:rimpicciol|ridu|ridimension|tocc)\w+|\bpiena (?:risoluzione|qualita)|\b(?:full|original) (?:size|resolution)")
 _COME_LORO = re.compile(r"\bcome (?:dic\w+|vogli\w+|vuol\w+|chied\w+|c'e scritto|e scritto|prevede|da regolament\w+|richiest\w+|serve|indicat\w+)|\b(?:regolament|bando|istruzion|regol[ae]|concorso|consegn|indicazion|requisit|specific|guideline|instruction|rules?|submission)\w*")
 _FOTO = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff", ".bmp", ".gif")
+
+
+def _esempio_misto(testo: str, modelli: list) -> bool:
+    """«…COGNOME_NOME_TITOLO.jpg, per esempio Rossi_Mario_Tramonto.jpg»: le maiuscole del modello erano solo per farsi capire."""
+    return any(x[:x.rfind(".")] != x[:x.rfind(".")].upper() and (x.rpartition(".")[0], x.rpartition(".")[2].lower()) not in modelli and _va_bene(x, modelli, False) for x in re.findall(r"[^\s,;:«»\"“”()]{3,80}\.[A-Za-z]{2,5}\b", testo)[:200])
 
 
 def _regole(stato: dict) -> dict | None:
@@ -30,16 +40,19 @@ def _regole(stato: dict) -> dict | None:
         modelli = list(dict.fromkeys((m[1], m[2].lower()) for m in _MODELLO.finditer(t) if not re.fullmatch(r"[\d_\-. ]+", m[1])))
         piano = liscio(re.sub(r"\s+", " ", t))
         lato = next((int(next(x for x in m.groups() if x)) for m in _LATO.finditer(piano)), 0)
-        vuole = list(dict.fromkeys(m[1] for m in _UN_FILE.finditer(piano) if not any(m[1].rsplit(".", 1)[0] == liscio(x) for x, _e in modelli)))
+        vuole = [m[1] for m in _UN_FILE.finditer(piano) if not any(m[1].rsplit(".", 1)[0] == liscio(x) for x, _e in modelli)
+                 and not _E_GIA_LI.search(piano[max(piano.rfind(c, 0, m.start()) for c in ";:.") + 1:m.end() + 60])]
         if modelli or lato and vuole:
-            return {"nomi": modelli, "lato": lato, "ci_vuole": vuole[:4], "dove": str(dove)}
+            return {"nomi": modelli, "lato": lato, "ci_vuole": list(dict.fromkeys(vuole))[:4], "dove": str(dove), "maiuscole": bool(_MAIUSCOLE.search(piano)) or any(m == m.upper() for m, _e in modelli) and not _esempio_misto(t, modelli), "testo": piano}
     return None
 
 
 def _come(modello: str) -> re.Pattern:
-    """«COGNOME_NOME_1» -> due parole e un numero, coi trattini di li'."""
+    """«COGNOME_NOME_1» -> due cose qualunque e un numero, coi trattini di li': «ROSSI-BIANCHI_ANNA_1», «ROSSI_L'ALBA, DAL MOLO» vanno bene."""
     pezzi = re.split(r"([_\-. ])", modello)
-    fuori = "".join(re.escape(p) if i % 2 else r"\d{1,3}" if re.fullmatch(r"\d{1,3}|N|NN|X|XX|(?i:numero|number)", p) else r"[^\W\d_](?:[^\W_]|['’ ])*" if not re.fullmatch(r"(?i)data|date|anno|id|codice|matricola|classe|sezione", p) else r"[^_]+" for i, p in enumerate(pezzi))
+    segni = "".join(dict.fromkeys(pezzi[1::2]))
+    una = "[^_]+" if "_" in segni else r".*?[^\W_].*?"
+    fuori = "".join(re.escape(p) if i % 2 else r"\d{1,6}" if re.fullmatch(r"\d{1,3}|N|NN|X|XX|(?i:numero|number)", p) else r".+" if i == len(pezzi) - 1 else una for i, p in enumerate(pezzi))
     return re.compile(fuori + r"\Z")
 
 
@@ -54,8 +67,7 @@ def _nudo(x) -> str:
 
 def _nello_zip(a: dict) -> list[str]:
     """I nomi che avranno i file li' dentro, per quel che si sa da qui."""
-    suoi = [_nudo(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
-    nomi = [_nudo(x) for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a.get("nomi") or [])]
+    suoi, nomi = ([_nudo(x) for x in ([a[k]] if isinstance(a.get(k), str) else a[k] if isinstance(a.get(k), list) else [])] for k in ("file", "nomi"))
     if len(nomi) == 1 and (len(suoi) > 1 or "{n}" in nomi[0]):
         nomi = [(nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)).replace("{n}", str(i)) for i in range(1, len(suoi) + 1)]
     return [n if "." in n else n + re.sub(r".*(?=\.)", "", s) for n, s in zip(nomi, suoi)] if len(nomi) == len(suoi) else suoi
@@ -65,9 +77,12 @@ def _non_va(a: dict, regole: dict) -> list[str]:
     zip_, dentro, no = [m for m in regole["nomi"] if m[1] == "zip"], _nello_zip(a), []
     altri = [m for m in regole["nomi"] if m[1] != "zip"]
     nome = _nudo(a.get("in"))
-    if zip_ and not (nome.lower().endswith(".zip") and _va_bene(nome, zip_, zip_[0][0].isupper())):
+    if zip_ and not (nome.lower().endswith(".zip") and _va_bene(nome, zip_, regole["maiuscole"])):
         no.append(f"lo zip si deve chiamare «{zip_[0][0]}.zip», scritto proprio cosi' coi dati veri al posto delle parole, " + (f"e qui e' «{nome}»" if nome.lower().endswith(".zip") else "e qui il nome non c'e': mettilo in «in», dopo la cartella"))
-    male = [n for n in dentro if n.lower().endswith(_FOTO if any("." + e in _FOTO for _m, e in altri) else tuple("." + e for _m, e in altri) or ("?",)) and not _va_bene(n, altri, altri[0][0].isupper())]
+    liberi = {*regole["ci_vuole"], *(liscio(d) for d in dentro if "." in d and liscio(d) in regole["testo"])}   # detti per nome dal regolamento: «ricevuta.pdf», o l'esempio «Rossi_Mario_Tramonto.jpg»
+    male = [n for n in dentro if liscio(n) not in liberi and n.lower().endswith(_FOTO if any("." + e in _FOTO for _m, e in altri) else tuple("." + e for _m, e in altri) or ("?",)) and not _va_bene(n, altri, regole["maiuscole"])]
+    if male and not any(m.lower().endswith(_FOTO) for m in male) and any(_va_bene(n, altri, regole["maiuscole"]) for n in dentro):   # il documento col nome c'e', e accanto «carta d'identita.pdf»: il modello era per quello
+        male = []
     if male:
         no.append(f"li' dentro i file si devono chiamare «{altri[0][0]}.{altri[0][1]}»" + (f", «{altri[1][0]}.{altri[1][1]}»" if len(altri) > 1 else "") + f" coi dati veri al posto delle parole, e qui ci sono {', '.join(f'«{x}»' for x in male[:6])}: i nomi di li' dentro "
                   "si danno con «nomi», uno per ognuno nello stesso ordine di «file» (i file dell'utente restano col loro; se l'estensione e' un'altra, la foto la converte lo zip)")
@@ -85,13 +100,26 @@ def _col_nome_dello_zip(a: dict) -> dict:
     return {**{k: v for k, v in a.items() if k != "nomi"}, "in": dove if dove.lower().endswith(".zip") else (dove.rstrip("/\\") + "/" if dove else "") + _nudo(nomi[0])}
 
 
+def _un_altro_zip(stato: dict, a: dict, regole: dict) -> bool:
+    """Lo zip del regolamento c'e' gia', o questo lo vuole con le foto grandi e si chiama in un altro modo."""
+    from . import estranei
+    from .ragionamento import fallito
+    if (zip_ := [m for m in regole["nomi"] if m[1] == "zip"]) and _va_bene(_nudo(a.get("in")), zip_, regole["maiuscole"]):
+        return False
+    gia = any(n == "pc_file_cambia" and '"comprimi"' in str(x) and not fallito(n, str(esito)) for n, x, esito in stato.get("fatti_pc") or ())
+    return gia or bool(a.get("in")) and "lato" in a and not a["lato"] and bool(_GRANDI.search(liscio(estranei.intera(stato))))
+
+
 def prima(stato: dict, a: dict, vecchio: bool = False) -> tuple[dict, str]:
     """(la chiamata, col lato se lo vuole il regolamento; il rifiuto, o ""). vecchio = su quel PC il programma e' quello di prima, e lo zip prende i file come sono."""
     if a.get("azione") != "comprimi":
         return a, ""
     a = _col_nome_dello_zip(a)
     regole, detti = _regole(stato), stato.setdefault("regole_dette", [])
-    if regole and regole["lato"] and not a.get("lato"):
+    questa = repr(sorted((k, v) for k, v in a.items() if k in ("file", "nomi", "in", "lato", "formato")))
+    if regole and _un_altro_zip(stato, a, regole):   # «e poi un secondo zip con le foto grandi, per lo stampatore»: li' il regolamento non c'entra
+        regole = None
+    if regole and regole["lato"] and a.get("lato") is None and "lato" not in a:
         a = {**a, "lato": regole["lato"]}
     no = _non_va(a, regole) if regole else []
     if vecchio:
@@ -103,10 +131,10 @@ def prima(stato: dict, a: dict, vecchio: bool = False) -> tuple[dict, str]:
                    + (f" E «{_nudo(regole['dove'])}» dice che {'; '.join(no)}." if no else ""))
     if not regole:
         return a, ""
-    if not no or len(detti) >= 2:
+    if not no or len(detti) >= 2 or questa in detti:
         return a, ""
-    detti.append(no)
-    return a, (f"NON FATTO: «{_nudo(regole['dove'])}» dice che {'; e '.join(no)}. Rimanda «comprimi» con tutto a posto" + (f" (le foto oltre {a['lato']} pixel le rimpicciolisce l'app da sola)" if a.get("lato") else "") + ". Se l'utente ha detto altro, ripeti questa stessa chiamata: passa.")
+    detti.append(questa)
+    return a, (f"NON CREATO ANCORA: «{_nudo(regole['dove'])}» dice che {'; e '.join(no)}. Rimanda «comprimi» con tutto a posto" + (f" (le foto oltre {a['lato']} pixel le rimpicciolisce l'app da sola)" if a.get("lato") else "") + ". Se l'utente ha detto altro, ripeti questa stessa chiamata: passa.")
 
 
 def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
