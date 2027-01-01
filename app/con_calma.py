@@ -24,6 +24,7 @@ _REGOLA = re.compile(r"\bnumeri (?:pari|dispari)\b|\bzona [a-z0-9]\b|\bfascia\b|
                      r"|\b(?:except|unless|only if|within|at least|no later than|provided that)\b")
 _IL_SUO_CASO = re.compile(r"\b(?:io|mio|mia|miei|mie|mi|abito|ho|devo|posso|sono|siamo|abbiamo|noi|nostr\w|my|i'm|i am|we)\b")
 _CHIEDE = re.compile(r"\?|\b(?:mi dici|dimmi|mi sai dire|fammi sapere|mi basta la risposta|spiegami|vorrei sapere|tell me)\b")
+_I_CONTI = re.compile(r"\bmi fai (?:i|il|due|un po' di|qualche|sto|sti|questi|questo) (?:cont[io]|calcol[io])\b")   # non c'e' niente da scrivere: vuole sapere quanto
 _ORDINA = re.compile(r"\b(?:metti|sposta|copia|rinomina|crea|scrivi|aggiungi|cambia|modifica|correggi|sostituisci|salva|stampa|converti|comprimi|unisci|dividi|elimina|cancella|togli|prenota|compila|manda|invia|disegna|traduci|prepara|riempi|aggiorna|fa)(?:mi|m[ei]l[oaie]|l[oaie]|ci|ne)\b"
                      r"|\b(?:metti|sposta|rinomina|crea|scrivi|aggiungi|cambia|modifica|correggi|sostituisci|salva|stampa|converti|comprimi|unisci|dividi|elimina|cancella|togli|prenota|compila|manda|invia|disegna|traduci|prepara|riempi|aggiorna|segna|fai|fammi) (?:il|lo|la|l'|i|gli|le|un|uno|una|tutt\w|quest\w|quell\w|a)\b"
                      r"|\b(?:ricorda|avvisa|avverti|chiama|sveglia)(?:mi|m[ei]l[oaie]|ci|cel[oa])\b|\bmi (?:ricordi|avvisi|avverti|chiami)\b|\bmi (?:fai|prepari|scrivi|metti|aggiungi|cambi|correggi|togli|aggiorni|sistemi|traduci|stampi|mandi|riempi|compili|crei|dividi|segni)\b|\b(?:create|make|write|add|change|replace|save|print|convert|rename|move|delete|send|fill) (?:a|an|the|me|it|my|this|all)\b")
@@ -52,7 +53,9 @@ def serve(stato: dict, risposta) -> bool:
     if stato.get("con_calma") or not isinstance(risposta, str) or stato.get("modo") == "piano":
         return False
     prima = _senza_pulsanti(risposta)
-    if len(prima) < (40 if "```scelta" not in risposta else 110) or azioni_pc.domanda_vera(prima) or controllo_finale.ammette(prima) or "```scelta" in prima:   # una domanda coi pulsanti, e quasi niente prima: chiede davvero
+    if len(prima) < (40 if "```scelta" not in risposta else 110) or azioni_pc.domanda_vera(prima) or "```scelta" in prima:   # una domanda coi pulsanti, e quasi niente prima: chiede davvero
+        return False
+    if controllo_finale.ammette(prima) and not (len(re.findall(r"\d+", prima)) >= 6 and conti_dai_testi.serve(stato, estranei.intera(stato))):   # «delle gocce non posso calcolarlo», in fondo a sei conti fatti, non e' una rinuncia (1/1/2027)
         return False
     chiesto = str(estranei.chiesto(stato) or "")
     piano = liscio(chiesto[:6000])
@@ -60,7 +63,7 @@ def serve(stato: dict, risposta) -> bool:
     usati = {x.get("function", {}).get("name") for m in stato.get("messages") or () if isinstance(m, dict) for x in m.get("tool_calls") or () if isinstance(x, dict) and x.get("id") not in a_vuoto} - {"altri_strumenti"}   # uno strumento che non esiste non ha fatto niente: con l'armadio bastava quello a non ripensarci (1/1/2027)
     if usati - _SOLO_LETTO or _TUTTO.search(piano) or _DI_FUORI.search(prima):   # ha anche messo un promemoria, o un link trovato fuori: chi ci ripensa col solo documento non lo sa, e lo perderebbe
         return False
-    if not _CHIEDE.search(piano) or not _IL_SUO_CASO.search(_DEL_FILE.sub(" ", piano)) or _ORDINA.search(piano) or controllo_finale.confermato(stato):
+    if not _CHIEDE.search(piano) or not _IL_SUO_CASO.search(_DEL_FILE.sub(" ", piano)) or _ORDINA.search(_I_CONTI.sub(" ", piano)) or controllo_finale.confermato(stato):
         return False
     letti = _documenti(stato)
     regole = sum(min(3, sum(1 for _ in _REGOLA.finditer(r[:400]))) for d, t in letti.items() if not d.lower().endswith(_FOGLI) for r in set(liscio(t[:60_000]).split("\n")))
@@ -89,10 +92,10 @@ def _troncata(t: str) -> bool:
     return bool(_A_META.search(t.rstrip("* _"))) or not re.search(r"[.!?:…)»\"”'’`|€%\d]\Z", riga) and not re.match(r"[-*•|#\d]|\*\*", riga) and len(riga.split()) > 6
 
 
-def scelta(prima: str, calma) -> str:
-    """La risposta da dare."""
+def scelta(prima: str, calma, contata=False) -> str:
+    """La risposta da dare. «contata»: i numeri li ha messi il computer, e «delle gocce non si puo' dire» e' una riga giusta."""
     t = re.sub(r"(?s)<think>.*?(?:</think>|\Z)", "", str(calma or "")).strip()
-    if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) or t.count("```") % 2 or _troncata(t):
+    if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) and not contata or t.count("```") % 2 or _troncata(t):
         return prima
     dopo = _IN_FONDO.search(prima)   # i pulsanti in fondo alla prima restano
     return t + "\n\n" + dopo[1].strip() if dopo and "```" not in t else t
@@ -106,7 +109,7 @@ async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
         fatti = await scelta_a_regole.prova(stato, chiesto, oggi, lambda m: chiedi(m, scelta_a_regole)) if scelta_a_regole.serve(stato, chiesto) else None
         if not fatti and conti_dai_testi.serve(stato, chiesto):   # «quante scatole prendo, e qual e' la prima che finisce?»: li conta il computer
             if contati := await conti_dai_testi.prova(stato, chiesto, oggi, lambda m, calore=0: chiedi(m, conti_dai_testi, *([calore] if calore else []))):
-                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))))
+                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))), True)
                 return risposta if conti_dai_testi.manca(contati, detta) and not conti_dai_testi.manca(contati, risposta) else detta
         detta = scelta(risposta, await chiedi(domanda(stato, oggi, scelta_a_regole.nota(stato, fatti) if fatti else "")))
         return scelta_a_regole.sicura(fatti, detta, risposta, chiesto) if fatti else detta

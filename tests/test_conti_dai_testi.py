@@ -97,6 +97,11 @@ VUOTO = PROG.split("\npoche = ")[0] + '\ntotali = {"non bastano": "no", "da pren
 ver(not T.accordo(T.fai(PROG), T.fai(VUOTO)) and not T.accordo(T.fai(VUOTO), T.fai(PROG)), "un programma che conta zero non e' d'accordo con niente")
 ver(T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole") == {(4, "gennaio"), 1250.5, 3.0}, "i numeri scritti all'italiana", T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole"))
 
+LUNGA = "Alfina: 56, ne avete 20, 2 scatole. Betina: 14, bastano le 15. Gammol: 14, ne avete 9, 1 scatola. Delle gocce non posso calcolarlo: si prendono solo se servono. La prima che finisce è Betina, il 31 gennaio."
+ver(con_calma.serve(st(), LUNGA) and not con_calma.serve(st(), "Mi dispiace, non riesco a leggere il documento della cura, quindi non posso calcolarlo."), "una cosa sola che non si conta non ferma il conto delle altre")
+ver(con_calma.serve({**st(), "chiesto": "Mi fai i conti della cura della nonna, in cura Ada? Quante scatole prendo, e quale finisce prima?"}, LUNGA), "«mi fai i conti…?» e' una domanda")
+ver(con_calma.scelta("prima", "Ti servono 2 scatole di Alfina e 1 di Gammol; delle gocce non posso calcolarlo.", True).startswith("Ti servono"), "e la risposta contata resta")
+
 # ---- altre cose piccole dello stesso giorno
 ver("20:33" in str(tempo.calcola('"2027-06-19 20:30" + 3 minuti')) and "20:33" in str(tempo.calcola("«2027-06-19 20:30» + 3 minuti")), "un'ora fra virgolette", tempo.calcola('"2027-06-19 20:30" + 3 minuti'))
 grande = {"role": "tool", "content": "Scaletta\n" + "Coro | 12 minuti\n" * 60}
