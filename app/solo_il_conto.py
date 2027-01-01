@@ -44,8 +44,27 @@ def ordina(piano: str) -> bool:
     return bool(_ORDINE.search(piano))
 
 
+_IL_FILE = re.compile(r"\b(?:file|fogl\w+|listin\w+|original\w+|excel|document\w+|tabell\w+|niente|nulla|nothing|sheet|prezz\w+ (?:di|che) (?:adesso|ora|prima|c))")
+_FA_ALTROVE = re.compile(rf"\b(?:mett|scriv|fa(?:i|i?m+i|rmi|cci)?\b|salv|crea|prepar|vogli|vorrei|serv|mand|stamp|aggiung|put|make|save).*\b{_ALTROVE}\b|\b(?:fammi|farmi|fai) (?:solo |prima )?vedere\b|\bmostrami\b|\bprova a\b|\bipotesi\b|\bwhat if\b|\bse (?:\w{{2,4}} )?(?:aumenta|alza|sconta|abbassa)\w*ss\w+")
+
+
+def _non_il_file(frase: str) -> bool:
+    """«Il file non lo toccare», «senza toccarlo»: si'. «La chiave blindata lasciala com'è», «le borse non le toccare»: e' una riga sola."""
+    return any(re.search(rf"\b{_NON_TOCCARLO}", p) and (_IL_FILE.search(p) or re.match(r"\W*(?:(?:ma|pero|e|pero'|but) )?(?:non|senza|don't|do not|without)\b", p) and len(p.split()) <= 5) for p in re.split(r"[,:(]", frase))
+
+
 def a_parte(piano: str) -> bool:
-    return bool(_A_PARTE.search(piano))
+    """Una frase per volta: «aumentami tutto del 5 per cento. Le offerte nell'altro foglio sono già collegate, dimmi solo quanto vengono» vuole i prezzi nuovi al loro posto (1/1/2027: ha fatto una colonna accanto, e le offerte
+    sono rimaste quelle di prima)."""
+    for frase in re.split(r"[.;!?\n]+(?=\s|$)", piano[:6000]):
+        if _non_il_file(frase) or _FA_ALTROVE.search(frase):
+            return True
+        if _ORDINE.search(frase):
+            # dentro all'ordine: «aumentami i prezzi in una colonna accanto», «alzali su una copia», «dimmi quanto viene se aumento…»
+            senza = re.sub(rf"\b{_NON_TOCCARLO}", " ", frase)
+            if re.search(rf"\b{_ALTROVE}\b", senza) or (m := re.search(rf"\b{_VUOLE_SAPERLO}\b", senza)) and m.start() < _ORDINE.search(frase).start():
+                return True
+    return not _ORDINE.search(piano) and bool(_A_PARTE.search(piano))
 
 
 def e_un_conto(chiesto) -> bool:

@@ -42,6 +42,8 @@ _VA_BENE_COSI = re.compile(r"\bnon\b[^.;\n]{0,30}\bpi[uù]\b|\b(?:giust[oa] cos[
 _DI_CHE = re.compile(r"\b(?:rig(?:a|he)|domand[ae]|voc[ei]|dat[oi]|file|programma|codice|line|row|data)\b|\.(?:py|js|mjs|rb|php|lua)\b", _I)
 _TITOLO = re.compile(r"\b(?:sbagliat\w|errat\w|rivedere|ripassare|riguardare|error[ei]|mistakes?|wrong)\b[^\n]{0,40}\n", _I)
 _BLOCCO = re.compile(r"(?s)```.*?(?:```|\Z)")
+# «Servono 200 ml × 30 = 6000, non 12000»: la colazione si faceva due volte, e il programma era giusto (1/1/2027, AI vera: l'ha guastato per accontentarla). Un conto fatto a mente contro uno fatto dal programma non vale.
+_CONTO_A_MENTE = re.compile(r"\d[\d.,]{0,12}\s{0,3}[^\W\d_]{0,12}\s{0,3}(?:[×x*:/÷+−–-]|per|piu'|più|meno|diviso)\s{0,3}\d[\d.,]{0,12}[^\n=]{0,30}=\s{0,3}\d")
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _RISPONDI = " La risposta di prima l'utente non l'ha vista: racconta tutto quello che hai fatto."
 
@@ -303,7 +305,7 @@ def smentite(testo, chiesto: str, uscita: str) -> list[dict]:
     piatto = lambda t: " ".join(re.findall(r"\w+", liscio(re.sub(r"\[scritto: [^\]\n]{0,90}\]", " ", str(t or "")))))  # noqa: E731
     fuori, dentro, sue = [], f" {piatto(uscita)} ", set(re.findall(r"\w{4,}", liscio(chiesto)))
     for x in (letto.get("smentite") if isinstance(letto, dict) and isinstance(letto.get("smentite"), list) else [])[:6]:
-        if not isinstance(x, dict) or not (riga := piatto(x.get("uscita"))) or len(str(x.get("perche") or "")) < 12:
+        if not isinstance(x, dict) or not (riga := piatto(x.get("uscita"))) or len(str(x.get("perche") or "")) < 12 or _CONTO_A_MENTE.search(str(x.get("perche") or "")[:600]):
             continue
         parole = set(re.findall(r"\w{4,}", liscio(str(x.get("chiede") or ""))))
         if len(riga) >= 3 and f" {riga} " in dentro and len(parole & sue) >= min(2, len(parole)) and parole:
