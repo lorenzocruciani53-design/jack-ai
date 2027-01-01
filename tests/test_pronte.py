@@ -35,7 +35,7 @@ for detto in ("quanto manca alle elezioni?", "scrivi in morse due", "fra tre ore
     r = pronte.risposta(detto, ORA)
     chk(f"tace: {detto}", r == "" or detto == "scrivi in morse due" and "-.. ..- ." in r, r)
 # Il sei e l'uno, numeri o no.
-for detto, atteso in (("ho preso sei sette e otto", "ho preso 6 7 e 8"), ("ho preso sei, sette e otto", "ho preso 6, 7 e 8"), ("ho preso sei e mezzo", "ho preso 6 e mezzo"), ("da uno a dieci", "da 1 a 10"), ("sei bravo", "sei bravo"), ("sei uno stupido", "sei uno stupido"), ("sei e sarai sempre", "sei e sarai sempre"), ("da uno a caso", "da uno a caso")):
+for detto, atteso in (("ho preso sei sette e otto", "ho preso 6 7 e 8"), ("ho preso sei, sette e otto", "ho preso 6, 7 e 8"), ("ho preso sei e mezzo", "ho preso 6,5"), ("da uno a dieci", "da 1 a 10"), ("sei bravo", "sei bravo"), ("sei uno stupido", "sei uno stupido"), ("sei e sarai sempre", "sei e sarai sempre"), ("da uno a caso", "da uno a caso")):
     chk(f"cifre: {detto}", conti_detti.cifre(detto) == atteso, conti_detti.cifre(detto))
 # L'anno con due cifre.
 for detto, atteso in (("il quindici agosto del novanta", "agosto del 1990"), ("il 3 maggio dell'85", "maggio dell'1985"), ("il 2 giugno del '46", "1946"), ("il 4 marzo del 12", "2012"), ("il 3 maggio del 50% in più", "50%"), ("il saldo di maggio del 30 euro", "30 euro"), ("nato il 5 aprile del settantadue", "1972")):

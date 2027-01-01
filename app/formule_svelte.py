@@ -259,6 +259,15 @@ def _pochi_conti(t: str) -> str:
             return f"{m[1]} diviso {quanti} fa **{f'{uno:.4f}'.rstrip('0').rstrip('.').replace('.', ',')}**."
         giusto = abs(round(uno, 2) * quanti - _num(m[1])) < .001
         return f"**{_soldi(uno)}** ciascuno." + ("" if giusto else f" Non viene preciso: {quanti} × {_soldi(uno)} fa {_soldi(round(uno + 1e-9, 2) * quanti)}.")
+    if m := re.fullmatch(r"(?i)(?:ordina(?:mi)?|metti(?:mi)? in ordine)(?: questi numeri| i numeri)?( crescente| decrescente| dal più piccolo(?: al più grande)?| dal più grande(?: al più piccolo)?)?:? ((?:-?\d{1,9}(?:,\d{1,3}(?=[ ;]|$))?(?:[;,] ?| e | )){1,60}-?\d{1,9}(?:,\d{1,3})?)( dal più grande| dal più piccolo| in ordine crescente| in ordine decrescente)?", t):
+        numeri = [x for x in re.split(r"[;,] |;| e | |,(?! )" if not re.search(r"\d,\d+[ ;]", m[2]) else r"[;,] |;| e | ", m[2]) if x]
+        giu = bool(re.search(r"(?i)dal più grande|decrescente", (m[1] or "") + (m[3] or "")))
+        return "**" + "; ".join(sorted(numeri, key=_num, reverse=giu)) + "**" if len(numeri) >= 3 else ""
+    if m := re.fullmatch(rf"(?i)(?:quanto (?:fa|è) )?(?:il )?{_N} ?% (?:di|del|su) {_N} ?%", t):
+        return f"**{f'{_num(m[1]) * _num(m[2]) / 100:.4f}'.rstrip('0').rstrip('.').replace('.', ',')}%**."
+    if m := re.fullmatch(rf"(?i)(?:quanto (?:fa|è) )?(?:il )?(doppio|triplo|quadruplo) di {_N}({_E})", t):
+        v = _num(m[2]) * {"doppio": 2, "triplo": 3, "quadruplo": 4}[m[1].lower()]
+        return f"**{_soldi(v) if m[3].strip() else f'{v:,.3f}'.rstrip('0').rstrip('.').translate(str.maketrans(',.', '.,'))}**."
     if m := re.fullmatch(rf"(?i){_CHE}mancia (?:del(?:l')? ?)?(\d{{1,2}}) ?(?:%|per cento|percento) (?:su|di|per) (?:un conto di )?{_N}{_E}", t):
         conto, q = _num(m[2]), int(m[1])
         return f"**{_soldi(conto * q / 100)}** di mancia: in tutto {_soldi(conto * (1 + q / 100))}."

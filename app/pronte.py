@@ -18,6 +18,10 @@ def _sui_numeri(t: str, adesso: datetime) -> str:
     return a_caso.risposta(t) or turni.risposta(t, adesso.date()) or ore_e_minuti.risposta(t, adesso.date()) or codice_fiscale.risposta(t) or conti_esatti.risposta(t) or conti_piccoli.risposta(t, adesso.date()) or date_piccole.risposta(t, adesso) or risposte_svelte.risposta(t, adesso) or elenchi_piccoli.risposta(t) or conti_di_scuola.risposta(t) or feste_e_giorni.risposta(t, adesso.date()) or soldi_svelti.risposta(t, adesso.date())
 
 
+# Con un articolo dopo parla di qualcosa che ha gia' scritto: «metti in maiuscolo il titolo»
+_DUE_PUNTI = re.compile(r"(?i)^((?:metti(?:mi)?|scrivi(?:mi)?|trasforma|ordina(?:mi)?) (?:tutto )?in (?:maiuscolo|minuscolo|stampatello|ordine alfabetico(?=[^?\n]*,))|ordina(?:mi)? alfabeticamente(?=[^?\n]*,)) (?!(?:il|lo|la|i|gli|le|un|una|quest\w+|quell\w+|tutt\w+|solo|e|ogni|per|con|su|di|de\w+|ne\w+|ogn\w+)\b|l')(?=\S)")
+
+
 def pulita(testo: str) -> str:
     """Senza «allora senti» e «secondo te»; i numeri a parole in cifre, se la frase non parla di parole."""
     t = _DOPO.sub("", _PRIMA.sub("", " ".join(testo.split()))).strip()
@@ -30,6 +34,8 @@ def pulita(testo: str) -> str:
 def risposta(testo, adesso: datetime) -> str:
     if not isinstance(testo, str):
         return ""
+    if len(testo) <= 300 and ":" not in testo:   # «metti in ordine alfabetico pera, mela e uva», senza i due punti
+        testo = _DUE_PUNTI.sub(lambda m: re.sub(r"(?i)^ordina(?:mi)? alfabeticamente", "metti in ordine alfabetico", m[1]) + ": ", testo, count=1)
     return _risposta(testo, adesso) or (_risposta(liscia, adesso) if len(testo) <= 220 and (liscia := maniere.liscia(testo)) else "")
 
 

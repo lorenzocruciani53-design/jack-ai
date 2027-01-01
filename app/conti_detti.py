@@ -75,6 +75,8 @@ _A_VOCE = ((re.compile(r"(?<=\d) (più|piu|meno|per|diviso) (uno|sei)(?= ?[?.!]?
            (re.compile(r"\bun (milione|miliardo)\b(?! e mezz)(?= (?:di (?:euro|lire|dollari)|euro|diviso|per|meno|più|piu)\b)"), lambda m: "1000000" if m[1] == "milione" else "1000000000"),
            (re.compile(r"\b(?:un|1) metro e (\d\d)\b(?! ?(?:metri|euro|per|x|%))"), lambda m: f"1,{m[1]} metri"),
            (re.compile(r"\b(a|costa|costano|viene|sta a|pago) (uno|\d{1,3}) e (\d\d)(?= (?:al|alla|all'|l'uno|l'una|il|euro)\b| all'| l')"), lambda m: f"{m[1]} {1 if m[2] == 'uno' else m[2]},{m[3]}"),
+           # «la media fra 6 e 7 e mezzo» faceva 6,5. «Alle 6 e mezzo» e' un'ora, «3 kg e mezzo» ce l'ha gia' chi pesa
+           (re.compile(r"(?<![\d.,:/])(?<!\balle )(?<!\ble )(?<!\bdalle )(?<!\bdelle )(?<!\bore )(?<!\bverso le )(\d{1,4}) e mezzo\b(?! (?:chilo|litro|metro|etto|giro|bicchiere))"), r"\1,5"),
            (re.compile(r"(?<=\d) alla (quarta|quinta|sesta|settima|ottava|nona|decima)(?= ?[?.!]?$)"), lambda m: f" elevato alla {_ORDINALI[m[1]]}"))
 
 

@@ -22,7 +22,14 @@ _FORME = (
     (re.compile(r"(?:quant[oi] )?(?:giorni )?(?:mancano |manca )?a (?P<n>natale|pasqua|ferragosto|capodanno|halloween|carnevale)|(?:quanti )?giorni (?:a|per) (?P<n2>natale|pasqua|ferragosto|capodanno|halloween|carnevale)"), "quanti giorni mancano a {n}"),
     (re.compile(r"(?P<n>password|una password) (?:sicura|casuale|a caso|forte|nuova|robusta)|genera(?:tore)? (?:di )?(?P<n2>password)(?: sicura)?"), "crea una password"),
     (re.compile(r"(?P<n>[0-9a-f]{1,8}) (?:esadecimale )?in decimale"), "converti {n} in decimale"),
+    (re.compile(r"(?:(?:scrivi|scrivimi|dimmi|leggi|gira) )?(?:la parola )?(?P<n>[a-zà-ù]{3,20}) (?:al contrario|a rovescio|alla rovescia)"), "scrivi al contrario la parola {n}"),
+    (re.compile(r"(?:converti |trasforma )?(?P<n>\d{1,3}) or[ae] e (?P<m>\d{1,2})(?: minuti)? in minuti|quanti minuti (?:sono|fanno) (?P<n2>\d{1,3}) or[ae] e (?P<m2>\d{1,2})(?: minuti)?"), "{n} ore e {m} minuti in minuti"),
+    (re.compile(r"che ore (?:sono|saranno|sarebbero) (?:a |in )(?P<n>[a-zà-ù' ]{3,24}) (?:se|quando) (?:qui|qua|da noi|in italia|a roma) (?:sono|saranno) (?:le )?(?P<m>\d{1,2}(?::\d\d)?)"), "se qui sono le {m} che ore sono a {n}"),
 )
+
+
+_FINISCE = re.compile(r"(?:in che giorno |che giorno |quando )(?:finisce|termina|finirà) (?:l'|la )?(primavera|estate|autunno|inverno)(?: (?:nel )?(\d{4}))?")
+_DOPO = {"primavera": "l'estate", "estate": "l'autunno", "autunno": "l'inverno", "inverno": "la primavera"}
 
 
 def lunga(testo) -> str:
@@ -30,9 +37,12 @@ def lunga(testo) -> str:
     if not isinstance(testo, str) or not 5 <= len(testo) <= 70 or "\n" in testo:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.").lower()
+    if m := _FINISCE.fullmatch(t):   # una stagione finisce quando comincia la prossima
+        return f"quando inizia {_DOPO[m[1]]}" + (f" {m[2]}" if m[2] else "")
     for forma, intera in _FORME:
         if m := forma.fullmatch(t):
             pezzi = {k: v for k, v in m.groupdict().items() if v}
             pezzi.setdefault("n", pezzi.get("n2", ""))
+            pezzi.setdefault("m", pezzi.get("m2", ""))
             return intera.format(N=pezzi["n"].upper(), **pezzi)
     return ""

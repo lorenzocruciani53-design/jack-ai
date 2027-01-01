@@ -42,7 +42,7 @@ def risposta(testo) -> str:
     """La risposta gia' pronta. "" = non chiede niente a caso, o non si capisce tra che cosa."""
     if not isinstance(testo, str) or not 6 <= len(testo.strip()) <= 1500:
         return ""
-    originale = " ".join(testo.split()).translate(_PIANO)
+    originale = re.sub(r"(?i)^(?:scegli(?:mi)?|pesca(?:mi)?|dimmi|dammi) (?:un nome|uno|una persona) (?:a caso )?(?:tra|fra) ", "Estrai un nome a caso tra ", " ".join(testo.split()).translate(_PIANO))
     t = conti_detti.cifre(originale.lower())
     if _NON_QUI.search(t.split(":")[0]):
         return ""

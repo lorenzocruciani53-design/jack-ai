@@ -429,6 +429,24 @@ def _piu_spedizione(t: str) -> list[str]:
     return [f"{_euro(a)} meno il {scritto(q)}% = {_euro(a * (1 - q / 100))}; più {_euro(s)} = {_euro(a * (1 - q / 100) + s)}"]
 
 
+def _insieme(t: str) -> list[str]:
+    """«Ada ha 3 anni più di Leo e insieme ne hanno 27», «mazza e palla costano 1,10 in tutto, la mazza 1 euro più della palla», «Ada ha il doppio degli anni di Leo e insieme ne hanno 27»."""
+    s = _un_solo(rf"\b(?:insieme|in tutto|in totale|la somma)(?: (?:dell[ae] loro eta|delle eta|dei due))? (?:(?:ne|si|ci) )?(?:hanno|fanno|costano|pesano|e|fa|abbiamo|pagano|spendono) {_N}|\b(?:hanno|fanno|costano|pesano|abbiamo|spendono) {_N}{_E}?(?: anni| chili| kg)? (?:insieme|in tutto|in totale)\b", t)
+    if not s or not re.search(r"\bquant\w+\b|\bche eta\b", t) or re.search(r"\b(?:tre|3) (?:amic|fratell|sorell|figl|ragazz|person)\w+|\bfra \d+ anni\b|\bmeno\b", t):
+        return []
+    tutto = _num(s[1] or s[2])
+    v = re.findall(r"\bil (doppio|triplo|quadruplo)\b", t)
+    d = _un_solo(rf"{_N}{_E}?(?: anni| chili| kg| caramelle| figurine| libri)? (?:in )?(?:piu|di piu) (?:di|del|della|dell'|dei|delle|rispetto)", t)
+    if len(v) == 1 and not d and _numeri(t) == 1:
+        k = {"doppio": 2, "triplo": 3, "quadruplo": 4}[v[0]]
+        return [f"uno è {k} volte l'altro e insieme fanno {scritto(tutto)}: {scritto(tutto)} diviso {k + 1} = {scritto(tutto / (k + 1))} il più piccolo, {scritto(tutto * k / (k + 1))} il più grande"]
+    if d and not v and _numeri(t) == 2 and _num(d[1]) < tutto:
+        piu = _num(d[1])
+        a, b = (tutto + piu) / 2, (tutto - piu) / 2
+        return [f"({scritto(tutto)} + {scritto(piu)}) diviso 2 = {scritto(a)} il più grande, {scritto(b)} il più piccolo: insieme {scritto(tutto)}, differenza {scritto(piu)}"]
+    return []
+
+
 _REGOLE = (_ne_uso, _mese_piu_spese, _somma_di_righe, _quanti_km, _meta_piena, _al_metro, _scatole_di_medicina, _in_un_anno, _metri_cubi, _quante_ne_compro, _per_chilo_di_peso, _il_totale_da_una_quota, _che_percentuale_resta, _debito_un_anno,
            _eta_in_piu, _piu_l_uno, _rincaro, _primi_mesi, _rate_piu_anticipo, _acconto, _ne_ho_usate, _tanti_soldi_in, _piu_spedizione,
            _quanto_manca, _in_tanti, _km_al_litro, _battiscopa, _latte_di_vernice, _rata_per_anni, _sconto_avuto, _grammi_al_chilo, _tante_righe, _quanto_dura, _avevo_quando, _km_per_giorni, _al_metro_quadro, _a_testa_a_settimana,
@@ -441,6 +459,8 @@ _IN_UN_ANNO = re.compile(r"\b(?:in un anno|all'anno|l'anno)\b")
 
 
 def fatti(t: str, anno: int = 0) -> list[str]:
+    if note := _insieme(t):
+        return note
     if _ALTRO.search(re.sub(r"\b(?:ne ho|gia)(?: gia)? (?:usat|fatt|pres|mangiat|dat|pers|spes|vendut|regalat|lett|bevut)\w", " ", t)):
         return []
     for regola in _REGOLE:
