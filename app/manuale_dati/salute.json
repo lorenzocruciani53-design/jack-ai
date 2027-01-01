@@ -699,7 +699,7 @@
   "fino": "2027-12-31"},
  {"nome": "Dolori mestruali forti",
   "chiede": ["mal di pancia da ciclo", "cosa prendere per i dolori mestruali", "crampi quando ho le mie cose", "non riesco a stare in piedi dal male il primo giorno", "endometriosi sintomi", "dismenorrea rimedi", "dolori forti con le mestruazioni"],
-  "anche": ["ho le ovaie che mi strizzano dal male", "il primo giorno di regole svengo quasi", "antinfiammatorio quando arriva il marchese", "borsa dell'acqua calda sul basso ventre per il mestruo", "salto scuola ogni mese per il male", "ginecologo per dolori mensili insopportabili", "il mal di reni da ciclo è normale", "tessuto fuori dall'utero che fa soffrire"],
+  "anche": ["ciclo doloroso", "ho le ovaie che mi strizzano dal male", "il primo giorno di regole svengo quasi", "antinfiammatorio quando arriva il marchese", "borsa dell'acqua calda sul basso ventre per il mestruo", "salto scuola ogni mese per il male", "ginecologo per dolori mensili insopportabili", "il mal di reni da ciclo è normale", "tessuto fuori dall'utero che fa soffrire"],
   "sapere": "112 o pronto soccorso se il dolore è improvviso e fortissimo, con svenimento, pallore o capogiri, soprattutto se si può essere incinte: può essere una gravidanza fuori dall'utero. Di solito dura 2-3 giorni. Aiutano: borsa calda avvolta in un panno sulla pancia, bagno caldo, un po' di movimento, ibuprofene o paracetamolo se si possono prendere, senza aspettare che il male sia forte. Medico in giornata se è peggio del solito e i farmaci non bastano. Medico anche se ogni mese obbliga a fermarsi, se peggiora, o se fa male nei rapporti, facendo pipì o andando in bagno: può essere endometriosi.",
   "mai": "Un ciclo che ogni mese impedisce di lavorare o uscire non è «normale, da sopportare»: è da far vedere.",
   "fonte": "https://www.nhs.uk/symptoms/period-pain/"},
@@ -715,7 +715,7 @@
   "fonte": "https://www.nhs.uk/conditions/heavy-periods/"},
  {"nome": "Menopausa: disturbi e quando sentire il medico",
   "chiede": ["vampate di calore", "sudori notturni a 50 anni", "a che età arriva la menopausa", "sangue dopo la menopausa", "terapia ormonale sostitutiva", "secchezza e dolore nei rapporti", "menopausa precoce"],
-  "anche": ["ho le vampate", "ho le caldane", "ho cinquant'anni e scaldane improvvise", "climaterio, cosa posso fare", "le regole si sono fermate da un anno", "mi è tornato del rosso dopo anni senza ciclo", "cerotti di estrogeni, pro e contro", "secchezza intima e umore ballerino a 52 anni", "fitoestrogeni di soia aiutano le caldane", "a 38 anni ovaie ferme, può essere"],
+  "anche": ["menopausa sintomi", "ho le vampate", "ho le caldane", "ho cinquant'anni e scaldane improvvise", "climaterio, cosa posso fare", "le regole si sono fermate da un anno", "mi è tornato del rosso dopo anni senza ciclo", "cerotti di estrogeni, pro e contro", "secchezza intima e umore ballerino a 52 anni", "fitoestrogeni di soia aiutano le caldane", "a 38 anni ovaie ferme, può essere"],
   "sapere": "Medico presto per qualsiasi perdita di sangue dopo la menopausa, anche poca e una volta sola: di solito non è grave, ma può essere un tumore. La menopausa arriva di solito tra 45 e 55 anni: c'è quando il ciclo manca da 12 mesi. Prima, anche con il ciclo irregolare, si può ancora restare incinte. Vampate, sudori, sonno e umore disturbati, secchezza possono durare anni. Aiutano: movimento regolare, anche con i pesi, cibi con calcio, niente fumo, poco alcol. Se pesano, il medico può proporre la terapia ormonale o altre cure. Se il ciclo sparisce prima dei 45 anni: medico, spesso va curata.",
   "fonte": "https://www.issalute.it/index.php/la-salute-dalla-a-alla-z-menu/m/menopausa.html"},
  {"nome": "Prostata ingrossata e PSA alto",
@@ -1375,5 +1375,10 @@
   "chiede": ["quante calorie brucio correndo", "quante calorie brucio camminando", "calorie di un'ora di camminata", "quanto devo correre per smaltire una pizza"],
   "anche": ["quante calorie si bruciano in bici", "calorie bruciate con 10000 passi", "quanto devo camminare per perdere un chilo"],
   "sapere": "Correndo: circa peso in chili × chilometri × 0,9. Chi pesa 70 chili ne brucia circa 63 a chilometro, 315 in 5 chilometri. Camminando in piano: circa la metà per chilometro; un'ora a passo svelto, 5 chilometri, sono circa 180-250 per 70 chili, di più in salita. 10.000 passi sono circa 7 chilometri: 250-350. Una pizza margherita ne ha circa 800-1.000: 13-16 chilometri di corsa. Per un chilo di grasso ne servono circa 7.000, quindi il movimento da solo fa dimagrire piano: conta di più unirlo a come si mangia. Orologi e tapis roulant danno numeri indicativi, spesso troppo alti.",
-  "fonte": "https://www.garmin.com/it-IT/blog/running/consumo-calorico-corsa/"}
+  "fonte": "https://www.garmin.com/it-IT/blog/running/consumo-calorico-corsa/"},
+ {"nome": "Contraccezione: i metodi a confronto",
+  "chiede": ["contraccezione quale scegliere", "metodi contraccettivi più sicuri", "pillola o spirale", "il preservativo è sicuro"],
+  "anche": ["come non rimanere incinta", "coito interrotto funziona", "pillola anticoncezionale come iniziare", "anello o cerotto contraccettivo"],
+  "sapere": "Su 100 donne, quante restano incinte in un anno con l'uso normale: impianto sotto pelle e spirale meno di 1; pillola, cerotto e anello circa 9 (meno di 1 senza dimenticanze); preservativo 18 (2 usato sempre bene); coito interrotto 22; calcolo dei giorni 24. Solo il preservativo protegge anche dalle infezioni. Chi dimentica le cose sta meglio con spirale o impianto, che durano anni. Con fumo dopo i 35 anni, emicrania con aura, trombosi o pressione alta la pillola normale può essere pericolosa: dirlo sempre. Si sceglie col ginecologo o al consultorio, gratis anche per minorenni.",
+  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-delle-donne/pianificazione-familiare/panoramica-sulla-contraccezione"}
 ]
