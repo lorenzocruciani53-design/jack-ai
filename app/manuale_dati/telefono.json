@@ -1225,5 +1225,10 @@
   "chiede": ["whatsapp non funziona", "whatsapp non manda i messaggi", "whatsapp è bloccato", "whatsapp non si apre"],
   "anche": ["whatsapp si chiude da solo", "i messaggi restano con l'orologino", "whatsapp down oggi", "whatsapp non si connette"],
   "sapere": "Se si vede l'orologino, il messaggio non è partito: di solito è internet. 1) Aprire un sito: se non va, provare a passare dal Wi-Fi ai dati, e a mettere e togliere la modalità aereo. 2) Se il resto va, può essere un guasto per tutti: si vede su Downdetector, e allora si aspetta. 3) Riavviare il telefono e aggiornare l'app dallo store. 4) Controllare che data e ora siano automatiche, che ci sia spazio libero e che l'app possa usare i dati. 5) Solo alla fine reinstallarla, facendo prima il backup delle chat (Impostazioni > Chat). Una sola spunta: l'altro è spento o senza rete.",
-  "fonte": "https://www.aranzulla.it/non-funziona-whatsapp-cosa-fare-928858.html"}
+  "fonte": "https://www.aranzulla.it/non-funziona-whatsapp-cosa-fare-928858.html"},
+ {"nome": "Numero sconosciuto: scoprire chi ha chiamato",
+  "chiede": ["numero sconosciuto chi è", "chi mi ha chiamato da questo numero", "come scopro di chi è un numero di telefono", "mi chiama un numero che non conosco"],
+  "anche": ["di chi è questo numero", "devo richiamare un numero sconosciuto", "chiamata persa da un numero strano"],
+  "sapere": "1) Cercare il numero fra virgolette su internet: su Tellows e siti simili la gente segnala call center e truffe. 2) Salvarlo in rubrica per un momento: su WhatsApp possono comparire nome e foto. 3) Se è importante, richiamano o lasciano un messaggio. Uno squillo solo dall'estero (+216, +44, +373, +383, +53) è spesso una truffa: non richiamare, costa. Le app come Truecaller riconoscono chi chiama ma vogliono la rubrica, cioè i numeri di tutti. Un numero nascosto non si può scoprire da soli: in caso di molestie si fa denuncia. Il nome che compare può essere falso, anche quello della banca.",
+  "fonte": "https://www.smartworld.it/guide/come-identificare-numero-cellulare-sconosciuto.html"}
 ]

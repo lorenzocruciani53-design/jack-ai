@@ -855,5 +855,10 @@
   "chiede": ["come si fa una tabella su excel", "creare una tabella in excel", "come metto i bordi alle celle in excel", "trasformare i dati in tabella excel"],
   "anche": ["fare una tabella con le righe colorate", "aggiungere una riga alla tabella excel", "riga dei totali nella tabella", "come faccio un elenco ordinato in excel"],
   "sapere": "1) Nella prima riga scrivere i titoli (Data, Nome, Importo), sotto i dati, senza righe vuote. 2) Cliccare una cella e premere Ctrl+T (o Home > Formatta come tabella), lasciare la spunta su «Tabella con intestazioni», OK. Così arrivano righe colorate, frecce per ordinare e filtrare, e la tabella si allarga da sola quando si scrive sotto. 3) Per i totali: Struttura tabella > Riga Totale. Solo i bordi, senza altro: selezionare le celle, Home > pulsante Bordi > Tutti i bordi. Colonna stretta (####): doppio clic fra due lettere in alto.",
-  "fonte": "https://support.microsoft.com/it-it/office/creare-e-formattare-tabelle-e81aa349-b006-4f8a-9806-5af9df0ac664"}
+  "fonte": "https://support.microsoft.com/it-it/office/creare-e-formattare-tabelle-e81aa349-b006-4f8a-9806-5af9df0ac664"},
+ {"nome": "Installare Windows 11 da zero",
+  "chiede": ["come installo windows", "installare windows da chiavetta usb", "come si formatta un pc e si rimette windows", "reinstallare windows da zero"],
+  "anche": ["pc senza sistema operativo cosa faccio", "formattare il computer", "chiavetta di avvio per windows"],
+  "sapere": "Cancella tutto il disco: prima copiare foto e documenti altrove. 1) Su un PC che va, scaricare dal sito Microsoft lo strumento per creare il supporto di installazione, con una chiavetta vuota da almeno 8 GB. 2) Inserirla nel PC da rifare, accenderlo e premere subito il tasto del menu di avvio (spesso F12, F11, F9 o Esc) e scegliere la USB. 3) Lingua, Installa; senza codice si può dire «non ho un codice»: se Windows c'era già si riattiva da solo. 4) Scegliere il disco. Se Windows parte ancora è più semplice: Impostazioni > Sistema > Ripristino > Reimposta il PC, che può tenere i file.",
+  "fonte": "https://support.microsoft.com/it-it/windows/reinstalla-windows-d8369486-3e33-7d9c-dccc-859e2b022fc7"}
 ]
