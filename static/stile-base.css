@@ -114,6 +114,7 @@ html[data-tema="scuro"] { --voce-davanti: var(--voce-scuro, var(--accento)); }
   }
 }
 html { -webkit-tap-highlight-color: transparent; }
+html.emoji-jack ::selection { background: color-mix(in srgb, var(--accento) 26%, transparent); } /* su Android era l'azzurro del sistema */
 /* Il pulsante nativo del sistema (soprattutto Android) non deve coprire i nostri colori. */
 button { -webkit-appearance: none; appearance: none; }
 :focus:not(:focus-visible) { outline: none; }

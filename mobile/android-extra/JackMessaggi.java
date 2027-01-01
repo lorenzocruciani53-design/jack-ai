@@ -121,9 +121,10 @@ public class JackMessaggi extends FirebaseMessagingService {
         }
         // Il logo di Jack come foto di chi chiama, come in rubrica.
         Person jack = new Person.Builder().setName("Jack").setImportant(true)
-                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)).build();
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, R.mipmap.jack_logo)).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANALE_CHIAMATE)
-                .setSmallIcon(android.R.drawable.sym_call_incoming)
+                .setSmallIcon(R.drawable.jack_notifica)
+                .setColor(ctx.getResources().getColor(R.color.jack_accento))
                 .setContentTitle("Jack ti sta chiamando")
                 .setContentText("Chiamata in arrivo")  // come al telefono: il messaggio lo senti rispondendo
                 .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -147,7 +148,8 @@ public class JackMessaggi extends FirebaseMessagingService {
         canali(ctx);
         int id = (int) (System.currentTimeMillis() % 100000) + 5000;
         Notification n = new NotificationCompat.Builder(ctx, CANALE_AVVISI)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.jack_notifica)
+                .setColor(ctx.getResources().getColor(R.color.jack_accento))
                 .setContentTitle(titolo)
                 .setContentText(corpo)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(corpo))

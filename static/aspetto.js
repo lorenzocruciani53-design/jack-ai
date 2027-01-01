@@ -19,6 +19,14 @@ const JACK_COMPUTER = (() => {
   return matchMedia("(pointer: fine)").matches || matchMedia("(any-pointer: fine)").matches;
 })();
 document.documentElement.classList.toggle("computer", JACK_COMPUTER);
+// Su Android le emoji sono quelle di Jack (static/emoji.css): le prime pesano 400 KB, una volta sola, le altre si scaricano solo se compaiono.
+if (/Android/i.test(navigator.userAgent)) {
+  const emoji = document.createElement("link");
+  emoji.rel = "stylesheet";
+  emoji.href = "/static/emoji.css";
+  document.head.append(emoji);
+  document.documentElement.classList.add("emoji-jack");
+}
 
 // Una chat in un riquadro accanto alle altre (finestre.js) e' una pagina stretta, ma resta sul computer: i fogli che
 // salgono dal basso, i tasti grandi e tutto quello che e' «da telefono» li' non c'entra. Le regole sulla larghezza si

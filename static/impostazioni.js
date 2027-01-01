@@ -1401,7 +1401,7 @@
       const compresi = dati.compresi !== false;
       const aiPiani = (prima) => h("div", { class: "imp-azioni conn-scheda-azioni" },
         ui.bottone("Vedi i piani", () => { prima?.(); mostra("abbonamento"); }, "primario"));
-      const dalPlus = compresi ? "" : h("div", {}, h("p", { class: "imp-nota" }, "Le app collegate sono comprese dal piano Plus in su."), aiPiani());
+      const dalPlus = compresi ? "" : h("div", { class: "conn-dal-plus" }, h("p", { class: "imp-nota" }, "Le app collegate sono comprese dal piano Plus in su."), aiPiani());
 
       // Collegamento finito in Chrome: il codice da scrivere qui.
       let attesa = null;

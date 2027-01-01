@@ -627,8 +627,7 @@ form.in-dettatura { display: none !important; }
 .dettatura-testo:empty { display: none; }
 .barra-dettatura {
   display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
-  margin: 0 auto; padding: 6px 8px; border: 1px solid var(--bordo-forte); border-radius: 26px; background: var(--bg-input);
-  box-shadow: var(--ombra); animation: sale 0.2s ease-out;
+  margin: 0 auto; padding: 8px; border: 1px solid var(--bordo); border-radius: 28px; background: var(--bg-input); box-shadow: var(--ombra);
 }
 @keyframes sale { from { opacity: 0; transform: translateY(8px); } }
 .dettatura-testo { min-height: 1.5em; max-height: 8.5em; overflow-y: auto; padding: 8px 10px 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -636,10 +635,11 @@ form.in-dettatura { display: none !important; }
 .dettatura-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dettatura-riga { display: flex; align-items: center; gap: 8px; }
 :is(.barra-dettatura, .barra-vocale) button {
-  display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: none; border-radius: 50%;
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%;
   font-size: 15px; cursor: pointer; transition: transform 0.12s;
 }
 :is(.barra-dettatura, .barra-vocale) button:active { transform: scale(0.9); }
+@media (pointer: coarse) { :is(.barra-dettatura, .barra-vocale) button { width: 40px; height: 40px; } } /* quanto i tasti della casella */
 .dettatura-no { background: var(--bg-tenue); color: var(--testo); }
 /* ■ smette di ascoltare e lascia il testo nella casella. Mentre si trascrive non serve piu'. */
 .dettatura-ok { background: var(--bg-tenue); color: var(--testo); }
@@ -666,15 +666,20 @@ html[data-animazioni="off"] :is(.barra-dettatura, .barra-vocale) :is(.dettatura-
 form.in-vocale { display: none !important; }
 #btn-mic { -webkit-touch-callout: none; } /* su iPhone il tocco lungo aprirebbe il menu del sistema */
 .barra-vocale {
-  display: flex; align-items: center; gap: 10px; width: 100%; height: 56px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
-  margin: 0 auto; padding: 0 18px; border: 1px solid var(--bordo-forte); border-radius: 26px; background: var(--bg-input);
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 54px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
+  margin: 0 auto; padding: 0 18px; border: 1px solid var(--bordo); border-radius: 28px; background: var(--bg-input);
   box-shadow: var(--ombra); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+@media (pointer: coarse) { .barra-vocale { height: 58px; } }
 .barra-vocale.bloccato { padding: 0 8px; }
 .barra-vocale button { display: none; }
 .barra-vocale.bloccato button { display: grid; }
 .barra-vocale .dettatura-tempo.vocale-ultimi { color: #e5484d; } /* gli ultimi 30 secondi dei 5 minuti */
 .barra-vocale[data-stato="manda"] .dettatura-punto { animation: none; }
+@keyframes tasto-nasce { from { opacity: 0; transform: scale(0.6); } }
+@keyframes entra-piano { from { opacity: 0; transform: translateY(5px); } }
+@keyframes affiora { from { opacity: 0; } }
+@keyframes filo-apre { from { opacity: 0; clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 .vocale-scorri { flex: none; color: var(--muto); font-size: 0.85em; white-space: nowrap; }
 .barra-vocale.bloccato .vocale-scorri { display: none; }
 .vocale-corto { display: none; flex: 1; color: var(--muto); font-size: 0.9em; text-align: center; }
@@ -689,7 +694,15 @@ form.in-vocale { display: none !important; }
 html[data-tema="scuro"] .vocale-lucchetto { background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)) var(--bg-input); }
 .vocale-lucchetto .icona { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-animazioni="on"] .barra-vocale { animation: sale 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Dalla casella alla barra e ritorno: la cornice e' la stessa e non si muove. I tasti crescono al loro posto, i puntini
+     si aprono dal microfono verso sinistra, le parole affiorano. Solo transform, opacita' e ritaglio. */
+  html[data-animazioni="on"] :is(.barra-dettatura, .barra-vocale) button { animation: tasto-nasce 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+  html[data-animazioni="on"] .barra-dettatura .dettatura-ok { animation-delay: 0.04s; }
+  html[data-animazioni="on"] :is(.barra-dettatura, .barra-vocale) :is(.dettatura-tempo, .vocale-scorri, .vocale-corto) { animation: entra-piano 0.24s 0.05s ease-out backwards; }
+  html[data-animazioni="on"] :is(.barra-dettatura:not([data-stato="trascrive"]), .barra-vocale) .filo { animation: filo-apre 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  html[data-animazioni="on"] .dettatura-nuove { animation: affiora 0.22s ease-out; }
+  html[data-animazioni="on"] #form-invio.torna > :is(.icona-azione, .piu-wrap, #btn-invia) { animation: tasto-nasce 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+  html[data-animazioni="on"] #form-invio.torna > #input-messaggio { animation: entra-piano 0.28s ease-out backwards; }
   html[data-animazioni="on"] .vocale-lucchetto { animation: sale 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 }
 /* «Registra un vocale» nel menu +: sul telefono una casella grande come le altre di «Aggiungi». */
@@ -765,6 +778,7 @@ html[data-tema="scuro"] .vocale-lucchetto { background: linear-gradient(rgba(255
   border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
   animation: avviso-app-entra 0.22s ease-out; transition: opacity 0.18s, transform 0.18s;
 }
+body.voce-attiva .avviso-app { visibility: hidden; } /* parlando con Jack non si mette davanti: ricompare alla fine */
 .avviso-app.via { opacity: 0; transform: translate(-50%, -8px); }
 @keyframes avviso-app-entra { from { opacity: 0; transform: translate(-50%, -8px); } }
 .avviso-app-testi { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
@@ -891,6 +905,7 @@ body.voce-coperta .area-principale { visibility: hidden; }
 /* Una foto chiesta a voce: piccola sotto i sottotitoli, un tocco la apre grande (e un altro la richiude). */
 .voce-foto { margin-top: 12px; cursor: zoom-in; }
 .voce-foto img { display: block; max-width: min(240px, 60vw); max-height: 16vh; border-radius: 14px; object-fit: cover; animation: voce-sotto 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.voce-galleria.esce { opacity: 0; transform: scale(0.985); pointer-events: none; transition: opacity 0.18s ease-in, transform 0.18s ease-in; }
 .voce-foto.grande { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; padding: 24px; background: rgba(0, 0, 0, 0.86); cursor: zoom-out; }
 .voce-foto.grande img { max-width: 100%; max-height: 100%; border-radius: 12px; object-fit: contain; }
 .voce-basso { display: flex; gap: 34px; flex-shrink: 0; }
@@ -1030,8 +1045,15 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
   margin: 0; padding: 0; border: none; background: var(--bg); color: var(--testo); overflow: hidden; animation: appare 0.18s ease-out; }
 .int-lato { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 20px calc(18px + env(safe-area-inset-bottom)); }
 .int-loro { transform: rotate(180deg); background: var(--bg-tenue); padding-top: 18px; }
-.int-lingua { align-self: center; max-width: 100%; padding: 7px 30px 7px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: var(--bg-card);
-  color: var(--testo); font: inherit; font-size: 0.9em; }
+.int-lingua { display: flex; align-items: center; gap: 7px; align-self: center; max-width: 100%; min-height: 40px; padding: 7px 12px 7px 16px; border: 1px solid var(--bordo-forte);
+  border-radius: 999px; background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.92em; font-weight: 550; cursor: pointer; transition: transform 0.12s; }
+.int-lingua:active { transform: scale(0.97); }
+.int-lingua svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--muto); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+dialog.interprete.esce { opacity: 0; transition: opacity 0.16s ease-in; pointer-events: none; }
+/* Le lingue: il foglio di Jack al posto della lista del telefono, sopra l'interprete */
+.menu-popup.lingue { z-index: 1210 !important; max-height: min(70dvh, 560px); overflow-y: auto; }
+.menu-velo:has(+ .lingue) { z-index: 1209; }
+.menu-popup.lingue .voce-menu.scelta { background: var(--accento-tenue); color: var(--accento); font-weight: 600; }
 .int-testi { flex: 1; min-height: 0; width: min(640px, 100%); display: flex; flex-direction: column; justify-content: center; gap: 8px; overflow-y: auto; text-align: center; }
 .int-grande { margin: 0; font-size: clamp(1.3em, 5.4vw, 2em); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .int-grande:not([data-pieno]) { color: var(--muto); font-weight: 500; font-size: 1.05em; }
