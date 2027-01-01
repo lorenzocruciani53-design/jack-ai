@@ -1,7 +1,7 @@
 [
  {"nome": "Bollo auto: quanto si paga e dove",
   "chiede": ["quanto pago di bollo per la mia macchina", "calcolare il bollo con la targa", "dove si paga il bollo auto", "tassa di circolazione online", "pagare il bollo dal tabaccaio o in posta", "quanto costa il bollo di un'auto da 85 kW", "devo tenere la ricevuta del bollo in macchina"],
-  "anche": ["bollo auto", "a quanto ammonta la tassa sulla mia vettura", "c'è un sito dove vedo l'importo annuale del veicolo", "il tabaccaio può farmi versare il tributo regionale", "in base ai cavalli quanto mi spennano ogni anno", "nel 2027 la utilitaria a benzina è gratis", "quest'anno devo sborsare qualcosa per possedere la panda", "online con pagopa la gabella sul macinino", "mio nonno chiede la cifra per la sua vecchia punto"],
+  "anche": ["quanto costa il bollo", "bollo auto", "a quanto ammonta la tassa sulla mia vettura", "c'è un sito dove vedo l'importo annuale del veicolo", "il tabaccaio può farmi versare il tributo regionale", "in base ai cavalli quanto mi spennano ogni anno", "nel 2027 la utilitaria a benzina è gratis", "quest'anno devo sborsare qualcosa per possedere la panda", "online con pagopa la gabella sul macinino", "mio nonno chiede la cifra per la sua vecchia punto"],
   "sapere": "Nel 2027 un privato non lo paga per un solo veicolo assicurato: un'auto a benzina o gasolio, anche ibrida, fino a 80 kW o, se non ha auto fino a 80 kW, una moto o un motorino a benzina (Regioni a statuto speciale: controllare). Quello da pagare entro il 2026 è dovuto. Per gli altri l'importo si calcola con targa e Regione sul sito dell'ACI. In Lombardia un'Euro 4, 5 o 6 paga 2,58 euro a kW fino a 100 e 3,87 per ogni kW in più: 85 kW fanno 219,30 euro. Si paga con app IO, online, in banca, Poste, tabaccaio o ACI. La ricevuta si tiene a casa fino alla fine del terzo anno dopo.",
   "fonte": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2026-09-17;162~art2!vig=",
   "fino": "2027-12-31"},
@@ -947,7 +947,7 @@
   "fonte": "https://www.sicurauto.it/ricambi-e-accessori/tecnica-e-manutenzione/i-rumori-sospetti-durante-la-guida-come-riconoscerli-e-prevenire-i-guasti/"},
  {"nome": "Senza benzina o fermi in autostrada",
   "chiede": ["ho finito la benzina in autostrada", "auto ferma in autostrada cosa fare", "sono rimasto senza benzina", "chi chiamare se resto fermo in autostrada"],
-  "anche": ["posso andare a piedi a prendere la benzina in autostrada", "numero soccorso autostrada", "la macchina si è fermata in corsia di emergenza", "gomma a terra in autostrada"],
+  "anche": ["ho finito la benzina", "posso andare a piedi a prendere la benzina in autostrada", "numero soccorso autostrada", "la macchina si è fermata in corsia di emergenza", "gomma a terra in autostrada"],
   "sapere": "1) Quattro frecce e portarsi tutto a destra, in corsia di emergenza o in una piazzola. 2) Gilet addosso prima di scendere; si scende dal lato destro. 3) Tutti dietro il guardrail, non in auto; attenzione sui viadotti. 4) Triangolo ad almeno 100 metri, solo se si può fare senza rischio. 5) Soccorso: colonnina SOS, oppure ACI 803 116, Europ Assistance VAI 803 803, IMA 800 613 613. Portano anche un po' di carburante. L'auto va tolta entro tre ore. Vedere se l'assicurazione comprende l'assistenza: a volte esclude chi resta a secco. Se l'auto è in mezzo alla corsia: 112.",
   "mai": "Mai camminare lungo l'autostrada con la tanica, attraversare, fare retromarcia o accettare il traino di un amico.",
   "fonte": "https://www.sicurauto.it/news/attualita-e-curiosita/i-10-errori-da-non-fare-se-lauto-si-ferma-in-autostrada/"},
@@ -1005,5 +1005,10 @@
   "chiede": ["si sono bloccati i freni", "freno a mano bloccato", "freno a mano ghiacciato", "la ruota non gira più"],
   "anche": ["auto ferma da tanto non si muove", "freno di stazionamento elettrico bloccato"],
   "sapere": "Se si bloccano o non frenano mentre si guida: quattro frecce, scalare le marce, accostare e chiamare il soccorso stradale. Da fermi: di solito è ghiaccio, oppure ruggine dopo una lunga sosta. Accendere il motore e il riscaldamento e aspettare una decina di minuti, poi tirare e mollare il freno più volte e provare piano avanti e indietro. Niente acqua bollente. Se una ruota resta frenata non partire: si scalda e può prendere fuoco. Può essere il cavo o la pinza: officina o carro attrezzi. Col gelo, in piano: marcia inserita (o P) e un cuneo al posto del freno a mano.",
-  "fonte": "https://motori.quotidiano.net/comefare/freno-mano-bloccato-ghiacciato-cosa.htm"}
+  "fonte": "https://motori.quotidiano.net/comefare/freno-mano-bloccato-ghiacciato-cosa.htm"},
+ {"nome": "Che auto comprare: come scegliere",
+  "chiede": ["quale auto comprare", "che macchina mi conviene", "benzina diesel o ibrida", "che auto scegliere"],
+  "anche": ["macchina per la città", "auto per chi fa pochi chilometri"],
+  "sapere": "Si parte da tre cose: chilometri all'anno, dove si guida, quanto si può spendere in tutto. Meno di 10-15.000 km: benzina, o ibrida se si sta quasi sempre in città. 15-20.000 km e oltre, misti: ibrida o GPL. Più di 20.000, quasi tutti in autostrada: diesel, ma controllare i blocchi del traffico della propria città. Elettrica se si ricarica a casa. Nel conto mettere anche assicurazione, bollo, gomme, tagliandi e quanto si rivende: farsi fare il preventivo dell'assicurazione prima di comprare. Neopatentati: c'è un limite di potenza. Poi provarla su strada e coi passeggini o i bagagli veri.",
+  "fonte": "https://it.motor1.com/features/446803/auto-benzina-diesel-gpl-metano-ibride-conviene/"}
 ]

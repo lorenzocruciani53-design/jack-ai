@@ -274,7 +274,7 @@
   "fonte": "https://europa.eu/youreurope/citizens/consumers/shopping/returns/index_it.htm"},
  {"nome": "Check-in online: quando farlo e se non funziona",
   "chiede": ["quando si apre il check-in", "il check-in online non va", "quanto costa fare il check-in in aeroporto", "ho dimenticato di fare il check-in", "carta d'imbarco sul telefono o stampata", "perso l'aereo perché il gate era chiuso"],
-  "anche": ["check in online come si fa", "carta di imbarco, quando posso farla", "l'app si blocca mentre registro il volo", "quaranta euro allo sportello perché non avevo fatto la registrazione", "basta mostrare il qr sul cellulare?", "arrivato all'imbarco chiuso, addio aereo", "quante ore prima si apre la registrazione online", "il sito non mi fa scaricare il documento per salire", "devo stampare il foglio prima di uscire di casa", "non riesco a scaricare la carta d'imbarco", "mi fanno pagare la stampa della carta d'imbarco", "registrarsi per il volo da casa", "l'app della compagnia non funziona e parto domani", "check in dal telefonino"],
+  "anche": ["come si fa il check in", "check in online come si fa", "carta di imbarco, quando posso farla", "l'app si blocca mentre registro il volo", "quaranta euro allo sportello perché non avevo fatto la registrazione", "basta mostrare il qr sul cellulare?", "arrivato all'imbarco chiuso, addio aereo", "quante ore prima si apre la registrazione online", "il sito non mi fa scaricare il documento per salire", "devo stampare il foglio prima di uscire di casa", "non riesco a scaricare la carta d'imbarco", "mi fanno pagare la stampa della carta d'imbarco", "registrarsi per il volo da casa", "l'app della compagnia non funziona e parto domani", "check in dal telefonino"],
   "sapere": "Da che ora a che ora si fa lo decide la compagnia: è scritto nella conferma della prenotazione. Con le low cost va fatto online prima di andare in aeroporto: al banco può costare decine di euro a persona. Se sito e app non funzionano, provare un altro telefono o computer e fare uno screenshot con l'ora: chi è costretto a pagare al banco può chiedere il rimborso. Arrivare con largo anticipo: contano l'ora di chiusura del banco bagagli e quella del gate, che chiude prima della partenza. Chi arriva dopo perde il volo e il biglietto.",
   "fonte": "https://www.euroconsumatori.org/it/news_it/892"},
  {"nome": "Saltare il volo di andata e usare solo il ritorno",
@@ -1156,7 +1156,7 @@
   "fonte": "https://www.greenme.it/lifestyle/cosa-portare-in-spiaggia-questestate-consigli-e-idee/"},
  {"nome": "Giappone: quanto costa il viaggio",
   "chiede": ["quanto costa un viaggio in giappone", "quanto costa andare in giappone due settimane", "quanti soldi servono per il giappone", "volo per il giappone quanto costa"],
-  "anche": ["giappone con pochi soldi", "quanto si spende al giorno in giappone", "quando costa meno andare in giappone", "il giappone è caro"],
+  "anche": ["quanto costa andare in giappone", "giappone con pochi soldi", "quanto si spende al giorno in giappone", "quando costa meno andare in giappone", "il giappone è caro"],
   "sapere": "Due settimane a testa, tutto compreso: circa 2.000-2.600 euro stando attenti, 3.500-4.000 comodi. Il volo andata e ritorno va da 600 a 1.200 euro: meno a gennaio-febbraio e a novembre, molto di più con i ciliegi (fine marzo-inizio aprile) e ad agosto. Sul posto, senza volo: 65-100 euro al giorno dormendo in ostelli o alberghetti e mangiando nei posti semplici, 130-230 in albergo normale. Il cibo costa meno che da noi; i treni veloci sono cari. Si risparmia prenotando il volo 3-5 mesi prima e dormendo vicino a una stazione, non in centro.",
   "fino": "2028-06-30",
   "fonte": "https://www.airalo.com/it/blog/quanto-costa-un-viaggio-in-giappone"},
@@ -1167,7 +1167,7 @@
   "fonte": "https://www.parkingmycar.it/blog/quanto-costa-un-viaggio-a-new-york/"},
  {"nome": "Vacanze ad agosto spendendo poco",
   "chiede": ["dove vado ad agosto spendendo poco", "vacanze economiche ad agosto", "mare economico ad agosto", "ferragosto low cost dove andare"],
-  "anche": ["dove andare al mare con pochi soldi", "vacanza con 500 euro ad agosto", "agosto con i bambini spendendo poco"],
+  "anche": ["dove andare in vacanza ad agosto", "dove andare al mare con pochi soldi", "vacanza con 500 euro ad agosto", "agosto con i bambini spendendo poco"],
   "sapere": "È il mese più caro: si risparmia scegliendo posti meno richiesti. Mare: Albania del sud, costa della Bulgaria, Montenegro; in Italia Calabria ionica, Basilicata, Molise e Abruzzo di solito costano meno di Sardegna e Puglia. Montagna: Appennino, Friuli, Slovenia, invece delle Dolomiti più note. Costa meno partire dopo il 20 agosto, viaggiare a metà settimana, dormire a qualche chilometro dalla spiaggia, prendere una casa con cucina o un campeggio, andare in auto in più persone. Prenotare presto. Chi può spostarsi alla prima metà di giugno o a settembre spende molto meno per lo stesso mare.",
   "fonte": "https://travel.thewom.it/destinazioni/news-lowcost/agosto-dove-andare-in-vacanza.html"},
  {"nome": "Comprare un biglietto del treno",
@@ -1451,5 +1451,10 @@
   "chiede": ["mercatini di natale in trentino", "mercatini di natale bolzano", "mercatini di natale alto adige", "quali mercatini di natale vedere"],
   "anche": ["mercatini di natale in treno", "mercatini a dicembre"],
   "sapere": "I cinque grandi dell'Alto Adige sono Bolzano (il più grande), Merano, Bressanone, Vipiteno e Brunico; in Trentino il più noto è Trento. Di solito aprono a fine novembre e chiudono il 6 gennaio (nel 2026/27: 27 novembre-6 gennaio in Alto Adige); entrare è gratis. Tre giorni bastano per tre mercatini: dormire a Bolzano e spostarsi in treno, circa mezz'ora o tre quarti d'ora per Trento, Merano o Bressanone. Meglio in settimana, e non al ponte dell'Immacolata: folla e prezzi alti. Hotel da prenotare mesi prima. Date dell'anno sul sito suedtirol.info.",
-  "fonte": "https://www.suedtirol.info/it/esperienze/inverno/natale-e-i-suoi-mercatini/mercatini-originali-alto-adige-sudtirol"}
+  "fonte": "https://www.suedtirol.info/it/esperienze/inverno/natale-e-i-suoi-mercatini/mercatini-originali-alto-adige-sudtirol"},
+ {"nome": "Hotel o casa vacanze: che cosa conviene",
+  "chiede": ["hotel o airbnb", "meglio albergo o appartamento", "conviene la casa vacanze", "hotel o appartamento"],
+  "anche": ["appartamento per una settimana", "albergo o b&b"],
+  "sapere": "Casa: conviene in 4 o più, con bambini, da tre-quattro notti in su, o se si vuole cucinare. Hotel o B&B: per una o due notti, in coppia, per chi arriva tardi o vuole colazione, pulizie e qualcuno in portineria. Confrontare il totale, non il prezzo a notte: nella casa si aggiungono pulizie, servizio del sito, a volte lenzuola e caparra; in hotel parcheggio e colazione; in tutti e due la tassa di soggiorno. Prima di prenotare: zona sulla mappa, recensioni recenti, fino a quando si disdice gratis, orario del check-in. Mai pagare fuori dal sito: è la truffa più comune.",
+  "fonte": "https://www.altroconsumo.it/vita-privata-famiglia/viaggi-tempo-libero/speciali/se-la-vacanza-e-andata-male"}
 ]

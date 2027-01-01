@@ -1254,7 +1254,7 @@
   "fonte": "https://www.unobravo.com/post/come-superare-una-rottura"},
  {"nome": "Scoperto un tradimento: cosa fare adesso",
   "chiede": ["mia moglie mi ha tradito", "mio marito mi ha tradito", "ho scoperto che il mio ragazzo mi tradisce", "perdonare un tradimento", "sospetto che mi tradisca"],
-  "anche": ["ho trovato i messaggi con un'altra", "mi ha confessato che c'è un altro", "resto o me ne vado dopo il tradimento", "come si supera un tradimento", "ho tradito, glielo dico?"],
+  "anche": ["mi ha tradito", "ho trovato i messaggi con un'altra", "mi ha confessato che c'è un altro", "resto o me ne vado dopo il tradimento", "come si supera un tradimento", "ho tradito, glielo dico?"],
   "sapere": "Non decidere niente a caldo: qualche giorno, una persona fidata, e a letto separati se serve. Poi parlarne in un momento tranquillo, senza figli presenti: cosa è successo, se è finita, cosa vuole ciascuno. Restare o lasciarsi sono tutte e due scelte possibili; per restare serve che l'altro dica la verità e accetti che la fiducia torni piano. Un terapeuta di coppia aiuta anche a lasciarsi meglio. Ai figli si dice poco e niente colpe. Se ci si separa, sentire un avvocato prima di andarsene di casa o firmare. Se c'è stato sesso non protetto, chiedere al medico gli esami.",
   "mai": "Mai entrare di nascosto nel telefono o negli account dell'altro: è reato, anche fra sposati.",
   "fonte": "https://www.unobravo.com/post/come-superare-una-rottura"},
@@ -1566,5 +1566,15 @@
   "chiede": ["vacanza al mare con neonato", "posso portare il neonato al mare", "neonato in spiaggia", "quando può fare il bagno al mare un neonato"],
   "anche": ["neonato al mare a che ora", "cosa portare al mare per il neonato"],
   "sapere": "Si può andare, ma sotto i 6 mesi niente sole diretto: presto la mattina o verso il tramonto, mai nelle ore calde, e non solo ombrellone, perché sabbia e mare riflettono. Maglietta, cappello, di regola niente crema sotto i 6 mesi. Il bagno in mare può aspettare i 6 mesi; prima basta bagnargli mani e piedi. Dopo, pochi minuti, in acqua calda e calma, poi asciugarlo. Latte più spesso col caldo. Mai coprire la carrozzina con un telo: dentro diventa un forno. Mai lasciarlo in auto. Se è molto caldo, molle, non mangia o bagna pochi pannolini: ombra e subito il medico; se non si sveglia, 112.",
-  "fonte": "https://www.nostrofiglio.it/neonato/cura-e-salute/neonato-in-spiaggia-la-guida-completa-per-un-estate-sicura"}
+  "fonte": "https://www.nostrofiglio.it/neonato/cura-e-salute/neonato-in-spiaggia-la-guida-completa-per-un-estate-sicura"},
+ {"nome": "Partner troppo geloso: che cosa fare",
+  "chiede": ["il mio ragazzo è geloso", "la mia ragazza è troppo gelosa", "mio marito è geloso", "gelosia eccessiva del partner"],
+  "anche": ["mi controlla il telefono per gelosia", "non vuole che esca con gli amici"],
+  "sapere": "Un po' di gelosia si dice e passa; il controllo no. Dirglielo in un momento calmo, con un fatto e un limite: «Quando mi chiedi le password mi sento controllata: il telefono resta mio. Se hai paura di qualcosa, parliamone». È un segnale serio se pretende di leggere i messaggi, decide come ti vesti o chi vedi, vuole sapere sempre dove sei, fa scenate, insulta, minaccia o ti fa paura: non si risolve dando più prove d'amore. Il 1522 è gratis, giorno e notte, anche in chat, e vale anche se non ci sono botte. In pericolo: 112. Se la persona gelosa sei tu, aiuta parlarne con uno psicologo.",
+  "fonte": "https://www.unobravo.com/salute-mentale/gelosia-eccessiva-del-partner-come-riconoscerla"},
+ {"nome": "I miei genitori si separano: come affrontarlo",
+  "chiede": ["i miei genitori si separano", "i miei stanno divorziando", "mamma e papà si lasciano", "i miei genitori litigano sempre"],
+  "anche": ["devo scegliere con chi stare", "sto male per la separazione dei miei"],
+  "sapere": "Non è colpa tua, e non tocca a te farli tornare insieme: è una cosa fra loro due. Puoi voler bene a tutti e due senza scegliere. Si può dire: «Non parlatemi male l'uno dell'altra e non fatemi portare messaggi». Chiedi le cose pratiche: dove vivrò, quando vedo l'altro, cambio scuola? Dai 12 anni, se decide il giudice, ti deve ascoltare. Rabbia e tristezza sono normali: aiutano un amico, un nonno, un prof, lo psicologo della scuola. Telefono Azzurro, 19696, è gratis, giorno e notte; c'è anche la chat. Se in casa ci sono botte o hai paura: 112 o 114.",
+  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-dei-bambini/problematiche-sociali-che-interessano-il-bambino-e-la-famiglia/divorzio-e-bambini"}
 ]
