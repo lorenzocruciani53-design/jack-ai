@@ -7,7 +7,7 @@ import pathlib, sys, time, warnings
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
-from app import ai_router, assistenza, config, email_sender, main, segnalazioni, users
+from app import ai_router, assistenza, config, email_sender, main, preferenze, segnalazioni, users
 
 conti = {"ok": 0, "fail": 0}
 
@@ -58,6 +58,64 @@ ver(r["risposta"].startswith("Puoi accenderla") and r["azioni"] == ["due-passagg
 ver("Privacy e sicurezza" in visti["sistema"] and "Verifica in due passaggi: spenta" in visti["sistema"] and "- elimina:" in visti["sistema"],
     "l'AI conosce impostazioni, stato dell'account e bottoni")
 ver(visti["ultima"] == "come proteggo meglio l'account?", "la domanda arriva per ultima")
+
+# --- Nelle altre lingue (1/1/2027): la risposta nasce in italiano e arriva tradotta, coi pulsanti coi nomi che vede
+giri = []
+ITALIANA = "Vai in **Privacy e sicurezza** e tocca «Scarica i miei dati»: il file arriva entro 10 minuti.\nBOTTONI: due-passaggi"
+
+
+def con_traduzioni(*traduzioni):
+    giri.clear()
+
+    async def ai(messaggi):
+        giri.append(messaggi)
+        return ITALIANA if len(giri) == 1 else traduzioni[len(giri) - 2]
+    ai_router.chiamata_di_servizio = ai
+
+
+def chiede(domanda, **prefs):
+    vere = preferenze.ottieni
+    preferenze.ottieni = lambda u: {**vere(u), **prefs}
+    try:
+        return c.post("/api/assistenza/chiedi", json={"domanda": domanda, "bottoni": bottoni}).json()
+    finally:
+        preferenze.ottieni = vere
+
+
+INGLESE = "Go to **Privacy & Security** and tap «Download my data»: the file arrives within 10 minutes."
+con_traduzioni(INGLESE)
+r = chiede("How do I download my data?", lingua_app="en")
+ver(r == {"risposta": INGLESE, "azioni": ["due-passaggi"]} and len(giri) == 2, "domanda in inglese: risposta in inglese, coi bottoni")
+ver("in inglese" in giri[1][0]["content"] and "Privacy e sicurezza = Privacy & Security" in giri[1][0]["content"] and "Scarica i miei dati = Download my data" in giri[1][0]["content"],
+    "il traduttore ha i nomi veri dei pulsanti")
+con_traduzioni("Vai in Privacy e poi tocca il pulsante: il file arriva entro 10 minuti.", INGLESE)
+ver(chiede("How do I download my data?", lingua_app="en")["risposta"] == INGLESE and len(giri) == 3, "traduzione rimasta in italiano: si rifà una volta")
+con_traduzioni("The file arrives within 30 minutes, just go to your settings and download it.", INGLESE)
+ver(chiede("How do I download my data?", lingua_app="en")["risposta"] == INGLESE, "un numero cambiato: si rifà")
+con_traduzioni("Here is the translation following your instructions:\n\n" + INGLESE)
+ver(chiede("How do I download my data?", lingua_app="en")["risposta"] == INGLESE, "via «Here is the translation»")
+con_traduzioni("", "")
+ver(chiede("How do I download my data?", lingua_app="en")["risposta"].startswith("Vai in"), "il traduttore non risponde: meglio in italiano che niente")
+con_traduzioni(INGLESE)
+chiede("How do I download my data?")
+ver("La sua app è in italiano" in giri[1][0]["content"], "scrive in inglese con l'app in italiano: i pulsanti restano come li vede")
+con_traduzioni("Wejdź w **Prywatność** i pobierz plik: przyjdzie w 10 minut.")
+ver(chiede("Jak pobrać moje dane?", lingua_app="pl")["risposta"].startswith("Wejdź") and "in polacco" in giri[1][0]["content"], "polacco")
+con_traduzioni()
+ver(chiede("Come scarico i miei dati?", lingua_app="en")["risposta"].startswith("Vai in") and len(giri) == 1, "app in inglese, ma scrive in italiano: in italiano")
+con_traduzioni()
+ver(chiede("come scarico i dati")["risposta"] and giri[-1][-1]["content"] == "come scarico i dati", "in italiano resta tutto com'era")
+ver(assistenza._in_che_lingua(nome, "Как изменить пароль?")[1] and assistenza._in_che_lingua(nome, "Jak zmienić hasło?")[1], "altri alfabeti e lettere di altre lingue, anche con l'app in italiano")
+ITALIANA = "Usa il bottone **due-passaggi**."
+con_traduzioni()
+ver(chiede("come la accendo?")["risposta"] == "Usa il bottone **Verifica in due passaggi**.", "il nome del pulsante, mai il suo id")
+for x in ("Puoi usare il bottone, oppure dirmi la nuova password se la ricordi.", "Scrivi qui la password nuova e ci penso io.", "Mandami il codice che ti è arrivato!"):
+    ver(assistenza.senza_segreti("Ciao. " + x) == "Ciao.\n\n" + assistenza._NIENTE_SEGRETI, f"mai farsi dire i segreti: {x}")
+for x in ("Non scrivermi mai la password.", "Scrivi la password attuale, poi quella nuova.", "Il codice arriva via email: se non arriva, scrivici."):
+    ver(assistenza.senza_segreti(x) == x, f"resta com'è: {x}")
+for x in ("password", "Perché l'app è lenta?", "disdetta", "non funziona", "ok email", "Max quanto costa"):
+    ver(assistenza._in_che_lingua(nome, x) == ("it", ""), f"italiano: {x}")
+ai_router.chiamata_di_servizio = finto
 ver(c.post("/api/assistenza/chiedi", json={"domanda": ""}).status_code == 400, "domanda vuota rifiutata")
 
 
