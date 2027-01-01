@@ -1,4 +1,5 @@
 """I conti riga per riga li scrive un'AI e li fa il computer, in un recinto (1/1/2027)."""
+import json
 import time
 
 from casa_finta import DOC, RIGA, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
@@ -85,6 +86,14 @@ note = ['gli scritti valgono il doppio', 'ass. non conta']
 c = C.fai(C.codice(MEDIE), t)
 ver([r["Media"] for r in c["righe"]] == [7.0, 5.72, None], "le medie giuste", c)
 ver("- Bassi Nora: Media 7, voti 4" in C.nota(c) and "- Greco Andrea: Media (vuota), voti 2" in C.nota(c) and "gli scritti valgono il doppio" in C.nota(c), "come si legge", C.nota(c))
+pr = C.pronte(c, t, "Documenti/voti.xlsx", "mi riempi la colonna Media?")
+ver(len(pr) == 1 and json.loads(pr[0]) == {"file": ["Documenti/voti.xlsx"], "foglio": "Primo quadrimestre", "che": "compila", "righe": [{"Alunno": "Bassi Nora", "Media": 7}, {"Alunno": "Conti Ivan", "Media": 5.72}], "solo_vuote": True} and pr[0] in C.nota(c, pr), "la chiamata già pronta, senza chi resta vuoto", pr)
+ORE = "[Foglio: Dicembre]\nGiorno | Entrata | Uscita\n2026-12-01 00:00:00 | 09:00:00 | 12:00:00\n2026-12-04 00:00:00 | 09:00:00 | 12:30:00\n2026-12-08 00:00:00 | 20:30:00 | 00:30:00"
+o = C.fai("righe = []\nfor r in fogli['Dicembre']:\n    e, u = ore(r['Entrata']), ore(r['Uscita'])\n    h = u - e + (24 if u < e else 0)\n    righe.append({'chi': r['Giorno'], 'ore': h, 'paga': h * (14 if festivo(r['Giorno']) else 10)})\ntotali = {'ore': sum(r['ore'] for r in righe)}\nnote = []", C.tabelle(ORE))
+pr = [json.loads(x) for x in C.pronte(o, C.tabelle(ORE), "Documenti/ore.xlsx", "mi metti accanto a ogni giorno le ore?")]
+ver([x["valori"] for x in pr] == [[3, 3.5, 4], [30, 35, 56]] and pr[0]["nome_colonna"] == "Ore" and pr[0]["che"] == "colonna", "una colonna nuova, un valore per riga", pr)
+ver(not C.pronte(o, C.tabelle(ORE), "Documenti/ore.xlsx", "quante ore ha fatto ogni giorno?") and not C.pronte(o, C.tabelle(ORE), "Documenti/ore.pdf", "metti le ore accanto"), "niente da scrivere: niente chiamata")
+ver(not C.pronte({**o, "righe": o["righe"][::-1]}, C.tabelle(ORE), "Documenti/ore.xlsx", "metti accanto le ore"), "se l'ordine non è quello del foglio, niente chiamata")
 ver(C.codice("NIENTE") == "" and C.codice("Non servono conti.") == "" and C.codice("righe = []") == "righe = []", "quando non servono")
 for brutto in ("righe = []\ntotali = {}", "righe = [{'chi': 'a'}]", "righe = fogli['Secondo']"):
     try:

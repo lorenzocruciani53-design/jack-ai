@@ -9,6 +9,7 @@ Se non servono conti, o il programmino non va, non si dice niente e decide l'AI 
 from __future__ import annotations
 
 import datetime
+import json
 import re
 
 from . import programmino
@@ -149,7 +150,44 @@ def _bello(v) -> str:
     return " ".join(str(v).split())[:80]
 
 
-def nota(c: dict) -> str:
+_SCRIVILI = re.compile(r"\b(?:colonn\w|accanto|a fianco|di fianco|riemp\w+|compil\w+|mett\w+|aggiung\w+|scriv\w+|segna\w*|inserisc\w+|fill|add|put|write|next to)\b")
+
+
+def _uguali(a, b) -> bool:
+    if isinstance(a, datetime.date) or isinstance(b, datetime.date):
+        return programmino.data(a) is not None and programmino.data(a) == programmino.data(b)
+    return a is not None and b is not None and liscio(str(a)).strip() == liscio(str(b)).strip()
+
+
+def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
+    """Le chiamate gia' scritte per mettere i risultati nel foglio, ognuno nella riga sua: a ricopiarli uno per uno un'AI ne sposta qualcuno. Solo se ogni risultato e' di una riga del foglio, nello stesso ordine."""
+    risultati = [r for r in c.get("righe") or [] if "chi" in r]
+    if not file.lower().endswith((".xlsx", ".xlsm")) or not risultati or not _SCRIVILI.search(liscio(str(chiesto or "")[:6000])):
+        return []
+    for foglio, righe in tt.items():
+        vere = [r for r in righe if not any(isinstance(v, str) and re.match(r"(?:sub)?total[ei]?\b", liscio(v)) for v in list(r.values())[:3])]
+        if len(vere) != len(risultati):
+            continue
+        chiave = next((k for k in vere[0] if all(_uguali(v[k], r["chi"]) for v, r in zip(vere, risultati))), None)
+        if chiave is None:
+            continue
+        numeri = [k for k in dict.fromkeys(k for r in risultati for k in r) if k != "chi" and any(isinstance(r.get(k), (int, float)) and not isinstance(r.get(k), bool) for r in risultati)]
+        vuote = [k for k in vere[0] if not any(v[k] is not None for v in vere) and not k.startswith("colonna ")]
+        nomi = {liscio(k).strip(): k for k in vere[0]}
+        v = lambda r, k: round(float(x), 4) if isinstance(x := r.get(k), (int, float)) and not isinstance(x, bool) else None  # noqa: E731
+        v_ = lambda r, k: int(x) if (x := v(r, k)) is not None and x == int(x) else x  # noqa: E731
+        fuori, uniche = [], len({str(r["chi"]) for r in risultati}) == len(risultati)
+        for k in numeri:
+            gia = nomi.get(liscio(k).strip()) or (vuote[0] if len(vuote) == len(numeri) == 1 else None)
+            if gia in vuote and uniche:
+                fuori.append({"file": [file], "foglio": foglio, "che": "compila", "righe": [{chiave: _bello(r["chi"]), gia: v_(r, k)} for r in risultati if v(r, k) is not None], "solo_vuote": True})
+            elif gia is None and not vuote and len(vere) == len(righe):
+                fuori.append({"file": [file], "foglio": foglio, "che": "colonna", "nome_colonna": k[:1].upper() + k[1:], "valori": [v_(r, k) for r in risultati]})
+        return [json.dumps(x, ensure_ascii=False) for x in fuori[:3] if x.get("righe") or x.get("valori")]
+    return []
+
+
+def nota(c: dict, chiamate: list[str] | tuple = ()) -> str:
     if not c:
         return ""
     righe = []
@@ -159,4 +197,5 @@ def nota(c: dict) -> str:
     return ("\n\nCONTI GIA' FATTI da Jack con un programma che ha letto tutte le righe: usa questi numeri, senza rifarli a mente.\n" + "\n".join(righe) + (f"\n- … e altre {len(c['righe']) - 200} righe" if len(c["righe"]) > 200 else "")
             + (("\nTotali: " if righe else "Totali: ") + ", ".join(f"{k} {_bello(v)}" for k, v in c["totali"].items()) if c["totali"] else "")
             + ("\nCome sono stati fatti: " + "; ".join(c["note"]) if c["note"] else "")
-            + "\nSe una regola qui sopra non e' quella chiesta dall'utente, dillo e rifai quel numero con calcola. Se vanno scritti in un foglio, scrivili tutti insieme: una colonna nuova con pc_foglio che=\"colonna\" e «valori», quelle vuote che ci sono gia' con che=\"compila\".")
+            + "\nSe una regola qui sopra non e' quella chiesta dall'utente, dillo e rifai quel numero con calcola. " + ("Per scriverli nel foglio, tutti insieme e ognuno nella riga sua, la chiamata e' gia' pronta:\n" + "\n".join(f"- pc_foglio con {x}" for x in chiamate) if chiamate else
+            "Se vanno scritti in un foglio, scrivili tutti insieme: una colonna nuova con pc_foglio che=\"colonna\" e «valori», quelle vuote che ci sono gia' con che=\"compila\"."))
