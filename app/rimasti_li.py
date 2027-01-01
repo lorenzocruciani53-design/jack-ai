@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import estranei, fatto_lingue, per_intero
+from . import a_intervalli, estranei, fatto_lingue, per_intero
 
 _DIVIDERE = re.compile(r"(?i)\b(?:divid|divis|suddivi|smist|organizz|ordin|riordin|sistem|separ|raggrupp|una cartella per|in cartelle|nelle cartelle|sort|split|organi[sz]e|group|aufteil|sortier|trie[rz]?\b|range|separa|clasific|organiza)")
 _ELENCO = re.compile(r"\A(?:[^\n:]{1,40}: )?[^\n]{1,400}: (?:\d{1,5} cartell[ae], )(\d{1,5}) file\.?\s*$", re.M)
@@ -113,6 +113,8 @@ def dimenticati(stato: dict) -> str:
     if not (diviso := _diviso(stato)) or not diviso[0]:
         return ""
     fuori, tutti, cartella, gruppi = diviso
+    if (o := stato.get("in_ordine") or {}).get("decisa"):   # «la 0008 è mossa e non la uso»: lasciata li' apposta (1/1/2027)
+        fuori = [n for n in fuori if n not in (o.get("fermi") or ())]
     numeri = {n: _numero(n) for n in tutti}
     if len({x for x in numeri.values() if x is not None}) < 4:
         return ""
@@ -123,6 +125,8 @@ def dimenticati(stato: dict) -> str:
         if not riga or len(riga) > 400 or len(re.findall(r"\d{2,6}", riga)) > 40:
             continue
         detti, dentro = _della_riga(riga)
+        scartati = {n for r in a_intervalli.intervalli(riga) or [] for n in r["senza"]}   # «la 0008 è mossa e non la uso»
+        detti, dentro = detti - scartati, dentro - scartati
         suoi = [n for n in tutti if numeri[n] is not None and numeri[n] in detti | dentro]
         posti = [andati[n.lower()] for n in suoi if n.lower() in andati]
         if not posti or len(set(posti)) != 1 or dentro and not {min(dentro), max(dentro)} & set(numeri.values()):   # le altre di quella riga sono finite tutte nella stessa cartella

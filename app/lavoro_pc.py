@@ -195,12 +195,23 @@ def _le_sue_carte(testo: str) -> bool:
     return any(s.search(testo) for s in _LE_SUE_CARTE) and (bool(_LE_SUE_CARTE[1].search(testo)) or not _DA_SCRIVERE_ORA.search(testo) and not _NON_E_SUA.search(testo)) and not re.match(r"(?i)\W*(?:traduc\w+|translate)\b[^\n]{0,40}:", testo)
 
 
+# «Mi metti i costi nuovi guardando il codice?», «il codice del cancello adesso è 2718», «gli orari e il codice della prenotazione»: quello di una cosa, in una carta sua. Sembrava programmazione, e si spegnevano
+# tutti i controlli sui documenti: due costi su quattordici sbagliati, e nessuno a dirlo (AI vera, 1/1/2027).
+_LA_PAROLA_CODICE = re.compile(r"\bcodic[ei]\b(?! sorgent)", _I)
+_UNA_SUA_CARTA = re.compile(r"\b(?:excel|word|pdf|fogli\w?|listin\w|documenti|download|scaricati|desktop|scrivania|prenotazion\w|contratt\w|inventari\w|magazzin\w|fornitor\w|cancell[oi]|articol[oi]|prodott[oi]|client[ei]|spreadsheet|csv|xlsx|docx)\b", _I)
+_DI_PROGRAMMI = re.compile(r"\b(?:programm(?:a|i|in[oi]|ator\w|azion\w|are)|funzion[ei]|variabil\w|macro|progett[oi]|non (?:parte|gira|funziona|compila)|informatic\w|eseguibil\w|formula|terminale|sit[oi]|pagin[ae] web|app\b|applicazion\w|estension\w|plugin|server|database|errore alla riga|compil(?:a|are) il codice|code)\b", _I)
+
+
+def _codice_di_una_cosa(testo: str) -> bool:
+    return bool(_LA_PAROLA_CODICE.search(testo) and _UNA_SUA_CARTA.search(testo) and not _DI_PROGRAMMI.search(testo) and not _CODICE.search(_LA_PAROLA_CODICE.sub(" ", testo)))
+
+
 def _uso(testo: str, sue_cose: bool | int = False) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer; 2 = ed e' in Jack Code su quel computer."""
     senza_numeri = _NUMERO_SUO.sub(" ", testo)
     if sue_cose and _LO_CERCA.search(testo) and _UN_CODICE_SUO.search(senza_numeri):
         senza_numeri = _QUEL_CODICE.sub(" ", _UN_CODICE_SUO.sub(" ", senza_numeri))
-    if _CODICE.search(senza_numeri):
+    if _CODICE.search(senza_numeri) and not _codice_di_una_cosa(senza_numeri):
         return False
     if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo):
         return True

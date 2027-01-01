@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -6989,6 +6989,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
     if azione == "foglio" and not pronto and a.get("che") in ("scrivi", "compila") and not a.get("come_prova") and (stato.get("cambi_a_regole") or {}).get("fatti") and (cambi_a_regole.e_lei(a) or cambi_a_regole.di_quelli(stato["cambi_a_regole"], a)):
         return await _scrivi_i_cambi(stato, pc)
+    if azione == "foglio" and not pronto and (no := dal_listino.fermo(stato, a)):   # la prolunga col prezzo della multipresa (1/1/2027)
+        return no
     if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (no := casella_di_altri.fermo(stato, a)):   # «Dario» sopra a «Posturale - Irma» (1/1/2027)
         return no
     la_colonna = (re.split(r"[\\/]", str((a["file"] or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower(), quale_riga.liscio(str(a.get("nome_colonna") or "")).strip()) if azione == "foglio" and a.get("che") == "colonna" else None
@@ -7374,6 +7376,8 @@ async def _dividi_la_cartella(stato: dict, pc: dict, testo: str, crudi: list, vi
     if not (a_numeri or in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)) or nomi_da_dentro.e_solo_questo(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
+    if gia := dove_eravamo.gia_divisa(stato, cartella, file):   # «Sì, procedi», e il lavoro era finito
+        return gia
 
     async def leggi(quali: list[str]) -> dict[str, str]:
         letti: dict[str, str] = {}
@@ -7771,6 +7775,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         return davanti + scelti
     if messi := await _messi_in_fila(stato, testi):
         return davanti + messi
+    if listino := await _dal_listino(stato, testi):   # i costi nuovi del fornitore, riga per riga col codice (1/1/2027)
+        return davanti + listino
     for doc in testi:
         if cambi := await _i_cambi_a_regole(stato, doc):
             return davanti + cambi
@@ -8107,6 +8113,30 @@ async def _i_cambi_a_regole(stato: dict, doc: str) -> str:
     return nota
 
 
+async def _dal_listino(stato: dict, testi: dict[str, str]) -> str:
+    """«Mi metti i costi nuovi guardando il codice?»: le due tabelle le accosta il computer, e i cambi li scrive l'app (dal_listino.py, 1/1/2027)."""
+    chiesto = estranei.intera(stato)
+    if not stato.get("sul_pc") or stato.get("modo") == "piano" or (stato.get("cambi_a_regole") or {}).get("fatti") or not dal_listino.vuole(chiesto) or isinstance(pc := _pc_scelto(stato, None), str):
+        return ""
+    letti = {**(stato.get("testi_per_il_file") or {}), **testi}
+    for mio, altro in dal_listino.coppie(testi, stato.get("testi_per_il_file") or {}):
+        try:
+            dati, _nome, dove = await _il_file_intero(stato, pc, mio)
+            cc = await argini.in_corsia("documenti", cambi_a_regole.celle, dati, dal_listino.CASELLE) if dati else {}
+            trovati = await argini.in_corsia("documenti", dal_listino.trova, chiesto, cc, letti[altro]) if cc else None
+        except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+            print(f"[dal listino] saltato: {type(exc).__name__}")
+            continue
+        if trovati:
+            stato["dal_listino"] = trovati
+            stato["cambi_a_regole"] = {"doc": dove, "fatti": trovati["fatti"], "pc": pc["id"], "celle": cc, "solo_dirlo": False, "a_blocchi": dal_listino.a_blocchi(trovati, dove)}
+            al_posto_suo.promessa(stato, [("pc_foglio", {"file": dove, "che": "scrivi", "valore": cambi_a_regole.PRONTI})])
+            nota = dal_listino.nota(trovati, dove, re.split(r"[\\/]", altro)[-1])
+            stato.setdefault("letti_pc", []).append(nota)   # li ha abbinati il computer: chi ricontrolla la risposta li trova qui
+            return nota
+    return ""
+
+
 async def _un_programma_di_cambi(stato: dict, chiesto: str, cc: dict, doc: str, dubbio: str = "", calore: float = 0) -> dict | None:
     """Il programmino coi cambi, provato. Se si ferma si rifa', una volta."""
     errore, prog, quasi = "", "", None
@@ -8132,8 +8162,8 @@ async def _scrivi_i_cambi(stato: dict, pc: dict) -> str:
         return "GIA' FATTO: quei cambi sono gia' scritti tutti nel foglio, ognuno nella sua casella. Di' all'utente che cosa e' cambiato. Se una casella non va bene correggi solo quella (che=\"scrivi\", casella=…)."
     if c.get("solo_dirlo"):
         return "NON CAMBIATO ANCORA: l'utente ha chiesto solo che cosa cambierebbe. Rispondigli coi cambi trovati, e chiedigli se li deve scrivere."
-    tutte = cambi_a_regole.chiamate(c["fatti"], c["doc"], c.get("celle"))
-    elenco = "\n".join(f"{x['foglio']}, {x['casella']}: {c['fatti']['erano'][x['foglio'], x['casella']]} → {x.get('valore', '(vuota)')}" for x in tutte)
+    tutte = c.get("a_blocchi") or cambi_a_regole.chiamate(c["fatti"], c["doc"], c.get("celle"))
+    elenco = "\n".join(f"{foglio}, {casella}: {c['fatti']['erano'][foglio, casella]} → {'(vuota)' if v == '' else v}" for (foglio, casella), v in c["fatti"]["nuovi"].items())
     if (modo := stato.get("modo") or permessi_code.PREDEFINITO) != "ignora" and not await _file_sottinteso(stato, modo, "foglio") and (no := await _autorizza(stato, "archivio", "normale", {
             "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": f"{c['doc']}\n{elenco}"[:3000], "perche": ""})):
         return no
@@ -8150,6 +8180,9 @@ async def _scrivi_i_cambi(stato: dict, pc: dict) -> str:
         if prima:
             stato["gia_permessi"] = prima
     c["scritti"] = len(fatte) == len(tutte)
+    if c.get("a_blocchi"):   # un listino lungo, cento righe per volta (1/1/2027)
+        scritte = sum(len(x["righe"]) for x, _e in fatte)
+        return (f"{pc['nome']}: cambiate {scritte} righe su {len(c['fatti']['nuovi'])} in {c['doc']}, controllato. Il resto del foglio e' com'era. Di' all'utente quante sono cambiate e quali no, in poche righe." if fatte else "NON FATTO.") + "".join(f"\nNON SCRITTO un blocco: {e[:400]}" for _x, e in male)
     detti = "; ".join(f"«{x['foglio']}» {x['casella']}: {x.get('valore', '(vuota)')}" for x, _e in fatte)
     return (f"{pc['nome']}: cambiate {len(fatte)} caselle su {len(tutte)} in {c['doc']}, controllato: {detti}. Il resto del foglio e' com'era. Di' all'utente in poche righe che cosa e' cambiato." if fatte else "NON FATTO.")\
         + ("".join(f"\nNON SCRITTA «{x['foglio']}» {x['casella']}: {e[:200]}" for x, e in male) if male else "")

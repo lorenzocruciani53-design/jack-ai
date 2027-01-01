@@ -51,7 +51,7 @@ def serve(stato: dict, chiesto, doc) -> bool:
     return len({m[0] for m in _REGOLA.finditer(piano)}) >= 2
 
 
-def celle(dati: bytes) -> dict[str, dict]:
+def celle(dati: bytes, tetto: int = CASELLE) -> dict[str, dict]:
     """{foglio: {"titoli": {lettera: nome}, "testa": riga, "righe": {riga: {lettera: testo}}, "veri": {casella: il valore intero, o il testo con gli a capo}}} dei fogli che si vedono."""
     from . import foglio as F
     libro = F._Libro(dati)
@@ -63,7 +63,7 @@ def celle(dati: bytes) -> dict[str, dict]:
         righe = {r: {F.lettera(c): t for c in sorted(riga) if (t := " ".join(f.si_legge(r, c).split()))} for r, riga in sorted(f.celle.items())}
         righe = {r: x for r, x in righe.items() if x}
         quante += sum(map(len, righe.values()))
-        if quante > CASELLE:
+        if quante > tetto:
             return {}
         t = max(f.tabelle, key=lambda t: len(t.dati), default=None)
         formule = {f"{F.lettera(c)}{r}" for r, riga in f.celle.items() for c, k in riga.items() if k[3] is not None}

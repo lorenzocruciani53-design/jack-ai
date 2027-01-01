@@ -4144,9 +4144,14 @@ def _da_mettere(L: _Lavoro, v, r: int, c: int, era: tuple) -> tuple | None:
         raise Errore(f"in {lettera(c)}{r} c'e' una formula (={era[3][:200]}), e si calcola da sola" + (f": cambia le caselle che guarda ({guarda})" if guarda else "") + ", o dimmi una formula nuova che comincia con =")
     nei_dati = t and t.testa != r and r not in t.totali
     if era[1] in ("s", "str", "inlineStr") and f.piena(era) and (suo := _con_le_sue(prima := str(f.leggi_valore(era)), v)):
-        if (m := _CON_LE_SUE_PAROLE.fullmatch(prima.strip())) and (sue := (m["a"] + m["d"]).strip()):
+        m = _CON_LE_SUE_PAROLE.fullmatch(prima.strip())
+        if m and (sue := (m["a"] + m["d"]).strip()):
             L.parole_sue[sue] = None
-        return _ammessa(L, r, c, L.libro.casella_di_testo(era[0], suo))
+        if sue or not m or (x := _numero_detto(m["n"])) is None or x != _numero_detto(suo):
+            return _ammessa(L, r, c, L.libro.casella_di_testo(era[0], suo))
+        v = prima.strip()   # «238,50» scritto come testo, e gli si scrive proprio 238,50: e' per farlo diventare un numero, che la somma conti (1/1/2027)
+        if L.libro.stili.xf and L.libro.stili.genere(era[0]) == "testo":   # formato «Testo»: un numero li' dentro resterebbe un testo
+            era = (L.libro.stili.con(era[0], "General"), *era[1:])
     s = era[0] if era[0] or not nei_dati or c in f.celle.get(r, {}) else _stile_vicino(t, r, c)
     if nei_dati and c not in L.colonne:   # tremila righe, la stessa colonna
         L.colonne[c] = _Colonna(t, c)

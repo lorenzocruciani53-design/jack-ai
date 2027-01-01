@@ -59,9 +59,27 @@ def segna(stato: dict) -> None:
     _ULTIME.pop(chat, None)
     _ULTIME[chat] = {"quando": time.time(), "pc": stato.get("pc_id") or (stato.get("luogo_pc") or {}).get("pc") or "", "chiesto": " ".join(re.sub(r"[«»]", "", estranei.intera(stato) or "").split())[:200],
                      "passi": passi[-PASSI:], "pagina": dove, "mano": int(pagina[1]) if pagina else 1, "aperto": stato.get("dritto_aperto") or "", "muri": list(dict.fromkeys(stato.get("muri") or ()))[:8], "scaricati": dict(list((stato.get("scaricati") or {}).items())[-4:]),
-                     "documenti": dict(list(suoi.items())[-6:])}
+                     "documenti": dict(list(suoi.items())[-6:]), "divisa": _divisa(stato)}
     while len(_ULTIME) > MASSIMO_CHAT:
         _ULTIME.popitem(last=False)
+
+
+def _divisa(stato: dict) -> dict | None:
+    """La cartella divisa fino in fondo: com'e' rimasta, e che cosa c'e' restato perche' l'ha detto lui."""
+    o = stato.get("in_ordine") or {}
+    va_in, dove = o.get("va_in") or {}, o.get("dove") or {}
+    if not o.get("cartella") or not va_in or not set(va_in) <= set(dove):
+        return (_prima(stato) or {}).get("divisa")
+    return {"cartella": o["cartella"], "restano": [f for f in o.get("file") or () if f not in dove]}
+
+
+def gia_divisa(stato: dict, cartella: str, file: list[str]) -> str:
+    """«Sì, procedi», sotto a un lavoro finito: la divisione non riparte coi pochi file rimasti. La foto scartata, lasciata li' apposta, finiva nella prima cartella che capitava (AI vera, 1/1/2027). "" = c'e' da dividere."""
+    d = (_prima(stato) or {}).get("divisa")
+    if not d or not file or d["cartella"] != cartella or not set(file) <= set(d["restano"]) or not _continua(stato) or len(_di_adesso(stato)) > 120:
+        return ""
+    return ("\n\nGIA' DIVISA nella richiesta di prima, dal primo all'ultimo file. Quelli che vedi qui sopra sono rimasti li' apposta: erano scartati, o non andavano in nessuna cartella. Non spostarli e non rifare niente. "
+            "Se con questo messaggio l'utente dice di si' a una cosa precisa che gli avevi proposto, fai quella; se no digli in una frase che e' gia' tutto a posto.")
 
 
 def _prima(stato: dict) -> dict | None:

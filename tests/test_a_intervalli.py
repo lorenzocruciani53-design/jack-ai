@@ -85,6 +85,25 @@ r, volte = jack(CHIEDE, ELENCA, [mossa], *[FATTO] * 4)
 ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
 ver(ora == GIUSTO, "l'AI prende anche la foto mossa: fermata, e poi tutto giusto", {k: v for k, v in ora.items() if GIUSTO.get(k) != v})
 
+# l'AI fa da sola tutte le mosse giuste, poi chiude con una domanda e l'utente dice si': il lavoro e' finito, e la foto mossa resta dov'e' (AI vera, 1/1/2027)
+prepara(GIRO)
+sposta = lambda casa, nome, *foto: ("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/giro case", "file": [f"IMG_{n}.JPG" for n in foto], "in": f"Documenti/giro case/{casa}", "nomi": [f"{nome} {i}" for i in range(1, len(foto) + 1)]})  # noqa: E731
+tutte = [sposta("via Mameli 8", "Mameli", 9996, 9997, 9998), sposta("viale Europa 31", "Europa", 9999, "0001", "0002", "0003"), sposta("piazza Dante 5", "Dante", "0005", "0007", "0008")]
+CHIUDE = FATTO + " Vuoi che faccia altro con queste foto?"
+r, volte = jack(CHIEDE, ELENCA, tutte, CHIUDE)
+ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
+ver(ora == GIUSTO and not any("rimasti dov'erano" in str(m["content"]) for v in volte for m in v), "nessuno spinge l'AI a spostare la foto scartata", ({k: v for k, v in ora.items() if GIUSTO.get(k) != v}, len(volte)))
+sola = ("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/giro case", "file": ["IMG_0006.JPG"], "in": "Documenti/giro case/via Mameli 8"})
+casa_finta.RIGA[0] = lambda m, *a, **k: "\n".join(f"{i} = via Mameli 8" for i in range(1, 6)) if "numero = nome della cartella" in str(m) else None
+r, volte = jack("Sì, procedi.", ELENCA, "Le foto sono già tutte al loro posto: non c'è altro da fare.", prima=[{"role": "user", "content": CHIEDE}, {"role": "assistant", "content": FATTO + " Procedo così?"}])
+casa_finta.RIGA[0] = None
+ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
+ver(ora == GIUSTO and any("GIA' DIVISA nella richiesta di prima" in str(m["content"]) for v in volte for m in v), "dopo il si' non si sposta piu' niente", ({k: v for k, v in ora.items() if GIUSTO.get(k) != v}, r["reply"][:200]))
+r, volte = jack("Sì, procedi.", ELENCA, "mai", prima=[{"role": "user", "content": CHIEDE}, {"role": "assistant", "content": FATTO + " Vuoi che faccia altro con queste foto o con gli appunti?"}])
+ver(not volte and "che cosa ti serve" in r["reply"] and dove_sono()["IMG_0006.JPG"] == "IMG_0006.JPG", "«vuoi altro?», «sì»: chiede che cosa, senza toccare niente", (len(volte), r["reply"][:200]))
+r, volte = jack("Sì, mettila in piazza Dante", ELENCA, [("pc_file_cambia", {**sola[1], "in": "Documenti/giro case/piazza Dante 5"})], "Fatto: IMG_0006 è in piazza Dante 5.", prima=[{"role": "user", "content": CHIEDE}, {"role": "assistant", "content": "Fatto. Vuoi che metta anche la IMG_0006 in piazza Dante 5?"}])
+ver(dove_sono()["IMG_0006.JPG"].startswith("piazza Dante 5/"), "se adesso la vuole li', ci va", dove_sono()["IMG_0006.JPG"])
+
 prepara("via Mameli 8: le foto belle\nviale Europa 31: le altre\n")
 r, volte = jack(CHIEDE, ELENCA, *["Negli appunti non ci sono i numeri: quali foto sono di via Mameli?"] * 3)
 ver(all("/" not in v for v in dove_sono().values()), "appunti senza numeri: non si sposta niente", dove_sono())

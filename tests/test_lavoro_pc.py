@@ -300,6 +300,13 @@ for t in ("cosa succede se cancello un foglio in Excel?", "Jack, cosa succede se
     ver(not lavoro_pc.va_fatto_li(t), f"cosa succede se: {t}")
 for t in ("disinstalla Chrome", "cosa succede se disinstallo Chrome? disinstallalo; poi dimmi quanto spazio ho", "disinstalla Chrome e dimmi cosa succede ai preferiti"):
     ver(lavoro_pc.va_fatto_li(t), f"questo è un ordine: {t}")
+# il codice di un articolo, di un cancello, di una prenotazione non e' programmazione: si spegnevano tutti i controlli sui documenti (1/1/2027)
+for t in ("Il fornitore mi ha mandato i prezzi, il file è listino fornitore, nei Download. Mi metti i costi nuovi nel mio Excel guardando il codice?", "Nel Word guida ospiti cambia il codice del cancello: adesso è 2718",
+          "Nel listino Excel sul desktop aggiorna i prezzi per codice", "Le prenotazioni sono nei Download: fammi un foglio in Word con gli orari e il codice di ognuna"):
+    ver(lavoro_pc.e_uso(t), f"il codice di una cosa: {t[:60]}")
+for t in ("scrivi il codice per leggere un file excel in python", "sistema il codice del mio sito, è nei Documenti", "correggi il codice nel progetto", "c'è un errore nel codice, lo correggi?", "il codice nella cartella Documenti/progetto non parte",
+          "fammi vedere il codice sorgente nei Documenti", "Apri il foglio Excel e scrivi il codice della macro", "rinomina le funzioni nel codice nella cartella download"):
+    ver(not lavoro_pc.e_uso(t, sue_cose=2), f"questo è programmazione: {t[:60]}")
 A_VUOTO = 'Elenco finestre: 1 "Gestionale Officina Verdolini"\n\nNo, non c\'è.'   # la risposta vera di un'AI piccola, senza aver toccato niente (24/12/2026)
 def _st(chiesto, **altro):
     return {"sul_pc": True, "chiesto": chiesto, "user_message": chiesto, "chieste_pc": azioni_pc.chiede(chiesto), "modo": "auto", "pc_utente": [{"acceso": True}], "nomi_attivi": "pc_apri pc_elementi", "messages": [], **altro}

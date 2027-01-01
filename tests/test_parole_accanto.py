@@ -56,6 +56,21 @@ ver(com_e.startswith("ERRORE") and "scrivi" in com_e, "con «compila» un «+5%�
 com_e, detto = scrive(MISTA, 52)
 ver("«da»" in detto and "svuota la casella" in detto, "lo racconta: il «da» c'e' ancora, e come si toglie", detto)
 ver("svuota" not in scrive([50, 12.5], 52)[1] and "svuota" not in scrive(["12,50 €", "8,00 €"], 13)[1], "dove non c'era niente accanto non dice niente")
+# «238,50» scritto come testo, e la somma lo salta: scrivergli proprio 238,50 lo fa diventare un numero (prima: «c'e' gia' scritto»)
+for vecchi, nuovo, atteso in [(["238,50", 20], 238.5, 238.5), (["238,50", 20], "238,50", 238.5), (["€ 48", 20], 48, 48), (["1.250,00 €", 20], "1250", 1250), (["48 euro", 20], 48, 48),
+                              (["12,50 €", "8,00 €"], 13, "13,00 €")]:
+    com_e, _r = scrive(vecchi, nuovo)
+    ver(com_e == atteso and type(com_e) in (type(atteso), int, float), f"«{vecchi[0]}» con {nuovo!r} diventa {atteso!r}", repr(com_e))
+for vecchi, nuovo in ((["da 50,00 €", 20], 50), (["3 pezzi", 5], 3), (["12,00 € al kg", 8], 12)):
+    ver("c'e' gia' scritto" in scrive(vecchi, nuovo)[0], f"«{vecchi[0]}» con {nuovo}: ha le sue parole, resta com'e'", scrive(vecchi, nuovo)[0])
+w = openpyxl.Workbook()
+for r in (["Lavoro", "Prezzo"], ["Lavoro a", "238,50"], ["Lavoro b", 20]):
+    w.active.append(r)
+w.active["B2"].number_format = "@"
+b = io.BytesIO()
+w.save(b)
+c = openpyxl.load_workbook(io.BytesIO(foglio.fai(b.getvalue(), "x.xlsx", {"che": "scrivi", "casella": "B2", "valore": 238.5})[0])).active["B2"]
+ver(c.value == 238.5 and c.number_format != "@", "anche in una casella in formato «Testo»", (c.value, c.number_format))
 ver(foglio._con_le_sue("da " + "9" * 200_000, 5) is None and foglio._con_le_sue(None, 5) is None and foglio._con_le_sue("da 50 €", None) is None and foglio._con_le_sue("da 50 €", True) is None, "testi enormi e valori strani non la fermano")
 print(f"{PASSATE}/{FATTE} prove passate")
 sys.exit(PASSATE != FATTE)
