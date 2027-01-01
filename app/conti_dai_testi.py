@@ -90,7 +90,9 @@ def _bello(v) -> str:
         return ", ".join(f"{k}: {_bello(x)}" for k, x in list(v.items())[:20])
     if isinstance(v, bool) or v is None:
         return {True: "si'", False: "no"}.get(v, "niente")
-    return conti_a_programma._bello(round(v, 2)) if isinstance(v, (int, float)) else str(v)[:300]
+    if isinstance(v, (int, float)):
+        return conti_a_programma._bello(round(v, 2))
+    return re.sub(r"\b(\d{4})-(\d{2})-(\d{2})\b", lambda m: _bello(g) if (g := programmino.data(m[0])) else m[0], str(v)[:300])   # «Glicemar il 2027-01-14»
 
 
 _GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
@@ -174,8 +176,8 @@ def _in_tutto(v) -> float | None:
     return round(sum(numeri), 2) if numeri and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in numeri) else None
 
 
-def _diversi(a: dict, b: dict, chi: set) -> bool:
-    """La stessa voce, col nome uguale, e due risposte che non sono la stessa."""
+def _diversi(a: dict, b: dict, chi: set, di_a=frozenset(), di_b=frozenset()) -> bool:
+    """La stessa voce, col nome uguale, e due risposte che non sono la stessa. Una data in piu' va bene se l'altro (di_a, di_b: tutto quello che dice) l'ha messa in un'altra voce."""
     suoi, altrui = ({_chiave(k): v for k, v in x.items()} for x in (a, b))
     for k in suoi.keys() & altrui.keys() - {frozenset()}:
         x, y = suoi[k], altrui[k]
@@ -184,7 +186,8 @@ def _diversi(a: dict, b: dict, chi: set) -> bool:
         if isinstance(x, bool) and isinstance(y, bool) and x != y or _nominati(x, chi) != _nominati(y, chi):
             return True
         vx, vy = (_valori(_bello(z)) - {0.0} for z in (x, y))   # «0» e «nessuna» sono la stessa cosa
-        if _manca_in(vx, vy) or _manca_in(vy, vx):
+        in_piu, in_meno = _manca_in(vx, vy), _manca_in(vy, vx)
+        if in_piu and (in_meno or not in_piu <= di_b) or in_meno and not in_meno <= di_a:
             return True
     return False
 
@@ -197,7 +200,8 @@ def accordo(a: dict, b: dict) -> bool:
     ra, rb = ({" ".join(re.findall(r"[^\W_]+", liscio(str(r["chi"])))): r for r in f["pezzi"]["righe"]} for f in (a, b))
     stessi = ra.keys() == rb.keys()
     chi = ra.keys() if stessi else set()
-    if _diversi(ta, tb, chi) or stessi and any(_diversi({k: v for k, v in r.items() if k != "chi"}, {k: v for k, v in rb[n].items() if k != "chi"}, set()) for n, r in ra.items()):
+    date_di = [frozenset(x for x in _valori(" | ".join([*f["righe"], *map(_bello, t.values())])) if not isinstance(x, float)) for f, t in ((a, ta), (b, tb))]
+    if _diversi(ta, tb, chi, *date_di) or stessi and any(_diversi({k: v for k, v in r.items() if k != "chi"}, {k: v for k, v in rb[n].items() if k != "chi"}, set()) for n, r in ra.items()):
         return False
     fuori, trovati = [], 0
     for miei, suoi, sue, righe in ((ta, tb, rb, b["righe"]), (tb, ta, ra, a["righe"])):

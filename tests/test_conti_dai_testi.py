@@ -124,6 +124,11 @@ ver(esce('{"primo giorno di malattia": data(2027, 1, 4), "ultimo giorno di malat
 DETTE = T.fai(PROG)
 ver(not T.manca(DETTE, "Alfina basta fino a mercoledì 13, dal 14 gennaio manca.") and T.manca(DETTE, "Alfina finisce il 31 gennaio: 13 compresse e 14 gocce."), "il mese detto una volta sola")
 
+uno, due, tre = (esce(x) for x in ('{"la prima": "Alfina", "manca dal giorno": data(2027, 1, 14)}', '{"la prima": f"Alfina il {data(2027, 1, 14)}"}', '{"la prima": f"Alfina il {data(2027, 1, 15)}"}'))
+ver(T.accordo(uno, due) and T.accordo(due, uno) and not T.accordo(uno, tre) and not T.accordo(tre, uno) and due["totali"]["la prima"] == "Alfina il giovedì 14 gennaio 2027", "la data nella stessa voce, o in un'altra", due["totali"])
+from app import quando_detto  # noqa: E402
+chiede, dice = "qual è la prima che finisce e che giorno?", "La prima è Alfina: basta fino a mercoledì 13 gennaio 2027."
+ver(quando_detto.mai_letto({}, chiede, dice) and not quando_detto.mai_letto({"letti_pc": ["basta fino a tutto il giorno: mercoledì 13 gennaio 2027"]}, chiede, dice) and quando_detto.mai_letto({"letti_pc": ["basta fino a tutto il giorno: martedì 12 gennaio 2027"]}, chiede, dice), "una data contata dall'app non e' inventata")
 RIGHE = '[{"chi": "Alfina", "scatole": 2}, {"chi": "Gammol", "scatole": 1}]'
 uno, due, tre = (esce('{"scatole": ' + x + ', "la prima": "Alfina"}', RIGHE) for x in ('{"Alfina": 2, "Gammol": 1}', "3", "4"))
 ver(T.accordo(uno, due) and T.accordo(due, uno) and not T.accordo(uno, tre) and not T.accordo(tre, uno), "quante in tutto, e quante per ognuna")

@@ -166,7 +166,7 @@ def _in_testa(risposta, trova) -> dict:
 def mai_letto(stato: dict, chiesto, risposta) -> str:
     """L'orario o il giorno che sta per dire, se in quello che ha letto non c'e' e non l'ha detto nemmeno l'utente. "" = c'era (o non ne dice)."""
     cosa, letti = vuole(chiesto), stato.get("quando_letti") or {"ora": set(), "data": set()}
-    prima = "\n".join(str(testo)[:20_000] for _chi, testo in stato.get("detti_prima") or [])   # detto nei messaggi di prima
+    prima = "\n".join([*(str(testo)[:20_000] for _chi, testo in stato.get("detti_prima") or []), *(str(t)[:20_000] for t in (stato.get("letti_pc") or [])[-6:])])   # detto nei messaggi di prima, o contato dall'app: «finisce il 13 gennaio» non e' scritto da nessuna parte (1/1/2027)
     if "ora" in cosa and (detti := _in_testa(risposta, dette)) and not set(detti) & (letti["ora"] | set(ore(chiesto, True)) | set(ore(prima, True))):
         return next(iter(detti.values()))
     if "data" in cosa and (detti := _in_testa(risposta, giorni)):
