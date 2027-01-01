@@ -11,7 +11,7 @@ Una modifica chiesta non si perde (ricontrollo del 1/1/2027): una maiuscola e' u
 «(In cima a ogni pagina: …)» cambia l'intestazione. Quello che qui non si sa fare fa tornare None.
 
 Le scritte in cima e in fondo alle pagine (lo stesso ricontrollo: il preventivo per Ines Conti aveva in cima «Preventivo n. 12 - Aldo Neri»). La regola:
-- lo stesso documento corretto, o la sua copia: restano;
+- lo stesso documento corretto, o la sua copia: restano. Un nome scritto male («Marco Rosi» → «Marco Rossi») e' una correzione, e si corregge anche li'; chi firma in fondo non e' il destinatario;
 - lo stesso, ma adesso e' per un altro («Gentile Aldo Neri» → «Gentile Ines Conti»): si vuota quella che nomina chi non c'e' piu', o il suo numero di cliente;
 - un documento nuovo, nato da quello: resta solo quella in cui ogni parola e ogni numero sta anche nel documento nuovo, o l'ha detta l'utente («Impresa Bruni», se in fondo firma Ugo Bruni). Le altre si vuotano, tutte intere.
   Se l'utente ha chiesto «con la stessa intestazione» resta, a meno che nomini chi non c'e' piu' o porti il suo numero.
@@ -30,6 +30,7 @@ from .quale_riga import liscio
 
 TIPI = nel_documento.TIPI
 RIGHE, PEZZI, INSIEME = 3000, 120, 60
+CONFRONTI = 40_000   # fin qui difflib risponde subito
 _DELL_APP = re.compile(r"\s{0,3}\((?:(In cima|In fondo) a ogni pagina|(?:Nota a piè di pagina|Nota in fondo|Commento)(?: \d{1,3}| di [^:\n»]{1,60})?(?:, dopo «[^»\n]{0,200}»)?): ([^\n]{0,1600}?)\)(?=\s{0,3}(?:$|\n|\((?:In (?:cima|fondo) a ogni|Nota |Commento)))")
 _DAVANTI = re.compile(r"\s{0,8}(?:(#{1,4})|([-–•·*▪◦○●]))\s+(?=\S)")
 _GRASSO = re.compile(r"(?<![\w*])\*\*(?=[^\s*])([^\n]{1,600}?)(?<=[^\s*])\*\*(?![\w*])")
@@ -75,6 +76,18 @@ def _piatta(r: str) -> str:
     return _nuda(str(r)).replace("’", "'").replace("“", '"').replace("”", '"')
 
 
+def _in_comune(a: list[str], b: list[str]) -> float:
+    """Quante parole restano nello stesso ordine, da 0 a 1. difflib dice lo stesso numero o poco meno, ma con una tabella di turni (le stesse parole in ogni riga) ci mette un minuto: qui le parole di b sono i bit di un numero solo."""
+    posti: dict[str, int] = {}
+    for i, x in enumerate(b):
+        posti[x] = posti.get(x, 0) | 1 << i
+    tutti = liberi = (1 << len(b)) - 1
+    for x in a:
+        qui = liberi & posti.get(x, 0)
+        liberi = (liberi + qui | liberi - qui) & tutti
+    return 2 * (len(b) - bin(liberi).count("1")) / max(1, len(a) + len(b))
+
+
 def somiglia(vecchie: list[str], nuove: list[str]) -> bool:
     """Almeno meta' delle righe sono le stesse, o quasi le stesse."""
     vecchie, nuove = _separa(vecchie)[0], _separa(nuove)[0]
@@ -84,7 +97,13 @@ def somiglia(vecchie: list[str], nuove: list[str]) -> bool:
     ci_sono = set(b)
     if sum(len(x) for x in a if x in ci_sono) * 2 >= sum(map(len, a)):
         return True
-    return len(a) <= 400 and difflib.SequenceMatcher(None, " ".join(a)[:20_000].split(), " ".join(b)[:20_000].split(), False).ratio() > 0.72
+    if len(a) > 400:
+        return False
+    a, b = (" ".join(x)[:20_000].split() for x in (a, b))
+    if _in_comune(a, b) <= 0.72:   # difflib direbbe ancora meno
+        return False
+    quante = Counter(b)
+    return sum(quante[x] for x in a) > CONFRONTI or difflib.SequenceMatcher(None, a, b, False).ratio() > 0.72
 
 
 def c_e_tutto(stato: dict, a: dict) -> bool:
@@ -310,29 +329,103 @@ def _parole(t) -> list[str]:
     return re.findall(r"\w+", liscio(t))
 
 
+_ABBREVIATO = re.compile(r"\b(?:sig|dott|ing|avv|geom|prof|arch|rag|gent|egr|spett)\.?(?:\s?(?:ra|ri|ssa|mo|ma|le))?\.?\s*$", re.I)   # «Sig. Neri»: il punto non finisce la frase
+
+
 def _nomi(righe) -> set[str]:
     """Le parole con la maiuscola che sembrano nomi: in mezzo a una frase, o due di fila."""
     fuori = set()
     for r in righe:
         pezzi = [(m[0], m.start()) for m in re.finditer(r"\w+", str(r)[:4000])]
         for k, (p, da) in enumerate(pezzi):
-            comincia = k == 0 or re.search(r"[.!?:]\s*$", str(r)[:da][-6:])
+            comincia = k == 0 or re.search(r"[.!?:]\s*$", str(r)[:da][-6:]) and not _ABBREVIATO.search(str(r)[max(0, da - 12):da])
             if len(p) > 2 and p[0].isupper() and not p.isdigit() and (not comincia or k + 1 < len(pezzi) and pezzi[k + 1][0][:1].isupper()):
                 fuori.add(liscio(p))
     return fuori
 
 
-def _quanto_e_nuovo(vecchie: list[str], nuove: list[str], chiesto: str, lo_stesso: bool) -> tuple[int, set[str]]:
-    """(0 = lo stesso documento corretto, 1 = lo stesso, ma adesso e' per un altro, 2 = uno nuovo nato da quello; i nomi che non ci sono piu')."""
-    prima, adesso = set(_parole(" ".join(vecchie))), set(_parole(" ".join(nuove)))
+_CORTESIE = re.compile(r"(?:gentil\w*|egregi\w*|spett\w*|car[oaie]|sig\w*|dott\w*|avv\w*|ing|geom\w*|prof\w*|arch|rag|ra)\Z")
+_SALUTI = re.compile(r"(?:(?:cordiali|distinti|cari|tanti|migliori|nostri|i|con|un|caro|porgiamo|porgo)\s+){0,4}salut[io]\b|in fede\b|firm(?:a|ato|ata)\b|con (?:stima|affetto|osservanza)\b|a presto\b|grazie\b")
+_DESTINATARIO = re.compile(r"(?:gent|egr|spett|client|destinatari|committent|intestat)")
+_ERA_SBAGLIATO = re.compile(r"\b(?:refus\w|sbagliat\w|sbaglio|errore|corregg\w*|corrett\w|si chiama|si scrive|accento|doppia)\b")
+_UN_ALTRO = re.compile(r"\b(?:altr[oa]|nuov[oa]) (?:client|destinatari|person|signor|committent)")
+
+
+def _senza_firma(righe: list[str]) -> list[str]:
+    """Chi firma in fondo non e' il destinatario: «Cordiali saluti, / Aldo Bini»."""
+    piane = [liscio(r).lstrip(" -•*#") for r in righe]
+    k = next((i for i in range(len(righe) - 1, max(-1, len(righe) - 9), -1) if _SALUTI.match(piane[i])), None)
+    if k is None:   # senza saluti: l'ultima riga, se e' solo un nome e a chi si scrive sta piu' su
+        solo_un_nome = bool(righe) and 1 < len(righe[-1].split()) < 5 and all(p[:1].isupper() for p in righe[-1].split()) and not _A_CHI.match(piane[-1])
+        k = len(righe) - 1 if solo_un_nome and any(map(_A_CHI.match, piane[:-1])) else len(righe)
+    return [*righe[:k], *(r for r, p in zip(righe[k:], piane[k:]) if _DESTINATARIO.match(p))]
+
+
+def _lettere_diverse(a: str, b: str) -> int:
+    """Quante lettere cambiano fra due nomi; 3 = tante."""
+    if abs(len(a) - len(b)) > 2 or max(len(a), len(b)) > 40:
+        return 3
+    prima = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        qui = [i]
+        for j, y in enumerate(b, 1):
+            qui.append(min(prima[j] + 1, qui[-1] + 1, prima[j - 1] + (x != y)))
+        prima = qui
+    return min(3, prima[-1])
+
+
+def _in_piu(a: str, b: str) -> bool:
+    """«Rossi» e' «Rosi» con una lettera in piu'."""
+    resto = iter(b)
+    return all(x in resto for x in a)
+
+
+def _refusi(andati: set[str], venuti: set[str], vecchie: list[str], nuove: list[str], piano: str) -> dict[str, str]:
+    """«Marco Rosi» → «Marco Rossi»: lo stesso cliente, scritto giusto: {rosi: rossi}. {} = almeno uno e' un altro. «Paolo Neri» e «Paola Neri» sono due persone, se l'utente non dice che era sbagliato."""
+    if not andati or len(andati) > 6 or len(venuti) > 40 or _UN_ALTRO.search(piano):
+        return {}
+    con_lui = lambda nome, righe: [pp for r in righe if nome in (pp := _parole(r))]  # noqa: E731
+    fuori = {}
+    for v in andati:
+        era_con = con_lui(v, vecchie)
+        suoi = set().union(*era_con) & _nomi(vecchie) - {v}
+        suoi = {x for x in suoi if not _CORTESIE.match(x)}
+        detto = re.search(rf"\bnon (?:\w+ ){{0,3}}{re.escape(v)}\b", piano) is not None
+        for n in sorted(venuti, key=lambda x: _lettere_diverse(v, x)):
+            quante = _lettere_diverse(v, n)
+            if quante > 2:
+                break
+            if quante == 2 and max(len(v), len(n)) < 6 and not _in_piu(v, n) and not _in_piu(n, v):   # «Neri» e «Noti»
+                continue
+            di_battesimo = any(pp.index(v) + 1 < len(pp) and pp[pp.index(v) + 1] in suoi for pp in era_con)
+            corretto = detto or _ERA_SBAGLIATO.search(piano) is not None
+            per_lui = re.search(rf"\bper (?:\w+ ){{0,3}}{re.escape(n)}\b", piano) is not None   # «riscrivilo per il signor Nesi»
+            if di_battesimo and (not corretto or per_lui and not detto):   # Paolo e Paola, Ada e Ida
+                continue
+            stessi = suoi & set().union(*con_lui(n, nuove), set())
+            if stessi or suoi & andati or corretto or not suoi and quante == 1 and v[0] == n[0] and not per_lui:
+                fuori[v] = n
+                break
+        if v not in fuori:
+            return {}
+    return fuori
+
+
+def _quanto_e_nuovo(vecchie: list[str], nuove: list[str], chiesto: str, lo_stesso: bool) -> tuple[int, set[str], dict[str, str]]:
+    """(0 = lo stesso documento corretto, 1 = lo stesso, ma adesso e' per un altro, 2 = uno nuovo nato da quello; i nomi che non ci sono piu'; quelli che erano scritti male)."""
+    prima, adesso, piano = set(_parole(" ".join(vecchie))), set(_parole(" ".join(nuove))), liscio(chiesto)
     a_chi = lambda rr: _nomi(r for r in rr if _A_CHI.match(liscio(r).lstrip(" -•*#")) or 1 < len(r.split()) < 5 and all(p[:1].isupper() for p in r.split()))  # noqa: E731
+    veri = lambda nomi: {n for n in nomi if not _CORTESIE.match(n)}  # noqa: E731
+    sopra, sopra_nuove = _senza_firma(vecchie), _senza_firma(nuove)
     if lo_stesso:
-        andati = a_chi(vecchie) - adesso
-        return (1, andati) if andati and a_chi(nuove) - prima else (0, set())
-    andati = _nomi(vecchie) - adesso
-    piano = liscio(chiesto)
-    stesso = not andati and not _nomi([*nuove, *re.split(r"[.\n]", chiesto)]) - prima - {"documenti", "desktop", "download", "scrivania", "word"} and _CORREGGE.search(piano) and not _UNO_NUOVO.search(piano)
-    return (0, set()) if stesso else (2, andati)
+        andati, venuti = veri(a_chi(sopra) - adesso), veri(a_chi(sopra_nuove) - prima)
+        refusi = _refusi(andati, venuti, sopra, sopra_nuove, piano)
+        return (1, andati, {}) if andati and venuti and not refusi else (0, set(), refusi)
+    andati, venuti = _nomi(vecchie) - adesso, _nomi([*nuove, *re.split(r"[.\n]", chiesto)]) - prima - {"documenti", "desktop", "download", "scrivania", "word"}
+    refusi = _refusi(veri(_nomi(sopra) - adesso), veri(_nomi(sopra_nuove) - prima), sopra, sopra_nuove, piano)
+    firma = _nomi(r for r in nuove if r not in sopra_nuove)
+    stesso = not veri(_nomi(sopra) - adesso) - set(refusi) and not veri(venuti) - set(refusi.values()) - firma and _CORREGGE.search(piano) and not _UNO_NUOVO.search(piano)
+    return (0, set(), refusi) if stesso else (2, andati, {})
 
 
 def _si_sa(scritta: str, conosciute: str, detto: set[str]) -> bool:
@@ -388,14 +481,15 @@ def riscritto(dati: bytes, nome: str, letto: list[str], righe: list[str], chiest
         vecchie, fatto = nel_documento.righe(dati, nome), _rifatto(dati, nome, nuove, liscio(chiesto))
         if not fatto or fatto == dati and not cambiate:
             return None
-        quanto, andati = _quanto_e_nuovo(vecchie, list(map(_nuda, nuove)), chiesto, lo_stesso)
-        return cambia_parole._apri_documento(fatto, lambda z: _le_scritte(z, nome, fatto, [n for n in note if _piatta(n) not in map(_piatta, note_nuove)], cambiate, nuove, vecchie, chiesto, quanto, andati))
+        quanto, andati, refusi = _quanto_e_nuovo(vecchie, list(map(_nuda, nuove)), chiesto, lo_stesso)
+        scritti = {liscio(p): p for r in nuove for p in re.findall(r"\w+", r) if refusi and liscio(p) in refusi.values()}
+        return cambia_parole._apri_documento(fatto, lambda z: _le_scritte(z, nome, fatto, [n for n in note if _piatta(n) not in map(_piatta, note_nuove)], cambiate, nuove, vecchie, chiesto, quanto, andati, {v: scritti.get(n, n.capitalize()) for v, n in refusi.items()}))
     except (nel_documento.Errore, ValueError, KeyError, IndexError, zipfile.BadZipFile):
         return None
 
 
-def _le_scritte(z: zipfile.ZipFile, nome: str, dati: bytes, via: list[str], cambiate: list[str], nuove: list[str], vecchie: list[str], chiesto: str, quanto: int, andati: set[str]) -> tuple[bytes, str] | None:
-    """Le scritte in cima e in fondo alle pagine: quelle cambiate dall'AI, quelle che l'utente non vuole piu', e quelle che parlano di un altro."""
+def _le_scritte(z: zipfile.ZipFile, nome: str, dati: bytes, via: list[str], cambiate: list[str], nuove: list[str], vecchie: list[str], chiesto: str, quanto: int, andati: set[str], refusi: dict[str, str]) -> tuple[bytes, str] | None:
+    """Le scritte in cima e in fondo alle pagine: quelle cambiate dall'AI, quelle che l'utente non vuole piu', e quelle che parlano di un altro. refusi: {rosi: Rossi}, il nome corretto nella lettera si corregge anche li'."""
     libre, piano, adesso = nome.lower().endswith(".odt"), liscio(chiesto).replace("’", "'"), " ".join(_parole("\n".join(nuove)))
     detto = set(_parole(chiesto)) - _nomi([chiesto]) - set(_parole(nome)) - (set(_parole(" ".join(vecchie))) - set(adesso.split()))
     tolte, pezzi, messe = [], {}, 0
@@ -410,12 +504,12 @@ def _le_scritte(z: zipfile.ZipFile, nome: str, dati: bytes, via: list[str], camb
                 nuovo = re.sub(r"(<(dc:title|dc:subject|dc:description|cp:keywords|meta:keyword)(?:\s[^<>]*)?>)([^<]+)(</\2>)", lambda m: m[1] + ("" if di_un_altro(cambia_parole._apri(m[3])) else m[3]) + m[4], x)
             elif m := _PARTE.fullmatch(p):
                 x, come = leggi(p)
-                nuovo = None if (fatta := _una_scritta(x, "In cima" if m[1] == "header" else "In fondo", quali, piano, di_un_altro, libre)) is None else fatta[0]
+                nuovo = None if (fatta := _una_scritta(x, "In cima" if m[1] == "header" else "In fondo", quali, piano, di_un_altro, libre, refusi)) is None else fatta[0]
             elif libre and p == "styles.xml":
                 (x, come), fatta, nuovo = leggi(p), ("", "", 0), ""
                 da = 0
                 for m in re.finditer(r"<style:(header|footer)((?:-left|-first)?)(?:\s[^<>]*)?(?<!/)>.*?</style:\1\2>", x, re.S):
-                    if (una := _una_scritta(m[0], "In cima" if m[1] == "header" else "In fondo", quali, piano, di_un_altro, libre)) is None:
+                    if (una := _una_scritta(m[0], "In cima" if m[1] == "header" else "In fondo", quali, piano, di_un_altro, libre, refusi)) is None:
                         return None
                     nuovo, da, fatta = nuovo + x[da:m.start()] + una[0], m.end(), ("", " / ".join(filter(None, (fatta[1], una[1]))), fatta[2] + una[2])
                 nuovo += x[da:]
@@ -440,7 +534,7 @@ def _le_scritte(z: zipfile.ZipFile, nome: str, dati: bytes, via: list[str], camb
     return fatto, (f" (In cima o in fondo alle pagine, nel documento di prima, c'era {dette}: in quello nuovo quelle parole non ci sono, possono essere di un altro, e li' e' rimasto vuoto. Dillo all'utente: se ci vuole scritto qualcosa, che ti dica che cosa.)" if dette else "")
 
 
-def _una_scritta(pezzo: str, dove: str, quali: dict, piano: str, di_un_altro, libre: bool) -> tuple[str, str, int] | None:
+def _una_scritta(pezzo: str, dove: str, quali: dict, piano: str, di_un_altro, libre: bool, refusi: dict[str, str]) -> tuple[str, str, int] | None:
     """(com'e' adesso, che cosa c'era se l'app l'ha vuotata perche' parlava di un altro, 1 se sono le parole nuove). None = le parole nuove non ci stanno."""
     if not (c_era := _testo(pezzo)):
         return pezzo, "", 0
@@ -452,4 +546,7 @@ def _una_scritta(pezzo: str, dove: str, quali: dict, piano: str, di_un_altro, li
         return None if nuovo is None else (nuovo, "", 1)
     if (v := _VIA_L_INTESTAZIONE.search(piano)) and re.search(r"fondo|\bpie\b|basso" if dove == "In fondo" else r"intestat|intestaz|cima|testa\b|alto", v[0]):
         return _vuota(pezzo, libre), "", 0
-    return (_vuota(pezzo, libre), c_era, 0) if di_un_altro(c_era) else (pezzo, "", 0)
+    if di_un_altro(c_era):
+        return _vuota(pezzo, libre), c_era, 0
+    giusta = re.sub(r"\w+", lambda m: m[0] if (n := refusi.get(liscio(m[0]))) is None else n.upper() if m[0].isupper() else n, c_era)
+    return (_con_altre_parole(pezzo, giusta, libre) if giusta != c_era else None) or pezzo, "", 0

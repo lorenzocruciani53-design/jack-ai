@@ -166,18 +166,29 @@ def tabelle(testo) -> dict[str, list[dict]]:
     return fuori
 
 
+# «Una colonna con entro quando va fatta la prossima, ogni due anni», «scrivici URGENTE a quelli che scadono entro marzo»: non sono somme, ma a mente si sbagliano uguale (1/1/2027: due colonne aggiunte vuote, e «fatto»).
+_COLONNA = re.compile(r"\bcolonn[ae]\b|\bcolumns?\b")
+_REGOLA = re.compile(r"\b(?:scad\w+|entro (?:quando|che giorno)|prossim[aoie]|rinnov\w+|ogni (?:\w+ )?(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|dopo \w+ (?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|a (?:quell[ie]|chi|tutt[ie] quell[ie]) che|a chi|se (?:e'|ha|hanno|sono|c'e'|manca\w*|super\w+)|quell[ie] (?:che|gia')|due|expir\w+|next|if|those)\b")
+
+
+def a_regola(chiesto) -> bool:
+    """Vuole una colonna di date o di parole che escono da una regola."""
+    piano = _SOLO_ASPETTO.sub(" ", liscio(str(chiesto or "")[:6000]))
+    return any(_REGOLA.search(piano[max(0, m.start() - 120):m.end() + 400]) and _SCRIVILI.search(piano[max(0, m.start() - 60):m.end() + 60]) for m in _COLONNA.finditer(piano))
+
+
 def vuole(chiesto) -> bool:
     """Un numero per ogni riga, detto dalle sue parole."""
     piano = _SOLO_ASPETTO.sub(" ", liscio(str(chiesto or "")[:6000]))
     if solo_il_conto.parla(piano) and re.search(r"\b(?:tutt[oaei]|prezz[oi]|listino|tariff\w|quot[ae]|ogni|ognun\w|all|prices?)\b", piano) and re.search(r"\barrotond|\bround", piano) and re.search(r"\d ?(?:%|€|per ?cento|euro|percent)|\b(?:raddoppi|dimezz)", piano):
         return True   # «aumentami tutto del 5 per cento arrotondando ai 50 centesimi»: un «+5%» e basta non arrotonda
-    return bool(_CONTI.search(piano) and _OGNUNO.search(piano))
+    return bool(_CONTI.search(piano) and _OGNUNO.search(piano)) or a_regola(chiesto)
 
 
 def serve(stato: dict, chiesto, testo) -> bool:
     if stato.get("conti_a_programma") or not vuole(chiesto):
         return False
-    return any(any(isinstance(v, (int, float)) or isinstance(v, str) and re.match(r"\d", v) for v in r.values()) for righe in tabelle(testo).values() for r in righe[:30])
+    return any(any(isinstance(v, (int, float, datetime.date)) or isinstance(v, str) and re.match(r"\d", v) for v in r.values()) for righe in tabelle(testo).values() for r in righe[:30])
 
 
 def _detto(v) -> str:
@@ -202,6 +213,9 @@ def _i_dati(tt: dict[str, list[dict]], titoli: dict, quante: int) -> str:
     return "\n".join(dati)
 
 
+PAROLE = " e quello che va scritto in ogni colonna nuova: le date (con data(), timedelta(), e la fine del mese se la vuole l'utente) e le parole come le ha dette lui (se una riga va lasciata in bianco, None). Il nome di ogni chiave e' il titolo della colonna, e ogni riga dei dati ha la sua"
+
+
 def domanda(chiesto, tt: dict[str, list[dict]], errore: str = "", prima: str = "", titoli: dict | None = None) -> list[dict]:
     dati = next((d for q in (25, 8, 3) if len(d := _i_dati(tt, titoli or {}, q)) <= LUNGO), None) or _i_dati(tt, titoli or {}, 1)   # dodici mesi: di ognuno poche righe, ma tutti (1/1/2027: gli ultimi sparivano, e anche dal totale)
     if errore and isinstance(tt, Tabelle):
@@ -212,7 +226,7 @@ def domanda(chiesto, tt: dict[str, list[dict]], errore: str = "", prima: str = "
 I DATI, gia' caricati nella variabile «fogli» (un foglio = una lista di righe, ogni riga un dizionario; None = casella vuota):
 {dati[:LUNGO * 2]}
 
-Scrivi il programmino che calcola i numeri chiesti, leggendo i dati da «fogli» (non ricopiarli nel codice). Le altre cose che chiede l'utente le fa un altro: qui solo i numeri.
+Scrivi il programmino che calcola i numeri chiesti{PAROLE if a_regola(chiesto) else ""}, leggendo i dati da «fogli» (non ricopiarli nel codice). Le altre cose che chiede l'utente le fa un altro: qui solo i numeri.
 Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, divmod, next, enumerate, zip, range, any, all, int, float, str, i metodi normali dei testi, delle liste e dei dizionari, e queste:
 - numero(x): da un testo o un numero a un numero, None se non lo e'. Un voto col segno, «6-» o «8+», da' 6 e 8: quanto vale il segno aggiungilo tu, guardando il testo;
 - durata(entrata, uscita): le ore fra due orari, giuste anche se si finisce dopo mezzanotte. Usa sempre questa, mai una sottrazione;
@@ -266,14 +280,14 @@ def da_correggere(persi: list[str], tt: dict[str, list[dict]]) -> None:
         raise programmino.Fermo(f"numero(), ore(), durata() o data() non hanno letto {', '.join(non_letti(persi, tt))}: hanno risposto None, e quelle caselle non sono state contate. Se vanno contate spezzale tu (per esempio x.rstrip('+-') e il segno a parte); se invece vanno lasciate fuori, scrivilo in «note»")
 
 
-def fai(prog: str, tt: dict[str, list[dict]]) -> dict:
+def fai(prog: str, tt: dict[str, list[dict]], anche_parole: bool = False) -> dict:
     """{"righe", "totali", "note", "persi"}. programmino.Fermo = non va, col perche'."""
     persi: list[str] = []
     fuori = programmino.esegui(prog, {"fogli": {n: [programmino.Riga(r) for r in righe] for n, righe in tt.items()}}, persi=persi)
     righe, totali, note = fuori.get("righe"), fuori.get("totali"), fuori.get("note")
     righe = [{str(k)[:60]: _semplice(v) for k, v in r.items() if isinstance(k, (str, int, float)) and (k == "chi" or not isinstance(v, (list, dict, set, tuple)))} for r in righe if isinstance(r, dict) and r] if isinstance(righe, list) else []
     totali = {str(k)[:60]: v for k, v in totali.items() if isinstance(k, (str, int, float, datetime.date)) and (isinstance(v, (int, float, str)) or v is None)} if isinstance(totali, dict) else {}
-    if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for r in [*righe, totali] for v in r.values()):
+    if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for r in [*righe, totali] for v in r.values()) and not (anche_parole and any(k != "chi" and isinstance(v, (str, datetime.date)) for r in righe for k, v in r.items())):
         raise programmino.Fermo("alla fine «righe» e «totali» non contengono nessun numero")
     for r in [*righe, totali]:
         for k, v in r.items():
@@ -389,6 +403,19 @@ def _in_uno_nuovo(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> lis
     return [json.dumps({"file": [file], "che": "foglio", "foglio": nome, "righe": righe}, ensure_ascii=False)]
 
 
+def _colonne_a_regola(risultati: list[dict], righe: list[dict], vere: list[dict], file: str, foglio: str, piano: str) -> list[dict]:
+    """Le colonne di date e di parole, una chiamata per ognuna. Quelle che nel foglio ci sono gia' si saltano: il programma le ricopia."""
+    if not all(r is q for r, q in zip(righe, vere)):
+        return []
+    gia, fuori = {liscio(k).strip() for k in vere[0]}, []
+    for k in dict.fromkeys(k for r in risultati for k in r if k != "chi"):
+        suoi = [r.get(k) for r in risultati]
+        if liscio(k).strip() in gia or not any(isinstance(v, (datetime.date, str)) and v != "" for v in suoi) or any(all(_uguali(q[x], v) or q[x] is None and v is None for q, v in zip(vere, suoi)) for x in vere[0]):
+            continue
+        fuori.append({"file": [file], "foglio": foglio, "che": "colonna", "nome_colonna": k[:1].upper() + k[1:], "valori": [_bello(v) if isinstance(v, datetime.date) else "" if v is None else v for v in suoi]})
+    return fuori
+
+
 def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
     """Le chiamate gia' scritte per mettere i risultati nel foglio, ognuno nella riga sua: a ricopiarli uno per uno un'AI ne sposta qualcuno. Solo se ogni risultato e' di una riga del foglio, nello stesso ordine."""
     if file.lower().endswith((".xlsx", ".xlsm")) and pronti_fogli.vuole_un_foglio(chiesto, file):
@@ -417,6 +444,9 @@ def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
             fuori.append({"file": [file], "foglio": foglio, "che": "compila", "righe": [{chiave: chi(r), gia: v_(r, k)} for r in risultati if v(r, k) is not None], "solo_vuote": True})
         elif gia is None and in_fondo and not [x for x in aspettano if x not in vanno.values()] and (not aspettano or re.search(rf"(?<!\w){re.escape(liscio(k).strip())}(?!\w)", piano)):
             fuori.append({"file": [file], "foglio": foglio, "che": "colonna", "nome_colonna": k[:1].upper() + k[1:], "valori": [v_(r, k) for r in risultati]})
+    if a_regola(chiesto):
+        ordine, nuove = [k for r in risultati for k in r], [x for x in fuori if x["che"] == "colonna"] + _colonne_a_regola(risultati, righe, vere, file, foglio, piano)
+        fuori = [x for x in fuori if x["che"] != "colonna"] + sorted(nuove, key=lambda x: next((i for i, k in enumerate(ordine) if k[:1].upper() + k[1:] == x["nome_colonna"]), 0))
     return [json.dumps(x, ensure_ascii=False) for x in fuori[:3] if x.get("righe") or x.get("valori")]
 
 

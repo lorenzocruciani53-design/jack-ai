@@ -624,7 +624,8 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
     """La chiamata dell'app, scritta come quelle dell'AI. altre: quelle da fare subito dopo, nello stesso giro."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
-    insieme = _sposta if _sposta(fai) else (lambda c: un_file_per_riga.suo(stato, c)) if un_file_per_riga.suo(stato, fai) else None
+    colonna = lambda c: c[0] == "pc_foglio" and c[1] in (stato.get("colonne_pronte") or ())  # noqa: E731 - due colonne chieste: l'app ne metteva una sola (1/1/2027)
+    insieme = _sposta if _sposta(fai) else (lambda c: un_file_per_riga.suo(stato, c)) if un_file_per_riga.suo(stato, fai) else colonna if colonna(fai) else None
     if insieme:   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro. E cosi' i file da scrivere, uno per ogni riga dell'elenco
         divisi, mancano = (stato.pop("divisi_adesso", ()), stato.get("manca_di_sicuro") or ()) if insieme is _sposta else ((), ())   # di questi si sa gia' che sono ancora li'
         tutte += [c for c in stato.get("da_fare_lei") or [] if insieme(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and (c in divisi or c in mancano or not _gia_fatta(stato, *c))][:None if insieme is _sposta else un_file_per_riga.INSIEME]

@@ -186,6 +186,7 @@ from . import mai_aperti  # «quelli scaduti spostali»: contano tutti i prevent
 from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura di un file: passa dalle sue guardie
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
+from . import colonna_vuota  # una colonna nuova senza niente dentro non e' una colonna fatta
 from . import giorni_chiusi  # i giorni delle lezioni, tolti quelli in cui e' chiuso: li conta un programma
 from . import voci_in_ordine  # il lavoro nuovo in cima al curriculum, e non sotto a quello di prima
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
@@ -6729,6 +6730,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if la_colonna in stato.get("colonne_mie", ()):   # l'ha aggiunta Jack poco fa, e la rifa' coi conti giusti (1/1/2027: «c'e' gia'», e restavano quelli sbagliati)
         a["rifai"] = True
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
+        a, detto_li, no = colonna_vuota.guarda(stato, valori_in_fila.in_lista(a), estranei.intera(stato))   # due colonne aggiunte vuote, e «fatto» (1/1/2027)
+        if no:
+            return no
+        in_piu += detto_li
         a = valori_in_fila.in_lista(a)   # «3;3,5;3;4» dove ci va una lista (1/1/2027)
         if not pronto and valori_sfalsati.serve(a):   # 8,50 accanto a «SCARPE», che e' un titolo (1/1/2027)
             a, detto_li = valori_sfalsati.al_posto(a, await _foglio_com_e(stato, pc, a))
@@ -7529,7 +7534,7 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
             detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog, conti_a_programma.sopra(testo)), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE, pensa=conti_a_programma.PENSA)
             if not (prog := conti_a_programma.codice(detto)):
                 return ""
-            fatti = await argini.in_corsia("documenti", conti_a_programma.fai, prog, tt)
+            fatti = await argini.in_corsia("documenti", conti_a_programma.fai, prog, tt, a_regola := conti_a_programma.a_regola(chiesto))
             fatti["note"] = [*due_modi, *fatti["note"]]
             stato["risultati_a_programma"] = fatti
             if al_posto := conti_a_programma.cambiate(fatti, tt, doc, chiesto):   # «aumentami tutto del 5 per cento»: se non li scrive lei, li scrive l'app
@@ -7537,6 +7542,8 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
                 al_posto_suo.promessa(stato, stato["gia_chieste"])
             pronte = al_posto or conti_a_programma.pronte(fatti, tt, doc, chiesto)
             stato["foglio_per_ognuno"] = next((x for x in pronte if json.loads(x).get("che") == "foglio"), "")
+            if a_regola and (colonne := colonna_vuota.tieni(stato, pronte)):   # «entro quando va fatta la prossima», riga per riga (1/1/2027)
+                al_posto_suo.promessa(stato, colonne)
             return conti_a_programma.nota(fatti, pronte)
         except programmino.Fermo as exc:
             errore = str(exc)

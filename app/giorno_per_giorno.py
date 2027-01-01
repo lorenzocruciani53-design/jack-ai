@@ -16,7 +16,7 @@ _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bgiorno (?:per|dopo) giorno\b|\bgiornata per giornata\b|\bitinerari\w*|\b(?:un|il|col|del|uno col) programma (?:del(?:la|l['’])?|dei|di viaggio|per (?:il|la|i)|con gli orari|con le ore|delle giornate)\b|\bscaletta\b|\bday[- ](?:by|after)[- ]day\b|\bitinerary\b|"
                     r"\bschedule (?:of|for) (?:the|our|my) (?:trip|days?|week|holiday)\b|\btag für tag\b|\breiseplan\b|\btagesplan\b|\bjour (?:par|après) jour\b|\bitinéraire\b|\bd[ií]a (?:a|por|tras) d[ií]a\b|\broteiro\b", _I)
 _CODICI = re.compile(r"\bcodic[ei]\b|\bcodes?\b|\bpnr\b|\b(?:numer[oi]|riferiment[oi]) (?:di |della )?prenotazion|\bbooking (?:ref\w*|numbers?)\b|\breference numbers?\b|\bc[oó]digos?\b|\bbuchungs(?:codes?|nummern?)\b|\bnum[eé]ros? de r[eé]servation\b|\blocalizador", _I)
-_UN_CODICE = re.compile(r"\b(?i:codice(?: (?:di )?prenotazione)?|cod\.|pnr|(?:numero |n\. ?)(?:di )?prenotazione|prenotazione n\.|booking (?:code|ref(?:erence)?|number)|reference(?: number)?|confirmation (?:code|number)|buchungs(?:code|nummer)|"
+_UN_CODICE = re.compile(r"\b(?i:codice(?: (?:(?:di|della|della tua|della vostra|della sua) )?prenotazione)?|cod\.|pnr|(?:numero |n\. ?)(?:di )?prenotazione|prenotazione n\.|booking (?:code|ref(?:erence)?|number)|reference(?: number)?|confirmation (?:code|number)|buchungs(?:code|nummer)|"
                         r"num[eé]ro de r[eé]servation|r[eé]f[eé]rence|localizador|c[oó]digo(?: de reserva)?)[ \t]{0,2}[:.#°º]{0,2}[ \t]{0,2}((?=[A-Z0-9/-]{0,20}\d)[A-Z0-9][A-Z0-9/-]{3,20})\b")
 _GIORNI = {"it": ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"), "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")}
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
@@ -62,6 +62,32 @@ def eventi(stato: dict, oggi: datetime.date | None = None) -> dict[datetime.date
     return dict(sorted(fuori.items()))
 
 
+_MESE = re.compile(r"\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b", _I)
+
+
+def del_viaggio(giorni: dict[datetime.date, list[dict]], chiesto) -> tuple[dict, list[str]]:
+    """(i giorni di questo viaggio, i documenti che sono di un altro). «Un viaggio ad aprile», e nella cartella c'era anche l'albergo di giugno di un'altra persona: il controllo diceva «mancano il 3 e il 5 giugno», e Jack li ha aggiunti (1/1/2027)."""
+    gruppi: list[list[datetime.date]] = []
+    for g in giorni:   # sono gia' in ordine
+        if gruppi and (g - gruppi[-1][-1]).days <= 10:
+            gruppi[-1].append(g)
+        else:
+            gruppi.append([g])
+    if len(gruppi) < 2:
+        return giorni, []
+    carte = [{e["doc"] for g in x for e in giorni[g]} for x in gruppi]
+    mesi = {_MESI.index(m[1].lower()) + 1 for m in _MESE.finditer(str(chiesto or "")[:6000])}
+    buoni = [i for i, x in enumerate(gruppi) if mesi & {g.month for g in x}]
+    if not buoni:   # il mese non l'ha detto: vale il gruppo che ha quasi tutte le carte
+        grosso = max(range(len(gruppi)), key=lambda i: len(carte[i]))
+        buoni = [grosso] if len(carte[grosso]) >= 3 and all(len(c) == 1 for i, c in enumerate(carte) if i != grosso) else []
+    if not buoni or len(buoni) == len(gruppi):
+        return giorni, []
+    suoi = set().union(*(carte[i] for i in buoni))
+    fuori = {g: lista for i in buoni for g in gruppi[i] if (lista := giorni[g])}
+    return dict(sorted(fuori.items())), sorted(set().union(*carte) - suoi)
+
+
 def _detto(giorni: dict, codici: bool = True) -> str:
     righe = []
     for g, lista in list(giorni.items())[:20]:
@@ -77,11 +103,12 @@ def nota(stato: dict, chiesto) -> str:
     quanti = len(stato.get("documenti_letti") or {})
     if not vuole(chiesto) or stato.get("giorni_dati") == quanti:   # gli stessi di prima
         return ""
-    giorni = eventi(stato)
+    giorni, altri = del_viaggio(eventi(stato), chiesto)
     if len(giorni) < 2 or sum(map(len, giorni.values())) < 3:
         return ""
     stato["giorni_dati"] = quanti
-    return ("\n\nGIORNO PER GIORNO, gia' in ordine (l'ha fatto l'app coi documenti letti):\n" + _detto(giorni) + "\nPer il programma usa questi: un titolo per ogni giorno, e sotto le ore, che cosa" + (" e i codici." if _CODICI.search(str(chiesto)) else "."))
+    fuori = f"\nNON SONO DI QUESTO VIAGGIO, le date sono lontane: {', '.join(f'«{d}»' for d in altri[:8])}. Nel programma non ci vanno; nella risposta di' in una riga che le hai lasciate fuori." if altri else ""
+    return ("\n\nGIORNO PER GIORNO, gia' in ordine (l'ha fatto l'app coi documenti letti):\n" + _detto(giorni) + "\nPer il programma usa questi: un titolo per ogni giorno, e sotto le ore, che cosa" + (" e i codici." if _CODICI.search(str(chiesto)) else ".") + fuori)
 
 
 def _sezioni(a: dict) -> list[dict]:
@@ -105,7 +132,7 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Sta per scrivere il programma: (gli argomenti, la nota, il rifiuto). Una volta sola: se lo rifa' uguale passa."""
     from . import estranei   # solo qui: si appoggia a tante altre
     chiesto, oggi = estranei.intera(stato), datetime.date.today()
-    if stato.get("giorni_detti") or not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := eventi(stato)) < 2 or sum(map(len, giorni.values())) < 3:
+    if stato.get("giorni_detti") or not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := (di_che := del_viaggio(eventi(stato), chiesto))[0]) < 2 or sum(map(len, giorni.values())) < 3:
         return a, "", ""
     testo = nessuno_fuori._tutto(a)
     scritti = {g for r in testo.splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(" ".join(r.split()), oggi)}
@@ -126,6 +153,8 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
         guai.append(("manca " if len(mancano) == 1 else "mancano ") + ", ".join(_bella(g) for g in mancano[:8]))
     if _CODICI.search(chiesto) and (senza := [f"«{c}» ({d})" for c, d in codici.items() if c not in messi]):
         guai.append(("manca il codice " if len(senza) == 1 else "mancano i codici ") + ", ".join(senza[:10]))
+    if di_troppo := [d for d in di_che[1] if (e := next((x for lista in eventi(stato).values() for x in lista if x["doc"] == d), None)) and (e["codice"] and e["codice"].lower() in testo.lower() or len(e["titolo"]) > 9 and e["titolo"].lower() in testo.lower())]:
+        guai.append("c'e' la prenotazione di un altro viaggio (" + ", ".join(f"«{d}»" for d in di_troppo[:5]) + "): toglila")
     if not guai:
         return a, "", ""
     stato["giorni_detti"] = True

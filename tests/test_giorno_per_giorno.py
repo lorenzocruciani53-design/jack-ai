@@ -84,4 +84,16 @@ detti = [x for m in v[-1] if m["role"] == "tool" and not (x := str(m["content"])
 detti = [detti[0], *(x for x in detti[1:] if not x.startswith("7 documenti"))]   # l'AI finta li rilegge
 ver("GIORNO PER GIORNO" in detti[0] and detti[1].startswith("NON SCRITTO") and sorted(p.name for p in (SC / "Lisbona").glob("*.docx")) == ["Da pagare a Lisbona.docx", "Programma Lisbona.docx"], "i giorni sotto ai documenti, il primo programma fermato, il secondo scritto", (detti[0][-300:], detti[1][:200], [p.name for p in (SC / "Lisbona").iterdir()]))
 ver("415" in r["reply"] and "Attenzione" not in r["reply"], "e la risposta passa com'e'", r["reply"][-300:])
+# ---- la prenotazione di un altro viaggio: il controllo la faceva aggiungere (1/1/2027)
+ALTRO = "Desktop/Lisbona/conferma.txt"
+TRIESTE = "HOTEL SCOGLIETTO - Trieste\nOspite: Ines Poli, 1 persona\nDal 3 al 5 giugno 2027, due notti\nLa camera è pronta dalle 15:00\nCodice della prenotazione: 77120"
+con_altro = lambda chi=CHIESTO: {**stato(chiesto=chi, user_message=chi), "documenti_letti": {**{D + n: x for n, x in DOC7.items()}, ALTRO: TRIESTE}}  # noqa: E731
+n = G.nota(con_altro(), CHIESTO)
+ver("giugno" not in n.split("NON SONO")[0] and "NON SONO DI QUESTO VIAGGIO" in n and "«conferma.txt»" in n, "l'albergo di giugno non entra nei giorni, e si dice", n[-300:])
+giusto = {"formato": "word", "titolo": "Programma Lisbona", "sezioni": [{"titolo": G._bella(g), "testo": "\n".join(f"- ore {e['ora'][0]}:{e['ora'][1]:02d}: {e['titolo']} - codice {e['codice']}" if e["ora"] else f"- {e['titolo']} codice {e['codice']}" for e in v)} for g, v in G.eventi(stato(), OGGI).items()]}
+ver(G.in_fila(con_altro(), giusto)[2] == "", "il programma giusto passa, senza «manca il 3 giugno»", G.in_fila(con_altro(), giusto)[2][:200])
+sbagliato = {**giusto, "sezioni": [*giusto["sezioni"], {"titolo": "giovedì 3 giugno 2027", "testo": "- ore 15:00: Hotel Scoglietto, codice 77120"}]}
+ver("altro viaggio" in G.in_fila(con_altro(), sbagliato)[2], "e se ce lo mette, si dice di toglierlo", G.in_fila(con_altro(), sbagliato)[2][:200])
+ver(G.del_viaggio(G.eventi(con_altro(), OGGI), "il programma del viaggio di giugno, giorno per giorno")[1] != ["conferma.txt"], "se ha detto giugno, vale giugno")
+ver(G.del_viaggio({datetime.date(2027, 3, 1): [{"doc": "a"}], datetime.date(2027, 5, 1): [{"doc": "b"}]}, "giorno per giorno")[1] == [], "due gite lontane e basta: restano tutte e due")
 fine()
