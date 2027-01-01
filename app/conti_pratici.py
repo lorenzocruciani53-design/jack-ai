@@ -675,6 +675,29 @@ def _conto_a_testa(t: str) -> list[str]:
     return [f"{_euro(_num(m[2]))} diviso {m[1]} = {_euro(_num(m[2]) / int(m[1]))} a testa"]
 
 
+def _figli_a_testa(t: str) -> list[str]:
+    m = re.search(rf"\b(?:ha|ho|abbiamo|hanno) (\d{{1,2}}) (?:figl\w+|nipot\w+|dipendenti|amic\w+|invitati)\b[^.?!\d]{{0,40}}{_SOLDI} (?:a testa|ciascuno|ognuno|l'uno|a ognuno|a ciascuno)\b", t)
+    if not m or _numeri(t) != 2:
+        return []
+    return [f"{m[1]} × {_euro(_num(m[2]))} = {_euro(int(m[1]) * _num(m[2]))}"]
+
+
+def _sbalzo(t: str) -> list[str]:
+    """«Da 12 gradi a meno 3, quanto scende?»."""
+    m = re.search(r"\bda (meno |-)?(\d{1,3}) ?(?:gradi|°c?)? a (meno |-)?(\d{1,3})\b(?! ?(?:€|euro|%))", t)
+    if not m or _numeri(t) != 2 or not (m[1] or m[3]) or not re.search(r"\bgrad[oi]\b|°|\btemperatur\w+|\bscend\w+|\bsal[ei]\w*|\bsbalzo\b", t):
+        return []
+    a, b = int(m[2]) * (-1 if m[1] else 1), int(m[4]) * (-1 if m[3] else 1)
+    return [f"da {str(a).replace('-', '−')} a {str(b).replace('-', '−')} sono {abs(a - b)} gradi {'in meno' if b < a else 'in piu'}".replace("in piu", "in più")]
+
+
+def _volte_all_ora(t: str) -> list[str]:
+    m = re.search(r"\b(\d{1,2}) (?:volte |corse )?(?:all'ora|ogni ora)\b", t)
+    if not m or _numeri(t) != 1 or not int(m[1]) or not re.search(r"\b(?:bus|autobus|tram|metro|treno|navett\w+|passa\w*|ogni quant\w+)\b", t) or not re.search(r"\bogni quant|\baspett\w+|\bminuti\b", t):
+        return []
+    return [f"{m[1]} all'ora vuol dire uno ogni {scritto(60 / int(m[1]), 1)} minuti"]
+
+
 def _comprato_a_rate(t: str) -> list[str]:
     """«Una bici da 400 euro in 10 rate da 45»: 400 e' il prezzo, non si somma alle rate."""
     r = _un_solo(rf"\b(\d{{1,3}}) rate (?:mensili |fisse )?(?:da|di) {_SOLDI}", t)
@@ -847,7 +870,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 def fatti(t: str) -> list[str]:
     for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _mutuo_che_serve, _resto_semplice, _rate_rimaste, _volte_al_giorno, _un_tanto_al_giorno, _stipendio_meno_voci, _tornare_pari,
-                   _pagano_meno, _ettari, _passo_tenuto, _passo_in_minuti, _diviso_in_rate, _conto_a_testa, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+                   _pagano_meno, _ettari, _passo_tenuto, _passo_in_minuti, _diviso_in_rate, _conto_a_testa, _figli_a_testa, _sbalzo, _volte_all_ora, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):

@@ -39,5 +39,10 @@ t = time.process_time()
 for x in ("somma " + "1 " * 700, "somma " + "1, " * 480 + "x", "metti in ordine di data " + "1/1/2025 " * 150 + "x", "scrivi" + " " * 3900 + "x", "togli gli spazi doppi:" + " " * 3900, "a " * 700 + "in codice morse", "quante vocali ci sono in " + "a" * 1400):
     E.risposta(x)
 chk("i testi strani non lo rallentano", time.process_time() - t < 2, time.process_time() - t)
+for detto, atteso in {"mezzo chilo di farina in grammi": "**500 grammi**", "un quarto d'ora in secondi": "**900 secondi**", "due ore e mezza più quaranta minuti": "**3 ore e 10 minuti**", "3 chili e mezzo in grammi": "**3.500 grammi**",
+                      "2 litri e un quarto in ml": "**2.250 ml**", "90 minuti in ore": "**1 ora e 30 minuti**, cioè 1,5 ore", "un giorno e mezzo in ore": "**36 ore**", "quanto fa un terzo più un quarto": "7/12", "quanto fa meno cinque più tre": "**−2**"}.items():
+    chk(f"a voce: {detto}", atteso in E.risposta(detto), E.risposta(detto))
+for zitto in ("un litro in chili", "un metro in piedi", "mezzo litro d'acqua al giorno basta?", "2 ore meno 3 ore", "un'ora in centro", "due giorni in montagna", "un metro in più", "3 litri in macchina", "un terzo in più"):
+    chk(f"a voce, zitto: {zitto}", E.risposta(zitto) == "", E.risposta(zitto))
 print("\nCI SONO ERRORI" if male else "\ntutto ok")
 sys.exit(1 if male else 0)

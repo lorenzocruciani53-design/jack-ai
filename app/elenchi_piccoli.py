@@ -126,6 +126,66 @@ _TEMPI = {"second": 1, "minut": 60, "or": 3600, "giorn": 86400}
 _PESI = {"grammi": 1, "grammo": 1, "g": 1, "etti": 100, "etto": 100, "kg": 1000, "chili": 1000, "chilo": 1000}
 
 
+# Quanto vale ogni misura nella piu' piccola della sua famiglia, e come si scrive
+_MISURE_DETTE = {**{n: ("tempo", v) for v, nomi in ((1, "secondo secondi"), (60, "minuto minuti"), (3600, "ora ore"), (86400, "giorno giorni")) for n in nomi.split()},
+                 **{n: ("peso", v) for v, nomi in ((1, "grammo grammi g"), (100, "etto etti hg"), (1000, "chilo chili chilogrammi kg"), (100000, "quintale quintali"), (1000000, "tonnellata tonnellate")) for n in nomi.split()},
+                 **{n: ("volume", v) for v, nomi in ((1, "millilitro millilitri ml"), (10, "centilitro centilitri cl"), (100, "decilitro decilitri dl"), (1000, "litro litri l")) for n in nomi.split()},
+                 **{n: ("lungo", v) for v, nomi in ((1, "millimetro millimetri mm"), (10, "centimetro centimetri cm"), (1000, "metro metri m"), (1000000, "chilometro chilometri km")) for n in nomi.split()}}
+_IN_PARTI = {"mezzo": .5, "mezza": .5, "mezz'": .5, "un quarto": .25, "1 quarto": .25, "tre quarti": .75, "3 quarti": .75}
+_UNA_MISURA = (r"(\d{1,6}(?:,\d{1,3})?|un'|una|un|uno|mezz[oa]|mezz'|(?:un|1|tre|3) quart[oi] (?:di |d'))\s?(" + "|".join(sorted(_MISURE_DETTE, key=len, reverse=True)) + r")(?: e (mezz[oa]|(?:un|1|tre|3) quart[oi]))?(?![a-z'])")
+_TRA_MISURE = re.compile(rf"(?:quant[iea] \w+ (?:sono|fanno|ci sono in) )?{_UNA_MISURA}(?: di [a-z]+)?(?: in (?:tutto )?({'|'.join(sorted(_MISURE_DETTE, key=len, reverse=True))}))?")
+_DUE_TEMPI = re.compile(rf"(?:quanto fa(?:nno)? )?{_UNA_MISURA} (più|meno|\+|-) {_UNA_MISURA}")
+
+
+def _quanto_vale(quanto: str, misura: str, parte: str | None) -> tuple[str, float]:
+    tipo, v = _MISURE_DETTE[misura]
+    quanto = re.sub(r" (?:di |d')$", "", quanto)
+    q = _num(quanto) if quanto[0].isdigit() and "quart" not in quanto else _IN_PARTI.get(quanto, 1)
+    return tipo, v * (q + (_IN_PARTI[parte] if parte else 0))
+
+
+def _misure_a_voce(t: str) -> str:
+    """«Mezzo chilo in grammi», «un quarto d'ora in secondi», «due ore e mezza più quaranta minuti»: come si dicono parlando."""
+    if len(t) > 90 or not re.search(r"(?i)\bin\b|\bpiù\b|\bmeno\b|[+-]|\bquant[iea]\b", t):
+        return ""
+    from .conti_detti import cifre
+    t = re.sub(r"^quanti? è |^quant'è ", "", cifre(t)).strip()
+    if m := _DUE_TEMPI.fullmatch(t):
+        (a, x), (b, y) = _quanto_vale(*m.group(1, 2, 3)), _quanto_vale(*m.group(5, 6, 7))
+        v = x + y if m[4] in ("più", "+") else x - y
+        if a != "tempo" or b != "tempo" or v < 0 or v % 60 or v >= 86400:
+            return ""
+        ore, minuti = divmod(int(v) // 60, 60)
+        return "Fa **" + (" e ".join(p for p in (f"{ore} {'ora' if ore == 1 else 'ore'}" if ore else "", f"{minuti} {'minuto' if minuti == 1 else 'minuti'}" if minuti else "") if p) or "0 minuti") + "**."
+    if not (m := _TRA_MISURE.fullmatch(t)) or not (verso := m[4]):
+        return ""
+    (tipo, x), (altro, uno) = _quanto_vale(*m.group(1, 2, 3)), _MISURE_DETTE[verso]
+    if tipo != altro:
+        return ""
+    v = x / uno
+    if round(v, 3) == 0 or v >= 10 ** 12:
+        return ""
+    if verso in ("ora", "ore") and v != int(v) and v < 1000 and x % 60 == 0:   # «90 minuti in ore»: 1 ora e 30, che 1,5 confonde
+        minuti = int(x) // 60
+        return "Sono **" + (f"{minuti // 60} {'ora' if minuti < 120 else 'ore'} e " if minuti >= 60 else "") + f"{minuti % 60} minuti**" + (f", cioè {scritto(v, 2)} ore." if abs(v - round(v, 2)) < 1e-9 else ".")
+    return f"{'Sono' if v != 1 else 'È'} {'' if abs(v - round(v, 3)) < 1e-9 else 'circa '}**{scritto(v, 3)} {verso}**."
+
+
+_FRAZIONE_DETTA = r"(un|una|due|tre|quattro|cinque|sei|sette|otto|nove) (mezz[oi]|terz[oi]|quart[oi]|quint[oi]|sest[oi]|settim[oi]|ottav[oi]|non[oi]|decim[oi])"
+_FRAZIONI_DETTE = re.compile(rf"(?i)(?:quanto fa(?:nno)? )?{_FRAZIONE_DETTA} (più|meno|per|diviso) {_FRAZIONE_DETTA}")
+
+
+def _frazioni_dette(t: str) -> str:
+    """«Un terzo più un quarto» e' 1/3 + 1/4."""
+    if not (m := _FRAZIONI_DETTE.fullmatch(t)):
+        return ""
+    from . import conti_detti
+    sopra = "zero un due tre quattro cinque sei sette otto nove".split()
+    sotto = {"mez": 2, "ter": 3, "qua": 4, "qui": 5, "ses": 6, "set": 7, "ott": 8, "non": 9, "dec": 10}
+    n = lambda a, b: f"{sopra.index('un' if a.lower() == 'una' else a.lower())}/{sotto[b.lower()[:3]]}"   # noqa: E731
+    return conti_detti.risposta(f"quanto fa {n(m[1], m[2])} { {'più': '+', 'meno': '-', 'per': '*', 'diviso': ':'}[m[3].lower()]} {n(m[4], m[5])}")
+
+
 def _misure_miste(t: str) -> str:
     """«3 ore e 20 minuti in minuti», «2 kg e 300 grammi in grammi», «1 ora e 90 minuti», e i conti a mente che ingannano."""
     u = r"(second|minut|or|giorn)[oaie]"
@@ -144,6 +204,9 @@ def _misure_miste(t: str) -> str:
         return f"Sono **{scritto(v, 3)} {'grammi' if m[5].lower() == 'g' else m[5].lower()}**."
     if re.fullmatch(r"(?i)(?:quanto fa |quanto è )?\d{1,12}(?:,\d+)? ?(?:diviso|:|/|÷|fratto) ?(?:0|zero)", t):
         return "Non si può: dividere per zero non ha un risultato."
+    if re.match(r"(?i)(?:quanto fa )?meno [a-z\d]+ (?:più|meno) [a-z\d]+\Z", t):   # «meno cinque più tre»
+        from .conti_detti import cifre
+        t = re.sub(r"(?<=\d) ?più ?", "+", re.sub(r"(?<=\d) ?meno ?", "-", re.sub(r"\bmeno (?=\d)", "-", cifre(t), count=1)))
     if m := re.fullmatch(r"(?i)(?:quanto fa )?-(\d{1,9}(?:,\d+)?) ?([+\-−]) ?(\d{1,9}(?:,\d+)?)", t):
         v = -_num(m[1]) + _num(m[3]) * (1 if m[2] == "+" else -1)
         return f"−{m[1]} {m[2].replace('-', '−')} {m[3]} = **{scritto(v).replace('-', '−')}**."
@@ -205,4 +268,4 @@ def risposta(testo) -> str:
     if len(t) > 1500:
         return ""
     t = re.sub(r"[ \t]+", " ", t)
-    return _espressione(t) or _misure_miste(t) or _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)
+    return _espressione(t) or _misure_miste(t) or _misure_a_voce(t.lower()) or _frazioni_dette(t) or _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)
