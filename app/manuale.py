@@ -28,7 +28,7 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
-from . import fine_sito, situazioni
+from . import fine_sito, scritto_di_fretta, situazioni
 
 DATI = Path(__file__).with_name("manuale_dati")
 QUANTE = 3          # voci accanto a una domanda scritta
@@ -242,6 +242,19 @@ def _piatta(testo: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", _senza_accenti(testo)))
 
 
+_SI_FA = re.compile(r"\bcome (?:si fanno|si fa|faccio(?: a fare)?|fai|fa|posso fare|si puo fare|devo fare|si prepara|preparo|preparare)\b")
+_PRIMA_DI_CHIEDERE = re.compile(r"(?:(?:jack|ciao|ehi|ehy|hey|raga|ragazzi|senti|scusa|scusami|allora|buongiorno|buonasera|salve|una domanda|ti chiedo|volevo (?:sapere|chiederti)|vorrei sapere|mi (?:sapresti|sai|puoi) (?:dire|spiegare)|sai|dimmi|ma|per favore|aiuto|praticamente) )+(?=\w+ \w)")
+
+
+def _tale(testo: str) -> str:
+    """«Raga, come si fa la besciamella?» e «come fare la besciamella» sono la stessa domanda."""
+    t = _PRIMA_DI_CHIEDERE.sub("", _piatta(testo) + " ", count=1) if testo else ""
+    return " ".join(x for x in _SI_FA.sub("come fare", t).split() if x not in _ARTICOLI)
+
+
+_ARTICOLI = frozenset("il lo la i gli le l un uno una".split())
+
+
 class _Indice:
     """Le voci di tutti gli argomenti, pronte da cercare. Si legge una volta sola, alla prima domanda."""
 
@@ -252,6 +265,7 @@ class _Indice:
         self.significati: list[tuple[float, array] | None] = []
         self.tali_e_quali: dict[str, set[int]] = {}
         come: dict[frozenset, list[tuple[int, str]]] = {}
+        self.conosciute: dict[str, int] = Counter()   # le parole dei titoli e dei modi di chiedere, per raddrizzare «ho la febre» (scritto_di_fretta.py)
         self.detti: set[str] = set()   # i modi di dire scritti e basta
         self.vuole: dict[int, frozenset] = {}   # voci che escono solo se la domanda ha almeno una di queste parole
         for f in sorted(cartella.glob("*.json")):
@@ -270,12 +284,14 @@ class _Indice:
                 self.significati.append(significati.get(impronta(v)))
                 anche = v.pop("anche", ())
                 self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *anche) if (k := frozenset(parole(t))))))
+                self.conosciute.update(x for t in (v["nome"], *v["chiede"], *anche) for x in re.findall(r"[a-z]{4,}", _senza_accenti(t)))
                 for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
                     if len(k := frozenset(parole(t))) > 1:
                         come.setdefault(k, []).append((len(self.voci) - 1, t))
-                    elif k and len(t.split()) > 2:
-                        self.tali_e_quali.setdefault(_piatta(t), set()).add(len(self.voci) - 1)
+                    elif k and len(_piatta(t).split()) > 2:
+                        self.tali_e_quali.setdefault(_tale(t), set()).add(len(self.voci) - 1)
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
+        self.senza_doppie = scritto_di_fretta.doppie(self.conosciute)
         self.dove: dict[str, list[int]] = {}
         conta: Counter = Counter()
         for n, chiavi in enumerate(self.chiavi):
@@ -512,7 +528,7 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
 def _la_stessa(domanda: str) -> list[dict]:
     """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola, o in due gemelle: sono quelle. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
     ind, sue = _carica(), frozenset(parole(domanda))
-    quali = ind.uguali.get(sue, ()) if len(sue) > 1 else ind.tali_e_quali.get(_piatta(domanda), ()) if sue and len(domanda) <= 200 else ()
+    quali = len(sue) > 1 and ind.uguali.get(sue) or (ind.tali_e_quali.get(_tale(domanda), ()) if sue and len(domanda) <= 200 else ())
     if not 0 < len(quali) <= QUANTE:
         return []
     if len(quali) > 1 and (frasi := ind.come.get(sue)):
@@ -611,6 +627,18 @@ def _c_entra(n: int, domanda: str) -> bool:
 
 
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
+    """Come _scelte; se non trova niente di sicuro riprova con la frase raddrizzata: «lantibiotico», «febre», «nn» (1/1/2027)."""
+    sicure, forse = _scelte(domanda, history, vocale, vettore)
+    if sicure or vocale or not isinstance(domanda, str) or _in_lettura and _indice is None:
+        return sicure, forse
+    ind = _carica()
+    if not (dritta := scritto_di_fretta.raddrizza(domanda, ind.conosciute, ind.senza_doppie)):
+        return sicure, forse
+    sue, magari = _scelte(dritta, history, vocale, vettore)
+    return (sue, magari) if sue or magari else (sicure, forse)
+
+
+def _scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
