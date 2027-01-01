@@ -20,6 +20,9 @@ CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino", "detto", "
 SCADUTA = "«fino» e' gia' passato"
 
 
+_COGNOME = re.compile(r"\b(?:[Ss]ignora?|[Dd]ott(?:or|oressa|\.ssa|\.)|[Gg]entile|[Ee]gregi[oa]|[Pp]rof(?:essor|essoressa|\.)|[Aa]vv(?:ocato|\.)|[Mm]i chiamo) (?!Rossi\b)(?:[Dd]ottor(?:essa)? |[Ss]ignora? )?[A-Z][a-zà-ù]{3,}")
+
+
 def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
     male = []
     if strani := set(v) - CAMPI:
@@ -37,6 +40,9 @@ def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
         male.append(f"«sapere»: da 60 a 600 caratteri (sono {len(sapere or '')})")
     if not isinstance(mai, str) or len(mai) > 200:
         male.append("«mai»: al massimo 200 caratteri")
+    # Le parole delle schede sono per Jack parole come le altre, e non le toglie piu' dalle ricerche sul web: il cognome di un esempio ci finirebbe (1/1/2027).
+    if m := _COGNOME.search(" ".join(str(x) for x in (nome, sapere, mai, *(chiede or ()), *(v.get("anche") or ())))):
+        male.append(f"un cognome d'esempio («{m[0]}»): scrivere «e il cognome»")
     if "fonte" in v and not re.match(r"https?://\S+$", str(v["fonte"])):
         male.append("«fonte»: un indirizzo web")
     if "vuole" in v:
