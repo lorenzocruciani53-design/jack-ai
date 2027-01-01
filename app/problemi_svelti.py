@@ -15,7 +15,8 @@ _FRAZIONI = {"meta": (1, 2), "mezzo": (1, 2), "un quarto": (1, 4), "1 quarto": (
 
 def _all_ora(t: str) -> list[str]:
     s, o = _un_solo(rf"{_N}{_E}", t), _un_solo(r"\b(\d{1,4}) ore\b", t)
-    if not s or not o or _numeri(t) != 2 or not int(o[1]) or not re.search(r"\bquant\w+ (?:\w+ ){0,3}(?:all'ora|l'ora|a ora|per ora|ogni ora)\b|\bpaga oraria\b", t):
+    if not s or not o or _numeri(t) != 2 or not int(o[1]) or not re.search(r"\bquant\w+ (?:\w+ ){0,3}(?:all'ora|l'ora|a ora|per ora|ogni ora)\b|\bpaga oraria\b", t) \
+            or re.search(rf"{_N}{_E} (?:l'|all'|a |per )ora\b|\b(?:a|alla|ogni|per) settimana\b|\bal giorno\b|\bsettimanali\b", t):   # «1400 al mese per 40 ore a settimana» e' un altro conto
         return []
     return [f"{_euro(_num(s[1]))} diviso {o[1]} ore = {_euro(_num(s[1]) / int(o[1]))} all'ora"]
 
@@ -104,7 +105,7 @@ def _quanti_contenitori(t: str) -> list[str]:
     if ta != tb:
         return []
     v = _num(m[4]) * b / (_num(m[2]) * a)
-    return [f"{scritto(_num(m[4]))} {m[5]} diviso {scritto(_num(m[2]))} {m[3]} = {scritto(v)}: " + (f"servono {math.ceil(v - 1e-9)} {m[1]}" if v > math.floor(v + 1e-9) + 1e-9 else f"{scritto(v)} {m[1]} giusti")]
+    return [f"{scritto(_num(m[4]))} {m[5]} diviso {scritto(_num(m[2]))} {m[3]} = {scritto(v)}: " + (f"servono {math.ceil(v - 1e-9)} {m[1]}" if v > math.floor(v + 1e-9) + 1e-9 else f"bastano {scritto(v)} {m[1]}, senza avanzi")]
 
 
 def _ogni_ora(t: str) -> list[str]:

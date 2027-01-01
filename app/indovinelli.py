@@ -29,7 +29,7 @@ def _macchine(t: str) -> list[str]:
     chi2 = re.search(rf"\b(\d+) {m[2][:-1]}\w*", resto)
     cosa2 = re.search(rf"\b(\d+) {m[4][:-1]}\w*", resto)
     tempo2 = re.search(rf"\b(\d+) {unita[:-1]}\w*", resto)
-    uno = f"una cosa sola ({m[4]}) a una sola di queste {m[2]} porta via {scritto(tempo * chi / cosa)} {unita}"
+    uno = f"1 di {m[2]} per 1 di {m[4]} impiega {scritto(round(tempo * chi / cosa, 4))} {unita}"
     if chi2 and cosa2 and not tempo2:
         v = tempo * chi * int(cosa2[1]) / (cosa * int(chi2[1])) if int(chi2[1]) else 0
         return [f"{uno}; {chi2[1]} insieme per {cosa2[1]} ci mettono {scritto(round(v, 4))} {unita}"] if v else []

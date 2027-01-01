@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import conti_pratici, indovinelli, problemi, problemi_brevi, problemi_svelti
+from . import conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_svelti
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -909,7 +909,7 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
 
 
 def _solo_conti(t: str, vecchie: list[str]) -> list[str]:
-    if note := conti_pratici.fatti(t) or problemi.fatti(t) or problemi_brevi.fatti(t) or problemi_svelti.fatti(t):
+    if note := conti_pratici.fatti(t) or problemi.fatti(t) or problemi_brevi.fatti(t) or problemi_svelti.fatti(t) or problemi_misti.fatti(t):
         return note
     return [*_voti(t), *_strada(t, vecchie), *_percentuali(t), *_superfici(t), *_pittura(t), *_insieme(t), *_misure(t)]
 
