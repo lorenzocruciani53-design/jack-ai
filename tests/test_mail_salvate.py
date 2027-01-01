@@ -168,7 +168,7 @@ ver(e["ok"] and (SC / "Foto" / "a.txt").is_file(), "gli zip come prima", e)
 
 # ---- 4. che cosa ha chiesto
 for t, v, d in ((CHIEDE, True, "Desktop/Allegati"), ("estrai gli allegati dalle mail nei Documenti e salvali in Documenti/Bollette", True, "Documenti/Bollette"), ("tirami fuori gli allegati da questa mail", True, ""), ("salvami gli allegati sul desktop", True, "Desktop"),
-                ("metti gli allegati delle mail nella cartella Fatture 2027 dei documenti", True, "Documenti/Fatture 2027"), ("gli allegati di quelle mail mettimeli in una cartella sul desktop che si chiama Carte", True, ""), ("leggimi la mail e dimmi che cosa dicono gli allegati", False, ""),
+                ("metti gli allegati delle mail nella cartella Fatture 2027 dei documenti", True, "Documenti/Fatture 2027"), ("gli allegati di quelle mail mettimeli in una cartella sul desktop che si chiama Carte", True, "Desktop/Carte"), ("leggimi la mail e dimmi che cosa dicono gli allegati", False, ""),
                 ("save the attachments from these emails in a folder called Bills on the desktop", True, "Desktop/Bills"), ("che cosa devo pagare?", False, ""), ("tira fuori gli allegati dalle mail che ho sul desktop", True, "")):
     ver(x.vuole(t) == v and (not v or x.dove(t) == d), f"{t[-70:]!r}", (x.vuole(t), x.dove(t)))
 
@@ -188,8 +188,70 @@ prepara()
 r, volte = jack("leggimi le mail nella cartella mail ragioniera dei Download: che cosa devo pagare?", LEGGE, DICE.split(". ", 1)[1])
 ver(not li.exists() and "GLI ALLEGATI DI QUESTE MAIL" not in str(volte), "se non li vuole fuori, non si tirano fuori", list(SC.iterdir()))
 
+# ---- 5b. trovati dalla rilettura (1/1/2027, sera)
+for t in ("Non tirarmi fuori gli allegati, dimmi solo che cosa dicono", "gli allegati li ho già salvati io, leggimi le mail", "ti avevo chiesto di salvare gli allegati, l'hai fatto?", "dammi un riassunto delle mail e degli allegati", "vorrei sapere che cosa c'è negli allegati",
+          "prendi le mail nei Download e dimmi che cosa dicono gli allegati", "estrai dagli allegati gli importi e fammi una tabella", "metti in un elenco gli allegati che ci sono", "come si salvano gli allegati di una mail?", "scrivi una mail e metti in allegato il contratto",
+          "non c'è bisogno di tirare fuori gli allegati", "gli allegati non me li salvare", "rispondi alla mail e metti gli allegati che ti ho detto", "sposta le mail con gli allegati nella cartella Archivio", "estrai solo i pdf allegati", "don't save the attachments, what do they say?", "metti gli allegati in ordine di data"):
+    ver(not x.vuole(t), f"non li vuole fuori: {t[:60]!r}")
+for t, d in (("riesci a tirarmi fuori gli allegati?", ""), ("non riesco ad aprire gli allegati, me li salvi sul desktop?", "Desktop"), ("le mail hanno degli allegati me li tiri fuori", ""), ("ci clicco e non si apre tirami fuori gli allegati", ""), ("mi salvi gli allegati in Documenti", "Documenti"),
+             ("estrai gli allegati dalle mail e mettili sul desktop", "Desktop"), ("tira fuori gli allegati e salvali sul desktop in una cartella che si chiama Ragioniera", "Desktop/Ragioniera"), ("salvami gli allegati nella cartella Bollette che ho sul desktop", "Desktop/Bollette"),
+             ("salvami gli allegati nella cartella Bollette", "…"), ("tira fuori tutti gli allegati dalle mail nella cartella ragioniera", ""), ("save all the attachments to the desktop", "Desktop")):
+    ver(x.vuole(t) and x.dove(t) == d, f"li vuole fuori: {t[:60]!r}", (x.vuole(t), x.dove(t)))
+for t, dice in (("leggi le mail nella cartella mail ragioniera dei Download. Non tirarmi fuori gli allegati, dimmi solo quanto devo pagare", DICE.split(". ", 1)[1]), ("fammi un riassunto delle mail nella cartella mail ragioniera dei Download e degli allegati", DICE.split(". ", 1)[1])):
+    prepara()
+    jack(t, LEGGE, *[dice] * 3)
+    ver(len([p for p in CASA.rglob("*") if p.is_file()]) == 3, f"e l'app non li tira fuori da sola: {t[-50:]!r}", [str(p) for p in CASA.rglob("*") if p.is_file()])
+st = {}
+ver(x.nota(st, "tirami fuori gli allegati della mail dell'IVA", {n: "ALLEGATI (1): «a»\nALLEGATI (1)" for n in TRE}) == "" and not st, "ne vuole una, e ne ha lette tre: non tutti")
+ver('"in": "…"' in x.nota({}, "salvami gli allegati nella cartella Bollette", {"a.eml": "\nALLEGATI (1): «a»"}), "la cartella detta e non capita: la mette l'AI")
+
+
+def busta(tipo, oggetto, fuori, base64_=True, nome="postacert.eml") -> bytes:
+    import base64
+    d = TRE["01 iva.eml"].as_bytes()
+    return (f"From: posta-certificata@pec.test\r\nTo: ines@pec.test\r\nSubject: {oggetto}\r\nDate: Mon, 04 Jan 2027 23:30:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"q\"\r\n\r\n--q\r\nContent-Type: text/plain\r\n\r\n{fuori}\r\n--q\r\n"
+            f"Content-Type: {tipo}; name=\"{nome}\"\r\nContent-Disposition: attachment; filename=\"{nome}\"\r\n" + ("Content-Transfer-Encoding: base64\r\n" if base64_ else "") + "\r\n").encode() + (base64.encodebytes(d) if base64_ else d) + b"\r\n--q--\r\n"
+
+
+veri = lambda m: [a["nome"] for a in m["allegati"] if not a["disegnino"]]  # noqa: E731
+for come in (("message/rfc822", False), ("message/rfc822", True), ("application/octet-stream", True)):
+    m = M.apri(busta(come[0], "POSTA CERTIFICATA: IVA", "Messaggio di posta certificata", come[1]))
+    ver(m["pec"] and m["oggetto"] == "IVA di dicembre" and veri(m) == ["F24.pdf"], f"la PEC, scritta in un altro modo: {come}", (m["oggetto"], veri(m)))
+t = attachments.parole_del_file(busta("message/rfc822", "CONSEGNA: IVA", "Il giorno 05/01/2027 il messaggio e' stato consegnato nella casella di destinazione.", False), "r.eml")[0]
+ver("consegnato nella casella" in t and "Oggetto: CONSEGNA: IVA" in t and "Le mando il modello" in t, "la ricevuta di consegna dice che è arrivata", t[:500])
+t = attachments.parole_del_file(busta("application/octet-stream", "Ti giro questa", "Guarda", nome="iva.eml"), "r.eml")[0]
+ver("«iva.eml», «F24.pdf»" in t and "Le mando il modello" in t and "Data: 05/01/2027, 00:30" in t, "la mail girata: si legge anche lei; e l'ora è quella di qui", t[:700])
+grezza = "From: José <a@b.test>\r\nSubject: Novità e perché\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"Perché.pdf\"\r\n\r\nABC\r\n--b--\r\n"
+for c in ("utf-8", "cp1252"):
+    m = M.apri(grezza.encode(c))
+    ver((m["oggetto"], m["da"], veri(m)) == ("Novità e perché", "José <a@b.test>", ["Perché.pdf"]), f"gli accenti scritti come viene, {c}", (m["oggetto"], m["da"], veri(m)))
+for n, d in (("mail una dentro l'altra", b"From: a@b.test\r\n" + b"Content-Type: message/rfc822\r\n\r\n" * 3000), ("parti una dentro l'altra", b"From: a@b.test\r\n" + b"".join(b"Content-Type: multipart/mixed; boundary=b%d\r\n\r\n--b%d\r\n" % (i, i) for i in range(1500)))):
+    try:
+        M.apri(d)
+        bene = "aperta"
+    except ValueError:
+        bene = ""
+    except RecursionError:
+        bene = "RecursionError"
+    ver(not bene, f"tremila {n}: non è una mail, e non cade niente", bene)
+DENTRO = {"__substg1.0_0037001F": U("Preventivo tetto"), "__substg1.0_1000001F": U("Il tetto costa 4.000 euro"), "__properties_version1.0": b"\0" * 40}
+t = attachments.parole_del_file(msg({"__substg1.0_0037001F": U("Inoltro"), "__properties_version1.0": b"\0" * 40, "__attach_version1.0_#00000000": {"__substg1.0_3701000D": DENTRO}}), "a.msg")[0]
+ver("«Preventivo tetto.eml»" in t and "4.000 euro" in t, "Outlook, con una mail attaccata: non «Non ha allegati»", t)
+firmata = EmailMessage(policy=SMTP)
+firmata.set_content("Messaggio di posta certificata")
+firmata.add_attachment(TRE["01 iva.eml"], filename="postacert.eml")
+m = M.apri(msg({"__substg1.0_0037001F": U("POSTA CERTIFICATA: IVA"), "__properties_version1.0": b"\0" * 40, "__attach_version1.0_#00000000": {"__substg1.0_3707001F": U("smime.p7m"), "__substg1.0_37010102": firmata.as_bytes()}}), "pec.msg")
+ver(m["pec"] and m["oggetto"] == "IVA di dicembre" and veri(m) == ["F24.pdf"], "la PEC salvata da Outlook: i suoi allegati, non «smime.p7m»", (m["oggetto"], veri(m)))
+prepara({"a.eml": mail("Nomi", "x", ("???", b"1"), ("CON.pdf", b"2"), ("aux.txt", b"3"), ("foto\u202egpj.txt", b"4"), ("a.vhdx", b"5"), ("b.settingcontent-ms", b"6"), ("vuoto.pdf", b""))})
+e = F.esegui({"azione": "estrai", "file": ["Download/mail ragioniera/a.eml"], "in": "Desktop/Allegati"})
+nomi = sorted(p.name for p in li.iterdir()) if li.exists() else []
+ver(e["ok"] and nomi == ["_CON.pdf", "_aux.txt", "allegato 1", "foto gpj.txt", "vuoto.pdf"] and "a.vhdx" in e["testo"] and "Vuoti, zero byte" in e["testo"], "i nomi che Windows non vuole, e altri programmi", (e, nomi))
+prepara({"a.eml": mail("Tagliata", "x", ("grande.bin", b"\1" * 9000)).as_bytes()[:-3000]})
+e = F.esegui({"azione": "estrai", "file": ["Download/mail ragioniera/a.eml"], "in": "Desktop/Allegati"})
+ver(e["ok"] and "finisce a meta'" in e["testo"], "la mail tagliata: lo dice", e)
+
 # ---- 6. i testi enormi
-for pezzo in ("<", "<a", "<style>", "<head ", "a", " ", "&", "<br", "</p", "\n", "allegati ", "metti gli allegati in una cartella ", "allegati nei ", "Desktop/"):
+for pezzo in ("<", "<a", "<style>", "<head ", "a", " ", "&", "<br", "</p", "\n", "allegati ", "metti gli allegati in una cartella ", "allegati nei ", "Desktop/", "gli allegati li ", "non mi ", "salva gli ", "sul desktop che si chiama ", "allegati della "):
     t = pezzo * (200_000 // len(pezzo))
     prima = time.thread_time()
     M.senza_codice(t), x.vuole(t), x.dove(t), M.apri(b"From: a\r\nSubject: " + t[:60_000].encode() + b"\r\n\r\n" + t.encode())

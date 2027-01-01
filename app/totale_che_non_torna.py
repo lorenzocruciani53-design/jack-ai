@@ -29,24 +29,58 @@ _NON_TORNA = re.compile(rf"\b(?:{_CONTO}|excel|foglio|tabella|sheet|spreadsheet)
 _CERCA = re.compile(r"\b(?:trov\w{1,8}|cerc\w{1,8}|cap\w{1,6}|scopr\w{1,6}|ved\w{1,6}|guard\w{1,8}|controll\w{1,8}|dimmi|dirmi|dici|find|check)\b[^.?!\n]{0,40}?\b(?:error[ei]|sbagli\w{0,4}|che (?:cosa )?(?:c'e (?:che )?)?non va|cosa (?:c'e (?:che )?)?non va|dove sbagli\w|perche non torna|mistakes?|errors?|what'?s wrong)\b", _I)
 _DI_UN_FOGLIO = re.compile(r"\b(?:excel|xlsx|fogli[oa]|tabell\w|total[ei]|somm[ae]|formul[ae]|conti|calcoli|spreadsheet|sheet)\b", _I)
 _E_GIUSTO = re.compile(rf"\b(?:controll|guard|verific|ved)\w{{1,8}} [^.?!\n]{{0,30}}?\b(?:che|se) [^.?!\n]{{0,20}}?\b{_CONTO}\b[^.?!\n]{{0,40}}?\b(?:giust\w|torn\w{{1,3}}|corrett\w|quadr\w{{1,3}})\b", _I)
-_SISTEMA = re.compile(r"\b(?:sistem|corregg|aggiust|ripar|rimedi|risolv|rimett|mett|fix|correct)\w{0,10}\b|\bfa(?:llo|lla|mmelo|i|rlo|rla)? (?:in modo che )?(?:tornare|torni|quadrare|quadri)\b", _I)
-_MA_NON = re.compile(r"\b(?:non|senza) (?:(?:mi|me|lo|la|li|ci|devi|voglio|vorrei|che|tu) ){0,4}(?:tocc|cambi|modific|sistem|corregg|aggiust|scriv)\w{0,6}(?: (?:niente|nulla|il foglio|il file|ancora|per ora|qualcosa|da solo))|\b(?:lo|la|le|li) (?:sistemo|correggo|cambio|aggiusto) io\b|\bsolo (?:dirmi|dimmi|sapere|capire)\b|\b(?:don'?t|do not) (?:touch|change|fix)\b", _I)
+_RIFA = r"(?:sistem|corregg|aggiust|ripar|rimedi|risolv|fix)\w{0,10}"
+_SISTEMA = re.compile(rf"\b{_RIFA}\b|\b(?:ri)?mett\w{{0,8}} (?:\w{{1,12}} ){{0,3}}?(?:a posto|apposto|giust\w|in ordine|in regola|la formula|come (?:si )?deve)\b|\bfa(?:llo|lla|mmelo|mmela|i|rlo|rla|r)? (?:in modo che )?(?:tornare|torni|quadrare|quadri)\b|\brif(?:allo|alla|ammelo|ammela|arlo|arla) (?:giust\w|bene|corrett\w)|\bcorrect (?:it|them|the|this|that)\b", _I)
+# «non sistemarlo», «prima di correggerlo dimmelo», «l'ho già sistemato io», «il sistema di cassa», «come lo sistemo?»: la parola c'e', e non e' un ordine. «Non correggere altro» non c'entra
+_NON_E_UN_ORDINE = re.compile(rf"\b(?:il|un|del|nel|dal|al|col|sul|con|di|quel|questo|nostro|vostro|mio|stesso) sistema\b|\bnon (?:\w{{1,8}} ){{0,3}}?a far\w{{0,3}} (?:tornare|quadrare)\b"
+                              rf"|\b(?:non|senza|don'?t|do not|without) (?:(?:mi|me|te|lo|la|li|le|ci|si|devi|dovete|voglio|vorrei|che|tu|serve|importa|bisogna|stare|star|provare|a|ad|ancora|subito|pero|we|you|to|want|need) ){{0,5}}{_RIFA}\b(?! (?:\w{{1,8}} )?(?:altr\w|resto|nient\w|nulla|else|anything))"
+                              rf"|\b(?:prima di|prima che|before) (?:\w{{1,5}} ){{0,2}}{_RIFA}\b|\b(?:conviene|come|how) (?:(?:lo|la|li|si|posso|devo|potrei|potremmo|puo|faccio|fare|a|ad|per|do|can|i|to|we) ){{0,4}}{_RIFA}\b"
+                              rf"|\b(?:ho|hai|ha|abbiamo|avevo|avevi|aveva|gia|e|stat[oa]) (?:(?:gia|appena|anche|poi|stat[oa]) ){{0,2}}(?:sistemat|aggiustat|riparat|risolt|rimediat)\w\b", _I)
+_MA_NON = re.compile(r"\b(?:non|senza) (?:(?:mi|me|lo|la|li|ci|devi|voglio|vorrei|che|tu) ){0,4}(?:tocc|cambi|modific|sistem|corregg|aggiust|scriv)\w{0,6}(?: (?:niente|nulla|il foglio|il file|ancora|per ora|qualcosa|da solo))|\b(?:lo|la|le|li) (?:sistemo|correggo|cambio|aggiusto|faccio|metto a posto) (?:poi )?(?:io|da me|da sol[oa])\b|\b(?:ci penso|decido|faccio) (?:poi )?(?:io|da me|da sol[oa])\b"
+                     r"|\bsolo (?:dirmi|dimmi|sapere|capire)\b|\b(?:don'?t|do not) (?:touch|change|fix)\b|\bi'?ll (?:fix|do|correct)\b", _I)
+# Quello che non torna e' gia' a posto, non gli interessa, e' una frase da scrivere, o e' un altro numero
+_GIA_A_POSTO = re.compile(rf"\b(?:l'ho|l'abbiamo|l'ha|(?:ho|abbiamo|ha)(?= (?:gia |appena |poi )?\w{{6,12}} (?:il|la|i|le|tutt\w|quel\w{{0,2}}) ?(?:{_CONTO}|tutto))) (?:gia |appena |poi )?(?:sistemat|corrett|aggiustat|risolt|riparat|rimess|mess\w a posto)\w{{0,2}}\b|\blo so(?: gia| bene)? che\b|\bnon (?:mi |ci |ti )?(?:interessa|importa|preoccup\w+|serve (?:che|sistem))", _I)
+_LASCIA = re.compile(r"\blascia(?:lo|la|li|mi|melo)? (?:\w{1,8} )?(?:cosi|stare|perdere|com'e|sbagliat\w)\b", _I)
+_ANCORA = re.compile(r"\b(?:ancora|lo stesso|uguale|ma niente|ma non|(?:adesso|ora|pero) non|continua\w*|di nuovo|volte)\b", _I)
+_DA_SCRIVERE = re.compile(r"\b(?:aggiung|mett|scriv|segn|inser|annot|nota)\w{0,8} [^.?!\n:]{0,60}:[^.?!\n]*|\b(?:scriv|mand|prepar|fa)\w{0,8} (?:\w{1,12} ){0,3}?(?:mail|email|messaggi\w|letter\w|whatsapp)\b[^.?!\n]*|\b(?:l'altra volta|la volta scorsa|l'ultima volta|una volta)\b[^.?!\n]*", _I)
+_ALTRO_NUMERO = re.compile(r"\bcont[oi] corrent[ei]\b|\b(?:il )?(?:numer[oi]|risultat[oi]) (?:di|del|della|dell'|dello|delle|dei) ?(?:telefon|cellular|fattur|civic|ordin|pratic|partit|gar|protocoll|test|esam|cas|conto)\w*", _I)
+_ALTRA_COSA = re.compile(r"\b(?:nome|nomi|cognome|indirizz\w|telefon\w+|cellulare|titol\w|dat[ae]|iban|mail|email|civico|targa|codic\w|partita)\b", _I)
+_DI_CONTI = re.compile(rf"\b{_CONTO}\b|\b(?:quadr|torn)\w{{1,3}}\b", _I)
+_IN_ALTRE_PAROLE = re.compile(rf"\bnon mi trovo (?:\w{{1,8}} ){{0,2}}?(?:col|con (?:il|la|i|le)|nel|nei) {_CONTO}\b|\bnon (?:\w{{1,8}} ){{0,3}}?a far\w{{0,3}} (?:tornare|quadrare)\b|\b(?:qualcosa|cosa) (?:che )?non (?:mi )?(?:quadra|torna|va)\b[^.?!\n]{{0,40}}?\b(?:excel|foglio|tabella|{_CONTO})\b|\bmanca qualcosa [^.?!\n]{{0,20}}?\b{_CONTO}\b"
+                              rf"|\b(?:total\w|somma|conto|risultato) (?:\w{{1,12}} ){{0,3}}?divers\w (?:da|dal|dalla|rispetto|di)\b|\b(?:excel|foglio) (?:mi )?(?:somma|conta|calcola) male\b|\bho sbagliat\w (?:\w{{1,10}} ){{0,3}}?{_CONTO}\b|\bc'e (?:un |uno |qualche )?(?:errore|sbaglio) (?:\w{{1,10}} ){{0,3}}?(?:excel|foglio|{_CONTO})\b"
+                              rf"|\bperche (?:\w{{1,8}} ){{0,3}}?(?:viene|vengono|da|dice|segna|esce) (?:€ ?)?[\d.,]{{1,14}} (?:euro )?(?:e non|invece|anziche|mentre)\b|#(?:valore|rif|nome|n/d|num|value|ref|name)\b"
+                              rf"|\b{_CONTO}\b[^.?!\n]{{0,40}}?\b(?:(?:mi )?da|segna|mostra|esce|fa|viene|e) (?:un |sempre )?(?:errore|zero|0)\b(?![.,]\d)|\b(?:esce|da|compare|c'e) (?:un )?errore (?:\w{{1,8}} ){{0,2}}?{_CONTO}\b|\b{_CONTO}\b[^.?!\n]{{0,40}}?\bnon (?:mi )?(?:viene|vengono)(?= ?(?:$|[.,;:?!]))|\b{_CONTO}\b[^.?!\n]{{0,40}}?\bnon tien\w{{1,4}} conto\b", _I)
 
 
 def _piano(t) -> str:
-    return " ".join(liscio(str(t or "")[:8000]).replace("’", "'").split())
+    return re.sub(r"(?<=[aeiou])'(?=[\s.,;:?!]|$)", "", " ".join(liscio(str(t or "")[:8000]).replace("’", "'").split()))   # «e' sbagliato», scritto senza accenti
+
+
+def _non_torna(t: str) -> bool:
+    """«Il nome nella tabella è sbagliato» non e' un conto."""
+    if _IN_ALTRE_PAROLE.search(t):
+        return True
+    for m in _NON_TORNA.finditer(t):
+        a = max(t.rfind(x, 0, m.start()) for x in ".?!\n") + 1
+        if not _ALTRA_COSA.search(t, a, m.end()) or _DI_CONTI.search(t, a, m.end()):
+            return True
+    return False
 
 
 def chiede(chiesto) -> bool:
-    """Dice che un conto del foglio non torna, o vuole che si trovi l'errore."""
-    t = _piano(chiesto)
-    return bool(_NON_TORNA.search(t) or _E_GIUSTO.search(t) or _CERCA.search(t) and _DI_UN_FOGLIO.search(t))
+    """Dice che un conto del foglio non torna, o vuole che si trovi l'errore. «Non mi tornava, ma l'ho già sistemato», «lascialo così» no."""
+    t = _ALTRO_NUMERO.sub(" codice ", _DA_SCRIVERE.sub(" ", _piano(chiesto)))
+    if (m := _LASCIA.search(t)) and not re.search(r"\b(?:resto|altr\w)\b", t[max(0, m.start() - 40):m.start()]):
+        return False
+    if (m := _GIA_A_POSTO.search(t)) and not _ANCORA.search(t, m.end()) and not (m[0][0] not in "ln" and _non_torna(re.sub(r"^[^,.;:!?]{0,200}", "", t[m.end():]))):
+        return False
+    return bool(_non_torna(t) or _E_GIUSTO.search(t) or _CERCA.search(t) and _DI_UN_FOGLIO.search(t))
 
 
 def vuole_sistemato(chiesto) -> bool:
-    """«Sistemalo». «Dimmi solo che cosa non va», «non cambiare niente» no."""
+    """«Sistemalo». «Dimmi solo che cosa non va», «non cambiare niente», «non sistemarlo», «prima di correggerlo dimmelo» no."""
     t = _piano(chiesto)
-    return bool(_SISTEMA.search(t)) and not _MA_NON.search(t)
+    return bool(_SISTEMA.search(_NON_E_UN_ORDINE.sub(" ", t))) and not _MA_NON.search(t)
 
 
 def quale(chiesto, testi: dict) -> str:
@@ -60,24 +94,32 @@ def quale(chiesto, testi: dict) -> str:
 
 
 _IMPORTO = re.compile(r"(?<![\w.,/:-])(?:€ ?)?(\d{1,3}(?:[.' ]\d{3}){1,3}(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)(?![\w/:]|[.,]\d)")
-_DEVE_VENIRE = re.compile(r"\b(?:dovre\w{0,5}|dev(?:e|ono)|aspett\w{1,4}|vien[ei]|vengono|risulta\w{0,2}|giust\w|calcolatrice|a mano|fa(?:nno)?|fare|esce|escono|should|expect\w{0,3}|supposed)\b[^.?!]{0,50}$")
+_DEVE_VENIRE = re.compile(r"\b(?:dovre\w{0,5}|dev(?:e|ono) (?:\w{1,10} )?(?:venire|fare|essere|dare|uscire|risultare|tornare|segnare)|aspett\w{1,4}|giust\w|calcolatrice|a mano (?:mi |ci )?(?:viene|vengono|fa|esce|risulta|da|sono)|(?:secondo|a|per) (?:me|lei|lui|loro|noi)\b|(?:banca|ragionier\w|commercialista|contabile|estratto conto|scontrini)|should|expect\w{0,3}|supposed)\b[^.?!]{0,50}$")
+_VIENE = re.compile(r"\b(?:vien[ei]|vengono|risulta\w{0,2}|fa(?:nno)?|fare|esce|escono)\b[^.?!]{0,30}$")
+_E_STORTO = re.compile(r" ?(?:euro|€)?,? ?(?:e |ma |pero )?(?:(?:e|mi sembra|non e) )?(?:sbagliat\w|stran\w|possibil\w|impossibil\w|troppo|poc\w|tant\w)")
+_DI_UNA_RIGA = re.compile(r"\b(?:rig[ah]e?|voc[ei]|fattur[ae]|casell[ae]|cell[ae]|prezz[oi]|quot[ae]|pag(?:are|ato|a|o)|aggiunt\w|scritt\w|mess\w|inserit\w|tolt\w|di [A-Za-z]{3,}) [^.;:?!]{0,40}$")
 _E_QUELLO = re.compile(r" ?(?:euro|€)?,? ?(?:(?:e'?|era|sarebbe) (?:il |la |quell[oa] )?(?:\w{1,10} )?giust\w|con la calcolatrice|a mano\b|is (?:right|correct))")
 _AL_POSTO = re.compile(r"\b(?:invece (?:di|che)|anziche|al posto di|e non|instead of|not)(?: i| gli| euro)? ?€? ?$")
 _MI_DICE = re.compile(r"\b(?:total\w|somm[ae]|excel|foglio|mi|li|qui|c'e) (?:\w{1,10} )?(?:dice|da|segna|mostra|scritto|says|shows) (?:\w{1,8} )?€? ?$")
 
 
 def attesi(chiesto) -> list[float]:
-    """Quanto deve venire, se l'ha detto: «a lei vengono 10.514,40 euro», «dovrebbe fare 2.910,95», «mi dà 2.228 invece di 2.910,95»."""
-    t, fuori, al_posto = _piano(chiesto), [], []
+    """Quanto deve venire, se l'ha detto: «a lei vengono 10.514,40 euro», «dovrebbe fare 2.910,95», «mi dà 2.228 invece di 2.910,95», «mi viene 2.228 e non 2.910,95». «La riga del gas deve essere 45» no."""
+    t, sicuri, al_posto, forse = _piano(chiesto), [], [], []
     for m in list(_IMPORTO.finditer(t))[:30]:
         prima, poi = t[max(0, m.start() - 75):m.start()], t[m.end():m.end() + 40]
-        if (n := _numero(m[1])) is None or n < 1 or _MI_DICE.search(prima) or re.fullmatch(r"(?:19|20)\d\d", m[1]) and not re.match(r" ?(?:€|euro)", poi) and not re.search(r"(?:fare|essere|venire|fa|viene|vengono|dare) $", prima):
+        if (n := _numero(m[1])) is None or n < 1 or _MI_DICE.search(prima) or re.fullmatch(r"(?:19|20)\d\d", m[1]) and not re.match(r" ?(?:€|euro)", poi) and not re.search(r"(?:fare|essere|venire|fa|viene|vengono|dare|e non|invece (?:di|che)|anziche) $", prima):
             continue
+        suo = re.split(r"[,;:]\s", re.split(r"\b(?:ma|mentre|pero|invece)\b", prima)[-1])[-1]   # quello che si dice di questo numero, non di quello prima
         if _AL_POSTO.search(prima):
             al_posto.append(n)
-        elif _DEVE_VENIRE.search(prima) or _E_QUELLO.match(poi):
-            fuori.append(n)
-    return list(dict.fromkeys(fuori or al_posto))
+        elif _DI_UNA_RIGA.search(suo) and not re.search(r"\b(?:total\w|somm[ae])\b", suo):
+            continue
+        elif _DEVE_VENIRE.search(suo) or _E_QUELLO.match(poi):
+            sicuri.append(n)
+        elif _VIENE.search(suo) and not _E_STORTO.match(poi):
+            forse.append(n)
+    return list(dict.fromkeys(sicuri or al_posto or forse))
 
 
 # ---------------------------------------------------------------- numeri scritti come testo
@@ -86,8 +128,10 @@ def _numero(t, col_punto: bool = False) -> float | None:
     """«238.50», «1.250,00 €», « 48 », «'12», «12,50-»: quanto fa. None = non e' un numero solo, o non si sa quale («1,250»; «1.250» dove gli altri hanno il punto dei decimali)."""
     t = re.sub(r"[\s\u00a0\u202f]+", " ", str(t or "")[:60]).replace("−", "-").strip(" '’`")
     t = re.sub(r"(?i)^(?:€|eur\b|euro\b)\s?|\s?(?:€|eur|euro)$", "", t).strip()
-    meno = t[:1] == "-" or t[-1:] == "-" or t[:1] + t[-1:] == "()"
-    t = re.sub(r"(?i)^(?:€|eur\b|euro\b)\s?", "", t.strip("-() "))
+    if t[:1] + t[-1:] == "()":   # «(20,00)»: per chi tiene i conti e' un meno, per gli altri uno da non contare
+        return None
+    meno = t[:1] == "-" or t[-1:] == "-"
+    t = re.sub(r"(?i)^(?:€|eur\b|euro\b)\s?", "", t.strip("- "))
     if re.fullmatch(r"[1-9]\d{0,2}(?:[ .'’]\d{3}){1,3},\d{1,2}", t):
         t = re.sub(r"[ .'’]", "", t).replace(",", ".")
     elif re.fullmatch(r"[1-9]\d{0,2}(?:[ ,'’]\d{3}){1,3}\.\d{1,2}", t):
@@ -122,8 +166,10 @@ _TOTALE = re.compile(r"(?i)^\W{0,3}(?:tot\b|total\w{0,3}\b|somm[ae]\b|sum\b|gran
 _A_META = re.compile(r"\b(?:parzial\w|trimestr\w{1,2}|semestr\w{1,2}|quadrimestr\w{1,2}|bimestr\w{1,2}|settiman\w{1,2}|fino a\w{0,2}|esclus\w|senza|prim[io]|ultim[io]|solo|accont[oi]|a oggi|al \d{1,2}|imponibile|netto)\b")
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
 _TOTALE_E_BASTA = re.compile(r"tot(?:\.|ale)?(?: (?:generale|complessivo|finale|spese|euro|anno|annuo|in euro|(?:19|20)\d\d)){0,3}")
-_NON_E_UN_DATO = re.compile(r"^\W{0,3}(?:iva|i\.v\.a|imponibile|scont[oi]|accont[oi]|sald[oi]|budget|previst\w|differenz\w|media|rest[oa]|residu\w|da pagare|ritenuta|bollo|arrotond\w{1,8}|riport[oi]|anno precedente|di cui|nota|note|subtotal\w|total\w)\b")
+_NON_E_UN_DATO = re.compile(r"^\W{0,3}(?:iva|i\.v\.a|imponibile|scont[oi]|accont[oi]|sald[oi]|budget|previst\w|differenz\w|media|rest[oa]|residu\w|da pagare|ritenuta|bollo|arrotond\w{1,8}|riport[oi]|anno precedente|di cui|nota|note|subtotal\w|total\w|fond[oi]|(?:in )?cassa|giacenza|anticip[oi]|caparr[ae]|trattenut[ae]|\w{3,12} inizial[ei])\b")
 _RENDE = re.compile(r"\b(?:stornat\w|storn[oi]|rimbors\w{1,4}|res[oi]|scont\w{1,2}|accredit\w{1,2}|restitu\w{1,5}|nota di credito|accont\w{1,2}|detra\w{1,5}|refund|credit|abbuon\w|recuper\w)\b")
+_ESCE = re.compile(r"\b(?:pagat\w|pagament\w|uscit\w|spes[ae]|preliev\w|prelevat\w|addebit\w|trattenut\w|ritenut\w|versat\w|versament\w|bonific\w|giroconto)\b")   # in una cassa il meno e' suo
+_QUANTE = re.compile(r"\b(?:quantita|q\.? ?ta|qta|q|pezzi|pz|n|nr|num|numero|ore|giorni|notti|persone|copie|kg|km|colli|litri|mq|ml|presenze)\b")
 _DI_SOLDI = re.compile(r"\b(?:euro|import\w|spes[ae]|cost[oi]|totale|incass\w{1,2}|entrat[ae]|uscit[ae]|pagat\w|amount|dare|avere|ricav\w|fatturat\w)\b|€")
 
 
@@ -202,6 +248,15 @@ class _Aperto:
         return fuori
 
 
+_DI_TUTTO = re.compile(r"(?:tot|total\w{0,3}|somm[ae]|sum|grand|general\w|complessiv\w|final\w|(?:19|20)\d\d|ann[ou]\w?|mese|mensil\w|euro|eur|in|di|del|dei|delle|della|la|le|il|i|per|tutt\w|import\w|spes[ae]|cost[oi]|fattur[ae]|quot[ae]|moviment\w|acquist\w|ordin[ei]|or[ae]|pezzi|punti|quantita|iva|inclusa|compresa)")
+
+
+def _di_che_cosa(nome: str, t, f, col: int) -> bool:
+    """«Totale spese» e' di tutto; «Totale pagato», «Totale Q1», «Totale soci» solo se lo dicono anche il foglio o le colonne."""
+    intorno = _piano(f"{f.nome} {t.foglio.nome} {t.nomi.get(t.c1) or ''} {t.nomi.get(col) or ''}")
+    return all(_DI_TUTTO.fullmatch(p) or p in _MESI or len(p) > 3 and p[:-1] in intorno for p in re.findall(r"\w+", _piano(nome)))
+
+
 def _mese_di(A: _Aperto, t, r: int) -> int:
     for c in range(t.c1, t.c2 + 1):
         k = t.foglio.celle.get(r, {}).get(c)
@@ -262,6 +317,7 @@ def _guasti_della_somma(A: _Aperto, s: dict, tutte: list[dict], deve: list[float
         altre = any(o is not s and o["g"] is g and o["col"] == col and not (o["f"] is g and o["r"] in t.dati) and not (o["righe"] & set(dentro)) and o["righe"] & set(fuori) for o in tutte)
         if altre or _e_di_meno_apposta(A, t, nome, dentro, fuori) or not (_TOTALE.match(nome) or li and r in t.totali):
             fuori = []
+    di_tutto = _di_che_cosa(nome, t, f, col)
     in_mezzo = [x for x in fuori if dentro[0] < x < dentro[-1]]
     if not (fuori or doppi or titolo or se_stessa) or not s["rif"]:
         return []
@@ -290,7 +346,7 @@ def _guasti_della_somma(A: _Aperto, s: dict, tutte: list[dict], deve: list[float
     if se_stessa:
         perche.append(("se stessa", "comprende‹va› anche la sua stessa casella: gira in tondo, e Excel non la calcola"))
     for i, (che, frase) in enumerate(perche):
-        guasti.append({"che": che, "s": s, "posti": [_casa(r, c)], "righe": fuori if che == "fuori" else doppi, "frase": com_e + frase, "vecchia": vecchia, "nuova": nuova if not i else "", "sicuro": che != "fuori" or not in_mezzo})
+        guasti.append({"che": che, "s": s, "posti": [_casa(r, c)], "righe": fuori if che == "fuori" else doppi, "frase": com_e + frase, "vecchia": vecchia, "nuova": nuova if not i else "", "sicuro": che != "fuori" or not in_mezzo and di_tutto})
     return guasti
 
 
@@ -317,14 +373,16 @@ def _guasti_delle_righe(A: _Aperto, s: dict) -> list[dict]:
     chi = lambda x: f"riga {x}" + (f", {d}" if t and (d := next((" ".join(p.split())[:50] for q in sorted(range(t.c1, t.c2 + 1), key=lambda q: -len(A.testo(g, x, q))) if q != col and (p := A.testo(g, x, q)).strip()), "")) else "")  # noqa: E731
     scritti = {x: A.testo(g, x, col) for x in righe if A.testo(g, x, col).strip()}
     col_punto = any(re.search(r"\d\.\d{1,2}\D*$", v) for v in scritti.values())
-    testi = {x: n for x, v in scritti.items() if (n := _numero(v, col_punto)) is not None}
     numeri = {x: v for x in righe if (v := A.num(g, x, col)) is not None}
+    alto = max(map(abs, numeri.values()), default=0)
+    fuori_scala = lambda v, n: bool(re.fullmatch(r"\D*[1-9]\d{0,2}\.\d{3}\D*", v)) and 0 < alto * 20 < abs(n) and abs(n) / 1000 <= alto * 20   # «1.250» chili, e gli altri sono 0,9 e 1,1  # noqa: E731
+    testi = {x: n for x, v in scritti.items() if (n := _numero(v, col_punto)) and not fuori_scala(v, n)}   # uno zero scritto come testo non cambia la somma
     guasti, di = [], f" del foglio «{g.nome}»" if g is not s["f"] else ""
     if testi and len(testi) + len(numeri) > 1:
         detti = [f"{_casa(x, col)}{di} ({chi(x)}){' c’è scritto' if len(testi) == 1 else ''} «{scritti[x].strip()}»" for x in testi]
         guasti.append({"che": "testo", "s": s, "posti": [_casa(x, col) for x in testi], "righe": list(testi), "valori": testi, "scritti": [scritti[x].strip() for x in testi], "parole": [chi(x).partition(", ")[2] for x in testi],
                        "frase": f"In {detti[0]} come testo e non come numero: la somma lo salta‹va›" if len(testi) == 1 else f"In {len(testi)} caselle l'importo ‹è› scritto come testo e non come numero, e la somma le salta‹va›: {'; '.join(detti[:6])}{f'; e altre {len(detti) - 6}' if len(detti) > 6 else ''}", "sicuro": True})
-    strambi = {x: v for x, v in scritti.items() if x not in testi and re.search(r"\d", v) and len(v) < 40 and len(numeri) > 1}
+    strambi = {x: v for x, v in scritti.items() if x not in testi and re.search(r"[1-9]", v) and len(v) < 40 and len(numeri) > 1}
     for x, v in list(strambi.items())[:5]:
         if m := re.fullmatch(r"([1-9]\d{0,2})[.,](\d{3})", v.strip(" \u00a0€'")):   # «1,250»: milleduecentocinquanta, o uno e venticinque?
             due = [float(m[1] + m[2]), float(f"{m[1]}.{m[2]}")]
@@ -353,7 +411,7 @@ def _guasti_delle_righe(A: _Aperto, s: dict) -> list[dict]:
         quali = "; ".join(f"{a} e {b} ({t.in_parole(b)[:110]})" for a, b in doppie[:4])
         guasti.append({"che": "doppie", "s": s, "posti": [], "righe": [b for _a, b in doppie], "frase": f"Queste righe{di} sono identiche: {quali}. Può essere la stessa cosa segnata due volte: contata una volta sola sono {_euro(sum(numeri[b] for _a, b in doppie))} in meno", "sicuro": False, "vale": sum(numeri[b] for _a, b in doppie)})
     meno = [x for x, v in numeri.items() if v < 0 and g.celle[x][col][3] is None]
-    if len(numeri) > 4 and 0 < len(meno) <= max(1, len(numeri) // 10) and not any(_RENDE.search(_piano(t.in_parole(x))) for x in meno):
+    if len(numeri) > 4 and 0 < len(meno) <= max(1, len(numeri) // 10) and not any(_RENDE.search(n := _piano(t.in_parole(x))) or _ESCE.search(n) for x in meno):
         for x in meno:
             guasti.append({"che": "segno", "s": s, "posti": [_casa(x, col)], "righe": [x], "valori": {x: -numeri[x]}, "frase": f"In {_casa(x, col)}{di} ({chi(x)}) c'è {_euro(numeri[x])}, col segno meno, e tutti gli altri sono positivi: viene tolto invece che sommato", "sicuro": False, "vale": 2 * numeri[x]})
     specie = {x: foglio._specie(g, g.celle[x][col]) for x in numeri}
@@ -395,11 +453,20 @@ def _a_mano(A: _Aperto, somme: list[dict], deve: list[float], non_si_aggiorna: b
                         continue
                     righe = [x for x in t.dati if x < r]
                     nn = {x: n for x in righe if (n := A.num(f, x, c) if A.num(f, x, c) is not None else _numero(A.testo(f, x, c))) is not None}
+                    if any(s["f"] is f and s["c"] == c and len(s["righe"] & set(nn)) * 2 > len(nn) for s in somme) or any(_NON_E_UN_DATO.match(n := _piano(A.nome_riga(f, x, c))) or _RENDE.search(n) and nn[x] > 0 for x in nn):
+                        continue   # la somma c'e' gia', e questo e' un altro numero; l'IVA e lo sconto stanno fra le righe: 300, 66, e il totale e' 366
                     if len(nn) < 2 or any(x in t.totali for x in range(righe[0], r)) or len(nn) < 0.5 * len(righe) or foglio._specie(f, k) == "data":
                         continue
                     veri, fila, pari = sum(nn.values()), 0.0, lambda a, b: abs(a - b) < 0.006
                     parti = {round(fila := fila + n, 2) for n in nn.values()} | {round(veri - n, 2) for n in nn.values()}
                     nome, giusto = _piano(t.nomi.get(c) or ""), pari(v, veri)
+                    quante = [q for q in range(t.c1, t.c2 + 1) if q != c and _QUANTE.search(_piano(t.nomi.get(q) or "")) and sum(A.num(f, x, q) is not None for x in nn) * 2 > len(nn) and [A.num(f, x, q) for x in nn] != list(range(1, len(nn) + 1))]   # «N.» 1, 2, 3 conta le righe
+                    torna_gia = any(pari(v, sum(n * (A.num(f, x, q) or 0) for x, n in nn.items())) for q in range(t.c1, t.c2 + 1) if q != c)   # quantita' per costo
+                    segni = {0.0}
+                    for n in list(nn.values()) if len(nn) <= 12 else ():   # 1.500 di stipendio, 600 e 100 di uscite: 800
+                        segni = {round(x + y, 2) for x in segni for y in (n, -n)}
+                    if not giusto and not any(pari(veri, x) for x in deve) and (torna_gia or round(v, 2) in segni or quante and not (round(v, 2) in parti and re.search(r"import|total|spes", nome))):
+                        continue
                     sicuro = non_si_aggiorna if giusto else any(pari(veri, x) for x in deve) or bool(_DI_SOLDI.search(nome)) and (round(v, 2) in parti or not deve and bool(_TOTALE_E_BASTA.fullmatch(_piano(A.testo(f, r, m)).strip(" :"))))
                     if not sicuro or re.search(r"\b(?:unitari\w|medi[ao]|percentual\w|aliquota)\b|%", nome) or any(pari(v, veri * x) for x in (1.22, 1.1, 1.04, 1.05)):
                         continue
@@ -515,7 +582,7 @@ def diagnosi(dati: bytes, nome: str, chiesto="") -> dict | None:
             s = {**s, "r": giu[-1]}
     foglio_s, casella, chiamate = s["f"].nome, _casa(s["r"], s["c"]), []
     prima, adesso = s["f"].valore(s["r"], s["c"]), dati
-    deve = [x for x in deve if type(prima) not in (int, float) or abs(x - prima) > 0.006]   # «mi viene 2.228, ma dovrebbe essere 2.910,95»
+    deve = [x for x in deve if type(prima) not in (int, float) or abs(x - prima) > (0.006 if x % 1 else 1)]   # «mi viene 2.228, ma dovrebbe essere 2.910,95»
 
     def fai(q: dict) -> bool:
         nonlocal adesso
@@ -568,7 +635,7 @@ def diagnosi(dati: bytes, nome: str, chiesto="") -> dict | None:
         q.pop("nuova", None) if not q.get("fatto") else None
     tutti = [q for q in guasti if q["sicuro"]] + [q for q in guasti if not q["sicuro"]]
     return {"guasti": [{k: v for k, v in q.items() if k not in ("s", "nuova", "scrivi", "valori", "visibili", "due")} | {"foglio": q["s"]["f"].nome, "nuova": _in_italiano(q["nuova"]) if q.get("nuova") else ""} for q in tutti], "foglio": foglio_s, "casella": casella,
-            "nome": A.nome_riga(s["f"], s["r"], s["c"]), "prima": prima, "dopo": dopo, "chiamate": chiamate, "deve": deve, "torna": torna(dopo), "gia": torna(prima)}
+            "nome": A.nome_riga(s["f"], s["r"], s["c"]), "prima": prima, "dopo": dopo, "chiamate": chiamate, "deve": deve, "torna": next((x for x in deve if type(dopo) in (int, float) and abs(dopo - x) < (0.006 if x % 1 else 1)), None), "gia": torna(prima)}   # «dovrebbe fare 1910», e sono 1.910,95
 
 
 # ---------------------------------------------------------------- quello che legge l'AI, e quello che legge l'utente
@@ -710,7 +777,7 @@ async def dopo(stato: dict, a: dict, chiesto: str, prendi) -> str:
     quanto = f"\nRiletto adesso il file: {T['d']['casella']} dice {_euro(T['adesso'])}" if T["adesso"] is not None else "\nRiletto adesso il file"
     if restano:
         return f"{quanto}, e non basta ancora. Da fare: " + " ; poi ".join(_in_json(T["doc"], x) for x in restano)
-    return f"{quanto}" + (": e' quello che deve venire." if T["adesso"] is not None and any(abs(T["adesso"] - x) < 0.006 for x in T["d"]["deve"]) else ".") + " Le correzioni sono finite: adesso di' all'utente che cosa non andava, punto per punto, e quanto viene."
+    return f"{quanto}" + (": e' quello che deve venire." if T["adesso"] is not None and any(abs(T["adesso"] - x) < (0.006 if x % 1 else 1) for x in T["d"]["deve"]) else ".") + " Le correzioni sono finite: adesso di' all'utente che cosa non andava, punto per punto, e quanto viene."
 
 
 def manca(stato: dict, risposta) -> str:
@@ -771,6 +838,6 @@ def raccontato(risposta: str) -> str:
             da, a = frase_intera(t, m.start(), m.end())
             inizio = max(da, *(t.rfind(x, da, m.start()) + 1 for x in ":;"))
             # «la formula che non arrivava in fondo»: quel «non» parla del guasto, e si guarda solo quello che viene prima
-            if not _NON_E_LUI.search(t[inizio:m.end()]) and not re.match(r"(?i)[^.!?\n]{0,30}?\b(?:che (?:ti )?avevo|di prima|preceden\w+|mio|miei|nella chat)\b", t[m.end():]):
+            if not _NON_E_LUI.search(t[inizio:m.end()]) and not re.match(r"(?i)[^.!?\n]{0,30}?\b(?:che (?:ti )?avevo|di prima|preceden\w+|mio|miei|nella chat|in chat|nella risposta|qui(?! (?:dentro|nel))|di seguito|(?:che )?mi hai (?:incollat|scritt|mandat)\w)\b|[^.!?\n]{0,60}:\s{0,3}\n\s{0,3}\|", t[m.end():]):   # «ho messo i numeri in tabella qui sotto»: quella l'ha fatta davvero
                 return " ".join(t[da:a].split())[:150]
     return ""

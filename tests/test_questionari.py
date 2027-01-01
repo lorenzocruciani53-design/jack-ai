@@ -83,6 +83,48 @@ ver(no.startswith("NON CREATO ANCORA") and "lunghi 1" in no, "nel documento: fer
 ver(x.passa({"questionari": x.conta(tutti(), CHIEDE)}, {"formato": "word", "testo": BENE})[2] == "", "nel documento, giusti: passa")
 
 
+# ---- 3b. trovati dalla rilettura (1/1/2027, sera)
+def fogli(domande, risposte, nome="foglio {i}.docx", sopra="Il circolo chiede") -> dict[str, str]:
+    return {"D/" + nome.format(i=i): "\n".join([sopra, *(y for (d, voci), si in zip(domande, r) for y in (d, "   ".join(f"[{'X' if k in si else ' '}] {v}" for k, v in enumerate(voci))))]) for i, r in enumerate(risposte, 1)}
+
+
+SINO, LIK = ("Ti piace?", ["sì", "no"]), ("Il corso è stato", ["per niente utile", "poco utile", "utile", "molto utile"])
+numeri = lambda c: c and [d["n"] for d in c["domande"]]  # noqa: E731
+SEI = [[[0]], [[0]], [[0]], [[1]], [[0]], [[1]]]
+c = x.conta(fogli([SINO], SEI, nome="questionario ({i}).docx"), "contali")
+ver(numeri(c) == [[4, 2]] and not c["doppi"], "«questionario (1)», «(2)»… con le stesse risposte sono persone diverse", c and (numeri(c), c["doppi"]))
+t = fogli([SINO, LIK], [[[0], [1]], [[0], [0]], [[1], [1]], [[0], [1]]], nome="rossi{i}.docx")
+c = x.conta({**t, "D/rossi2 (1).docx": t["D/rossi2.docx"], "D/Copia di rossi3.docx": t["D/rossi3.docx"]}, "contali")
+ver(numeri(c) == [[3, 1], [1, 3, 0, 0]] and len(c["doppi"]) == 2, "le copie vere restano fuori", c and (numeri(c), c["doppi"]))
+c = x.conta({f"{i}.docx": f"Ti piace? sì {'☒' if i < 4 else '☐'} no {'☐' if i < 4 else '☒'} (una sola risposta)" for i in range(1, 6)}, "contali")
+ver(numeri(c) == [[3, 2]] and c["domande"][0]["voci"] == ["sì", "no"], "«sì ☒ no ☐ (una sola risposta)»: il segno è del sì", c and c["domande"])
+c = x.conta({f"{i}.docx": "Che cosa ti piace?\n" + "   ".join(f"[{'X' if i % 4 == k else ' '}] {v}" for k, v in enumerate(["libri", "film"])) + "\n" + "   ".join(f"[{'X' if i % 4 == k else ' '}] {v}" for k, v in enumerate(["musica", "giochi"], 2)) for i in range(6)}, "contali")
+ver(numeri(c) == [[2, 2, 1, 1]] and not c["domande"][0]["niente"], "le risposte su due righe: una domanda sola", c and c["domande"])
+c = x.conta({f"{i}.docx": "\n".join(y for d, s in (("1. La mensa va bene?", i < 3), ("2. I bagni vanno bene?", i < 1)) for y in (d, "(una sola risposta)", f"[{'X' if s else ' '}] sì [{' ' if s else 'X'}] no")) for i in range(5)}, "contali")
+ver(numeri(c) == [[3, 2], [1, 4]] and "mensa" in c["domande"][0]["domanda"], "l'istruzione fra la domanda e le caselle non è la domanda", c and c["domande"])
+t = fogli([("Come ci hai conosciuto?", ["amici", "internet", "altro: ______"])], [[[0]], [[1]], [[2]], [[2]], [[0]]])
+t["D/foglio 3.docx"] = t["D/foglio 3.docx"].replace("______", "volantino")
+c = x.conta(t, "contali")
+ver(numeri(c) == [[2, 1, 2]] and "volantino" in x.nota({}, "contali", t), "«altro: volantino» è la stessa risposta di «altro: ____»", c and (numeri(c), c["a_mano"]))
+t = fogli([SINO, LIK, ("Torneresti?", ["sì", "no"])], [[[0], [1], [0]], [[0], [2], [1]], [[1], [2], [0]], [[1], [3], [0]], [[0], [3], [0]], [[0], [3], [0]]])
+t["D/foglio 2.docx"] = t["D/foglio 2.docx"].replace("[X] sì", "X sì")
+t["D/foglio 5.docx"] = t["D/foglio 5.docx"].replace("[X]", "X").replace("[ ]", "")
+n = x.nota({}, "contali", t)
+ver("non si legge" in n and "«foglio 2.docx»" in n and "Non ha risposto" not in n and "FUORI dal conto" in n and "«foglio 5.docx»" in n, "la X al posto della casella: non dice «non ha risposto», dice di guardarlo", n)
+ver("«1»: 1, «2»: 2" in x.nota({}, "contali", fogli([("Che voto dai?", ["1", "2", "3"])], [[[0]], [[1]], [[1]]])), "i voti: si capisce qual è il voto e quale il conto", x.nota({}, "contali", fogli([("Che voto dai?", ["1", "2", "3"])], [[[0]], [[1]], [[1]]])))
+c = x.conta({f"{i}.docx": f"Corso\nDomanda | Poco | Abbastanza | Molto\nIl docente è chiaro | {' | '.join('☒' if k == i % 3 else '☐' for k in range(3))}\nLe aule vanno bene | {' | '.join('☒' if k == 1 else '☐' for k in range(3))}" for i in range(4)}, "contali")
+ver(numeri(c) == [[2, 1, 1], [0, 4, 0]] and c["domande"][0]["voci"] == ["Poco", "Abbastanza", "Molto"], "la tabella con le risposte in cima", c and c["domande"])
+DUE = [[[0], [1]], [[0, 1], [2]], [[1], [2]], [[1], [3]], [[0], [2]]]
+for chiede, sul_foglio, una in (("conta le risposte, se hanno messo due crocette contale tutte e due, i fogli vuoti invece non contarli", "Metti una sola crocetta", False), ("conta le risposte e scarta chi ha messo due crocette", "Ciao", True), ("conta le risposte ma non contare chi ha messo due crocette", "Ciao", True),
+                                ("contami le risposte, non scartare chi ha messo due crocette", "Metti una sola crocetta", False), ("mi conti le risposte e mi dici quale ha avuto più risposte?", "Metti una sola crocetta", True), ("mi conti le risposte?", "Ciao", False), ("conta le risposte, chi ha messo più di una crocetta non vale", "Ciao", True)):
+    c = x.conta(fogli([SINO, LIK], DUE, sopra=sul_foglio), chiede)
+    ver(c["una"] == una and numeri(c)[0] == ([2, 2] if una else [3, 3]), f"due crocette: {chiede[:80]!r} ({sul_foglio})", (c["una"], numeri(c)[0]))
+C = {"questionari": x.conta(fogli([SINO, LIK], DUE), "contali")}
+ver(x.manca(dict(C), "Ti piace?\nPrime: sì 1, no 2. Seconde: sì 2, no 1. In tutto sì 3, no 3.") == "" and x.manca(dict(C), "Ti piace?\n| Classe | sì | no |\n|---|---|---|\n| Prime | 1 | 2 |\n| Seconde | 2 | 1 |") == "", "i conti divisi per classe non sono sbagliati")
+ver(x.manca(dict(C), "Il corso è stato:\n- molto utile: 1\n- utile: 3\n- poco utile: 1\n- per niente utile: 0") == "" and "utile 3" in x.manca(dict(C), "Il corso è stato:\n- molto utile: 3\n- utile: 1\n- poco utile: 1\n- per niente utile: 0"), "«utile» e «molto utile» non si confondono")
+ver(x.manca({"questionari": x.conta(fogli([("Che voto dai?", ["1", "2", "3"])], [[[0]], [[1]], [[1]]]), "")}, "Voto 1: 1 persona; voto 2: 2 persone; voto 3: nessuno.") == "", "i voti nella risposta")
+
+
 # ---- 4. il giro intero
 def prepara() -> None:
     pulita()
@@ -102,7 +144,7 @@ ver("LE RISPOSTE DEI QUESTIONARI" in visto and "sempre 2, qualche volta 4, quasi
 ver("sempre: 2" in r["reply"] and "qualche volta: 4" in r["reply"] and len(volte) == 3, "l'AI ne scrive altri: rifatta coi numeri giusti", (len(volte), r["reply"][:300]))
 
 # ---- 5. i testi enormi
-for pezzo in ("[ ] ", "[x] a ", "☐", "a", " ", "sì ☐ ", "1. ", "Classe: ", "due crocette ", "sempre 3 "):
+for pezzo in ("[ ] ", "[x] a ", "☐", "a", " ", "sì ☐ ", "1. ", "Classe: ", "due crocette ", "sempre 3 ", "altro: ", "non contare le ", "a | ☐ | ", "(x) (", "sempre "):
     t = pezzo * (60_000 // len(pezzo))
     c = x.conta(tutti(), CHIEDE)
     prima = time.thread_time()
