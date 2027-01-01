@@ -522,6 +522,9 @@ def _f(v: Fraction) -> str:
 
 def _equazioni(testo: str) -> list[str]:
     t = testo.lower().replace("−", "-").replace("–", "-")
+    t = re.sub(r"\b([xy]) ?(?:al quadrato|alla seconda|quadro|quadrato)\b", r"\1^2", t)   # senza, «x al quadrato - 5x + 6 = 0» diventava 5x + 6 = 0
+    if re.search(r"\b(?:al cubo|alla terza|alla quarta|sotto radice|radice)\b", t):
+        return []
     trovate = []
     for m in _EQUAZIONE.finditer(t):
         pezzo = re.sub(r"(?:[+*/.,(\- ]+)$", "", m[1])
@@ -766,6 +769,10 @@ def _un_po_alla_volta(t: str) -> list[str]:
         al_di = (_num(al_giorno[1]) if al_giorno[1] else 1) * soldi[0]
         if al_giorno[1] and re.search(r"\beuro al giorno\b|€ al giorno", t):
             al_di = soldi[0]
+        if confezione := re.search(r"\b(?:pacchett\w+|confezion\w+|scatol\w+|pacc\w+|stecc\w+|barattol\w+|flacon\w+) (?:da|di|con) (\d{1,4})\b(?! ?(?:€|euro|[.,]\d))", t):   # 10 sigarette, 6 euro il pacchetto da 20
+            if not al_giorno[1] or not int(confezione[1]):
+                return []
+            al_di /= int(confezione[1])
         return [f"{_euro(al_di)} al giorno sono circa {_euro(al_di * 30)} al mese e {_euro(al_di * 365)} all'anno"]
     al_mese = [_num(m[1] or m[2]) for m in re.finditer(rf"(?:€ ?{_N}|{_N} ?(?:€|euro)?) (?:al|ogni) mese\b", t)]
     if len(al_mese) != 1 or not al_mese[0]:

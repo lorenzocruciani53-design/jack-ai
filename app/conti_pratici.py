@@ -384,6 +384,82 @@ def _minuti_in_ore(t: str) -> list[str]:
     return [f"{m[1]} minuti sono {_durata(int(m[1]) * 60)}"]
 
 
+_SOLDI = rf"(?:€ ?)?{_N} ?(?:€|euro)?"
+
+
+def _in_tasca(t: str) -> list[str]:
+    """Quanto resta, quanto si risparmia, quanto mettere via, un abbonamento in un anno."""
+    if _numeri(t) == 2 and (m := re.search(rf"\b(?:guadagn\w+|prend\w+|stipendio|entrate)\b[^.?!\d]{{0,25}}{_SOLDI}[^.?!\d]{{0,25}}\b(?:spend\w+|uscite|spese)\b[^.?!\d]{{0,15}}{_SOLDI}", t)) and re.search(r"\b(?:risparmi\w+|rest\w+|avanz\w+|metto via)\b", t) and not re.search(r"\bal giorno\b|\bsettiman\w+|\brisparmi\w+ [^?]{0,20}\b(?:\d+|due|tre) ann", t):
+        a, b = _num(m[1]), _num(m[2])
+        return [f"{_euro(a)} meno {_euro(b)} = {_euro(a - b)} al mese, cioè {_euro((a - b) * 12)} in un anno se sono cifre mensili (con 12 mensilità)"] if a > b else []
+    if _numeri(t) == 2 and (m := re.search(rf"\bmettere (?:via|da parte)\b[^.?!\d]{{0,40}}{_SOLDI}[^.?!\d]{{0,15}}\b(?:tra|fra|in|entro) (\d{{1,3}}) (mesi|anni)\b", t)) and re.search(r"\bal mese\b|\bogni mese\b", t) and int(m[2]):
+        mesi = int(m[2]) * (12 if m[3] == "anni" else 1)
+        return [f"{_euro(_num(m[1]))} diviso {mesi} mesi = {_euro(_num(m[1]) / mesi)} al mese"]
+    if m := re.search(rf"\b(?:ho|avevo|parto da) {_SOLDI}[,.]? (?:e )?(?:ne )?(?:spendo|ho speso|pago|ho pagato|compro|tolgo)((?:[^.?!\d]{{0,25}}\d+(?:,\d+)?){{1,8}})[^.?!\d]{{0,15}}[,.?]? ?(?:e )?quant[oi] (?:mi |ne )?(?:mi )?(?:rest\w+|riman\w+|avanz\w+)", t):
+        usciti = [_num(x) for x in re.findall(_N, m[2])]
+        if _numeri(t) != len(usciti) + 1 or "%" in t or sum(usciti) > _num(m[1]):
+            return []
+        return [f"{_euro(_num(m[1]))} meno {' meno '.join(_euro(x) for x in usciti)} = {_euro(_num(m[1]) - sum(usciti))}"]
+    if (m := re.search(rf"\bho speso ((?:{_SOLDI}(?:, | e |; )[^\d,;.?!]{{0,15}}){{1,12}}{_SOLDI})[^\d?]{{0,12}}\bquanto\b[^?\d]{{0,20}}\b(?:in tutto|totale|speso)\b", t)):
+        v = [_num(x) for x in re.findall(_N, m[1])]
+        return [f"{' + '.join(scritto(x) for x in v)} = {_euro(sum(v))}"] if _numeri(t) == len(v) > 1 else []
+    if _numeri(t) == 1 and (m := re.search(rf"{_SOLDI} (al|ogni) (mese|giorno)\b", t)) and re.search(r"\b(?:in un|all'|ogni|al) ?anno\b", t) and _QUANTO.search(t) and not re.search(r"\bann[oi] scors|\blord\w+|\bnett\w+|\bstipendio\b", t):
+        k = 12 if m[3] == "mese" else 365
+        return [f"{_euro(_num(m[1]))} × {k} = {_euro(_num(m[1]) * k)} in un anno"]
+    return []
+
+
+def _tanti_a_tanto(t: str) -> list[str]:
+    """«45 litri a 1,78», «5 kg di mele a 2,30 al kg»."""
+    m = re.search(rf"{_N} ?(litri|kg|chili|metri|pezzi|bottiglie|ore) (?:di [a-z]+ )?a {_N}(?: ?(?:€|euro))?(?: (?:al|l'|il|a|all'|per) ?(?:uno?a?|kg|chilo|litro|metro|pezzo|bottiglia|ora))?(?= ?(?:[?.,]|$| quant\w+))", t)
+    if not m or _numeri(t) != 2 or m[2] in ("ore", "pezzi", "bottiglie") and not re.search(r"\b(?:l'un[oa]|all'ora|l'ora|al pezzo|a bottiglia)\b", t) or re.search(r"\b(?:temperatura|grad\w+|pressione|distan\w+)\b", t):
+        return []
+    return [f"{scritto(_num(m[1]))} {m[2]} a {_euro(_num(m[3]))} = {_euro(_num(m[1]) * _num(m[3]))}"]
+
+
+def _iva(t: str) -> list[str]:
+    q, prezzo = _un_solo(r"\biva (?:al |del |inclusa al |compresa al )?(4|5|10|22)\b ?%?|\b(4|5|10|22)% (?:di )?iva\b", t), None
+    if not q or _numeri(t) != 2:
+        return []
+    prezzo, a = _num(re.search(_N, t[:q.start()] + " " + t[q.end():])[1]), int(q[1] or q[2])
+    if re.search(r"\bsenza\b|\bscorpor\w+|\bcompresa\b|\binclusa\b|\bcon (?:l')?iva\b|\bivat\w+", t) and re.search(r"\bsenza\b|\bscorpor\w+|\bimponibile\b|\bnetto\b", t):
+        return [f"{_euro(prezzo)} con l'IVA al {a}%: senza sono {_euro(prezzo / (1 + a / 100))} (diviso {scritto(1 + a / 100)}, non meno il {a}%) e l'IVA è {_euro(prezzo - prezzo / (1 + a / 100))}"]
+    if re.search(r"\bcompresa\b|\binclusa\b|\bivat\w+|\bsenza\b|\blegge\b|\btotale\b|\bcon (?:l')?iva\b", t) or not re.search(r"\biva [^?]{0,15}\bsu |(?:\bpiu |\+ ?)(?:l')?iva\b|\baggiung\w+", t):
+        return []
+    return [f"IVA al {a}% su {_euro(prezzo)}: {_euro(prezzo * a / 100)}, in tutto {_euro(prezzo * (1 + a / 100))}"]
+
+
+def _che_percentuale(t: str) -> list[str]:
+    m = re.search(rf"{_N} (?:e |rispetto a [^\d]{{0,5}})?(?:che|quale|quanta) percentuale (?:di|su|rispetto a) {_N}|\bche percentuale (?:e|sono|fa|fanno) {_N} (?:su|di|rispetto a) {_N}", t)
+    if not m or _numeri(t) != 2:
+        return []
+    a, b = _num(m[1] or m[3]), _num(m[2] or m[4])
+    return [f"{scritto(a)} su {scritto(b)} è il {scritto(a / b * 100)}%"] if b else []
+
+
+def _figure(t: str) -> list[str]:
+    """Perimetri, aree e volumi coi numeri nella domanda."""
+    n = [_num(x) for x in re.findall(_N, t)]
+    if not n or len(n) != _numeri(t) or len(n) > 3 or not all(n) or re.search(r"\b(?:costa\w*|euro|pittur\w+|piastrell\w+|diagonale)\b", t):
+        return []
+    f = lambda v: scritto(v)
+    if "rettangolo" in t and "triangolo" not in t and len(n) == 2 and re.search(r"\b(?:lati|base|per|x|e)\b", t):
+        if "perimetro" in t and "area" not in t:
+            return [f"perimetro: 2 × ({f(n[0])} + {f(n[1])}) = {f(2 * sum(n))}"]
+        if re.search(r"\barea\b", t) and "perimetro" not in t and re.search(r"\barea (?:di|del) ", t):
+            return [f"area: {f(n[0])} × {f(n[1])} = {f(n[0] * n[1])}"]
+    if "triangolo" in t and len(n) == 2 and re.search(r"\barea\b", t) and "base" in t and "altezza" in t:
+        return [f"area: {f(n[0])} × {f(n[1])} : 2 = {f(n[0] * n[1] / 2)}"]
+    if re.search(r"\bcubo\b", t) and len(n) == 1 and re.search(r"\b(?:lato|spigolo)\b", t):
+        return [f"cubo di lato {f(n[0])}: volume {f(n[0] ** 3)}, superficie totale {f(6 * n[0] ** 2)}"]
+    if "quadrato" in t and len(n) == 1 and "lato" in t:
+        if re.search(r"\b(?:di|con|e|ha) (?:un'|l'|un |una |ha )?area (?:di |e )?", t) and re.search(r"\bquant\w+[^?]{0,30}\blato\b|\btrova\w* il lato\b", t):
+            return [f"lato: radice di {f(n[0])} = {f(n[0] ** .5)}"]
+        if re.search(rf"\blato (?:di |lungo |e |= ?)?{_N}", t):
+            return [f"quadrato di lato {f(n[0])}: perimetro {f(4 * n[0])}, area {f(n[0] ** 2)}"]
+    return []
+
+
 def _tasso_zero(t: str) -> list[str]:
     m = re.search(rf"{_N} ?(?:€|euro)[^.?!\d]{{0,25}}\b(?:in|per) (\d{{1,3}}) (?:mesi|rate)\b", t)
     if not m or not re.search(r"\btasso (?:zero|0)\b|\bsenza interessi\b|\binteressi (?:zero|0)\b", t) or _numeri(re.sub(r"\b(?:tasso|interessi) 0\b", "", t)) != 2 or not int(m[2]):
@@ -394,7 +470,8 @@ def _tasso_zero(t: str) -> list[str]:
 def fatti(t: str) -> list[str]:
     for regola in (_parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
-                   _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore):
+                   _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
+                   _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):
         if note := regola(t):
             return note
     return []
