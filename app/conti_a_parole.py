@@ -153,8 +153,69 @@ def _straordinario(t: str) -> list[str]:
     return [f"{_euro(_num(e[1]))} più il {p[1]}% = {_euro(ora)} l'ora; × {o[1]} ore = {_euro(ora * int(o[1]))} lordi"]
 
 
+_IN_GIORNI = {"giorno": 1, "giorni": 1, "settimana": 7, "settimane": 7, "mese": 365 / 12, "mesi": 365 / 12, "anno": 365, "anni": 365}
+
+
+def _per_quanto_tempo(t: str) -> list[str]:
+    """«20 euro al giorno per 3 settimane», «metto da parte 50 euro al mese per 2 anni»"""
+    m = re.search(rf"\b{_N}{_E}? (?:al|a|alla|all'|ogni) ?(giorno|settimana|mese|anno) per (\d{{1,3}}|un|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci) (giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b", t)
+    if not m or not re.search(r"€|euro", t) or _numeri(t) != 1 + m[3].isdigit() or re.search(r"%|per cento|percento|interess\w*|rendiment\w*|inflazione|tass[eoi]|ore|debito|presto|prestito|mutuo|finanziamento", t):
+        return []
+    quante = int(m[3]) if m[3].isdigit() else {"un": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10}[m[3]]
+    ogni, durata = m[2], m[4]
+    if _IN_GIORNI[durata] < _IN_GIORNI[ogni]:
+        return []
+    volte = quante * {("mese", "anno"): 12, ("mese", "anni"): 12, ("giorno", "mese"): 30, ("giorno", "mesi"): 30, ("settimana", "anno"): 52, ("settimana", "anni"): 52, ("settimana", "mese"): 52 / 12, ("settimana", "mesi"): 52 / 12}.get((ogni, durata), _IN_GIORNI[durata] / _IN_GIORNI[ogni])
+    circa = "" if abs(volte - round(volte)) < 1e-9 and (ogni, durata[:3]) not in (("giorno", "mes"), ("giorno", "ann"), ("settimana", "ann"), ("settimana", "mes")) else "circa "
+    return [f"{_euro(_num(m[1]))} × {scritto(volte, 1)} {dict(giorno='giorni', settimana='settimane', mese='mesi', anno='anni')[ogni]} = {circa}{_euro(_num(m[1]) * volte)}"]
+
+
+def _al_mese_con_interessi(t: str) -> list[str]:
+    """«100 euro al mese per 10 anni al 3%»: quanto si mette e quanto diventa"""
+    m = re.search(rf"\b{_N}{_E} (?:al|ogni) mese per (\d{{1,2}}) anni\b", t)
+    p = _un_solo(rf"\b(?:al|del|con (?:un|il)(?: rendimento| interesse)?(?: del| al)?) {_N} ?(?:%|per cento|percento)", t)
+    if not m or not p or _numeri(t) != 3 or not int(m[2]) or not 0 < _num(p[1]) <= 15 or re.search(r"\b(?:rat[ae]|mutuo|prestito|presto|finanziament\w*|debito|tass[ae]|inflazione|stipendio|aument\w*|sconto)\b", t):
+        return []
+    r, n = _num(p[1]) / 1200, int(m[2]) * 12
+    messi, diventa = _num(m[1]) * n, _num(m[1]) * ((1 + r) ** n - 1) / r
+    return [f"versati {_euro(_num(m[1]))} × {n} mesi = {_euro(messi)}; col {scritto(_num(p[1]))}% l'anno fisso diventano circa {_euro(round(diventa))}, quindi circa {_euro(round(diventa) - messi)} di interessi, prima di tasse e spese (un rendimento fisso così non è garantito)"]
+
+
+def _mensilita(t: str) -> list[str]:
+    m = re.search(rf"\b{_N}{_E}?(?: (?:nett[oi]|lord[oi]))?(?: al mese)? (?:per|x|su) (1[2-5]) mensilita\b", t)
+    if not m or _numeri(t) != 2 or _num(m[1]) < 100 or re.search(r"\b(?:debito|tasse)\b", t):
+        return []
+    if re.search(r"\bral\b|\bannu\w+|\b(?:l'|all')anno\b", t) or _num(m[1]) > 12000:   # 28.000 l'anno in 14 mesi
+        return [f"{_euro(_num(m[1]))} l'anno : {m[2]} mensilità = {_euro(_num(m[1]) / int(m[2]))} al mese, lordi se la cifra è lorda"]
+    if re.search(r"\bquanto\b.*\bal mese\b", t):
+        return []
+    tot = _num(m[1]) * int(m[2])
+    return [f"{_euro(_num(m[1]))} × {m[2]} = {_euro(tot)} l'anno, cioè {_euro(tot / 12)} al mese in media (se ogni mensilità è uguale: sul netto la tredicesima è di solito un po' più bassa)"]
+
+
+def _quanto_all_ora(t: str) -> list[str]:
+    """«quanto guadagno all'ora se prendo 1400 al mese»: se non dice le ore, a tempo pieno."""
+    m, o = _un_solo(rf"\b{_N}{_E}?(?: (?:nett[oi]|lord[oi]))? al mese\b", t), _un_solo(r"\b(\d{1,2}) ore (?:a|alla) settimana\b", t)
+    if not m or _numeri(t) != 1 + bool(o) or _num(m[1]) < 100 or not re.search(r"\bquanto (?:\w+ ){0,3}(?:all'ora|l'ora|a ora|per ora)\b", t) or "giorn" in t or o and not int(o[1]):
+        return []
+    ore = int(o[1]) if o else 40
+    return [f"{_euro(_num(m[1]))} al mese × 12 : 52 settimane : {ore} ore = circa {_euro(_num(m[1]) * 12 / 52 / ore)} l'ora" + ("" if o else ", contando 40 ore a settimana (ore non dette: dire che cambia se sono meno)") + "; con tredicesima e ferie pagate vale un po' di più"]
+
+
+_QUANTI = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10}
+
+
+def _ne_restano(t: str) -> list[str]:
+    n = r"(\d{1,4}|" + "|".join(_QUANTI) + ")"
+    m = re.fullmatch(rf"(?:io )?(?:ho|avevo|ci sono|c'erano|ha|aveva) {n} ([a-z]{{3,15}}),? (?:e )?(?:se )?(?:ne|me ne) (?:mangio|mangia|mangi|do|regalo|regala|vendo|vende|perdo|perde|butto|butta|uso|rompo|tolgo|mangiano|cadono|ho mangiat[oaie]|ho dat[oaie]|ho pers[oaie]) {n}(?: (?:a|al|alla) (?:\w+ )?\w+)?[,.]? (?:e )?quant[ei] (?:\2 )?(?:me )?(?:ne )?(?:\2 )?(?:restano|rimangono|resta|ho ancora|avanzano)(?: \2)?\W*", t)
+    if not m:
+        return []
+    a, b = (int(x) if x.isdigit() else _QUANTI[x] for x in (m[1], m[3]))
+    return [f"{a} − {b} = {a - b} {m[2]}"] if 0 <= b < a and a - b > 1 else [f"{a} − {b} = {a - b}"] if b <= a else []
+
+
 def fatti(t: str) -> list[str]:
-    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _straordinario):
+    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _straordinario, _al_mese_con_interessi, _per_quanto_tempo, _mensilita, _quanto_all_ora, _ne_restano):
         if note := regola(t):
             return note
     return []

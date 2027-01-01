@@ -9,7 +9,10 @@ for q, atteso in {
     "quante ore sono dal lunedì alle 9 al mercoledì alle 17": "56 ore", "quante ore da venerdì alle 18:30 a lunedì alle 8": "61 ore e 30", "quante ore ci sono da lunedì alle 9 a lunedì alle 8": "167 ore",
     "se bevo 2 caffè al giorno a 1,20 quanto spendo in un anno": "876 €", "quanti kg di vernice per 45 metri quadri con resa 10": "4,5 kg", "ho preso 1450 di stipendio e ne spendo 600 di affitto e 320 di spesa quanto mi resta": "530 €",
     "se lavoro 38 ore in 5 giorni quante ore al giorno": "7 ore e 36", "devo dare 35 euro in 4 quanto a testa": "8,75 €", "quante bottiglie da 0,75 per fare 6 litri": "servono 8", "quante bottiglie da 75 cl per 10 litri": "servono 14", "ho il triplo degli anni di mia figlia che ne ha 12": "36 anni",
-    "se ho 100 e perdo il 50% quanto devo guadagnare per tornare a 100": "aumento del 100%", "quanto prendo di straordinario 5 ore a 12 euro più 25%": "75 €"}.items():
+    "se ho 100 e perdo il 50% quanto devo guadagnare per tornare a 100": "aumento del 100%", "quanto prendo di straordinario 5 ore a 12 euro più 25%": "75 €",
+    "20 euro al giorno per 3 settimane": "420 €", "metto da parte 50 euro al mese per 2 anni": "= 1.200 €", "30 euro a settimana per 6 mesi": "circa 780 €", "100 euro al mese per 10 anni al 3%": "13.974 €",
+    "stipendio 1500 per 13 mensilità": "19.500 €", "quanto guadagno all'ora se prendo 1400 al mese": "8,08 €", "quanto prendo all'ora con 1200 euro al mese e 30 ore a settimana": "9,23 €",
+    "ho 3 mele ne mangio una quante ne restano": "= 2 mele", "ho 10 caramelle e ne regalo 4 a mio fratello quante me ne restano": "= 6 caramelle", "un mattone pesa un chilo più mezzo mattone quanto pesa": "2 chili"}.items():
     note = " ".join(C.fatti(q))
     if atteso not in note: male += 1; print("FAIL", q, note)
 for q in ("siamo in 7 e il conto è 154 euro e il vino 20 ma uno paga solo 10 quanto pagano gli altri", "da 36 a 42 che taglia porto", "da 20 a 30 anni che differenza di prezzo c'è nell'assicurazione", "ho 2 figli nel 2027 in che anno andranno a scuola", "prendo 2 pastiglie al giorno quanto costano",
@@ -25,6 +28,8 @@ for q in ("la metà di tre quarti", "un quarto di 1 chilo e mezzo", "la metà di
 for q in ("il mio primo figlio", "numero primo in classifica", "quante volte ci sta 0 in 10", "la metà di niente", "quanti venerdì 13 nel 3000"):
     if S.risposta(q): male += 1; print("FAIL non doveva", q, S.risposta(q))
 a = time.perf_counter()
+for q in ("lavoro 8 ore per 50 euro al giorno per 2 settimane", "posso mangiare 2 uova al giorno per 3 settimane", "prestito di 200 euro al mese per 5 anni al 7%", "ho 3 mele e 2 pere ne mangio una quante ne restano", "ho 3 figli"):
+    if n := P.fatti(C._liscia(q)): male += 1; print("FAIL non doveva", q, n)
 for q in ("da lunedi alle 9 " * 20, "basi 6 e " * 30, "siamo in 7 conto " * 20, "da 1 a 2 " * 40, "1 " * 190): P.fatti(q)
 if time.perf_counter() - a > 1: male += 1; print("FAIL lento")
 print("FAIL" if male else "tutto ok"); sys.exit(bool(male))

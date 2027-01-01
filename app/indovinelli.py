@@ -70,10 +70,11 @@ def _lumaca(t: str) -> list[str]:
 
 
 def _mattone(t: str) -> list[str]:
-    m = re.search(rf"\bpesa {_N} ?(kg|chil[oi]|etti|grammi|g) (?:e|piu|piu il peso di) mezzo \w+", t)
+    t = re.sub(r"\bpesa un (chilo|etto|grammo)\b", r"pesa 1 \1", t)
+    m = re.search(rf"\bpesa {_N} ?(kg|chil[oi]|ett[oi]|gramm[oi]|g) (?:e|piu|piu il peso di) mezzo \w+", t)
     if not m or _quanti(t) != 1:
         return []
-    return [f"se pesa {m[1]} {m[2]} più metà di sé stesso, l'altra metà è {m[1]} {m[2]}: in tutto pesa {scritto(_num(m[1]) * 2)} {m[2]}"]
+    return [f"se pesa {m[1]} {m[2]} più metà di sé stesso, l'altra metà è {m[1]} {m[2]}: in tutto pesa {scritto(_num(m[1]) * 2)} {dict(chilo='chili', etto='etti', grammo='grammi').get(m[2], m[2])}"]
 
 
 def _al_sole(t: str) -> list[str]:
