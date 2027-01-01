@@ -5,7 +5,9 @@ la seconda volta che gli stessi sci escono c'e' gia' una riga chiusa sopra, e il
 Si vede dal codice, senza chiederlo a nessuno:
 - in quel programma c'e' una funzione che a ogni uso AGGIUNGE una riga con lo stesso codice e un campo ancora vuoto («al»: "");
 - quella appena scritta prende la prima riga con quel codice e, se quel campo non e' vuoto, esce.
-manca(): lo dice all'AI, una volta, prima che risponda. Nel dubbio sta zitto. Solo Python, solo regole, niente si esegue."""
+Rifatto il lavoro, la funzione era giusta e non l'aveva messa nell'elenco dei comandi: «rientro» c'era, e il programma rispondeva «Comandi: elenco, presta, stima».
+- mai_collegata(): in quel file le altre funzioni stanno tutte in un elenco (COMANDI = {"presta": presta}), e quella nuova non la nomina nessuno.
+manca(): lo dice all'AI, una volta per cosa, prima che risponda. Nel dubbio sta zitto. Solo Python, solo regole, niente si esegue."""
 from __future__ import annotations
 
 import ast
@@ -112,10 +114,39 @@ def _funzioni(testo: str) -> list:
     return []
 
 
+_ELENCO = re.compile(r"(?ms)^([A-Za-z_]\w{0,60})[ \t]*(?::[^=\n]{1,60})?=[ \t]*([{\[(].{0,4000}?[}\])])[ \t]*(?:#[^\n]*)?$")
+
+
+def _elenco_dei_comandi(testi: list[str], nuova: str) -> tuple[str, str] | None:
+    """(come si chiama l'elenco, una funzione che c'e' dentro), se le altre funzioni stanno in un elenco: COMANDI = {"presta": presta, "stima": stima}. L'ultimo scritto e' quello che vale."""
+    for testo in reversed(testi):
+        note = set(re.findall(r"(?m)^(?:async )?def (\w+)", "\n".join(testi))) - {nuova}
+        for m in _ELENCO.finditer(testo):
+            dentro = [n for n in re.findall(r"(?<![\w\"'.])([A-Za-z_]\w*)(?![\w\"'(.])", m[2]) if n in note]
+            if len(dentro) >= 2:
+                return m[1], dentro[0]
+    return None
+
+
+def mai_collegata(stato: dict, testi: list[str], nuove: dict) -> str:
+    """Una funzione nuova che nessuno chiama, in un programma dove le altre stanno in un elenco di comandi."""
+    tutto = "\n".join(testi)
+    for nome, (percorso, _g) in nuove.items():
+        if nome.startswith("_") or nome in ("main", "test") or nome.startswith("test_") or len(re.findall(rf"(?m)^(?:async )?def {re.escape(nome)}\b", tutto)) < 1:
+            continue
+        if re.search(rf"(?<!\bdef )\b{re.escape(nome)}\b", re.sub(r"(?m)#.*$|f?\"\"\"[\s\S]*?\"\"\"", "", re.sub(rf"\bdef {re.escape(nome)}\b", "", tutto))):   # la chiama qualcuno, o sta gia' nell'elenco
+            continue
+        if elenco := _elenco_dei_comandi(testi, nome):
+            return (f"In «{percorso}» la funzione «{nome}» c'e', ma non la chiama nessuno: gli altri comandi stanno in «{elenco[0]}» (li' c'e' «{elenco[1]}»), e «{nome}» no, quindi il programma non lo conosce. Aggiungilo adesso a «{elenco[0]}», lancia quel comando "
+                    "per vedere che vada davvero, e rispondi raccontando tutto quello che hai fatto.")
+    return ""
+
+
 def manca(stato: dict) -> str:
-    """Una funzione appena scritta si ferma alla prima riga con quel codice, e le righe con quel codice possono essere tante. "" = no, o non si sa."""
-    if stato.get("prima_riga_detta"):
+    """Una funzione appena scritta che nessuno chiama, o che si ferma alla prima riga con quel codice. "" = no, o non si sa."""
+    if stato.get("prima_riga_detta") and stato.get("mai_collegata_detta"):
         return ""
+    testi: list[str] = []
     esiti = {m.get("tool_call_id"): str(per_intero.di(m.get("content")) or "") for m in stato.get("messages") or [] if m.get("role") == "tool"}
     nuove, tutte = {}, {}
     for m in stato.get("messages") or []:
@@ -130,12 +161,18 @@ def manca(stato: dict) -> str:
             percorso = str(a.get("percorso") or "") if isinstance(a, dict) else ""
             if not percorso.lower().endswith(".py"):
                 continue
+            testi.append(_NUMERI.sub("", esito.partition("\n")[2]) if f["name"] in _LEGGONO else str(a.get("contenuto") if "scrivi" in f["name"] else a.get("nuovo") or ""))
             if f["name"] in _LEGGONO:
                 for g in _funzioni(_NUMERI.sub("", esito.partition("\n")[2])):
                     tutte[g.name] = g
                 continue
             for g in _funzioni(a.get("contenuto") if "scrivi" in f["name"] else a.get("nuovo")):
                 nuove[g.name], tutte[g.name] = (percorso, g), g
+    if not stato.get("mai_collegata_detta") and nuove and (no := mai_collegata(stato, testi, nuove)):
+        stato["mai_collegata_detta"] = True
+        return no
+    if stato.get("prima_riga_detta"):
+        return ""
     for nome, (percorso, g) in nuove.items():
         if not (trovato := _si_ferma_alla_prima(g)):
             continue

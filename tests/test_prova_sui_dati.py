@@ -72,6 +72,37 @@ daccapo()
 r, v = parte(CHIEDE, LEGGI, CAMBIA, LANCIA("rientro", "SC02"), [("ripristina_file", {"percorso": "attrezzi.csv"})], FATTO)
 ver(dati() == DATI, "se li rimette l'AI va bene lo stesso", (dati(), r["reply"]))
 
+# chi preme Stop mentre il programma e' in prova: i dati tornano com'erano lo stesso
+import asyncio  # noqa: E402
+import casa_finta  # noqa: E402
+
+for come in (asyncio.CancelledError, MemoryError):
+    daccapo()
+    vero, prima_di = casa_finta.R.chat_completion, {}
+
+    async def fermata(*a, **k):
+        modello = casa_finta.R._chiama_con_riserve
+
+        async def si_ferma(messages, *b, **c):
+            if any(m.get("role") == "tool" and "questa prova ha scritto" in str(m.get("content")) for m in messages):
+                prima_di["dati"] = dati()
+                raise come()
+            return await modello(messages, *b, **c)
+        casa_finta.R._chiama_con_riserve = si_ferma
+        try:
+            return await vero(*a, **k)
+        except (asyncio.CancelledError, MemoryError):
+            return {"reply": "fermata"}
+        finally:
+            for _ in range(200):
+                if not prova_sui_dati._IN_CORSO:
+                    break
+                await asyncio.sleep(.02)
+    casa_finta.R.chat_completion = fermata
+    r, v = parte(CHIEDE, LEGGI, CAMBIA, LANCIA("rientro", "SC02"), FATTO)
+    casa_finta.R.chat_completion = vero
+    ver("SC02;libero" in prima_di.get("dati", "") and dati() == DATI, f"{come.__name__} a meta' della prova: i dati tornano com'erano", (prima_di, dati(), r["reply"]))
+
 # il PC: copie, file spariti, file cambiati intanto dall'utente
 CHI = {"chat": "c9", "titolo": "Noleggio"}
 
@@ -118,7 +149,7 @@ def prova(chiesto, *scritti, dati=("noleggi.csv",)):
     msgs = [{"role": "user", "content": chiesto}]
     for i, (nome, p) in enumerate(scritti):
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": f"k{i}", "type": "function", "function": {"name": nome, "arguments": '{"percorso": "%s"}' % p}}]}, {"role": "tool", "tool_call_id": f"k{i}", "content": "Modificato."}]
-    return bool(prova_sui_dati.dopo({"messages": msgs, "chiesto": chiesto, "user_message": chiesto}, {"salvati": list(dati)}))
+    return bool(prova_sui_dati.dopo({"messages": msgs, "chiesto": chiesto, "user_message": chiesto}, {"salvati": list(dati)}, f"python {scritti[-1][1]}" if scritti else ""))
 
 
 M, S = ("modifica_file", "noleggio.py"), ("scrivi_file", "nuovo.py")
@@ -128,4 +159,53 @@ for q, s in (("Aggiungi la colonna telefono a noleggi.csv", S), ("Correggi il pr
     ver(not prova(q, s), f"non e' una prova: {q}")
 ver(not prova("Correggi il programma", ("leggi_file", "noleggio.py")), "se non ha toccato il programma non si sa: non si tocca niente")
 ver(prova_sui_dati.dopo({}, None) == "" and prova_sui_dati.dopo({"messages": None}, {"salvati": None}) == "", "e senza niente non cade")
+
+# il sesto ricontrollo (1/1/2027): un dato che voleva cambiato non si rimette mai com'era
+from app import prova_sui_dati as PD  # noqa: E402
+ROTTO = [("modifica_file", {"percorso": "noleggio.py", "vecchio": 'COMANDI = {"elenco": elenco}', "nuovo": NUOVO})]
+for chiede in ("Segna che SC02 è rientrato", "SC02 è tornato, segnalo col programma del noleggio", "Metti SC02 come rientrato, usa noleggio.py", "il cliente ha riportato SC02, fallo rientrare", "fai rientrare SC02"):
+    daccapo()
+    r, v = parte(chiede, LEGGI, ROTTO, LANCIA("rientro", "SC02"), "Fatto: SC02 adesso è libero.")
+    ver("SC02;libero" in dati() and "com'erano" not in r["reply"], f"resta fatto: «{chiede}»", (dati(), r["reply"]))
+AGGIUNGE = "Il comando rientro di noleggio.py si blocca, correggilo."
+daccapo()
+r, v = parte(AGGIUNGE, LEGGI, CAMBIA, LANCIA("rientro", "SC02"), [("modifica_file", {"percorso": "attrezzi.csv", "vecchio": "SC02;libero", "nuovo": "SC02;fuori"})], FATTO)
+ver(dati() == DATI, "li rimette l'AI a mano, e quella modifica non si annulla", (dati(), r["reply"]))
+daccapo()
+r, v = parte(AGGIUNGE + " E nell'elenco attrezzi.csv manca SC04, che è libero: mettilo.", LEGGI, CAMBIA, LANCIA("rientro", "SC02"), [("leggi_file", {"percorso": "attrezzi.csv"})],
+             [("modifica_file", {"percorso": "attrezzi.csv", "vecchio": "SC01;fuori", "nuovo": "SC01;fuori\nSC04;libero"})], "Ho corretto il rientro, e SC04 adesso c'è.")
+ver("SC04;libero" in dati(), "quello che scrive dopo la prova non sparisce", (dati(), r["reply"]))
+daccapo()
+r, v = parte(AGGIUNGE, LEGGI, CAMBIA, LANCIA("rientro", "SC02"), [("leggi_file", {"percorso": "attrezzi.csv"})], [("modifica_file", {"percorso": "attrezzi.csv", "vecchio": "SC01;fuori", "nuovo": "SC01;fuori\nSC04;libero"})], LANCIA("rientro", "SC01"),
+             "Ho corretto il rientro, e SC04 adesso c'è.")
+ver("SC04;libero" in dati() and "SC02;fuori" in dati() and "SC01;fuori" in dati() and "li ho rimessi com'erano" in r["reply"], "una prova, una riga in più, un'altra prova: resta solo la riga", (dati(), r["reply"]))
+
+PASSI = [("modifica_file", {"percorso": "x.py", "vecchio": "a", "nuovo": "b"}, "Modificato x.py")]
+
+
+def prova(chiede, dato="noleggi.csv", comando="python x.py", programma="", nome="x.py"):
+    passi = [("leggi_file", {"percorso": nome}, programma), ("modifica_file", {"percorso": nome, "vecchio": "a", "nuovo": "b"}, f"Modificato {nome}")]
+    ms = [{"role": "user", "content": chiede}]
+    for k, (s, a, e) in enumerate(passi):
+        ms += [{"role": "assistant", "tool_calls": [{"id": f"c{k}", "type": "function", "function": {"name": s, "arguments": __import__("json").dumps(a)}}]}, {"role": "tool", "tool_call_id": f"c{k}", "content": e}]
+    return PD._e_una_prova({"messages": ms, "chiesto": chiede, "user_message": chiede}, [dato], comando)
+
+
+for t in ("mi lanci x.py? a me dà errore", "puoi eseguire x.py?", "fai partire x.py, che mi dà errore", "run x.py and fix it", "Cancella da noleggi.csv quelli del 2024, lo script x.py dà errore", "aumenta tutti i prezzi del 5% con lo script x.py",
+          "correggilo e togli quelli doppi", "lo script x.py è rotto: correggilo e sistema i dati", "registra l'uscita di SC01 col gestionale", "il programma non va: sistemalo e poi importami i clienti nuovi", "aggiorna le giacenze usando x.py"):
+    ver(not prova(t), f"lo vuole davvero: {t}", prova(t))
+for t in ("Nel programma x.py mi manca il comando per quando la roba torna", "il comando rientro di x.py si blocca, correggilo", "aggiungi a x.py una funzione per segnare chi ha pagato", "vorrei che il programma mi chiedesse la data prima di salvare", "lo script x.py dà errore quando il codice non c'è: sistemalo",
+          "metti nel programma il pulsante per cancellare un noleggio", "x.py non funziona, aggiustalo e provalo", "add a return command to x.py"):
+    ver(prova(t) == ["noleggi.csv"], f"era una prova: {t}", prova(t))
+ver(not prova("Nel programma app.js aggiungi un grafico delle vendite con Chart.js", "package.json", "npm install chart.js", nome="app.js"), "un'installazione resta")
+ver(not prova("aggiungi il comando per le ore a x.py", "requirements.txt", "python x.py"), "quello che serve al programma resta")
+ver(not prova("Nel programma dei clienti (x.py) vorrei anche il telefono di ogni cliente", "clienti.csv", "python migra.py"), "un altro script che prepara i dati non è una prova")
+ver(not prova("Lo script x.py non mette il totale in fondo: aggiungilo", "riepilogo.csv", "python x.py", "FUORI = 'riepilogo.csv'\nr = open('vendite.csv').read()\nwith open(FUORI, 'w') as f:\n    f.write(r)"), "il riepilogo che il programma scrive e basta è il risultato")
+ver(prova("Lo script x.py non mette il totale in fondo: aggiungilo", "vendite.csv", "python x.py", "DOVE = 'vendite.csv'\nr = open(DOVE).read()\nwith open(DOVE, 'w') as f:\n    f.write(r)"), "un registro che legge e riscrive no")
+import time as _t  # noqa: E402
+q = _t.time()
+for t in ("aggiungi il ", "con il ", "metti ", "x.py ", "mi manca ", "vorrei, "):
+    prova((t * 9000)[:60000])
+ver(_t.time() - q < 4, "testi enormi", f"{_t.time() - q:.1f} s")
+
 fine()

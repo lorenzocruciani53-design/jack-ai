@@ -3,6 +3,7 @@
 Trovato dando a 187 richieste note una risposta pigra (1/1/2027): la scusa che finisce con una domanda passava, anche dopo che l'app aveva gia' aperto la cartella.
 - manca():  la si rimanda a guardare;
 - verita(): se lo ripete, le frasi false si tolgono e si dice com'e' andata.
+- «Non posso agire sul tuo PC da qui: è spento o scollegato», e l'ultimo gesto li' sopra e' riuscito un momento prima (1/1/2027): _spento().
 Solo la scusa generale. «Non posso aprirlo, e' protetto da una password», «Windows nega l'accesso alla cartella» sono cose vere, e restano. Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
@@ -37,12 +38,40 @@ def dice(risposta) -> str:
     return ""
 
 
+_E_SPENTO = re.compile(r"\b(?:[eè]|e['’]|risulta|sembra|resta|is|seems|ist|est|est[aá])\s+(?:ora |adesso |al momento |per ora |attualmente |gi[aà] )?(?:spento|scollegato|disconnesso|offline|irraggiungibile|non (?:[eè] )?(?:collegato|raggiungibile|acceso|connesso)|"
+                       r"(?:switched |turned |powered )?off\b|disconnected|not connected|ausgeschaltet|getrennt|[ée]teint|d[ée]connect[ée]|apagado|desconectado|desligado)", _I)
+_NON_E = re.compile(r"\b(?:pc|computer|portatile)\b[^.!?\n]{0,40}\bnon (?:[eè]|risulta|sembra) (?:pi[uù] |ancora |ora |adesso |al momento )?(?:collegat|raggiungibil|acces|conness)\w*|\b(?:appena|quando|non appena) (?:il |lo |la )?(?:tuo )?[\w-]{2,30} (?:si (?:ricollega|riaccende|riconnette)|torna (?:acceso|collegato|online))", _I)
+_COSA_E = re.compile(r"\b(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
+_ALTRO = re.compile(r"\b(?:schermo|monitor|wi-?fi|bluetooth|stampante|scanner|telefono|router|tastiera|mouse|cuffie|audio|microfono|webcam|risparmio|disco|chiavetta)\b", _I)
+NOTA_SPENTO = ("Hai scritto che il PC dell'utente e' spento o scollegato: non e' vero. L'ultimo gesto li' sopra e' riuscito adesso. Se manca ancora qualcosa falla tu, subito, coi tuoi strumenti; se e' gia' tutto fatto rispondi "
+               "dicendo che cosa hai fatto, senza parlare di PC spento.")
+
+
+def _spento(stato: dict, risposta) -> str:
+    """La frase che dice spento il PC su cui l'ultimo gesto e' appena riuscito. "" se non c'e', o se puo' essere vero."""
+    fatti = [(n, str(e)) for n, _a, e in stato.get("fatti_pc") or [] if n.startswith("pc_")]
+    if not isinstance(risposta, str) or not fatti or re.match(r"\s*(?:Errore|NON |FERMATO|PAUSA)", fatti[-1][1]) or any(re.search(r"(?i)\bspento\b|scollegat|ricollega", e[:400]) for _n, e in fatti):
+        return ""
+    nomi = {m[1].strip().lower() for _n, e in fatti if (m := re.match(r"\s*([\w .-]{2,30}): ", e))}
+    if re.search(r"\b(?:spegn\w*|spent\w*|scolleg\w*|altro (?:pc|computer))\b", str(stato.get("chiesto") or ""), _I) or len(nomi) > 1:
+        return ""
+    for m in _FRASI.finditer(risposta[:8000]):
+        frase = m[0].strip()
+        if 0 < len(frase) < 700 and not _ALTRO.search(frase) and (_COSA_E.search(frase) or any(n in frase.lower() for n in nomi)) and (_E_SPENTO.search(frase) or _NON_E.search(frase)):
+            return frase
+    return ""
+
+
 def manca(stato: dict, risposta) -> str:
-    return NOTA if stato.get("sul_pc") and dice(risposta) else ""
+    return "" if not stato.get("sul_pc") else NOTA if dice(risposta) else NOTA_SPENTO if _spento(stato, risposta) else ""
 
 
 def verita(stato: dict, risposta):
     """Lo dice ancora: via la scusa e la richiesta di incollare."""
+    for _ in range(4):
+        if not stato.get("sul_pc") or not (falsa := _spento(stato, risposta)):
+            break
+        risposta = re.sub(r"\n{3,}", "\n\n", risposta.replace(falsa, "", 1)).strip() or "Il lavoro sul computer è andato avanti fin qui. Scrivimi «controlla» e guardo che non manchi niente."
     if not stato.get("sul_pc") or not (falsa := dice(risposta)):
         return risposta
     resta = "".join(m[0] for m in _FRASI.finditer(risposta) if not (m[0].strip() == falsa or dice(m[0]) or _INCOLLA.search(m[0]))).strip()

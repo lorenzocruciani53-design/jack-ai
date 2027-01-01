@@ -339,6 +339,26 @@ def _vuole_cambiare(chiesto: str) -> bool:
     return controllo_finale.da_fare(chiesto) or bool(_E_SUCCESSO.search(chiesto[:1500])) and not _SOLO_GUARDA.search(chiesto[:1500])
 
 
+# «Bruno quello del magazzino», «il Conti di Latina», «Serra, la maestra»: dopo il nome dice lui quale, con una parola che sta nella sua riga. «Conti ha pagato» no: quello e' il lavoro da fare.
+_POI_DICE = r"(?: ?\((?=\w)|[\s,(–-]{1,4}(?:quell[oa] (?:li |la )?)?(?:di|del|dello|della|dell'|dei|degli|delle|al|allo|alla|all'|in|nel|nella|a|da|il|la|lo|l'|che (?:sta|lavora|abita|vive|fa|e'|viene)(?: (?:in|a|al|alla|nel|nella|il|la|di|del|della))?|from|of|the|in the|from the) ?)((?:[\w']+ ?){1,3})"
+
+
+def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto: str) -> frozenset | None:
+    """Chi e', da quello che l'utente ha detto subito dopo il nome e che sta scritto solo nella riga di uno di loro. None = non si sa (1/1/2027: «Bruno quello del magazzino», e chiedeva quale dei due Bruno)."""
+    piano = " ".join(liscio(tutto[:6000]).split())
+    dette = set().union(*(_parole(m[1]) for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b{_POI_DICE}", piano)), set()) - _COMUNI - nome
+    dette = {p for p in dette if len(p) >= 4 and not p.isdigit()}
+    if not dette:
+        return None
+    sue: dict[frozenset, set[str]] = {k: set() for k in chiavi}
+    for t in [*(stato.get("letti_pc") or [])[-20:], *list((stato.get("documenti_letti") or {}).values())[-10:]]:
+        for riga in str(t)[-60_000:].splitlines():
+            if len(riga) < 2000 and (di_chi := [k for k in chiavi if k <= (pp := _parole(riga))]) and len(di_chi) == 1:
+                sue[di_chi[0]] |= pp & dette
+    con = [k for k, v in sue.items() if v - set().union(*(x for j, x in sue.items() if j != k))]
+    return con[0] if len(con) == 1 else None
+
+
 def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     """L'AI sta per scrivere «Conti Sara», e l'utente ha detto «Conti»: ({"conti"}, ["Conti Sara", "Conti Paolo"]) se fra le cose lette ce n'e' un altro. Solo nomi propri: 2-5 parole, quelle in piu' con la maiuscola."""
     testo = " ".join(str(testo or "").split()) if isinstance(testo, str) else ""
@@ -363,6 +383,11 @@ def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     altri = [k for k in trovati if not suo <= k and not any(x < k and x != nome for x in trovati)]   # «Conti Paolo ha versato» e' ancora Conti Paolo
     if not altri or len(altri) > MASSIMO - 1:
         return set(), []
+    if giusto := _della_sua_riga(stato, [frozenset(suo), *altri], nome, tutto):
+        if giusto == frozenset(suo):
+            return set(), []
+        stato["sua_riga"] = trovati[giusto]
+        return nome, [testo, trovati[giusto]]
     solo = {k: set(k) - nome for k in (frozenset(suo), *altri)}
     vanno = {k: _va_bene(tutto, nome, v) for k, v in solo.items()}
     if vanno[frozenset(suo)] and not all(vanno[k] for k in altri) or _lo_sa(stato, in_piu, [solo[k] - in_piu for k in altri], nome):
@@ -444,6 +469,8 @@ def nel_file(stato: dict, a: dict, chiesto, tutto) -> str:
         nome, belle = _omonimi(stato, testo, tutto)
         if testo and not belle:
             _risolto(stato, [str(testo)[:300]])
+        if sua := stato.pop("sua_riga", ""):   # dice lui quale, e l'AI ha preso l'altro
+            return f"NON FATTO: questo è «{' '.join(str(testo).split())[:60]}», ma da come l'ha detto l'utente è «{sua}»: nella sua riga c'è scritto quello che ha detto lui. Rifai la stessa chiamata con «{sua}», senza chiedere niente."
         if belle and not _dice_quale(chiesto, tutto, nome, False) and (no := _chiedi(stato, tutto, nome, belle, frozenset(belle))):
             return no
     return ""
@@ -468,6 +495,8 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
         numero = next((k for k, v in righe.items() if scelta and pc_pagina.piano(v[0]) == scelta), 0)
     elif a.get("testo") or nome in _SCRIVE:
         nomi, belle = _omonimi(stato, a.get("testo"), tutto)
+        if sua := stato.pop("sua_riga", ""):
+            return f"NON FATTO: da come l'ha detto l'utente è «{sua}»: nella sua riga c'è scritto quello che ha detto lui. Rifai la stessa chiamata con «{sua}», senza chiedere niente."
         return _chiedi(stato, tutto, nomi, belle, frozenset(belle)) if belle and not a.get("al_posto_di") and not _dice_quale(chiesto, tutto, nomi, False) else ""
     elif tipo in _RIGHE:
         righe = {n: [c for c in (x.strip() for x in v[1].split("|"))] for n, v in elenco.items() if v[0] == tipo and v[1].strip()}

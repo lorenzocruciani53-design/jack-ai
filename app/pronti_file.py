@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lavoro_pc
+from . import da_un_file, lavoro_pc, stesse_cartelle
 
 _I = re.IGNORECASE
 
@@ -408,6 +408,8 @@ def pronte(chiesto) -> str:
         return f"si fa con una chiamata: pc_file_cambia con {chiama}. Lo cerca lui nel Cestino e lo rimette dov'era, col suo nome; quello che nel Cestino non c'entra resta li'."
     if c := cambio(chiesto):
         return f"si fa {'cosi' + chr(39) if c['limite'] or c['anche'] else 'con una chiamata'}: {_chiama_cambio(c)}. Cambia solo quelle parole dentro al file, li' dove sta: niente copie, niente zip, il resto non si tocca."
+    if due := stesse_cartelle.pronta(chiesto):
+        return due
     if g := gruppi(chiesto):
         return f"si fa con una chiamata: {_chiama_gruppi(g)}. Crea lui una cartella per ogni {g['per']}, con le date e i tipi veri dei file: non creare tu altre cartelle."
     if d := doppi(chiesto):

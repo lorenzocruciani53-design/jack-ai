@@ -12,14 +12,17 @@ tempo. Quelle librerie restano per CREARE i documenti (documenti.py, presentazio
 sorgente: i byte, o il percorso di un file su disco. TroppoGrande se il file e' fatto in un modo che un documento vero non ha."""
 from __future__ import annotations
 
+import collections
 import contextlib
 import io
+import itertools
 import posixpath
 import re
 import time
 import zipfile
 from xml.parsers import expat
 
+from . import foglio
 from .argini import TroppoGrande
 
 SECONDI = 30                # oltre, si tiene quello che si e' letto
@@ -618,15 +621,47 @@ def _e_una_testata(riga: list) -> bool:
     return len(piene) > 1 and all(isinstance(v, str) and v.strip() and len(v) <= 60 and not v.rstrip().endswith(":") for v in piene) and len({v.strip().lower() for v in piene}) == len(piene)
 
 
+def _a_giorni(riga: list, prossime: list[list]):
+    """Se quella riga ha in cima i giorni del mese: (da che posto, quanti, i nomi di tutte le colonne). Serve a dire di ogni «F» di che giorno e' (1/1/2027)."""
+    if len(riga) < 8 or not foglio.giorni_in_fila(riga) or not (trovati := foglio.giorni_in_cima(riga, [r for r in prossime if not ((q := foglio.giorni_in_fila(riga)) and foglio.le_iniziali(r, q[0], len(q[1])))])):
+        return None
+    da, giorni = trovati
+    nomi = ["" if v is None else " ".join(str(v).split()) for v in riga]
+    detti = nomi[da:da + len(giorni)]
+    if any(len(n) > 8 for n in detti) or len(set(detti)) < len(detti):   # «2027-01-19 00:00:00»
+        nomi[da:da + len(giorni)] = foglio.nomi_dei_giorni(giorni)
+    return da, len(giorni), nomi
+
+
+def _coi_giorni(riga: list, griglia) -> str:
+    """«Bruno Sala | Magazzino | 4: F | 5: F | 13: P | Giorni di ferie: 2»: le caselle vuote erano sparite, e «F | F | P» non dice di che giorno sono."""
+    da, quanti, nomi = griglia
+    if not any(v is not None for v in riga[da:]) and sum(v is not None for v in riga) < 2:   # «MAGAZZINO», un titolo in mezzo
+        return " | ".join(str(v) for v in riga if v is not None)
+    if foglio.le_iniziali(riga, da, quanti):   # «v | s | d | l»: che giorno e' ognuno
+        return " | ".join(["(giorni della settimana)", *(f"{nomi[i]}: {riga[i]}" for i in range(da, min(len(riga), da + quanti)) if riga[i] is not None)])
+    prima = [VUOTA if v is None else str(v) for i, v in enumerate([*riga[:da], *([None] * (da - len(riga)))]) if v is not None or nomi[i]]
+    return " | ".join([*prima, *(f"{nomi[i] if i < len(nomi) and nomi[i] else 'colonna ' + foglio.lettera(i + 1)}: {v}" for i, v in enumerate(riga) if i >= da and v is not None)])
+
+
 def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
     """(testo, letto tutto?) di un .xlsx: ogni foglio, una riga di testo per riga («cella | cella»)."""
     pezzi, scritti, tagli = [], 0, []
     for nome, righe in fogli_excel(sorgente, secondi=secondi, tagliato=lambda: tagli.append(nome)):
         pezzi.append(f"[Foglio: {nome}]")
         scritti += len(pezzi[-1]) + 1
-        testata = None
-        for riga in righe:
-            pezzi.append(_con_le_vuote(riga, testata))
+        testata = griglia = None
+        attesa = collections.deque()   # le righe dopo, lette solo quando servono a capire se questa e' la riga dei giorni
+        while (riga := attesa.popleft() if attesa else next(righe, None)) is not None:
+            nuova = None
+            if (testata is None or griglia or len(testata) * 2 < len(riga)) and len(riga) > 7 and foglio.giorni_in_fila(riga):
+                attesa.extend(itertools.islice(righe, max(0, 6 - len(attesa))))
+                nuova = _a_giorni(riga, list(attesa))
+            if nuova:   # «Nome | Reparto | 1 | 2 | … | 31»
+                testata, griglia = riga, nuova
+                pezzi.append(" | ".join(n for n in nuova[2] if n))
+            else:
+                pezzi.append(_coi_giorni(riga, griglia) if griglia else _con_le_vuote(riga, testata))
             if testata is None and _e_una_testata(riga):
                 testata = riga
             scritti += len(pezzi[-1]) + 1

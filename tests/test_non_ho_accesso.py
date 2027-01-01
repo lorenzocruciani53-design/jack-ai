@@ -64,4 +64,14 @@ t = time.time()
 for c in ("non ho accesso ", "non posso ", "il tuo ", "incolla ", "sono un "):
     n.verita({"sul_pc": True}, c * 12000)
 ver(time.time() - t < 3, "testi enormi", f"{time.time() - t:.1f} s")
+
+# «è spento o scollegato», e l'ultimo gesto era riuscito un momento prima (1/1/2027)
+RIUSCITO = {"sul_pc": True, "chiesto": "butta il file vecchio", "fatti_pc": [("pc_file_cambia", "{}", "PC1: Nel cestino: 1, controllato. «cosa sono.txt».")]}
+for t in ("Non posso agire su PC1 da qui (è spento o scollegato).", "Il tuo computer risulta spento, quindi non l'ho fatto.", "Il PC non è più collegato.", "Appena il PC si ricollega, dimmelo e lo cestino subito.", "Your computer is offline right now."):
+    ver(n.manca(RIUSCITO, t) == n.NOTA_SPENTO and n.verita(RIUSCITO, "Ho buttato il file. " + t) == "Ho buttato il file.", f"non è spento: {t[:50]}", n.verita(RIUSCITO, "Ho buttato il file. " + t))
+for t in ("Ho spento il Wi-Fi del PC.", "Il secondo monitor del PC è scollegato.", "La stampante è spenta: accendila.", "Ho buttato il file dal PC.", "Il PC si spegnerà alle 23.", "Il file parla di un computer spento.", "PC2 è spento: lì non ci sono arrivato."):
+    ver(not n.manca(RIUSCITO, t) and n.verita(RIUSCITO, t) == t, f"questa resta: {t}", n.verita(RIUSCITO, t))
+SPENTO = {**RIUSCITO, "fatti_pc": [("pc_file_cambia", "{}", "Errore: PC1 e' spento o senza Jack.")]}
+ver(not n.manca(SPENTO, "Il PC è spento."), "se è spento davvero si dice")
+ver(not n.manca({**RIUSCITO, "chiesto": "spegni il computer"}, "Il computer è spento."), "e se l'ha fatto spegnere lui pure")
 fine()

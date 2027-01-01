@@ -28,7 +28,7 @@ _DA_PRENOTARE = r"(?:tavol[oi]|post[oi]|camer[ae]|alberg[oi]|hotel|volo|voli|tre
 _DA_CHI = (r"(?:dentist|medic|dottor|parrucchier|estetist|barbier|veterinari|meccanic|gommist|notai|avvocat|commercialist|fisioterapist|oculist|"
            r"dermatolog|ginecolog|cardiolog|psicolog|pediatr|ortoped|nutrizionist|massaggi|tagliand)\w*")
 # «Ordina la lista per data», «ordinali per colore» mettono in fila, non comprano; «ordina una pizza per cena» compra.
-_IN_FILA = (r"(?![^.!?\n]{0,60}\b(?:alfabet\w*|cronolog\w*|crescent\w*|decrescent\w*|in\s+(?:ordine|base)|"
+_IN_FILA = (r"(?!\s+cos[iì]\b|\s+(?:per\s+)?bene\b|[^.!?\n]{0,60}\b(?:(?:in|nelle|per)\s+(?:sotto)?cartell[ae]|alfabet\w*|cronolog\w*|crescent\w*|decrescent\w*|in\s+(?:ordine|base)|"
             r"per\s+(?!(?:cena|pranzo|colazione|merenda|stasera|stanotte|domani|oggi|dopo|natale|favore|piacere|mamma|pap[aà]|tutti|casa|quattro|cinque)\b)[a-zà-ÿ]{4,}|"
             r"dal(?:la)?\s+(?:pi[uù]|meno)|list[ae]|voci|elenc\w*|righe|colonn\w*|tabell\w*|dati|risultati|punti|idee|appunti|paragraf\w*|frasi|parole|"
             r"numeri|nomi|capitoli|argomenti|passaggi|file|cartell\w*|foto|mail|messaggi|note|spese)\b)")

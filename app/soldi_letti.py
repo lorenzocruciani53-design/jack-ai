@@ -37,13 +37,19 @@ def quali(stato: dict) -> str:
     return "I soldi scritti in quello che hai letto: " + "; ".join(f"«{nome}»: {' / '.join(righe)}" for nome, righe in letti[:14]) + "." if letti else ""
 
 
+# «Paga: 9,50 l'ora», «mi danno 9 l'ora»: senza la parola euro (il sesto ricontrollo, 1/1/2027)
+_LA_PAGA = re.compile(r"(?i)\b(?:paga|tariffa|compenso|danno|prend\w{1,3}|pagat\w|rate|lohn|stundenlohn|salario)\b\D{0,20}\d{1,3}(?:[.,]\d{1,2})?|\b\d{1,3}(?:[.,]\d{1,2})?\s?(?:l['’]ora|all['’]ora|/\s?h\b|/\s?ora\b|per ora\b|orari\w?\b|an hour|per hour|die stunde|de l['’]heure|la hora|por hora)")
+
+
 def _per_quanto(espressione: str, m: re.Match, fonti: list[str]) -> bool:
-    """«88*9.50»: e' la paga, e nessuno l'ha detta. «8.5*9», con «9 euro l'ora» scritto li', invece sono le ore (il quinto ricontrollo, 1/1/2027)."""
-    vicino = re.search(r"([\d.,]{1,9})\s{0,2}[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x:/]\s{0,2}([\d.,]{1,9})", espressione[m.end():])
+    """«88*9.50»: e' la paga, e nessuno l'ha detta. «8.5*9», con «9 euro l'ora» scritto li', invece sono le ore (il quinto ricontrollo, 1/1/2027). «16.5/2» e' una media."""
+    if re.match(r"\s{0,2}[:/]", espressione[m.end():]):
+        return False
+    vicino = re.search(r"([\d.,]{1,9})\s{0,2}[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x]\s{0,2}([\d.,]{1,9})", espressione[m.end():])
     if not vicino:
-        return bool(re.search(r"[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x:/]", espressione[m.end():]))
+        return bool(re.search(r"[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x]", espressione[m.end():]))
     altro = vicino[1].strip(".,")
-    return not any(somme._c_era(altro, [s[0]]) for t in fonti for s in _SOLDI.finditer(t[:200_000]))
+    return not any(somme._c_era(altro, [s[0]]) for t in fonti for s in (*_SOLDI.finditer(t[:200_000]), *_LA_PAGA.finditer(t[:200_000])))
 
 
 def sconosciuti(stato: dict, chiesto, espressione) -> list[str]:

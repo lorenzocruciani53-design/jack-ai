@@ -270,16 +270,27 @@ _ALTRA_COSA = re.compile(r"(?<![^\W_])(?:un|una|uno)(?![^\W_])|\d")
 _UN_POSTO = re.compile(r"(?<![^\W_])(?:dopo|prima|in|a|al|ala|ale|ai|da|dal|dala|verso|vicino|davanti|soto|sopra|con|col|nel|nela)(?:\s(?:di|del|dela|a|al|ala|la|il|lo|le|i))?\s{0,2}$")
 
 
+_NON_E_LEI = re.compile(r"[,:]\s{0,3}(?:e\s|ma\s|invece\s)?(?:la|il|lo|le|i|gli|quel\w?|ho|abiamo)\s|,\s{0,3}l['’]|(?<![^\W_])(?:resta|restano|rimane|lascia\w*|non toc\w*|com['’]\s?e|no)(?![^\W_])")
+
+
 def _e_di_lei(frase: str, parola: str, nome: str, numero: str) -> bool:
     """In «la palestra per la pallavolo ci costa 780» quel numero e' della palestra. «Per la moto 210 e per la macchina 400», «dopo la palestra una pizza, 18 euro», «la bolletta della luce è 85» con la riga «Bolletta acqua»: no."""
     sue = [p for p in re.findall(r"[^\W\d_]{4,}", nome) if p not in _COMUNI_DI_VOCE and not re.fullmatch(r"(?:del|dal|nel|sul|al|col|per|con|tra|fra|sopra|soto|ogni|from|with)\w{0,2}", p)]
     nude = [p for p in sue if not _PAGAMENTI.match(p)]
     if not nude or not all(re.search(rf"(?<![^\W_]){re.escape(p[:max(4, len(p) - 1)])}[^\W\d_]{{0,2}}(?![^\W_])", frase) for p in nude):
         return False   # «Patate al forno», e lui ha detto «la pasta al forno»
+    frase = frase[:2000]
     for m in re.finditer(rf"(?<![^\W_]){re.escape(parola)}[^\W\d_]{{0,2}}(?![^\W_])", frase):
+        # «la bolletta Enel della palestra è 85»: e' la bolletta. «Il costo della palestra» e' la palestra (il sesto ricontrollo, 1/1/2027)
+        if (q := re.search(r"([^\W\d_]{3,})\s(?:di|del|dela|delo|dei|dele|degli)\s{0,2}$", frase[max(0, m.start() - 60):m.start()])) and not re.match(r"(?:cost|spes|prez|quot|canon|import|tarif|rat[ae]$|riga|voce|casela|abonament|mensil|euro?$)", q[1]):
+            continue
         for n in re.finditer(rf"(?<![\d,.]){re.escape(numero)}(?!\d|[,.]\d*[1-9])", frase):
             if n.start() > m.end():
                 mezzo = frase[m.end():n.start()]
+                if _NON_E_LEI.search(mezzo):   # «il cappuccino resta com'è, la brioche va a 1,70»
+                    continue
+                if re.fullmatch(r"\s(?:a\s|in\s)?(?:euro?\s|€\s?)?", mezzo) and not _UN_POSTO.search(frase[:m.start()]):   # «palestra 55», «alza il cappuccino a 1,80»
+                    return True
                 if len(mezzo) <= 70 and _DICE_QUANTO.search(mezzo) and not _ALTRA_COSA.search(mezzo) and not _UN_POSTO.search(frase[:m.start()]):
                     return True
             elif re.fullmatch(r"\s{0,2}(?:euro?|€)?\s{0,2}(?:a|ala|al|per|di|dela|del|sula|sul|nela|nel|for|to)(?:\s(?:la|il|lo|l'|le|i|the))?\s{0,2}", frase[n.end():m.start()]):

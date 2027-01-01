@@ -19,6 +19,10 @@ FRASI = (
      "Careful: the test also changed your data, and I couldn't put it back as it was: {}.", "Achtung: Der Test hat auch deine Daten geändert, und ich konnte sie nicht wiederherstellen: {}.",
      "Attention : l'essai a aussi modifié tes données, et je n'ai pas réussi à les remettre comme avant : {}.", "Atención: la prueba también cambió tus datos y no he podido dejarlos como estaban: {}.",
      "Atenção: o teste também mudou os teus dados e não consegui repô-los como estavam: {}."),
+    ("Nel foglio manca «{}» di {}: quella riga non è nel conto.",
+     "In the sheet, “{}” is missing for {}: that row isn't included in the total.", "In der Tabelle fehlt „{}“ bei {}: Diese Zeile ist nicht mitgerechnet.",
+     "Dans la feuille, « {} » manque pour {} : cette ligne n'est pas comptée.", "En la hoja falta «{}» de {}: esa fila no está en la cuenta.",
+     "Na folha falta «{}» de {}: essa linha não está na conta."),
     ("Ogni cinema ha i suoi orari: in quale città vuoi andare?",
      "Each cinema has its own showtimes: which city do you want to go to?", "Jedes Kino hat seine eigenen Uhrzeiten: In welche Stadt möchtest du gehen?",
      "Chaque cinéma a ses horaires : dans quelle ville veux-tu aller ?", "Cada cine tiene sus horarios: ¿a qué ciudad quieres ir?",
@@ -487,7 +491,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

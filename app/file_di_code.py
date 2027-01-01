@@ -317,15 +317,18 @@ _ORDINE = re.compile(rf"\b(?:(?:aggiung|mett|togl|corregg|sostituisc|inserisc|ri
                      r"fix|add|modify|remove|replace|implement|refactor|rewrite)\b", _I)
 _ORDINE_IN_CIMA = re.compile(rf"\b(?:modific|cambi|sistem|aggiust|aggiorn|miglior|cre|implement|elimin|cancell|spost|ripar|separ|complet|rinomin|centr|color|colleg|attiv)a{_CI}\b", _I)
 # «Il totale mi viene negativo. Me lo sistemi?»: una domanda solo per gentilezza
-_ME_LO_FAI = re.compile(r"\b(?:(?:me|ce|te) l[oaie]|mi|ci)\s{1,3}(?:sistem|aggiust|corregg|modific|cambi|ripar|aggiung|togl|complet|miglior|risolv|aggiorn)i\b(?!\s{1,3}(?:(?:un|una|il|lo|qualche|questo|questa|anche)\s{1,3}){0,2}(?:dubbi\w?|curiosit\w{1,2}|peso|pensiero|sfizio)\b|\s{1,3}su(?:l|llo|lla|i|gli|lle)?\b)[^.!?\n]{0,160}\?|\b(?:me|ce) l[oaie]\s{1,3}(?:rif|f)ai(?: tu)?\s{0,2}\?|"
+_ME_LO_FAI = re.compile(r"\b(?:(?:me|ce|te) l[oaie]|mi|ci)\s{1,3}(?:(?:sistem|aggiust|corregg|modifich|ripar|aggiung|togl|complet|miglior|risolv)i|cambi|aggiorni(?!\s{1,3}su(?:l|llo|lla|i|gli|lle)?\b))\b(?!\s{1,3}(?:(?:un|una|il|lo|quel|qualche|questo|questa|anche)\s{1,3}){0,2}(?:dubbi\w?|curiosit\w{1,2}|pensiero|sfizio)\b|\s{1,3}un peso\b|\s{1,3}su\s{1,3}(?:come|cosa|che|quant\w|dove|a che)\b)(?:[^.!?\n]|\.(?=\w)){0,160}\?|\b(?:me|ce) l[oaie]\s{1,3}(?:rif|f)ai(?: tu)?\s{0,2}\?|"
                         r"\b(?:me|ce) l[oaie] (?:puoi|potresti|riesci a) (?:sistem|aggiust|corregg|modific|cambi|ripar|aggiung|togl|complet|miglior|risolv|aggiorn)\w{2,4}\b", _I)
 _SOLO_MOSTRARE = re.compile(r"\b(?:come (?:sarebbe|verrebbe|diventerebbe|si (?:fa|potrebbe)|faccio|potrei|dovrei)|senza (?:toccar|modificar|cambiar|scriver|salvar)\w*|non (?:toccare|modificare|cambiare|salvare)\s{1,3}(?:il |i |nessun |niente|nulla)\w*|lo (?:incollo|copio|metto|cambio|faccio|modifico) io|"
                             r"(?:mostra|fa)(?:mi|mmi)\s{1,3}(?:solo |vedere |prima )|(?:scriv\w{0,3}|prepara|fam|dam|trova|butta gi[uù]|suggerisci)(?:mi|ci)\s{1,3}(?:una|un|la|il|due|tre|quattro|qualche)\s{1,3}(?:mail|email|e-mail|messaggi\w{0,4}|post|riassunto|spiegazione|traduzione|righe|testo|frasi|lettera|commento)\b)", _I)
 # «Perfetto, grazie!», «ok, lascia così»: ha finito, non ha detto di farlo (il quinto ricontrollo, 1/1/2027)
 _BASTA_COSI = re.compile(r"\b(?:lascia(?:l[oa])?\s(?:stare|perdere|cos[iì]|com['’]è)|(?:va\s)?ben(?:e|issimo)\scos[iì]|non\s(?:serve|occorre)(?!\s(?:che|a)\b)|non\simporta(?!\s(?:come|quale|se)\b)|basta(?:\scos[iì]|\W*$)|never\s?mind)", _I)
 _GRAZIE = re.compile(r"\b(?:grazie|a posto|thanks|thank you|danke|merci|gracias|obrigad[oa])\b", _I)   # «sì grazie» e' un si', «perfetto, grazie!» no
-_SI_FORTE = re.compile(r"\W{0,4}(?:(?:ok(?:ay)?|va bene|certo|dai|perfetto)\W{1,4})?(?:s[iì]\b|vai\b|procedi\b|fall[oaie]\b|fai\b|aggiung\w+|mett\w+|sistem\w+|corregg\w+|yes\b|go\b|do it\b)", _I)
-_UN_SI = re.compile(r"\W{0,4}(?:s[iì]|ok(?:ay)?|va bene|vai|procedi|fall[oaie]|fai pure|certo|dai|perfetto|yes|go)\b[^?]{0,40}", _I)
+_DOMANI = r"(?!\W{1,3}(?:domani|dopo|poi|pi[uù] tardi|un['’]altra|no\b|che no))"
+_SI_FORTE = re.compile(r"\W{0,4}(?:(?:ok(?:ay)?|va bene(?:\scos[iì])?|certo|dai|perfetto|ma)\W{1,4}){0,2}(?:s[iì]\b|vai\b|procedi\b|fall[oaie]\b|fai\b|aggiung\w+|mett\w+|sistem\w+|corregg\w+|yes\b|go\b|do it\b|"
+                       rf"(?:certo|certamente|volentieri|magari|ovvio|assolutamente s[iì]|sure|of course)\b{_DOMANI}|dai\b(?=\W*$|\W{{1,4}}(?:s[iì]\b|cos[iì]|pure)))", _I)
+_UN_SI = re.compile(r"\W{0,4}(?:ma )?(?:s[iì]|ok(?:ay)?|va bene|vai|procedi|fall[oaie]|fai pure|certo|certamente|volentieri|magari|ovvio|assolutamente s[iì]|dai|perfetto|yes|sure|of course|go)\b[^?]{0,40}", _I)
+_SOLO_UN_SI = re.compile(r"\W{0,4}(?:(?:ma )?(?:s[iì]|ok(?:ay)?|certo|perfetto|dai|yes|sure)\b\W{0,4}){1,3}", _I)
 
 
 def _da_scrivere_nei_file(stato: dict) -> bool:
@@ -347,10 +350,18 @@ def _da_scrivere_nei_file(stato: dict) -> bool:
     return _ha_detto_si(stato)
 
 
+_PROPONE = re.compile(r"\b(?:vuoi che|preferisci che|posso|procedo|se vuoi|lo faccio|la aggiungo|lo aggiungo)\b", _I)
+
+
 def _ha_detto_si(stato: dict) -> bool:
     """«Vuoi che lo aggiunga?», «sì», e anche «sì, va bene, fallo come ti viene più comodo»: a quel sì un'AI vera ha inventato il programma intero, senza aprirlo (1/1/2027)."""
     ora = estranei._richiesta(stato).strip()
-    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora) or _BASTA_COSI.search(ora):
+    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora):
+        return False
+    forte = bool(_SI_FORTE.match(ora))
+    # «sì ma lascia stare i colori», «sì, non serve la ricevuta però»: e' un si'. «Sì, va bene così», «ok, lascia stare»: no (il sesto ricontrollo, 1/1/2027)
+    resto = ora[m.end():] if (m := _SOLO_UN_SI.match(ora)) else ora
+    if _BASTA_COSI.search(ora) and (not forte or (b := _BASTA_COSI.match(resto)) and not re.search(r"\w{3}", _GRAZIE.sub("", resto[b.end():]))):
         return False
     visto = False
     detto = ""   # l'ultima cosa che Jack gli aveva scritto prima di quel si', non quelle di questa richiesta
@@ -361,11 +372,14 @@ def _ha_detto_si(stato: dict) -> bool:
                 break
         elif m.get("role") == "user" and str(per_intero.di(m.get("content")) or "").lstrip().startswith(ora[:60]):
             visto = True
-    frasi = [f for f in re.split(r"(?<=[.!?])\s+|\n+", _BLOCCO.sub(" ", detto)) if re.search(r"\w{2}", f)][-2:]   # la proposta sta in fondo
-    detto = " ".join(frasi)
-    if not _SI_FORTE.match(ora) and not (frasi and frasi[-1].rstrip(" *_)»\"").endswith("?")):   # «ok», dopo «se vuoi posso aggiungere anche…»
+    tutte = [f for f in re.split(r"(?<=[.!?])\s+|\n+", _BLOCCO.sub(" ", detto)) if re.search(r"\w{2}", f)]
+    frasi = tutte[-2:]   # la proposta sta in fondo
+    chiede = next((f for f in reversed(tutte[-4:]) if re.search(r"\?[*_)»\"\s]*(?:\(|$)", f) and _PROPONE.search(f)), "")   # «Vuoi che lo aggiunga? Ci metto poco!»
+    offre = next((f for f in reversed(tutte[-5:]) if _PROPONE.search(f)), "") if forte else ""   # «Se vuoi posso aggiungerlo io. Basta un tuo sì. Altrimenti lo lasciamo così.»
+    detto = chiede or offre or " ".join(frasi)
+    if not forte and not chiede and not (frasi and frasi[-1].rstrip(" *_)»\"").endswith("?")):   # «ok», dopo «se vuoi posso aggiungere anche…»
         return False
-    return bool(re.search(r"\b(?:vuoi che|preferisci che|posso|procedo|se vuoi|lo faccio|la aggiungo|lo aggiungo)\b", detto, _I)
+    return bool(_PROPONE.search(detto)
                 and re.search(r"\b(?:aggiung|modific|corregg|cambi|sistem|sostitu|inser|tolg|togli|rimuov|implement|applic|aggiorn)\w*", detto, _I))
 
 
@@ -408,18 +422,26 @@ def detto_e_non_fatto(stato: dict, risposta) -> str:
 
 
 # Se non ha scritto niente non ha nemmeno provato niente: «Prova fatta: ha funzionato», «Vuoi che lo provi con un altro attrezzo?»
-_HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?(?:provat|testat|lanciat|eseguit)\w(?! a\b)|ha funzionato|(?<!resto del programma )(?<!il resto )(?<!resto del codice )(?:tutto )?funziona (?:bene|corretta\w*|come (?:volevi|previsto))|file (?:toccat|modificat|cambiat)[oi]|"
+_HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?(?:provat|testat|lanciat|eseguit)\w(?! a (?:capir|veder|trovar|cercar|legger|seguir|ricostruir|guardar|immaginar|ragionar)\w*)(?! a\b[^.\n]{0,80}\b(?:ma|per[oò]|non|errore|purtroppo)\b)|ho (?:anche |poi )?(?:verificat|controllat)\w\b[^.\n]{0,70}\b(?:funziona|giust[oaie]|corrett[oaie]|nessun(?:o|a)? (?:errore|problema)|a posto|va bene|tutto bene)|ha funzionato|(?<!resto del programma )(?<!il resto )(?<!resto del codice )(?:tutto )?funziona (?:bene|corretta\w*|come (?:volevi|previsto))|file (?:toccat|modificat|cambiat)[oi]|"
                          r"vuoi che (?:lo |la |li |le )?(?:ri)?prov\w+|(?:ora|adesso) (?:puoi|lo puoi) (?:usar|lanciar|provar)\w*|com['’]erano (?:prima|dopo)|tested|it works)\b|"
                          r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
 
 
-_FA_SCEGLIERE = re.compile(r"\b(?:quale (?:preferisci|vuoi|scegli|ti (?:va|piace|convince))|che cosa preferisci|cosa preferisci|dimmi (?:tu )?quale|scegli (?:tu|una|quale)|which (?:one )?(?:do you prefer|would you))\b", _I)
+_FA_SCEGLIERE = re.compile(r"\b(?:quale (?:preferisci|vuoi|scegli|ti (?:va|piace|convince))|(?:che )?cosa preferisci|dimmi (?:tu )?quale (?:fra|tra|d(?:ei|elle|i)|strada|modo|soluzione)|dimmi (?:tu )?quale\W*$|scegli quale|which (?:one )?(?:do you prefer|would you))\b", _I)
 _UN_PASSO = re.compile(r"(?m)^\s{0,6}(?:\*\*)?(?:passo )?\d{1,2}[.):]\s{1,3}\S", _I)
+
+
+def _fa_scegliere(risposta: str) -> bool:
+    """In fondo gli chiede quale strada vuole. «Scegli una riga dopo la funzione», dentro a un passo, no (il sesto ricontrollo, 1/1/2027)."""
+    tutte = [r for r in _BLOCCO.sub(" ", risposta[-4000:]).splitlines() if re.search(r"\w{2}", r)]
+    primo = next((i for i, r in enumerate(tutte) if _UN_PASSO.match(r)), 0)
+    righe = tutte[-2:] + ([tutte[primo - 1]] if primo and tutte[primo - 1].rstrip(" *_").endswith(":") else [])   # «dimmi quale preferisci:», e sotto le strade
+    return any(_FA_SCEGLIERE.search(r) and not _UN_PASSO.match(r) for r in righe)
 
 
 def spiega_soltanto(stato: dict, risposta) -> str:
     """«Me lo sistemi?», e la risposta e' «1. Apri il file. 2. Cerca la riga…»: il file e' li', e lo cambia Jack (1/1/2027). Una volta sola."""
-    if stato.get("spiega_codice") or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta) or _FA_SCEGLIERE.search(risposta[-4000:]) or len(_UN_PASSO.findall(_BLOCCO.sub(" ", risposta[:8000]))) < 3:
+    if stato.get("spiega_codice") or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta) or _fa_scegliere(risposta) or len(_UN_PASSO.findall(_BLOCCO.sub(" ", risposta[:8000]))) < 3:
         return ""
     if any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in _passi(stato)) or not _da_scrivere_nei_file(stato):
         return ""

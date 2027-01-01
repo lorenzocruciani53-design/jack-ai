@@ -73,6 +73,18 @@ for nome, codice in GIUSTI.items():
 ver(P.manca(stato(RIENTRO, prima=PRIMA.replace('"al": ""', '"al": al'))) == "" and P.manca(stato(RIENTRO, prima="def elenco():\n    print(1)\n")) == "", "se nessuno aggiunge righe ancora aperte, il codice è uno solo")
 ver(P.manca(stato(RIENTRO, esito="Errore: il pezzo da cambiare non c'e'.")) == "", "se non l'ha scritto davvero no")
 ver(P.manca(stato(RIENTRO, percorso="noleggio.js")) == "", "un altro linguaggio no")
+# la funzione nuova che nessuno chiama
+SOLA = "def sconto(codice):\n    print(codice, 10)\n"
+DUE = PRIMA.replace('COMANDI = {"presta": presta}', 'def elenco():\n    print(1)\n\n\nCOMANDI = {"presta": presta, "elenco": elenco}\n\nif __name__ == "__main__":\n    COMANDI[sys.argv[1]](*sys.argv[2:])')
+s = stato(SOLA, prima=DUE)
+nota = P.manca(s)
+ver("«sconto»" in nota and "«COMANDI»" in nota and P.manca(s) == "", "la funzione c'è, e nell'elenco dei comandi no: si dice, una volta", nota)
+for nome, nuovo in {"l'ha messa nell'elenco": SOLA + '\n\nCOMANDI = {"presta": presta, "elenco": elenco, "sconto": sconto}\n', "la chiama un'altra funzione": SOLA + "\n\ndef elenco():\n    sconto(1)\n", "è una di servizio": SOLA.replace("sconto", "_sconto"), "è una prova": SOLA.replace("sconto", "test_sconto")}.items():
+    ver(P.manca(stato(nuovo, prima=DUE)) == "", f"{nome}: va bene", P.manca(stato(nuovo, prima=DUE)))
+ver(P.manca(stato(SOLA, prima="def a():\n    print(1)\n\n\na()\n")) == "", "un programma senza elenco dei comandi: non si sa, si sta zitti")
+due_passi = stato(SOLA, prima=DUE)
+due_passi["messages"] += [{"role": "assistant", "tool_calls": [{"id": "3", "function": {"name": "modifica_file", "arguments": json.dumps({"percorso": "noleggio.py", "vecchio": "x", "nuovo": '"elenco": elenco, "sconto": sconto}'})}}]}, {"role": "tool", "tool_call_id": "3", "content": "Modificato noleggio.py (ora 80 righe)."}]
+ver(P.manca(due_passi) == "", "messa nell'elenco con un secondo cambiamento: va bene", P.manca(due_passi))
 for strano in ({}, {"messages": None}, {"messages": [{"role": "assistant", "tool_calls": [{"id": None, "function": None}]}]}, {"messages": [{"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "scrivi_file", "arguments": "[1]"}}]}, {"role": "tool", "tool_call_id": "1", "content": None}]},
                stato("def " * 9000), stato("def f(:\n" * 2000), stato("(" * 5000 + "def x(): pass")):
     ver(P.manca(strano) == "", f"regge {str(strano)[:40]}")

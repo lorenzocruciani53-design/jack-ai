@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "27"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "28"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -66,6 +66,7 @@ VERSIONE = "27"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     file e cartelle dell'utente (file_pc.py), tema, sfondo e tempi dello schermo (impostazioni_pc.py), finestre
 #                     affiancate (finestre_pc.py), «chiudi tutte tranne...» (pc_chiudi.py)
 #                 27: le notifiche di Jack sul Mac (desktop/avvisi_mac.py)
+#                 28: due cartelle a confronto, e i file copiati ognuno nella sua sottocartella (due_cartelle.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -848,11 +849,12 @@ def _toccato_dopo(radice: Path, p: Path, voci: list[dict], valide: list[dict], m
     return ""
 
 
-def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forza: bool = False, da_secondi: int = 0) -> dict:
+def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forza: bool = False, da_secondi: int = 0, solo_prove: bool = False) -> dict:
     """Toglie l'ultima modifica di Jack a un file (anche un file eliminato: lo rimette; se era averlo creato, lo toglie
     spostandolo tra le copie). Richiamato, torna indietro ancora di una. Con «chi», l'ultima fatta da quella chat: se dopo
     ci ha lavorato qualcun altro non si tocca niente, a meno di forza.
-    da_secondi: i comandi lanciati uno dopo l'altro da allora si annullano insieme (le prove di un programma)."""
+    da_secondi: i comandi lanciati uno dopo l'altro da allora si annullano insieme (le prove di un programma).
+    solo_prove: se l'ultima modifica non e' di un comando ma di Jack, non si tocca niente."""
     p = risolvi(radice, percorso, deve_esistere=False)
     rel = _relativo(radice, p)
     with _lucchetto(p):
@@ -866,6 +868,8 @@ def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forz
             raise ErrorePC(f"{rel} l'ha cambiato un comando, e una copia di prima non c'e': rimettilo a posto con un altro comando.")
         mie = [v for v in di_jack if chi and v.get("chat") == chi.chat]
         ultima = mie[-1] if mie else di_jack[-1]
+        if solo_prove and not ultima.get("salvata"):
+            raise ErrorePC(f"Non ho annullato niente: dopo la prova {rel} e' stato cambiato ancora.", conflitto="misto")
         if ultima.get("salvata") and da_secondi:
             for v in reversed(valide[:valide.index(ultima)]):
                 if not v.get("salvata") or v.get("chat") != ultima.get("chat") or float(v["t"]) < time.time() - da_secondi:
@@ -1831,7 +1835,7 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
         if azione == "elimina":
             return {"ok": True, **elimina(radice, percorso, chi)}
         if azione == "ripristina":
-            return {"ok": True, **ripristina(radice, percorso, chi, bool(a.get("forza")), int(a.get("da_secondi") or 0))}
+            return {"ok": True, **ripristina(radice, percorso, chi, bool(a.get("forza")), int(a.get("da_secondi") or 0), bool(a.get("solo_prove")))}
         if azione == "grezzo":
             return {"ok": True, **grezzo(radice, percorso, str(a.get("vista") or ""))}
         if azione == "modifiche":

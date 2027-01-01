@@ -71,7 +71,7 @@ def _diviso(stato: dict) -> tuple[list[str], list[str], str, dict] | None:
             if _SPOSTATI.match(esito):
                 dove.setdefault(cartella, {}).setdefault(_corto(a.get("in")), []).extend(file)
                 interi[_corto(a.get("in"))], interi[cartella] = str(a.get("in") or ""), str(a.get("cartella") or "")
-        elif azione not in ("elenca", "leggi", "cerca") and not re.match(r"\s*(?:Errore|NON |FERMATO)", esito):
+        elif azione not in ("elenca", "leggi", "cerca", "confronta") and not re.match(r"\s*(?:[^\n:]{1,40}: )?(?:Errore|NON |FERMATO|(?:Sono|E'|Era|Erano) gi[aà])", esito):   # «sono già in Mare»: li aveva già messi l'app
             return None   # rinominati, zippati, annullati: i nomi di prima non valgono piu'
     if len(dove) != 1:
         return None
@@ -140,8 +140,14 @@ def dimenticati(stato: dict) -> str:
             + "\nSe uno e' uguale a un altro gia' spostato ed e' da togliere, lascialo. Poi rispondi raccontando tutto quello che hai fatto.")
 
 
+_LO_SA_GIA = re.compile(r"(?i)\blasci(?:a|al[oaie]|are|arl[oaie])\b(?!\s(?:perdere|stare))|\bnon (?:toccar|spostar|muover)\w*|\bsolo quell[ei]\b|\b(?:leave|don['’]?t (?:touch|move)|only those)\b")
+_L_HA_DETTO = re.compile(r"(?i)\b(?:l['’]altr[oa]|le altre|gli altri)\b[^.\n]{0,40}\b(?:non|rimast\w|restan\w|lasciat\w|dov['’]\w+)\b|\b(?:è|sono) rimast\w\b|\bho lasciat\w\b")
+
+
 def dillo(stato: dict, risposta):
     if not isinstance(risposta, str) or len(risposta) < 20 or stato.get("detto_no"):
+        return risposta
+    if _LO_SA_GIA.search(str(estranei.intera(stato) or "")[:4000]) or _L_HA_DETTO.search(risposta):   # «quella del gatto lasciala lì», e dirglielo suona come un rimprovero
         return risposta
     muti = [n for n in quali(stato) if not re.search(rf"(?i)(?<!\w){re.escape(n.rsplit('.', 1)[0])}(?!\w)", risposta)]
     lingua = fatto_lingue.lingua(estranei.intera(stato)) if muti else ""

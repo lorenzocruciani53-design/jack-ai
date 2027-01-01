@@ -1274,6 +1274,9 @@ def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
 def sposta(a: dict, copia: bool = False) -> dict:
     if str(a.get("per") or "").strip():
         return _smista(a, copia)
+    if str(a.get("stesse_cartelle")).lower() in _SI:   # «nella stessa sottocartella» (1/1/2027)
+        from . import due_cartelle
+        return due_cartelle.al_suo_posto(a, copia)
     if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
         return _al_posto_di(quali[0], al_posto, a)
     quali, mancano = _quali_ci_sono(a, cambiare=not copia)
@@ -2599,6 +2602,11 @@ def converti(a: dict) -> dict:
     return da_convertire.converti(a)
 
 
+def confronta(a: dict) -> dict:
+    from . import due_cartelle
+    return due_cartelle.confronta(a)
+
+
 def unisci(a: dict) -> dict:
     from . import converti as da_unire
     return da_unire.unisci(a)
@@ -2609,7 +2617,7 @@ def dividi(a: dict) -> dict:
     return pagine_pdf.dividi(a)
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "confronta": confronta, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "cambia_testo": cambia_testo, "sposta_righe": sposta_righe, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 

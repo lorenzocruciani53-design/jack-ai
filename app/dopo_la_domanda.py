@@ -120,7 +120,9 @@ def _gia_finito(stato: dict) -> bool:
     offre = {azioni_pc.radice(v) for v in verbi}
     if not offre or not (estranei._SEGUITO.match(detto) or any(re.search(rf"\b{re.escape(v)}", liscio(detto)) for v in offre)):   # «e le spiagge del Gargano?» non è un sì
         return False
-    return bool(_HA_FINITO.search(resto)) and not _NON_ANCORA.search(resto) and not any(map(_LO_FINISCE.match, verbi)) and not any(re.search(rf"\b{re.escape(v)}", chiesto) for v in offre)
+    # «Le foto sono nei gruppi. Vuoi che elimini anche il file «cosa sono.txt»?»: «anche», quindi e' un'altra cosa (1/1/2027)
+    finisce = any(map(_LO_FINISCE.match, verbi)) and not (re.search(r"\banche\b", liscio(ultima)) and not re.search(r"\b(?:proced|contin|complet|finisc)", liscio(ultima)))
+    return bool(_HA_FINITO.search(resto)) and not _NON_ANCORA.search(resto) and not finisce and not any(re.search(rf"\b{re.escape(v)}", chiesto) for v in offre)
 
 
 # «Vuoi che cerchi gli orari per un altro giorno o per un altro cinema?», «sì»: quale dei due? L'AI l'ha chiesto coi pulsanti, ed era giusto; Jack invece ha premuto «ven 1 gen» a caso, e poi ha ridato la lista di prima (AI vera, 30/12/2026).

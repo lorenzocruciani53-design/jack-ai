@@ -14,6 +14,7 @@ import csv
 import datetime
 import io
 import re
+from collections import Counter
 
 from . import documenti, somme
 
@@ -380,7 +381,7 @@ def di_quante(stato: dict, argomenti: dict) -> str:
 
 # ---- il foglio lo scrive l'AI, ma gli zeri davanti sono i suoi
 
-_VUOLE_ALTRI_SEGNI = re.compile(r"\b(?:virgol|punteggiatur|puli(?:sc|t|zi)|apostrof|parentesi|trattin|segni\b|simbol|caratteri|senza (?:i |le |gli )?(?:punt|spaz)|norm[ae]l?i[sz]z|uniform|sistem\w{1,4} (?:i |le |gli )?(?:nom|voc|scritt)|accorci|abbrevi|clean|punctuation)", _I)
+_VUOLE_ALTRI_SEGNI = re.compile(r"\b(?:virgol|punteggiatur|puli(?:sc|t|zi)|apostrof|parentesi|trattin|segni\b|simbol|caratteri|senza (?:i |le |gli )?(?:punt|spaz)|norm[ae]l?i[sz]z|uniform|togli\w*|leva\w*|rimuov\w*|leggibil|scritt\w bene|all['’]italiana|nome e cognome|remove|readable|sistem\w{1,4} (?:i |le |gli )?(?:nom|voc|scritt)|accorci|abbrevi|clean|punctuation)", _I)
 
 
 def _osso(t: str) -> str:
@@ -405,7 +406,10 @@ def coi_suoi_segni(stato: dict, argomenti: dict, chiesto="") -> dict:
     def suo(v):
         if not isinstance(v, str) or len(v) > 300 or len(com_era := di.get(_osso(v)) or ()) != 1 or v.lstrip()[:1] == "=":
             return v
-        return v if re.sub(r"\s", "", v) == re.sub(r"\s", "", giusto := next(iter(com_era))) else giusto
+        giusto = next(iter(com_era))
+        # solo una virgola o un punto e virgola persi in mezzo: «EUR 12,50» scritto da «EUR 12.50», «Ada Conti» da «ada_conti», un telefono rimesso bene li ha voluti cosi' chi ha chiesto il foglio (il sesto ricontrollo, 1/1/2027)
+        persi, messi = Counter(re.sub(r"\s", "", giusto)) - Counter(v), Counter(re.sub(r"\s", "", v)) - Counter(giusto)
+        return giusto if persi and not messi and set(persi) <= {",", ";"} and len(re.findall(r"[,;]\s", giusto)) >= sum(persi.values()) else v
 
     def tabella(righe):
         return [{k: suo(v) for k, v in r.items()} if isinstance(r, dict) else [suo(v) for v in r] if i and isinstance(r, list) else r for i, r in enumerate(righe)] if isinstance(righe, list) else righe

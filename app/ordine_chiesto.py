@@ -24,8 +24,11 @@ _PRIMA_ULTIMA = re.compile(r"\bdal(?:la|l['’])?\sprim[oa]\s(?!(?:rig|colonn|pa
 _ULTIMA_PRIMA = re.compile(r"\bdal(?:la|l['’])\s?ultim[oa]\s(?!(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))(?:[^\W\d_]{3,20}\s)?al(?:la)?\sprim[oa]\b(?!\s(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))", _I)
 # «la classifica dalla prima all'ultima», «dal primo piano all'ultimo»: l'ordine non e' quello dei giorni (il quinto ricontrollo, 1/1/2027)
 _HA_UN_GIORNO = re.compile(r"\b(?:vendit|ordin[ei]\b|fattur|pagament|visit|spes[ae]|acquist|bollett|ricevut|scontrin|prenotazion|appuntament|moviment|operazion|scadenz|consegn|chiamat|telefonat|riunion|intervent|noleggi|versament|incass|rimbors|prestit|bonific|preliev|"
-                           r"partit[ae]|viaggi|eventi?\b|messagg|e-?mail|mail|foto|riparazion|sales?\b|orders?\b|invoice|payment|purchase|expense|booking|visits?\b|deliver)", _I)
-_HA_UN_POSTO = re.compile(r"\b(?:classific|piano|piani|banc[oh]|lezion|capitol|puntat|posizion|post[oi]\b|squadr|(?<!in )fil[ae]\b|livell|tapp[ae]|rank|floor|chapter|lesson)", _I)
+                           r"partit[ae]|viaggi|eventi?\b|messagg|e-?mail|mail|foto|riparazion|turn[io]\b|allenament|rat[ae]\b|gar[ae]\b|compleann|donazion|sales?\b|orders?\b|invoice|payment|purchase|expense|booking|visits?\b|deliver)", _I)
+_HA_UN_POSTO = re.compile(r"\b(?:classific|pian[oi]\b|banco\b|lezion|capitol|puntat|posizion|post[oi]\b|squadr|(?<!in )fil[ae]\b|livell|tapp[ae]|rank|floor|chapter|lesson)", _I)
+# «Gli ordini del secondo piano, dal primo all'ultimo» sono in ordine di giorno; «i clienti per acquisti», «chi ha speso di più» no: e' una classifica (il sesto ricontrollo, 1/1/2027)
+_DI_UN_POSTO = re.compile(r"\b(?:del|dello|della|al|nel|sul)\s(?:\w{3,14}\s)?(?:piano|banco|livello|posto)\b", _I)
+_A_QUANTITA = re.compile(r"\bper\s(?:numero|acquist|vendit|fatturat|import|spes[ae]|incass|quantit|prezz|punt)|\bpi[uù]\b|\bquant[eio]\b|\bmeno\b|\bby\s(?:sales|amount|revenue)", _I)
 _DATE_SI = re.compile(r"vecchi|recent|antic|vicin|lontan|prossim", _I)
 _SOLDI_SI = re.compile(r"car[oaie]\b|cari\b|costos|econom|alt[oaie]\b|bass[oaie]\b|grand|piccol|pesant|legger", _I)
 _INDIETRO = re.compile(r"\bdecrescent|\bdiscendent|\bdescending\b|\babsteigend|\bdécroissant|\bdescendente|\bordine inverso|\bal contrario\b|"
@@ -205,7 +208,8 @@ def voluti(chiesto) -> list[dict]:
         fuori.append({"che": "", "tipo": "data", "da": m.start(), "a": m.end()})
     if not fuori and (m := _DAL_AL.search(testo)) and (tipo := "data" if _DATE_SI.match(m["come"]) else "numero" if _SOLDI_SI.match(m["come"]) else ""):
         fuori.append({"che": "", "tipo": tipo, "da": m.start(), "a": m.end()})
-    if not fuori and (m := _PRIMA_ULTIMA.search(testo) or _ULTIMA_PRIMA.search(testo)) and (_HA_UN_GIORNO.search(m[0]) or _HA_UN_GIORNO.search(testo[max(0, m.start() - 80):m.start()])) and not _HA_UN_POSTO.search(testo[max(0, m.start() - 80):m.end()]):
+    if not fuori and (m := _PRIMA_ULTIMA.search(testo) or _ULTIMA_PRIMA.search(testo)) and (_HA_UN_GIORNO.search(m[0]) or _HA_UN_GIORNO.search(testo[max(0, m.start() - 80):m.start()])) \
+            and not _HA_UN_POSTO.search(_DI_UN_POSTO.sub(" ", testo[max(0, m.start() - 80):m.start()]) + m[0]) and not _A_QUANTITA.search(testo[max(0, m.start() - 80):m.end()]):
         return [{"che": "", "tipo": "data", "da": m.start(), "a": m.end(), "indietro": m.re is _ULTIMA_PRIMA}]
     for o in fuori:
         vicino = testo[max(0, o["da"] - 30):o["a"] + 90]

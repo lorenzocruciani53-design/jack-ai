@@ -33,7 +33,9 @@ def quali(chiesto, cartella: str, piene, c_erano=()) -> list[str]:
     """piene: le cartelle dove e' andato qualcosa. Solo quelle di cui ha detto che cosa ci va: «le ricevute del dentista in Spese mediche»."""
     from . import divisa_dall_app   # solo qui: si appoggia a in_ordine, come questo
     no = {*map(_nome, piene), *map(liscio, c_erano), *divisa_dall_app.ferme(chiesto), *map(liscio, in_ordine.posti(str(chiesto or ""))), *map(_nome, re.split(r"[\\/]", str(cartella or "")))}   # e nemmeno quelle dove sta lei
-    return list(dict.fromkeys(r["in"] for r in in_ordine.regole(chiesto) if r["parole"] and not r["resto"] and not r.get("altri") and liscio(r["in"]) not in no and _nome(r["in"]) not in no))
+    li = set(re.findall(r"\w+", liscio(str(cartella or ""))))
+    e_lei = lambda x: bool(p := [w for w in re.findall(r"\w+", liscio(x)) if w not in ("di", "del", "dei", "della", "delle", "nei", "nel", "nella", "sul", "in", "cartella")]) and len(p) > 1 and set(p) <= li   # «nella cartella Foto dei Documenti»  # noqa: E731
+    return list(dict.fromkeys(r["in"] for r in in_ordine.regole(chiesto) if not e_lei(r["in"]) and r["parole"] and not r["resto"] and not r.get("altri") and liscio(r["in"]) not in no and _nome(r["in"]) not in no))
 
 
 def _ci_ha_messo(stato: dict, nome: str) -> bool:

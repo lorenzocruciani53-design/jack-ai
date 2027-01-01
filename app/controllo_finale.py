@@ -238,6 +238,20 @@ def inventa(stato: dict, detto: str, risposta) -> bool:
     return bool(importi - noti)
 
 
+_LA_DOMANDA = re.compile(r"(?:[^.!?\n]|\.(?=\w)){3,400}\?")   # «cosa sono.txt?»: quel punto non chiude la frase
+
+
+def _che_cosa(stato: dict) -> str:
+    """La richiesta da controllare. Dopo «Vuoi che elimini anche cosa sono.txt?», «sì», il controllore rileggeva tutto il lavoro di prima, i cui passi non stanno piu' fra i fatti, e lo dava per non fatto: Jack
+    ha risposto che una foto doppia era ancora li', e non era vero (1/1/2027)."""
+    if not estranei._gia_finito(stato):
+        return estranei.chiesto(stato)
+    ultima = next((str(t).split("\n\n[Nota automatica")[0] for chi, t in reversed(stato.get("detti_prima") or []) if chi != "user"), "")
+    offerta = (_LA_DOMANDA.findall(ultima[-1500:]) or [""])[-1].strip()
+    return (f"{estranei._richiesta(stato)}\n(Risponde a questa domanda dell'assistente: «{offerta}» Il lavoro di prima era gia' finito e controllato, e i suoi passi qui sotto non ci sono: controlla solo questo.)"
+            if offerta else estranei.chiesto(stato))
+
+
 async def guarda(stato: dict, risposta, chiedi) -> str:
     """La nota per l'altro giro. "" = va bene cosi'. «chiedi» fa la domanda all'AI (messaggi → testo)."""
     if not serve(stato, risposta):
@@ -246,7 +260,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     detto, certo = "", ultimo_clic.fatto_certo(stato)
     stato["controllo_finale"] = True if stato.get("controllo_finale") else _cambiati(stato)   # una volta sola per richiesta; una seconda se dopo cambia altro, e poi basta
     try:
-        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
+        detto = manca(await chiedi(domanda(_che_cosa(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
     if detto and inventa(stato, detto, risposta):

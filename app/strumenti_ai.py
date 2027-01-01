@@ -942,10 +942,11 @@ TOOLS_SISTEMA = [
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
     # I file dell'utente (app/file_pc.py sul PC, ai_router._esegui_file qui)
     _strumento("pc_file_leggi", "Guarda tra i FILE DELL'UTENTE sul suo PC, senza mouse: elenca una cartella, cerca un file sapendo solo qualche "
-               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint, e le foto di scontrini e documenti, le schermate salvate, le scansioni). Le cartelle si dicono per nome: Desktop, "
+               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint, e le foto di scontrini e documenti, le schermate salvate, le scansioni), confronta due cartelle con quelle dentro (che cosa manca, che cosa e' diverso). Le cartelle si dicono per nome: Desktop, "
                "Download, Documenti, Immagini, Musica, Video, o «Desktop/Fatture». Usalo al posto di Esplora file e dei comandi.",
-               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi"]},
+               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi", "confronta"]},
                 "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
+                "con": {"type": "string", "description": "confronta: l'altra cartella"},
                 "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto»), o scritte dentro («garanzia caldaia»), o «*.pdf»; elenca: solo quelli cosi'; "
                           "leggi: solo i punti del testo che ne parlano"},
                 "file": {"type": "string", "description": "leggi: il nome o il percorso del file. Piu' d'uno si leggono in UN colpo (fino a 12): «*.pdf» con la sua «cartella», o i nomi separati da «;»"},
@@ -971,6 +972,7 @@ TOOLS_SISTEMA = [
                 "in": {"type": "string", "description": "dove metterli, o dove aprire lo zip («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
                        "dello zip («Desktop/foto.zip»)"},
                 "per": {"type": "string", "enum": ["anno", "mese", "giorno", "tipo", "formato", "iniziale"], "description": "sposta o copia: una cartella per ogni anno, mese, tipo…: le crea e le riempie da solo"},
+                "stesse_cartelle": {"type": "boolean", "description": "sposta o copia: true = ognuno in «in» nella stessa sottocartella che ha in «cartella»; quello che c'e' gia' non si tocca"},
                 "cerca": {"type": "string", "description": "cambia_testo: le parole da cambiare, come sono scritte adesso nel file; scrivi: le parole della riga dopo cui aggiungere «testo»"},
                 "pagine": {"type": "string", "description": "dividi: quali, es. «3-5», «2, 7», «ultima», «1-3; 4-6» (due file), «ogni 2»; vuoto = un file per ogni pagina"},
                 "gira": {"type": "string", "enum": ["90", "180", "270"], "description": "dividi: gira le pagine (90 = verso destra)"},

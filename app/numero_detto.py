@@ -140,11 +140,20 @@ def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
         come = "".join(p[1] for p in pezzi)
         if come and len(come) <= 2 * MASSIME and come in ("n#" * (len(come) // 2), "#n" * (len(come) // 2)):
             for a, b in zip(pezzi[::2], pezzi[1::2]):
+                riga = righe[(a if a[1] == "n" else b)[2][0]][(a if a[1] == "n" else b)[2][1]]
+                mezzo = frase[a[0]:b[0]]
+                if _RESTA_COM_E.search(mezzo) or a[1] == "#" and re.search(r"[^\W\d_]{3,}\s?,", re.sub(r"\b(?:euro?s?|kg|metri|pezzi)\b", " ", mezzo)) or not _una_persona(riga) and any(m[1] not in casella_di_chi._NON_E_UNA_VOCE for m in _UN_ALTRA_VOCE.finditer(mezzo, 1)):
+                    return []   # «il cappuccino resta com'è, la brioche va a 1,70», e la brioche nel foglio si chiama «Cornetto vuoto»: l'1,70 finiva al cappuccino (1/1/2027)
                 (n, k), v = (a[2], b[2]) if a[1] == "n" else (b[2], a[2])
                 if n in fuori and fuori[n][2] != v:   # detto due volte in due modi
                     return []
                 fuori[n] = (n, k, v)
     return list(fuori.values())
+
+
+_RESTA_COM_E = re.compile(r"\bcom'\s?(?:e|era)\b|\bcos[iì] com|\binvariat|\bnon (?:si |lo |la |li |le )?tocc|\b(?:rest\w{1,3}|riman\w{1,3}|lascial?[oaie]?) ?(?:,|ugual|quell|stare|perdere|cos[iì]\b|fiss|ferm)|\bno\b|\b(?:stays?|leave|unchanged)\b")
+# «…, la brioche», «e il cornetto»: un'altra voce. «La piega, la porti a 22» e «la piega, il prezzo va a 22» no.
+_UN_ALTRA_VOCE = re.compile(r"(?:[,:]\s{0,2}(?:(?:e|ed|ma|invece|mentre|poi)\s)?|\s(?:e|ed|ma|mentre|invece|poi)\s)(?:il|i|(?:la|lo|le|gli|l')(?!\s?(?:port|mett|fa[ic]|facc|segn|camb|pass|vend|vogl|vorre|pag|alz|abbass|scriv|aggiorn|corregg|tien|lasc|dev|compr|prend|d[oaà]\b|dai|hai|ho\b)))\s?([^\W\d_]{3,})")
 
 
 # «la piega passa a 22», «il taglio adesso lo faccio 16»: dopo il nome della voce viene un verbo, o una parola che non le cambia nome

@@ -131,13 +131,15 @@ def _fonti(stato: dict, chiesto: str) -> list[tuple[str, str]]:
     return suoi or (letti if len({n for n, _ in letti}) == 1 else [])
 
 
-def righe_fuori(testo: str, documento: str, forte: bool = True) -> list[tuple[str, list[str]]]:
+def righe_fuori(testo: str, documento: str, forte: bool = True, chiesto: str = "") -> list[tuple[str, list[str]]]:
     """[(la riga degli appunti, che cosa manca)]. [] = c'e' tutto, o il documento non viene da li'."""
     testo = testo.replace("\r", "")
     if len(testo) > _LETTERE or sum(1 for r in testo.split("\n") if " | " in r) * 2 > testo.count("\n") + 1:
         return []
     sue = {" ".join(r.split()) for r in da_non_scrivere._righe_per_se(testo)}
     incisi = da_non_scrivere._incisi(testo)
+    # «Dopo la tombola regalo a sorpresa per Piero, che non sa niente!», in un avviso da appendere: l'app diceva all'AI di rimettercelo (1/1/2027)
+    sue |= {" ".join(r.split()) for r in testo.split("\n") for p in da_non_scrivere._righe_per_se(testo, chiesto) if p and len(p) * 2 > len(" ".join(r.split())) and p in " ".join(r.split())} if chiesto else set()
     righe = []
     for r in testo.split("\n"):
         if not r.strip() or " ".join(r.split()) in sue or _DA_FARE.match(r) or r.rstrip().endswith("?"):
@@ -167,7 +169,7 @@ def interi(stato: dict, a: dict) -> tuple[dict, str, str]:
     if a.get("azione") == "cambia_testo" or any(nessuno_fuori._si(a.get(k)) for k in ("in_fondo", "in_cima")) or not isinstance(chiesto, str) or not _APPUNTI.search(chiesto) or _SOLO_PARTE.search(chiesto):
         return a, "", ""
     documento = nessuno_fuori._tutto(a)
-    fuori = [(n, r, m) for n, t in _fonti(stato, chiesto) for r, m in righe_fuori(t, documento, bool(_FORTE.search(chiesto)))]
+    fuori = [(n, r, m) for n, t in _fonti(stato, chiesto) for r, m in righe_fuori(t, documento, bool(_FORTE.search(chiesto)), chiesto)]
     if _CAMBIA.search(chiesto):   # «l'ora però è cambiata, alle 19»: negli appunti c'e' quella vecchia
         fuori = [(n, r, tenuti) for n, r, m in fuori if (tenuti := [x for x in m if not re.search(r"\d", x)])]
     stato["appunti_fuori"] = [r for _n, r, _m in fuori]

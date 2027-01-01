@@ -145,9 +145,11 @@ _UNA_SORPRESA = re.compile(r"\b(?:a |una |di )?sorpres[ae]\b|\b(?:surprise|uberr
 # L'avviso della tombola da appendere in bacheca diceva «sorpresa per i 70 anni di Piero (acqua in bocca!)», e Piero la bacheca la legge (1/1/2027)
 _LO_LEGGONO_TUTTI = re.compile(r"\b(?:bachec\w*|append\w*|affigg\w*|affiss\w*|locandin\w*|manifest\w*|cartell[oi]\b|volantin\w*|avvis[oi]\b|facebook|instagram|sul sito|pubblic\w+|notice ?board|poster|flyer|aushang|affiche\w*|cartel(?:es)?\b|cartaz\w*)")
 # «Pesca a sorpresa, 2 euro a biglietto», «uova di Pasqua con sorpresa»: si vendono, non si tacciono (il quinto ricontrollo, 1/1/2027)
-_SORPRESE_DI_TUTTI = re.compile(r"\b(?:pesca|uov[ao]|sacchett\w|pentolacc\w|bust[ae]|scatol[ae]|pacc(?:o|hi)|calz[ae]|ovett\w|menu|estrazion\w|lotteria|ospit[ei]|premi\w?|regal\w|eggs?|bags?)(?: [a-z]{2,12}){0,2}? (?:a|con|con la|con le|e|di) sorpres[ae]\b")
+_SORPRESE_DI_TUTTI = re.compile(r"\b(?:pesca|uov[ao]|sacchett\w|pentolacc\w|bust[ae]|scatol[ae]|pacc(?:o|hi)|calz[ae]|ovett\w|menu|estrazion\w|lotteria|ospit[ei]|premi\w?|regal\w|eggs?|bags?)(?: [a-z]{2,12}){0,2}? (?:a|con|con la|con le|e|di) sorpres[ae]\b|\bsorpres[ae] final[ei]\b|\bsorpres[ae] (?:per|a) (?:tutt[ie]|ognuno|chi)\b")
+_LUI_NON_LO_SA = re.compile(r"\bnon (?:ne |lo )?(?:sa|dite|ditegli|ditele|dire|dirgli|deve)\b")
+_PER_UNO = re.compile(r"\s(?:a|ad|per|for|für|pour|para)\s(?:(?:il|la|lo|mio|mia|nostr[oa])\s){0,2}[A-ZÀ-Ý][a-zà-ÿ]")
 _LA_FESTA_E_QUELLA = re.compile(r"\b(?:invit\w*|festa a sorpresa|surprise party|uberraschungs\w*|fete surprise|fiesta sorpresa|festa surpresa)\b")
-_NON_LO_SA = re.compile(r"\bacqua in bocca\b|\b(?:non (?:ne )?sa (?:ancora )?(?:niente|nulla)(?! (?:del|dell\w|dei|degli|di)\b)|non (?:lo )?deve (?:sapere|sapere niente|scoprir\w+)|non dit[eo] (?:niente|nulla)(?! a \w{2,20} (?:del|dell\w|dei|degli|di)\b)|(?:non|senza) farglielo sapere|mi raccomando (?:il )?(?:silenzio|segreto)(?! (?:in|durante|nell\w|nel|al|all\w|a)\b)|e' un segreto|keep it (?:a )?secret|don'?t tell (?:him|her|them)|(?:he|she) doesn'?t know)\b")
+_NON_LO_SA = re.compile(r"\bacqua in bocca\b|\b(?:non (?:ne )?sa (?:ancora )?(?:niente|nulla)(?! (?:del|dell\w|dei|degli|di)\b)|non (?:lo )?deve (?:sapere|sapere niente|scoprir\w+)|non dit[eo](?:gli|le)? (?:niente|nulla)(?! a chi\b)(?! a \w{2,20} (?:del|dell\w|dei|degli|di)\b)|(?:non|senza) farglielo sapere|mi raccomando (?:il )?(?:silenzio|segreto)(?=\s?(?:[.!)]|$|con\s))|e' un segreto|keep it (?:a )?secret|don'?t tell (?:him|her|them)|(?:he|she) doesn'?t know)\b")
 _INCISO = re.compile(r"\(([^()\n]{3,140})\)")
 _UN_COMMENTO = re.compile(r"(?:tanto (?:non|nessuno|ormai|e' inutile)|boh|mah|bah|uffa|figurat\w{1,3}|mannaggia|che (?:palle|noia|barba|rottura)|ma dubito|chissa (?:se|quando|come)|ah(?:ah){1,5}|lol|sob|non so (?:se|ancora)|who knows|ugh|keine ahnung)\b")
 _PER_ALTRI = re.compile(r"\b(?:convoc|avvis|cartell[oi]\b|letter[ae]\b|invit|volantin|manifest|comunicat|comunicazion|circolar|annunci|locandin|append|affigg|bachec|mandar|inviar|spedir|pubblicar|consegnar|da dare|preventiv|offerta|relazion|verbale|bella (?:forma|copia)|presentabil"
@@ -253,11 +255,13 @@ def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
     """(numero di riga, il pezzo che chi l'ha scritta vuole tenere per se')."""
     vere = [unicodedata.normalize("NFC", " ".join(r.split())) for r in str(testo or "")[:200_000].split("\n")]
     piane, piano, fuori, sue = [_piatto(r) for r in vere], _piatto(str(chiesto or "")[:3000]), [], set()
-    sorpresa = any(_UNA_SORPRESA.search(_SORPRESE_DI_TUTTI.sub(" ", p)) for p in piane)
+    sorpresa = any(_UNA_SORPRESA.search(_SORPRESE_DI_TUTTI.sub(" ", p)) or (q := _UNA_SORPRESA.search(p)) and _PER_UNO.match(v[q.end():q.end() + 60]) for v, p in zip(vere, piane))
     if sorpresa and _LO_LEGGONO_TUTTI.search(piano) and not _LA_FESTA_E_QUELLA.search(piano):
         for i, (vera, piana) in enumerate(zip(vere, piane)):
             for m in re.finditer(r"(?:[^.!?;]|[.!?;](?!\s))+(?:[.!?;]{1,3}|\Z)", piana):
-                if _UNA_SORPRESA.search(_SORPRESE_DI_TUTTI.sub(" ", m[0])) and (_NON_LO_SA.search(m[0]) or _NON_LO_SA.search(piana[m.end():m.end() + 90])):
+                # «regalo a sorpresa per Piero, che non sa niente»: si dice regalo, ma e' la sorpresa di uno solo (il sesto ricontrollo, 1/1/2027)
+                per_uno = (q := _UNA_SORPRESA.search(m[0])) and _PER_UNO.match(vera[m.start() + q.end():m.start() + q.end() + 60])
+                if _UNA_SORPRESA.search(m[0] if per_uno else _SORPRESE_DI_TUTTI.sub(" ", m[0])) and (_NON_LO_SA.search(m[0]) or _NON_LO_SA.search(piana[m.end():m.end() + 90]) or per_uno and _LUI_NON_LO_SA.search(piana[m.start():m.end() + 60])):
                     fuori.append((i, vera[m.start():m.end()].strip()))
     for i, (vera, piana) in enumerate(zip(vere, piane)):
         if len(fuori) >= 40:

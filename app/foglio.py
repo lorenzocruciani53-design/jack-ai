@@ -861,6 +861,80 @@ def _nudo(t: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", re.sub(r"(?<=\w)[.'’](?=\w)", "", cambia_parole._liscio(t))).split())
 
 
+# ---- un foglio coi giorni in cima: «Nome | Reparto | 1 | 2 | … | 31 | Giorni di ferie» (1/1/2027)
+# Provando Jack con un'AI vera: le ferie di gennaio. I giorni in cima sono numeri, e la riga dei nomi non si riconosceva: il 19 finiva nella diciannovesima colonna, che e' il 17.
+
+_DI_CHI = _TIPICI | frozenset("""nominativo nominativi nomi dipendenti persone personale collaboratore collaboratrice collaboratori operatore operatrice operatori lavoratore lavoratrice addetto addetta addetti volontario volontari ospite ospiti
+camera camere stanza alunno alunna alunni studente studenti bambino bambina bambini atleta atleti giocatore giocatori socio soci socia autista medico infermiere matricola reparti giorni mezzo mezzi macchina
+employee employees staff person member room student name mitarbeiter zimmer employe chambre empleado habitacion funcionario""".split())
+_GIORNO_SCRITTO = re.compile(r"(?:(?:lun|mar|mer|gio|ven|sab|dom|mon|tue|wed|thu|fri|sat|sun)[a-z']{0,7}\.?,?\s?|[lmgvsd]\.?\s)?(\d{1,2})(?:\s?[/.-]\s?(\d{1,2})|[\s-]([a-z]{3,10})\.?)?(?:[\s/.-](\d{4}))?(?:\s[lmgvsd]|\s(?:lun|mar|mer|gio|ven|sab|dom)[a-z']{0,7})?", _I)
+
+
+def _giorno_di(v) -> tuple[int, int, int] | None:
+    """Il giorno che dice una casella in cima a una colonna: (giorno, mese, anno), con 0 per quello che non dice. 19, «19», «mar 19», «19/1», una data vera."""
+    if isinstance(v, datetime.date):
+        return v.day, v.month, v.year
+    if type(v) in (int, float):
+        return (int(v), 0, 0) if 1 <= v <= 31 and v == int(v) else None
+    if type(v) is not str or len(v) > 30 or not any(x.isdigit() for x in v) or not (m := _GIORNO_SCRITTO.fullmatch(" ".join(cambia_parole._liscio(v).split()))):
+        return None
+    mese = int(m[2]) if m[2] else _MESE.get(m[3].lower(), 99) if m[3] and m[3].lower() not in _SETTIMANA else 0
+    return (int(m[1]), mese, int(m[4] or 0)) if 1 <= int(m[1]) <= 31 and mese <= 12 else None
+
+
+def _dopo(a: tuple, b: tuple) -> bool:
+    """Il giorno che viene dopo, anche saltando un sabato e una domenica."""
+    return 1 <= b[0] - a[0] <= 3 and a[1] == b[1] or b[0] <= 3 and a[0] >= 26 and (b[1] == a[1] % 12 + 1 if a[1] else not b[1])
+
+
+def giorni_in_fila(valori) -> tuple[int, list[tuple[int, int, int]]] | None:
+    """(da che posto, i giorni) della fila piu' lunga di giorni, uno dopo l'altro: almeno sette."""
+    migliore, da, fila = None, 0, []
+    for i, v in enumerate([*valori, None]):
+        g = _giorno_di(v)
+        if g and fila and _dopo(fila[-1], g):
+            fila.append(g)
+            continue
+        if len(fila) >= 7 and (not migliore or len(fila) > len(migliore[1])):
+            migliore = da, fila
+        da, fila = i, [g] if g else []
+    return migliore
+
+
+def giorni_in_cima(riga, sotto) -> tuple[int, list[tuple[int, int, int]]] | None:
+    """Quella riga e' la cima di un foglio a giorni? Una riga di dati coi numeri in fila («Serie A | 1 | 2 | 3…») no: «sotto» sono le righe dopo."""
+    if not (trovati := giorni_in_fila(riga)):
+        return None
+    da, giorni = trovati
+    prima, fine = list(riga[:da]), da + len(giorni)
+    if not da or any(v is not None and type(v) is not str for v in prima) or any(type(v) is str and len(v) > 60 for v in prima):
+        return None
+    sue = [_nudo(v) for v in prima if type(v) is str and v.strip()]
+    sicura = any(p in _DI_CHI for v in sue for p in v.split()) or all(g[1] for g in giorni) or len(giorni) >= 28
+    if not sicura and any(b[0] - a[0] != 1 and b[0] != 1 for a, b in zip(giorni, giorni[1:])):   # coi buchi in mezzo solo se il resto lo dice
+        return None
+    chi = [r for r in sotto if any(type(v) is str and v.strip() for v in r[:da])]
+    if not sue and not (chi and len(chi) * 2 >= len([r for r in sotto if any(v is not None for v in r)]) - 1):
+        return None
+    if any((q := giorni_in_fila(r)) and (q[0] != da or q[1][0][0] != giorni[0][0]) for r in sotto):   # anche sotto i numeri vanno in fila: e' una tabella di numeri. Febbraio sotto a gennaio no: ricomincia dall'1
+        return None
+    dentro = [v for r in sotto for v in r[da:fine] if v is not None]
+    if not sicura and (not sotto or sum(type(v) in (int, float) for v in dentro) * 2 > len(dentro) or not dentro):
+        return None
+    return trovati
+
+
+def le_iniziali(riga, da: int, quanti: int) -> bool:
+    """La riga «v | s | d | l | m…» accanto a quella dei giorni: dice che giorno e', non e' una persona."""
+    dentro = [v for v in riga[da:da + quanti] if v is not None]
+    return len(dentro) * 10 >= quanti * 8 and all(type(v) is str and cambia_parole._liscio(v).strip(" .") in _SETTIMANA for v in dentro) and not any(type(v) in (int, float) for v in riga[:da])
+
+
+def nomi_dei_giorni(giorni) -> list[str]:
+    """«19»; «19/1» se il mese c'e'."""
+    return [f"{g}/{m}" if m else str(g) for g, m, _a in giorni]
+
+
 class _Oggetto:
     """Una tabella di Excel (Inserisci, Tabella): sa da sola dove comincia, dove finisce e come si chiamano le sue colonne. Il suo pezzo si riscrive quando cambia."""
 
@@ -884,7 +958,22 @@ class _Tabella:
         self.foglio, self.c1, self.c2, self.testa, self.dati, self.totali, self.gruppi, self.oggetto, self.titolo = foglio, c1, c2, testa, dati, totali, list(gruppi), oggetto, titolo
         self.prima = dati[0] if dati else testa + 1 if testa else 1
         self.ultima = self.fine = dati[-1] if dati else self.prima - 1
+        self.cima, self.giorni = testa, {}   # l'ultima riga dei titoli; se in cima ci sono i giorni, {colonna: (giorno, mese, anno)}
         self.nomi = {c: self._nome(c) for c in range(c1, c2 + 1)}
+
+    def coi_giorni(self, da: int, giorni: list, cima: int) -> None:
+        """In cima ci sono i giorni. I nomi che mancano stanno nella riga sopra («Nome | Reparto | v | s | d», e sotto i numeri)."""
+        self.giorni = {da + i: g for i, g in enumerate(giorni)}
+        if cima > self.cima:
+            self.cima = cima
+            if not self.dati:
+                self.prima, self.ultima, self.fine = cima + 1, cima, cima
+        detti = [self.nomi[c] for c in self.giorni]
+        if len(set(detti)) < len(detti) or not all(re.search(r"\d", n) for n in detti) or any(len(n) > 8 for n in detti):
+            self.nomi.update(zip(self.giorni, nomi_dei_giorni(giorni)))
+        for c, n in self.nomi.items():
+            if not n and self.testa > 1 and self.foglio.celle.get(self.testa - 1, {}).get(c):
+                self.nomi[c] = " ".join(self.foglio.si_legge(self.testa - 1, c).split())[:60]
 
     def _nome(self, c: int) -> str:
         if not self.testa:
@@ -944,7 +1033,7 @@ class _Cercatore:
         self.f, self.c1, self.c2, self.filtro, self.forzata = f, c1, c2, filtro, forzata
         self.piene = {r: qui for r, cc in piene.items() if (qui := [c for c in cc if c1 <= c <= c2])}
         self.righe = sorted(self.piene)
-        self.larghe = {}
+        self.larghe, self._a_giorni = {}, {}
         for x1, r1, x2, r2 in f.unite():
             if x2 > x1 and r2 - r1 < 50:
                 for r in range(r1, r2 + 1):
@@ -953,10 +1042,32 @@ class _Cercatore:
     def specie(self, r: int, c: int) -> str:
         return _specie(self.f, self.f.celle.get(r, {}).get(c, _VUOTA))
 
+    def veri(self, r: int) -> list:
+        """La riga coi valori al loro posto: le date sono date."""
+        fuori = []
+        for c in range(self.c1, self.c2 + 1):
+            k = self.f.celle.get(r, {}).get(c, _VUOTA)
+            v = self.f.leggi_valore(k)
+            fuori.append(conti.in_data(int(v), self.f.libro.dal_1904) if type(v) in (int, float) and v > 31 and self.specie(r, c) == "data" else None if type(v) is str and not v.strip() else v)
+        return fuori
+
+    def di_giorni(self, r: int, sotto: list[int]) -> tuple[int, list] | None:
+        """(la prima colonna, i giorni) se quella e' la riga dei giorni del mese."""
+        if r not in self._a_giorni:
+            pieni = self.piene[r]
+            self._a_giorni[r] = None if len(pieni) < 7 else giorni_in_cima(self.veri(r), [v for q in sotto if not le_iniziali(v := self.veri(q), *self._fila(r))])
+        trovati = self._a_giorni[r]
+        return trovati and (self.c1 + trovati[0], trovati[1])
+
+    def _fila(self, r: int) -> tuple[int, int]:
+        return (q[0], len(q[1])) if (q := giorni_in_fila(self.veri(r))) else (0, 1000)
+
     def punti(self, r: int, sotto: list[int]) -> float:
         """Quanto somiglia alla riga dei nomi: da 1,5 in su lo e'."""
         if r == self.forzata:
             return 9
+        if self.di_giorni(r, sotto):
+            return 6
         cc, f = self.piene[r], self.f
         larga = {c for q in (r, *sotto) for c in self.piene[q]}
         if len(cc) < 0.6 * len(larga) or len(cc) == 1 < len(larga) or self.larghe.get(r, set()) - (self.larghe.get(sotto[0], set()) if sotto else set()):
@@ -1032,10 +1143,16 @@ class _Cercatore:
         """Una tabella dalla riga dei nomi in giu', e dove riprende a guardare dopo."""
         righe, pezzi, tipi, cima = self.righe, [([], [])], {}, self.f.si_legge(testa, self.piene[testa][0]).strip().lower() if testa else ""
         prec = testa or righe[i] - 1
+        giorni = self._a_giorni.get(testa)
+        if giorni and i < len(righe) and le_iniziali(self.veri(righe[i]), giorni[0], len(giorni[1])):   # «v | s | d | l» sotto ai numeri
+            prec, i = righe[i], i + 1
+        sotto_i_nomi = prec
         while i < len(righe):
             r = righe[i]
             dati, totali = pezzi[-1]
             tot = bool(testa or dati) and self.totale(r, testa or (dati[0] if dati else r))
+            if giorni and r > prec + 1 and dati and any(self.di_giorni(q, righe[j + 1:j + 7]) for j, q in enumerate(righe[i:i + 3], i)):   # «Febbraio», e sotto un'altra volta i giorni
+                break
             if r > prec + 1 or totali:   # dopo una riga vuota, o dopo i totali: continua, o e' un'altra cosa?
                 if not tot and (dati or totali):
                     sotto = [q for q in righe[i + 1:i + 7]] if i + 1 < len(righe) and righe[i + 1] <= r + 2 else []
@@ -1071,7 +1188,10 @@ class _Cercatore:
             return None, max(i, da + 1)
         gruppi = [(d[0], d[-1], t[0]) for d, t in pezzi if d and t] if len(pezzi) > 1 else []
         titolo = next((self.f.si_legge(r, self.piene[r][0]).strip() for r in reversed(righe[max(0, da - 3):righe.index(testa)] if testa else []) if len(self.piene[r]) == 1), "")
-        return _Tabella(self.f, self.c1, self.c2, testa, tutti, [r for _d, t in pezzi for r in t], gruppi, None, titolo), max(i, da + 1)
+        fatta = _Tabella(self.f, self.c1, self.c2, testa, tutti, [r for _d, t in pezzi for r in t], gruppi, None, titolo)
+        if giorni:
+            fatta.coi_giorni(self.c1 + giorni[0], giorni[1], sotto_i_nomi)
+        return fatta, max(i, da + 1)
 
     def _nota(self, r: int) -> bool:
         cc = self.piene[r]
@@ -1130,6 +1250,8 @@ def _da_oggetto(f: _Foglio, o: _Oggetto, piene: dict[int, list[int]]) -> _Tabell
     t = _Tabella(f, c1, c2, testa, dati, totali, (), o, o.nome)
     if o.colonne and len(o.colonne) == c2 - c1 + 1:
         t.nomi = {c1 + i: " ".join(n.split()) for i, n in enumerate(o.colonne)}
+        if giorni := giorni_in_fila(o.colonne):
+            t.giorni = {c1 + giorni[0] + i: g for i, g in enumerate(giorni[1])}
     return t
 
 
@@ -1164,7 +1286,7 @@ def _preparate(t: _Tabella) -> None:
     if t.gruppi:
         return
     if not t.dati:
-        t.ultima = t.fine = t.testa
+        t.ultima = t.fine = t.cima
     limite = min((r for r in t.totali if r > t.prima - 1), default=0)
     if t.oggetto:
         t.fine = t.oggetto.zona[3] - t.oggetto.totali
@@ -1556,6 +1678,54 @@ def _foglio_detto(libro: _Libro, detto: str) -> tuple[_Foglio, _Tabella | None]:
     raise Errore(f"il foglio «{detto}» non c'e'. I fogli sono: {_elenco(f.nome for f in visti)}")
 
 
+_MESI_A_PAROLE = re.compile(r"(?<![a-z])(" + "|".join(sorted((n for n in _MESE if len(n) > 4 or n in ("mag", "may")), key=len, reverse=True)) + r")(?![a-z])")
+
+
+def _mese_del_foglio(t: _Tabella) -> int:
+    """«Gennaio 2027» nel nome del foglio, o scritto sopra alla tabella: il suo mese. 0 = non si sa, o ce n'e' piu' d'uno."""
+    f = t.foglio
+    for testi in ([f.nome], [f.si_legge(r, c) for r in sorted(f.celle) if r < t.testa for c in f.celle[r]][:60]):
+        if mesi := {_MESE[m[1]] for x in testi for m in _MESI_A_PAROLE.finditer(cambia_parole._liscio(x[:200]))}:
+            return mesi.pop() if len(mesi) == 1 else 0
+    return 0
+
+
+def _il_giorno(t: _Tabella, detto: str) -> int:
+    """«19», «19 gennaio», «martedi' 19», «19/01/2027»: la colonna di quel giorno, mai la diciannovesima. 0 = non parla di un giorno."""
+    if any(c not in t.giorni and n.strip().lower() == detto.lower() for c, n in t.nomi.items()):
+        return 0
+    liscio = re.sub(r"(?:\.0|[t ]00:00(?::00)?(?:\.0+)?z?)$", "", " ".join(cambia_parole._liscio(detto).split()))
+    liscio = re.sub(r"^(?:(?:il|la|colonna|col\.?|casella|giorno|giornata|del|di|data)\s)+", "", liscio)
+    try:
+        g = (q.year, q.month, q.day) if (q := _data_o_niente(liscio)) and re.search(r"[a-z/.-]", liscio) else None
+    except ValueError:
+        g = None
+    giorno, mese, _anno_suo = (g[2], g[1], 0) if g else _giorno_di(liscio) or (0, 0, 0)
+    if not giorno:
+        return 0
+    trovate = [c for c, (d, m, _a) in t.giorni.items() if d == giorno and (not mese or not m or m == mese)]
+    suo = _mese_del_foglio(t) if mese and len({m for _d, m, _a in t.giorni.values()} | {0}) == 1 else 0
+    if suo and suo != mese:
+        raise Errore(f"nel foglio «{t.foglio.nome}» ci sono i giorni di {_MESI[suo - 1]}, non di {_MESI[mese - 1]}: se c'e' il foglio di quel mese, dillo in «foglio»")
+    if len(trovate) > 1:
+        raise Errore(f"di colonne col giorno {giorno} ce n'e' piu' d'una: {_elenco(f'{lettera(c)} «{t.nomi[c]}»' for c in trovate)}. Dimmi la lettera")
+    if not trovate:
+        raise Errore(f"il giorno «{detto}» non c'e'. Le colonne sono: {_elenco(_in_gruppo(t))}")
+    return trovate[0]
+
+
+def _in_gruppo(t: _Tabella) -> list[str]:
+    """Le colonne con la loro lettera; i giorni, che sono tanti, tutti insieme: «C «1» … AG «31»»."""
+    fuori, giorni = [], list(t.giorni)
+    for c, n in t.nomi.items():
+        if c in t.giorni:
+            if c == giorni[0]:
+                fuori.append(f"{lettera(c)} «{n[:30]}» … {lettera(giorni[-1])} «{t.nomi[giorni[-1]][:30]}» (un giorno per colonna: per il {t.giorni[giorni[len(giorni) // 2]][0]} scrivi «{t.nomi[giorni[len(giorni) // 2]]}», non la lettera)")
+        else:
+            fuori.append(f"{lettera(c)} «{n[:30]}»" if n and t.testa else lettera(c))
+    return fuori
+
+
 def _quale_colonna(t: _Tabella, detto) -> int:
     """La colonna col nome detto, anche scritto un po' diverso, o con la sua lettera."""
     detto = str(detto).strip()
@@ -1563,6 +1733,8 @@ def _quale_colonna(t: _Tabella, detto) -> int:
         raise Errore(f"manca quale colonna. Le colonne sono: {_elenco(t.colonne())}")
     nomi = {c: n for c, n in t.nomi.items() if n}
     senza_quadre = detto.strip("[]").strip() or detto
+    if t.giorni and (c := _il_giorno(t, senza_quadre)):
+        return c
     sue = _radici(senza_quadre)
     lettere = re.fullmatch(r"(?:colonna\s+)?([A-Za-z]{1,3})", senza_quadre, _I)
     prove = (lambda n: n.strip() == senza_quadre, lambda n: cambia_parole._liscio(n).strip() == cambia_parole._liscio(senza_quadre).strip(), lambda n: _nudo(n) != "" and _nudo(n) == _nudo(senza_quadre), None,
@@ -1577,7 +1749,7 @@ def _quale_colonna(t: _Tabella, detto) -> int:
             return trovate[0]
         if trovate:
             raise Errore(f"di colonne «{detto}» ce n'e' piu' d'una: {_elenco(f'{lettera(c)} «{nomi[c]}»' for c in trovate)}. Dimmi la lettera")
-    raise Errore(f"la colonna «{detto}» non c'e'. Le colonne sono: {_elenco(f'{lettera(c)} «{n}»' if n else lettera(c) for c, n in t.nomi.items())}")
+    raise Errore(f"la colonna «{detto}» non c'e'. Le colonne sono: {_elenco(_in_gruppo(t) if t.giorni else (f'{lettera(c)} «{n}»' if n else lettera(c) for c, n in t.nomi.items()))}")
 
 
 _UN_ORA = re.compile(r"(?<![\w:.,/-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:/])")
@@ -5263,9 +5435,10 @@ def _per_intero(f: _Foglio, quanto: int, come: str = "") -> str:
     dette = []
     for t in f.tabelle:
         nome, n = f"«{t.titolo[:40]}», " if t.titolo and (len(f.tabelle) > 1 or t.oggetto) else "", sum(1 for r in t.dati if r <= t.ultima)
-        colonne = _elenco((f"{lettera(c)} «{x[:30]}»" if x and t.testa else lettera(c) for c, x in t.nomi.items()), 20)
+        colonne = _elenco(_in_gruppo(t), 20)
         calcolate = _elenco((f"{lettera(c)} (={k[:40]})" for c in range(t.c1, t.c2 + 1) if type(k := f.celle.get(t.ultima, {}).get(c, _VUOTA)[3]) is str), 4) if quanto > 1 else ""
         testo = nome + (f"le stesse colonne di «{come}»" if come else f"nomi delle colonne alla riga {t.testa}: {colonne}" if t.testa else f"senza i nomi in cima, colonne {colonne}")
+        testo += "; sotto, le iniziali dei giorni della settimana" * (t.giorni != {} and t.cima > t.testa)
         testo += "; ancora nessuna riga di dati" if not n else f"; una riga di dati, la {t.prima}" if n == 1 else f"; {n} righe di dati, dalla {t.prima} alla {t.ultima}"
         if quanto > 1:
             testo += f"; pronte da riempire fino alla {t.fine}" if t.fine > t.ultima else ""

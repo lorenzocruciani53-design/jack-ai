@@ -39,7 +39,7 @@ _QUANTE = re.compile(r"(?<![\w.,:/])(?:" + _NUMERO + r" ?(?:ore|ora|h|hours?|hrs
                      r"|(?P<h>\d{1,3})h(?P<hm>[0-5]\d)|(?P<soli>\d{1,3}) ?(?:min(?:uti|uto|utes?|uten|utos?)?|')(?![a-z])|(?P<una>un'ora|an hour|eine stunde|une heure|una hora|uma hora)(?P<unam> e mezz[oa]| and a half)?|(?P<mez>mezz'ora|mezzora|half an hour|eine halbe stunde|une demi-heure|media hora|meia hora))")
 _SOLDI = re.compile(r"(?:€|\beuro?\b|\beur\b|\$|£) ?\d{1,5}(?:[.,]\d{1,2})?|\d{1,5}(?:[.,]\d{1,2})? ?(?:€|euro?\b|eur\b|\$|£)(?: ?(?:/ ?(?:h|ora)|all'ora|l'ora|per hour|an hour)\b)?")
 _PAUSA = re.compile(r"\b(?:paus[ae]|pranzo|break|lunch|mittagspause|dejeuner|descanso|almoco|almuerzo|comida)\b")
-_NON_FATTO = re.compile(r"\bnon (?:(?:e'?|ha|ho|c'era|si e'?|sono|siamo|hanno|abbiamo) )?(?:mai )?(?:venut\w|lavorat\w|fatt\w|andat\w|stat\w|potut\w|presentat\w|c'era|fatta)\b|\bassente?\b|\bassenza\b|\bannullat\w\b|\bsaltat\w\b|\bdisdett\w\b|\bnon cont\w+\b|\bda non contare\b|\bbuca\b|"
+_NON_FATTO = re.compile(r"\bnon (?:ci |mi )?(?:(?:e'?|ha|ho|c'era|si e'?|sono|siamo|hanno|abbiamo) )?(?:mai )?(?:venut\w|lavorat\w|fatt\w|andat\w|stat\w|potut\w|presentat\w|c'era|fatta)\b|\bassente?\b|\bassenza\b|\bannullat\w\b|\bsaltat\w\b|\bdisdett\w\b|\bnon cont\w+\b|\bda non contare\b|\bbuca\b|"
                         r"\b(?:did not|didn't|didnt) (?:come|work|show|happen)\b|\bno.show\b|\babsent\b|\bcancell?ed\b|\bcalled off\b|\bnicht (?:gekommen|gearbeitet|da|gewesen)\b|\babgesagt\b|\bausgefallen\b|\bgefehlt\b|\b(?:pas|jamais) venue?\b|\bannulee?\b|\babsente?\b|\bpas travaille\b|"
                         r"\bno (?:vino|trabajo|ha venido|estuvo)\b|\bcancelad\w\b|\banulad\w\b|\bausente\b|\bfaltou\b|\bnao (?:veio|trabalhou|foi)\b")
 _FORSE = re.compile(r"\bmalat\w\b|\bmalattia\b|\binfluenza\b|\bferie\b|\bpermesso\b|\bsciopero\b|\bfestivo\b|\bforse\b|\bcirca\b|\bda (?:confermare|verificare|recuperare|decidere)\b|\bsick\b|\bholiday\b|\bmaybe\b|\babout\b|\bkrank\b|\burlaub\b|\bvielleicht\b|\betwa\b|\bmalade\b|\bconge\b|\bpeut-etre\b|\benferm\w\b|"
@@ -69,13 +69,16 @@ _SUE_PAROLE = re.compile(r"(?:\W|\d|\b(?:pero|ma|poi|e|ed|anzi|invece|sono|ero|s
 def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
     """(minuti, che cosa ne dice il commento): "" = l'orario vale com'e', «no» = quel turno non l'ha fatto, «fino» = e' finito a un'altra ora, «?» = lo deve capire chi legge."""
     tratti = [*_DA_A.finditer(resto), *_TRATTO.finditer(_DA_A.sub(lambda m: " " * len(m[0]), resto))]
+    dopo = resto[max((t.end() for t in tratti), default=0):]
     if len(tratti) != 1:
-        return minuti, ""
-    dopo = resto[tratti[0].end():]
-    if re.match(r"\W{0,3}(?:no|nein|nao)\b(?=\s*(?:[,.;:!)]|$)|\s(?:ho|ha|l'ha|perche|sono|era|c'era)\b)", dopo):   # «no straordinario», «non pagato»: il turno l'ha fatto
+        return minuti, "?" if len(tratti) > 1 and _FINITO_ALLE.search(dopo) else ""
+    if re.match(r"\W{0,3}no\s?\?", dopo):
+        return minuti, "?"
+    if re.match(r"\W{0,3}(?:no|nein|nao)\b(?!\W{0,3}(?:straordinari|extra|overtime|uberstunden|buon[oi]|ticket|pranzo|paus|stop\b|mensa|lunch|break|problem|pagat|dubb))", dopo):   # «no straordinario», «non pagato»: il turno l'ha fatto
         return 0, "no"
     if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (scritta := _minuti(tratti[0], "b")):
-        suo = (_SUE_PAROLE.fullmatch(dopo[:m.start()]) or re.search(r"\b(?:(?:mi )?(?:sono|ero|son)|ho|abbiamo|siamo|i|ich bin|je suis|he|estoy)(?: gia| poi)? $", dopo[:m.start()])) and _SUE_PAROLE.fullmatch(m["mezzo"]) and not (m["che"] == "uscita" and not re.search(r"\bsono $", dopo[:m.start()]))
+        suo = (_SUE_PAROLE.fullmatch(dopo[:m.start()]) or re.search(r"\b(?:(?:mi )?(?:sono|ero|son)|ho|abbiamo|siamo|i|ich bin|je suis|he|estoy)(?: gia| poi)? $", dopo[:m.start()])) and _SUE_PAROLE.fullmatch(m["mezzo"]) and not (m["che"] == "uscita" and not re.search(r"\bsono $", dopo[:m.start()])) \
+            and not (re.search(r"[ie](?: via)?$", m["che"]) and re.search(r"\bsono(?: gia| poi)? $", dopo[:m.start()]))   # «i bambini sono usciti alle 12»: loro, non lui
         quanti = minuti + (fine[0] - scritta[0] + 720) % 1440 - 720   # la pausa resta tolta
         return (quanti, "fino") if suo and 0 < quanti <= 960 and abs(quanti - minuti) <= 360 else (minuti, "?")
     return minuti, "?" if _MA.search(dopo) else ""

@@ -74,10 +74,13 @@ from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, 
 from . import tocca_a_te  # «non sono un robot», un accesso: la pagina la si passa a lui, e con «fatto» il lavoro va avanti da li'
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
+from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
 from . import dappertutto  # «cambialo dappertutto»: dove c'e' ancora quello di prima lo conta l'app
 from . import casella_di_chi  # «i metri di Ivo Conti», e C3 era di Piero Pace
+from . import scritto_grande  # «scritto bello grande, che ci vede poco»
+from . import dato_mai_detto  # la partenza che nel foglio manca
 from . import programma_intero  # la funzione cancellata per sbaglio, e il programma non partiva piu'
 from . import che_e_cambiato  # «che cosa e' cambiato fra i due elenchi?», e li confrontava a memoria
 from . import chi_costa_meno  # «la lettera per la ditta che costa meno», e la scriveva alla piu' cara
@@ -194,6 +197,7 @@ from . import aperti_dall_app  # i documenti che l'app apre per dividere una car
 from . import lettera_di_prima  # al posto della lettera, un testo che non dice niente: si riprende quella di prima
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
+from . import presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
 from . import valori_mancanti, valori_scambiati  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
@@ -1435,6 +1439,7 @@ def _lascia_lo_schermo(risposta):
     async def con_schermo(*args, **kwargs):
         usati: set[tuple[str, str]] = set()
         segno, fermata = _SCHERMI_USATI.set(usati), False
+        prove = prova_sui_dati.comincia()
         try:
             return await risposta(*args, **kwargs)
         except asyncio.CancelledError:
@@ -1442,6 +1447,7 @@ def _lascia_lo_schermo(risposta):
             raise
         finally:
             _SCHERMI_USATI.reset(segno)
+            prova_sui_dati.finisce(*prove)
             for utente, chat in usati:
                 asyncio.create_task(fine_schermo(utente, chat, fermato=fermata))
     return con_schermo
@@ -5893,11 +5899,12 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
         argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
-    if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
+    if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi", "confronta") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
     if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
         esito = righe_numerate.dopo(stato, gia_nel_foglio.detto(stato, argomenti, await _esegui_file(stato, nome, argomenti)))
-        fine_lavoro.file(stato, argomenti, esito)
+        if argomenti.get("azione") != "confronta":   # guarda e basta
+            fine_lavoro.file(stato, argomenti, esito)
         esito += gia_in_elenco.confronto(stato)   # «uno mi sa che ce l'avevamo gia'»: lo guarda l'app
         if programma := riga_aperta.e_il_programma(stato, argomenti, esito):   # «Mensa scolastica» cercato fra i file: e' la finestra aperta, e quello che ci sta dentro glielo fa vedere l'app
             if scrive := sotto_quale_scheda.da_un_file(stato, nome, argomenti):   # «cambia_testo» sul programma aperto: «Vita (cm) 78» e' scrivere 78 in «Vita (cm)» (26/12/2026)
@@ -6018,6 +6025,9 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
     if _e_di_prima(pc, errore):
         errore = (f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di chiudere e riaprire Jack "
                   "per Windows su quel PC (si aggiorna da solo).")
+    # Senza Office ne' LibreOffice non c'e' niente con cui aprirlo: l'AI ci provava tre volte, e poi diceva «l'ho stampato in PDF» (1/1/2027)
+    errore = re.sub(r" Aprilo con pc_apri e salvalo in PDF da li' \(.{5,60}\)\.", " Niente e' stato creato, e un'altra strada su quel PC non c'e': non riprovare. Se l'utente il PDF lo vuole fallo tu: leggi il file, poi crea_file con formato «pdf», lo "
+                    "stesso contenuto e la stessa cartella, e di' che l'aspetto puo' essere un po' diverso. Se no di' soltanto che su quel PC non si puo'.", errore)
     return f"Errore: {errore}"
 
 
@@ -6026,7 +6036,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -6034,7 +6044,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     return a, note, ""
 
 
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", *pronti_fogli.DATI)
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]] + ["foglio"]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -6056,6 +6066,8 @@ def _azione_dei_file(detta: str, a: dict) -> str:
         return "scrivi"
     if detta in ("alleggerisci", "rimpicciolisci", "trasforma"):
         return "converti"
+    if re.match(r"(?:confront|paragon|compar|differenz|diff(?:_|$))", detta):
+        return "confronta"
     if rifa := next((v for v, come in (("traduci", r"tradu|transl|u?e?bersetz"), ("correggi", r"corre|proofread|korrig|corrig"), ("riscrivi", r"riscriv|rewrit|riformul|rephras|reescr|umschreib"))
                      if re.match(come, detta)), ""):
         return rifa
@@ -6163,9 +6175,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
     a = file_divisi.uno_per_uno(a)   # «PREV_88.pdf; preventivo.pdf» in un nome solo: il PC li divide e li sposta, e i controlli di qui non li vedevano (28/12/2026)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
-    nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
+    nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi", "confronta") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
     if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 22)):
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
+    if azione == "confronta" and (vecchio := _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE)):
+        return vecchio + " Intanto elenca tutte e due le cartelle e ogni loro sottocartella (azione «elenca»), e confronta nomi, grandezze e date: quelli con lo stesso nome e la grandezza diversa sono diversi, e vanno detti."
     if azione == "sposta_righe" and (vecchio := _troppo_vecchio(pc, 22)):
         return vecchio + " Intanto leggi il file e riscrivilo intero, con le righe al posto giusto: azione «scrivi», «sostituisci»: true."
     if azione not in _FILE_AZIONI:
@@ -6247,6 +6261,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione in ("crea_cartella", "sposta", "copia"):
             a, una_sola = in_quale_cartella.una_per_persona(stato, estranei.intera(stato), a)
             in_piu += una_sola
+            a = stesse_cartelle.aggiungi(stato, a, estranei.intera(stato))   # «copiamelo al suo posto, nella stessa sottocartella» (1/1/2027)
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
             if isinstance(a.get("file"), (str, list)) and copie_inutili._uno(a):
                 a["file"] = [copie_inutili.nome_pulito(copie_inutili._uno(a))]
@@ -6371,7 +6386,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["vicine"] = vicine
         primo = ""
         for prova in da_un_file.tentativi(a, argomenti):
-            esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", prova, attesa=40)
+            esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", prova, attesa=120 if azione == "confronta" else 40)
             if esito.get("ok"):
                 break
             primo = primo or str(esito.get("errore") or "")
@@ -6382,6 +6397,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
+        stesse_cartelle.segna(stato, azione, a, esito)
         nomi_veri.visti(stato, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera
@@ -6417,6 +6433,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
+            uno += "" if esito.get("a_meta") else presenze.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
@@ -6451,6 +6468,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += senza
     if azione == "foglio" and a.get("righe"):   # «Ivo Conti (modificato)» (1/1/2027)
         a = {**a, "righe": totale_in_fondo.senza_note(a["righe"], casella_di_chi.liscio(f"{estranei.intera(stato)} {' '.join(map(str, (stato.get('documenti_letti') or {}).values()))}"[:60_000]))}
+    if azione == "foglio" and (no := await dato_mai_detto.prima(stato, a, del_foglio, estranei.intera(stato))):   # la partenza di un'ospite, che nessuno ha detto (1/1/2027)
+        return no
     if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
         return no
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
@@ -6492,6 +6511,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
         if no:
             return no
+    if azione == "unisci" and not pronto:   # nove fogli dallo scanner uniti nell'ordine dei nomi: due erano scambiati, uno doppio, e una pagina mancava (1/1/2027)
+        from . import pagine_in_ordine   # solo qui: quasi nessuna richiesta ci arriva
+        a, coi_fogli, no = await pagine_in_ordine.sistema(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=60), _parole_di)
+        if no:
+            return no
+        in_piu += coi_fogli
     stampa, voluto = azione == "stampa", dict(a)   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if azione == "scrivi":
         if copie_inutili.da_guardare(a, estranei.intera(stato)):   # «i cartellini che ho già fatto lasciali come sono» (26/12/2026)
@@ -6526,7 +6551,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300], **({"una_volta": True} if delicata else {})})
             if no:
                 return no
-    esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
+    if a.get("stesse_cartelle") and _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE):
+        esito = await stesse_cartelle.col_vecchio(a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=300))
+    else:
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if await _da_creare(stato, pc, a, esito):
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if not esito.get("ok"):
@@ -6538,6 +6566,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
+    stesse_cartelle.segna(stato, azione, a, esito)
     mai_spostati.segna(stato, azione, esito)
     copie_inutili.segna(stato, a, esito, voluto)
     in_ordine.segna(stato, azione, a, esito)
@@ -6556,9 +6585,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and numero_detto.numeri(stato, a, estranei.intera(stato)):
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "foglio":
-        in_piu = await valori_mancanti.chi_c_e(a, esito, estranei.intera(stato), del_foglio) + in_piu
+        in_piu = await valori_mancanti.chi_c_e(a, esito, estranei.intera(stato), del_foglio) + await dato_mai_detto.dopo(stato, a, del_foglio) + in_piu
     if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
         in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
+    if azione == "foglio" and presenze.serve(stato, estranei.intera(stato)):   # chi manca e chi resta, dopo il cambiamento (1/1/2027)
+        in_piu += presenze.dopo(stato, estranei.intera(stato), await _foglio_com_e(stato, pc, a))
     if azione == "foglio" and pezzi_per_prezzo.riguarda(stato, a):
         pezzi_per_prezzo.riletto(stato, await _foglio_com_e(stato, pc, a))
     if due_colonne.serve(stato, azione, a, estranei.chiesto_da_lui(stato)):   # «e dimmi quali non tornano» (26/12/2026)
@@ -6997,7 +7028,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, chiesto, interi, [str(d.get("dove") or "") for d in tutti if d.get("a_meta")])
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
+            + presenze.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + diversi + estranei.RICORDA
 
 
@@ -7173,6 +7204,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         azione, a = "attivita_avvia", {"comando": a["comando"], "attesa": 12}
         base["chat"] = base.get("chat") or str(stato["conv_id"])
     dove, rimesso = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}, ""
+    if stato.get(prova_sui_dati.CHIAVE):
+        await prova_sui_dati.prima_di_scrivere(stato, nome, percorso)
     if nome == "modifica_file" and not a.get("tutte"):
         a["vecchio"], a["nuovo"], rimesso = await _puo_partire(stato, luogo, dove, base, percorso, (a["vecchio"], a["nuovo"]))
     elif nome in ("scrivi_file", "modifica_file"):
@@ -7246,7 +7279,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     testo = str(esito.get("testo") or "")
     if nome == "esegui_comando":
-        testo += prova_sui_dati.dopo(stato, esito)   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
+        testo += prova_sui_dati.dopo(stato, esito, str(argomenti.get("comando") or ""))   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
@@ -10367,7 +10400,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if file_di_code.detto_e_non_fatto(stato, onesta):   # due spinte, e ancora «ho aggiunto» senza aver scritto niente
             onesta = file_di_code.senza_il_fatto(stato, onesta)
-        if stato.get(prova_sui_dati.CHIAVE):
+        if stato.get(prova_sui_dati.CHIAVE) or stato.get("dati_rimessi"):
             onesta = await prova_sui_dati.rimetti(stato, onesta)
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))

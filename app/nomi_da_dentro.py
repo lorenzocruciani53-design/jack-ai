@@ -1452,7 +1452,7 @@ def segna(stato: dict, azione: str, esito) -> None:
 _UGUALI_DI_TIPO = ({"jpg", "jpeg"}, {"tif", "tiff"}, {"htm", "html"}, {"mpg", "mpeg"})
 
 
-_ALTRO_TIPO = re.compile(r"\b(?:estension\w+|formato|convert\w+|trasform\w+|extension|format|umwandel\w*|konvert\w*|in (?:un )?(?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx)|to (?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx))\b", re.I)
+_ALTRO_TIPO = re.compile(r"\b(?:(?:divent\w+|essere|sia|punto)\s(?:un\s|in\s)?(?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx)|estension\w+|formato|convert\w+|trasform\w+|extension|format|umwandel\w*|konvert\w*|in (?:un )?(?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx)|to (?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx))\b", re.I)
 _TIPI_VERI = frozenset("pdf doc docx odt rtf txt md csv xls xlsx xlsm ods ppt pptx jpg jpeg png gif webp heic tif tiff bmp mp3 wav m4a mp4 mov avi mkv zip rar 7z eml msg html htm xml json".split())
 
 
@@ -1464,7 +1464,7 @@ def del_suo_tipo(a: dict, chiesto) -> tuple[dict, str]:
     fuori, rimessi, detto = [], [], " ".join(liscio(str(chiesto or "")[:6000]).split())
     for f, n in zip(file, nomi):
         tipo, suo = _gambo(f)[1], re.search(r"\.([A-Za-z0-9]{2,5})\s*\Z", n)
-        if tipo[1:].lower() in _TIPI_VERI and suo and suo[1].lower() in _TIPI_VERI and suo[1].lower() != tipo[1:].lower() and " ".join(liscio(n).split()) not in detto and not re.search(rf"(?<!\w)\.{re.escape(suo[1].lower())}\b", detto):   # «rinomina clienti.txt in clienti.csv» (il quinto ricontrollo)
+        if tipo[1:].lower() in _TIPI_VERI and suo and suo[1].lower() in _TIPI_VERI and suo[1].lower() != tipo[1:].lower() and not any({suo[1].lower(), tipo[1:].lower()} <= x for x in _UGUALI_DI_TIPO) and " ".join(liscio(n).split()) not in detto and not re.search(rf"\b(?:in|come|divent\w*|mett\w*|to|as)\s[^.\n]{{0,20}}\.{re.escape(suo[1].lower())}\b", detto):   # «rinomina clienti.txt in clienti.csv» (il quinto ricontrollo)
             n = n[:suo.start()].rstrip() + tipo
             rimessi.append(n)
         fuori.append(n)

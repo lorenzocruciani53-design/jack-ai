@@ -22,7 +22,7 @@ _UNA_DATA = re.compile(_DATA, _I)
 _CHIUSURA = re.compile(rf"\s*(?:(?P<luogo>[^\W\d_][^\d,:\n]{{1,40}}?)\s?[, ]\s{{0,3}}(?P<li>l[iì]['’]?\s{{1,2}}|add[iì]['’]?\s{{1,2}}|il\s{{1,2}})?|(?:in )?data:?\s{{1,3}})?{_DATA}\s*\.?\s*", _I)
 # «In fondo alla lista dei partecipanti», «alla fine dell'articolo 2»: in fondo a quel pezzo, non al documento.
 _IN_FONDO = re.compile(r"\b(?:in fondo|alla fine|in calce|in basso|a pi[eè] di pagina|(?:come|nell['’])\s?ultima riga|at the (?:end|bottom))\b"
-                       r"(?!\s(?:a|al|allo|alla|all['’]|ai|agli|alle|di|del|dello|della|dell['’]|dei|degli|delle|of|to)\s?(?!(?:tutto|(?:quest|quel|il|lo|la|the|this)\w{0,2}['’]?\s?)?(?:document|file|foglio|pagina|testo|tutto|regolament|letter|contratt|verbal|modul|volantin|avvis|word|nota|appunt|page|letter)\w*)[^\W\d_])", _I)
+                       r"(?!\s(?:a|al|allo|alla|all['’]|ai|agli|alle|di|del|dello|della|dell['’]|dei|degli|delle|of|to)\b\s?(?!(?:tutto|(?:quest|quel|il|lo|la|the|this)\w{0,2}['’]?\s?)?(?:document|file|foglio|pagina|testo|tutto|regolament|letter|contratt|verbal|modul|volantin|avvis|word|nota|appunt|page|letter)\w*)[^\W\d_])", _I)
 _ANCHE_L_ALTRA = re.compile(r"\b(?:sotto a(?:lla)?|accanto a(?:lla)?|dopo|lascia\w*|tieni|oltre a)\b[^.;!?\n]{0,30}\b(?:data|quella|vecchia|firma)\b|\b(?:un['’]altra|una seconda|anche la) data\b", _I)
 _DOCUMENTI = (".docx", ".odt")
 _DI_TESTO = (".txt", ".md")
@@ -44,11 +44,36 @@ def _di_chiusura(riga) -> re.Match | None:
 _PAROLA_SUA = re.compile(r"\s*(?:(?:documento|regolamento|testo|data(?:\s(?:di|dell['’]))?)\s?)?(?:ultim[oa]\s)?(?:aggiorna(?:to|ta|mento)|modifica(?:to|ta)?|revision[ae]|rivist[oa]|versione|redatt[oa]|approvat[oa])(?:\s(?:al|il|in data|del|a|l[iì]))?\s?:?\s{0,2}", _I)
 
 
+# «---» sopra alla data: una riga di trattini non e' testo, e la data restava un'aggiunta (1/1/2027)
+_UNA_LINEA = re.compile(r"(?m)^[ \t]*[-–—_=*~•.]{2,}[ \t]*(?:\n|\Z)")
+
+
+# «In fondo scrivi modificato il 4 gennaio 2027», «…scrivi che l'assemblea ha dato l'ok il 4 gennaio»: non e' la data del documento, e' una frase sua (il sesto ricontrollo, 1/1/2027)
+_UNA_FRASE = re.compile(r"(?i)\b(?:modificat|cambiat|aggiornat|aggiornament|ultima modifica|revision|rivist|version|redatt|approvat|firmat|letto|valid[oa]|scad)")
+_UNA_FRASE_SENZA_DATA = re.compile(r"(?i)\b(?:ok|fatt[oa]|quando|visto)\b|\bche\s")
+# «In fondo non mettere la data, la scrivo io a penna», «togli la data», «l'ho già messa io»
+_NON_LA_VUOLE = re.compile(r"(?i)\bnon (?:(?:ci|la|le|mi|ce la|me la) )?(?:mett|serv|scriv|vogl|aggiung|inser|va\b|occorr|cambi|tocc)|\blasci\w*|\b(?:la |ce la |l['’]ho )?(?:scrivo|metto|messa|messo|aggiungo|scritta|aggiunta) (?:gi[aà] |poi |dopo )?io\b|\bl['’]ho gi[aà]\b|"
+                           r"\b(?:togli|leva|cancella|elimina|rimuovi)(?:la|re|rla|mi)?\b|"
+                           # «cambia la data del 12 marzo con quella di oggi», «è ancora quella del 12 marzo», «che data c'è?»: quella e' la vecchia (il sesto ricontrollo, 1/1/2027)
+                           r"\bcon (?:quella di|la data di|il giorno di) oggi\b|\b(?:cambi|sostitu)\w+ (?:la |quella )?(?:data )?(?:del|vecchi)|\bancora (?:quella|la data|scritt\w)|\b(?:che|quale) data c['’]")
+
+
+def _dove_parla_della_data(chiesto) -> str:
+    """La frase col «in fondo»; se non c'e', quella con la data."""
+    frasi = re.split(r"(?:[;!?\n]|\.(?!\w))\s?", str(chiesto or "")[:6000])
+    return next((f for f in frasi if _IN_FONDO.search(f) and _UNA_DATA.search(f)), "") or next((f for f in frasi if _IN_FONDO.search(f)), "") or next((f for f in frasi if _UNA_DATA.search(f)), "")
+
+
+def _una_frase_sua(chiesto) -> bool:
+    frase = _dove_parla_della_data(chiesto)
+    return not re.search(r"(?i)\bdat[ae]\b", frase) and bool(_UNA_FRASE.search(frase) or _UNA_FRASE_SENZA_DATA.search(frase))
+
+
 def _sola(testo, chiesto) -> str:
     """La data senza la parola che l'utente non ha detto. Se l'ha detta, resta."""
-    t = str(testo or "").strip()
+    t = _UNA_LINEA.sub("", str(testo or "")[:4000]).strip()
     m = _PAROLA_SUA.match(t[:120])
-    return t[m.end():] if m and _UNA_DATA.match(t, m.end()) and not re.search(r"(?i)aggiorna(?:t|ment)|ultima modifica|revision|rivist|version|redatt|approvat", str(chiesto or "")[:6000]) else t
+    return t[m.end():] if m and _UNA_DATA.match(t, m.end()) and not _una_frase_sua(chiesto) and not _UNA_FRASE.search(_dove_parla_della_data(chiesto)) else t
 
 
 def _uno(a: dict) -> str:
@@ -86,7 +111,7 @@ def sistema(a: dict, chiesto) -> dict | None:
 
 def _colla_firma(testo) -> tuple[str, list[str]]:
     """(la riga della data, le altre) di un pezzo di poche righe corte: «Sabaudia, 4 gennaio 2027 / Il presidente / Oreste Marini». ("", []) = non e' una chiusura."""
-    righe = [r.strip() for r in str(testo or "")[:1000].splitlines() if r.strip()]
+    righe = [r.strip() for r in _UNA_LINEA.sub("", str(testo or "")[:1000]).splitlines() if r.strip()]
     date = [r for r in righe if _di_chiusura(r)]
     return (date[0], [r for r in righe if r != date[0]]) if 2 <= len(righe) <= 6 and len(date) == 1 and all(len(r) <= 60 for r in righe) else ("", [])
 
@@ -96,7 +121,7 @@ def solo_una_data(a: dict, chiesto) -> bool:
     if riga := _colla_firma(a.get("testo"))[0]:
         a = {**a, "testo": riga}
     return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(_sola(a.get("testo"), chiesto)))
-            and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]))
+            and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]) and not _una_frase_sua(chiesto))
 
 
 def _come_quella(vecchia: re.Match, nuova: re.Match) -> str:
@@ -119,7 +144,7 @@ def manca(stato: dict, risposta, chiesto) -> str:
     """Ha detto «in fondo mettici la data del 4 gennaio 2027», e Jack finisce senza averla messa, o gli chiede come la vuole scritta (1/1/2027). "" = c'e', o non l'ha chiesta."""
     voluta = None
     for frase in re.split(r"[.;!?\n]\s", str(chiesto or "")[:6000]):
-        if _IN_FONDO.search(frase) and re.search(r"(?i)\bdat[ae]\b", frase) and len(date := list(_UNA_DATA.finditer(frase))) == 1:
+        if _IN_FONDO.search(frase) and re.search(r"(?i)\bdat[ae]\b", frase) and not _NON_LA_VUOLE.search(frase) and len(date := list(_UNA_DATA.finditer(frase))) == 1:
             voluta = date[0]
     if not voluta:
         return ""
