@@ -258,7 +258,7 @@ def valuta(messaggio: str) -> Valutazione:
 # Un modello legge le parole a pezzi (token), non lettera per lettera: «quante r in ferrari?» lo fa
 # sbagliare anche quando e' bravo. Il conto lo fa l'app, esatto e istantaneo, e glielo passa.
 _LETTERA = r"[«\"'“‘]?([a-zà-ÿ])[»\"'”’]?"
-_PAROLA = r"[«\"'“‘]?([a-zà-ÿ]{2,40})[»\"'”’]?"
+_PAROLA = r"[«\"'“‘]?(?!(?:frase|testo|parola|parole|seguente)\b(?: seguente| che)?(?: \w{1,9})? ?[:«\"“])([a-zà-ÿ]{2,40})[»\"'”’]?"
 _RE_CONTA_LETTERA = re.compile(
     rf"\bquant[ei]\s+(?:volte\s+(?:compare|c'?\s*[eè]|appare|si\s+trova)\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}"
     rf"(?:\s+(?:ci\s+sono|compaiono|ha|contiene|ci\s+stanno|appaiono|trovi))?\s+(?:in|nella\s+parola|ne(?:l|lla)|dentro)\s+"

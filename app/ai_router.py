@@ -244,6 +244,7 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
+from . import lettere_e_parole  # sillabe, morse, sigle, elenco puntato, dal piu' grande al piu' piccolo: lettera per lettera, senza AI
 from . import risposte_svelte  # «quanti giorni ha il 2028?», «lunedì prossimo che giorno è?», «quanti ml sono due cucchiai?»
 from . import ritocchi_fogli  # ordinare, totali, doppioni, confronti sugli Excel e CSV mandati in chat
 from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
@@ -9981,7 +9982,7 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()) or date_piccole.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or risposte_svelte.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or elenchi_piccoli.risposta(chiesto) or testi_piccoli.risposta(chiesto):
+    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()) or date_piccole.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or risposte_svelte.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))) or elenchi_piccoli.risposta(chiesto) or testi_piccoli.risposta(chiesto) or lettere_e_parole.risposta(chiesto):
         if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
             pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
         if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
