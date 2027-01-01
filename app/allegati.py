@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import archivio, argini, attachments, immagini, media, piani, suoni, temporanee
+from . import accanto_agli_allegati, archivio, argini, attachments, immagini, medie, media, piani, suoni, temporanee
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +40,7 @@ class Letti:
     pezzi: list = field(default_factory=list)          # testi per Jack (contenuti, trascrizioni, note)
     marcatori: list = field(default_factory=list)      # ![nome](/media/…) che restano nel messaggio
     contati: int = 0                                   # file contati oggi in questo messaggio
+    documenti: list = field(default_factory=list)      # i testi interi dei documenti, per i conti (accanto_agli_allegati.py)
 
 
 def tipo_da(nome: str, tipo: str) -> str:
@@ -88,6 +89,18 @@ async def _salva_testo(user: str, url: str, testo: str) -> None:
         await asyncio.to_thread(media.salva_testo, user, url, testo[:attachments.TESTO_MASSIMO])
     except Exception as exc:  # noqa: BLE001 - senza, Jack non lo rilegge dopo: non e' un motivo per fermarsi
         log.warning("Non riesco a salvare il testo di %s: %s", url, exc)
+
+
+def _da_contare(nome: str, testo: str, sorgente, nota: str) -> accanto_agli_allegati.Documento:
+    """Il documento intero, e il file se e' un foglio: le date e i centesimi si leggono meglio li' che nel testo."""
+    dati = b""
+    if nome.lower().endswith((".xlsx", ".xlsm")):
+        with contextlib.suppress(OSError):
+            if isinstance(sorgente, bytes):
+                dati = sorgente
+            elif Path(sorgente).stat().st_size <= accanto_agli_allegati.PESO:
+                dati = Path(sorgente).read_bytes()
+    return accanto_agli_allegati.Documento(nome, testo, dati, medie._letto_a_meta(testo, nome, nota))
 
 
 async def _su_disco(v: dict, cartella: str) -> str:
@@ -240,7 +253,7 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
         raise ErroreAllegati(f"In un messaggio puoi allegare fino a {regola['per_messaggio']} file con il piano "
                              f"{piani.NOMI[piano]}.")
     voci, contati = await _ricevi(user, files, riferimenti, regola, archivio_on)
-    letti = Letti(contati=contati)
+    letti, contare = Letti(contati=contati), accanto_agli_allegati.servono(domanda)
     generi = [piani.genere_allegato(v["tipo"], v["nome"]) for v in voci]
     con_testo = sum(1 for v, g in zip(voci, generi) if g in ("video", "audio") or attachments.e_documento(v["tipo"]))
     quanti = max(6000, regola["leggi_subito"] // max(1, con_testo))
@@ -357,6 +370,8 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                         continue
                     await _salva_testo(user, url, testo)
                     letti.pezzi.append(blocco("Contenuto del file allegato", nome, url, testo, quanti, nota))
+                    if contare:   # «quanto ho speso a novembre?»: il conto lo fa il programma (1/1/2027)
+                        letti.documenti.append(await asyncio.to_thread(_da_contare, nome, testo, sorgente, nota))
                 else:
                     letti.pezzi.append(_nota_non_letto(nome))
     except (attachments.AttachmentError, argini.TroppoGrande) as exc:
