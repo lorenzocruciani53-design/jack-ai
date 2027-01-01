@@ -67,6 +67,22 @@ def _per_intero(m: re.Match) -> str:
     return str(round(v)) if abs(v - round(v)) < 1e-6 else m[0]
 
 
+# A voce «uno», «sei» e «un milione» restano parole, perche' quasi sempre non sono numeri. Qui lo sono di sicuro (1/1/2027).
+_ORDINALI = {"quarta": 4, "quinta": 5, "sesta": 6, "settima": 7, "ottava": 8, "nona": 9, "decima": 10}
+_A_VOCE = ((re.compile(r"(?<=\d) (più|piu|meno|per|diviso) (uno|sei)(?= ?[?.!]?$)"), lambda m: f" {m[1]} {1 if m[2] == 'uno' else 6}"),
+           (re.compile(r"\b(siamo|eravamo|saremo|essendo) (in )?sei\b(?= (?:e|a|amici|persone|in|con|ma|per)\b| ?[,.]|$)"), lambda m: f"{m[1]} {m[2] or ''}6"),
+           (re.compile(r"\bun (milione|miliardo)\b(?! e mezz)(?= (?:di (?:euro|lire|dollari)|euro|diviso|per|meno|più|piu)\b)"), lambda m: "1000000" if m[1] == "milione" else "1000000000"),
+           (re.compile(r"\b(?:un|1) metro e (\d\d)\b(?! ?(?:metri|euro|per|x|%))"), lambda m: f"1,{m[1]} metri"),
+           (re.compile(r"\b(a|costa|costano|viene|sta a|pago) (uno|\d{1,3}) e (\d\d)(?= (?:al|alla|all'|l'uno|l'una|il|euro)\b| all'| l')"), lambda m: f"{m[1]} {1 if m[2] == 'uno' else m[2]},{m[3]}"),
+           (re.compile(r"(?<=\d) alla (quarta|quinta|sesta|settima|ottava|nona|decima)(?= ?[?.!]?$)"), lambda m: f" elevato alla {_ORDINALI[m[1]]}"))
+
+
+def _a_voce(t: str) -> str:
+    for cosa, con in _A_VOCE:
+        t = cosa.sub(con, t)
+    return t
+
+
 def cifre(testo: str) -> str:
     """I numeri detti a parole, in cifre: «due virgola cinque» -> «2,5», «mille e duecento» -> «1200», «tre milioni» -> «3000000», «venti per cento» -> «20%»."""
     pezzi = _RE_TOKEN.findall(testo.lower().replace("’", "'"))
@@ -96,7 +112,7 @@ def cifre(testo: str) -> str:
             if d == 0 and i + 1 < len(pezzi) and pezzi[i].isspace() and pezzi[i + 1].isalpha() and (d := _parola(pezzi[i + 1])) is not None:   # «tre virgola zero cinque»
                 scritto, i = f"{scritto}{d}", i + 2
         fuori.append(scritto)
-    return _RE_GRANDI.sub(_per_intero, re.sub(r"(?<=\d) virgola (?=\d)", ",", re.sub(r"(?<=\d) *(?:per ?cento\b|%)", "%", "".join(fuori))))
+    return _a_voce(_RE_GRANDI.sub(_per_intero, re.sub(r"(?<=\d) virgola (?=\d)", ",", re.sub(r"(?<=\d) *(?:per ?cento\b|%)", "%", "".join(fuori)))))
 
 
 _N = r"(?<![\d.,/])(\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?|\d{1,12}(?:[.,]\d{1,4})?)(?![\d/]|[.,:]\d)"

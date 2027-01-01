@@ -593,6 +593,9 @@ def _un_tanto_al_giorno(t: str) -> list[str]:
     if soldi and not re.search(r"\bbast\w+|\bquanti giorni\b|\bdur\w+", t) or not soldi and not re.search(r"\b(?:libro|romanzo|manuale|ne ha|in tutto|totale)\b", t) or v < _num(g[1]) or re.search(r"\b(?:mesi|mese|anni|anno|settiman\w+)\b", resto):
         return []
     n = v / _num(g[1])
+    if soldi and re.search(r"\bconvien\w+|\bnoleggi\w*|\baffitt\w+", t):   # noleggiare o comprare: conta il primo giorno in cui si e' speso di piu'
+        pari = math.floor(n + 1e-9)
+        return [f"{_euro(_num(g[1]))} al giorno: {pari} giorni costano {_euro(pari * _num(g[1]))}, {pari + 1} giorni {_euro((pari + 1) * _num(g[1]))}; comprare a {_euro(v)} conviene dal giorno {pari + 1}"] if re.search(r"\bcompr\w+", t) else []
     return [f"{scritto(v)} diviso {scritto(_num(g[1]))} al giorno = {scritto(n, 1)} giorni" + (f" ({int(n)} interi)" if soldi and n != int(n) else f", quindi {math.ceil(n)} giorni" if n != int(n) else "")]
 
 
@@ -646,6 +649,30 @@ def _passo_tenuto(t: str) -> list[str]:
             return []
     passo = round(s / km)
     return [f"{scritto(km)} km in {_durata(s)} sono {passo // 60}:{passo % 60:02d} al km, cioè {scritto(km / s * 3600, 1)} km/h"]
+
+
+def _passo_in_minuti(t: str) -> list[str]:
+    """«5 chilometri in 27 minuti»: solo i tempi di chi cammina o corre."""
+    m = re.search(rf"{_N} ?(?:km|chilometri) in (\d{{1,3}}) minuti(?: e (\d{{1,2}}) secondi)?", t)
+    if not m or _numeri(t) != 2 + bool(m[3]) or not _num(m[1]) or re.search(r"\b(?:auto|macchina|treno|moto|bici\w*|autobus|aereo|traffico|scooter|passo|velocita|andatura|ritmo|media)\b", t):   # le altre domande le sa gia' conti_comuni
+        return []
+    km, s = _num(m[1]), int(m[2]) * 60 + int(m[3] or 0)
+    passo = round(s / km)
+    return [f"{scritto(km)} km in {_durata(s)} sono {passo // 60}:{passo % 60:02d} al km, cioè {scritto(km / s * 3600, 1)} km/h"] if 150 <= passo <= 1200 else []
+
+
+def _diviso_in_rate(t: str) -> list[str]:
+    m = re.search(rf"{_SOLDI} (?:in|diviso in|divisi in) (\d{{1,3}}) rate\b", t)
+    if not m or _numeri(t) != 2 or not 2 <= int(m[2]) <= 120 or re.search(r"\b(?:divid\w+|prestito|mutuo|finanziament\w+|interess\w+|tan|taeg)\b", t):
+        return []
+    return [f"{_euro(_num(m[1]))} in {m[2]} rate senza interessi sono {_euro(_num(m[1]) / int(m[2]))} l'una"]
+
+
+def _conto_a_testa(t: str) -> list[str]:
+    m = re.search(rf"\b(?:siamo|eravamo|saremo) (?:in )?(\d{{1,3}})\b[^.?!\d]{{0,40}}\b(?:conto|totale|spesa|speso|cena|pranzo)\b[^.?!\d]{{0,20}}{_SOLDI}", t)
+    if not m or _numeri(t) != 2 or int(m[1]) < 2 or not re.search(r"\b(?:a testa|ciascuno|ognuno|per uno|a persona)\b", t):
+        return []
+    return [f"{_euro(_num(m[2]))} diviso {m[1]} = {_euro(_num(m[2]) / int(m[1]))} a testa"]
 
 
 def _comprato_a_rate(t: str) -> list[str]:
@@ -820,7 +847,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 def fatti(t: str) -> list[str]:
     for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _mutuo_che_serve, _resto_semplice, _rate_rimaste, _volte_al_giorno, _un_tanto_al_giorno, _stipendio_meno_voci, _tornare_pari,
-                   _pagano_meno, _ettari, _passo_tenuto, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+                   _pagano_meno, _ettari, _passo_tenuto, _passo_in_minuti, _diviso_in_rate, _conto_a_testa, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):
