@@ -188,6 +188,7 @@ from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import colonna_vuota  # una colonna nuova senza niente dentro non e' una colonna fatta
 from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il foglio era in ordine di data
+from . import stessa_casa  # una busta sola per quelli che abitano insieme
 from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si riconosce»: riga per riga, e riletta
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
 from . import entro_giorni  # «entro 5 giorni da quando è successo»: l'ultimo giorno lo conta un programma
@@ -6121,7 +6122,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, stessa_casa.metti):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -7505,6 +7506,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
     fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
     fuori += await argini.in_corsia("documenti", pdf_per_ognuno.nota, stato, estranei.intera(stato), testi)   # di chi e' ogni pagina del PDF da dividere (1/1/2027)
+    fuori += await argini.in_corsia("documenti", stessa_casa.nota, stato, estranei.intera(stato), testi)   # una busta per casa, e solo a chi va spedita (1/1/2027)
     fuori += await _i_nomi_da_togliere(stato, testi)
     if articoli_in_fila.prepara(stato, estranei.intera(stato), testi):   # via l'articolo 5, e gli altri in fila (1/1/2027)
         al_posto_suo.promessa(stato, [articoli_in_fila.chiamata(stato["articoli"])])
