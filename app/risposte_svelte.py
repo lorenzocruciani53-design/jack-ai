@@ -48,6 +48,40 @@ def _ultima_domenica(a: int, mese: int) -> date:
     return max(date(a, mese, g) for g in range(25, 32) if date(a, mese, g).weekday() == 6)
 
 
+_FASI = {"mezza": 30, "mezzo": 30, "un quarto": 15, "1 quarto": 15, "tre quarti": 45, "3 quarti": 45}
+
+
+def _orologio(t: str, adesso: datetime) -> str:
+    """«Quanto manca alle cinque e mezza?» alle 9 di mattina sono le 17:30; «fra tre ore che ore sono?»."""
+    if m := re.fullmatch(r"(?i)(?:quanto|quante ore|quanto tempo) (?:manca|mancano) (?:ancora )?(?:per le |alle |all'|a )(mezzogiorno|mezzanotte|\d{1,2}|una)(?:[:.](\d{2})| e (mezz[ao]|un quarto|1 quarto|tre quarti|3 quarti|\d{1,2})| meno (un quarto|1 quarto|\d{1,2}))?(?: (di mattina|del mattino|di notte|del pomeriggio|di sera|di stasera|di stamattina))?", t):
+        h = {"mezzogiorno": 12, "mezzanotte": 0, "una": 1}.get(m[1].lower(), int(m[1]) if m[1].isdigit() else 0)
+        mm = int(m[2]) if m[2] else (_FASI.get(m[3].lower()) or int(m[3])) if m[3] else -(15 if "quarto" in m[4].lower() else int(m[4])) if m[4] else 0
+        if h > 24 or abs(mm) > 59:
+            return ""
+        quando, parte = h % 24 * 60 + mm, (m[5] or "").lower()
+        ora = adesso.hour * 60 + adesso.minute
+        if re.search(r"pomeriggio|sera", parte) and quando < 720:
+            quando += 720
+        giro = 720 if not parte and m[1].isalpha() - (m[1].lower() == "una") == 0 and 1 <= h <= 12 else 1440   # «alle 5» e' la prima volta che la lancetta ci passa
+        n = (quando - ora) % giro or giro
+        arriva = (ora + n) % 1440
+        ore, minuti = divmod(n, 60)
+        quanto = " e ".join(x for x in (f"{ore} or{'a' if ore == 1 else 'e'}" if ore else "", f"{minuti} minut{'o' if minuti == 1 else 'i'}" if minuti else "") if x)
+        return f"{'Manca' if n in (1, 60) else 'Mancano'} **{quanto}** alle {arriva // 60:02d}:{arriva % 60:02d}{' di domani' if ora + n >= 1440 and arriva else ''}."
+    if m := re.fullmatch(rf"(?i)(?:(?:che|quali) ore? (?:sono|saranno|è|sarà) )?(?:fra|tra) {_Q} (or[ae]|minuti)(?: e (?:(mezz[ao])|(un quarto|1 quarto)|{_Q}(?: minuti)?))?(?:,? che or[ae] (?:sono|saranno|è|sarà|fa|fanno))?", t):
+        if not re.search(r"(?i)\bche or|\bquali or", t):
+            return ""
+        n = _num(m[1]) * (60 if m[2].lower().startswith("or") else 1) + (30 if m[3] else 15 if m[4] else _num(m[5]) if m[5] else 0)
+        if not 0 < n <= 2880:
+            return ""
+        poi = adesso + timedelta(minutes=n)
+        return f"Saranno le **{poi:%H:%M}**" + (" di domani" if poi.date() == adesso.date() + timedelta(1) else f" di {GIORNI[poi.weekday()]}" if poi.date() != adesso.date() else "") + "."
+    if m := re.fullmatch(r"(?i)quanti anni (?:ha|avrà|compie|dovrebbe avere) (?:uno|una|chi è|una persona|qualcuno|un ragazzo|un uomo|una donna) (?:nat[oa] )?(?:del|nel) ((?:19|20)\d\d)", t):
+        n = adesso.year - int(m[1])
+        return f"**{n}** se quest'anno li ha già compiuti, altrimenti **{n - 1}**." if 0 < n < 125 else ""
+    return ""
+
+
 _STAGIONI = {"primavera": (3, 20), "estate": (6, 21), "autunno": (9, 23), "inverno": (12, 21)}
 
 
@@ -186,6 +220,9 @@ def _corrente(t: str) -> str:
 
 
 def _numeri(t: str) -> str:
+    if m := re.fullmatch(r"(?i)(?:(?:fammi|dammi|scrivi(?:mi)?|dimmi|elenca(?:mi)?|quali sono) )?(?:(?:l'|un )?elenco (?:dei |di )|(?:la )?lista (?:dei |di )|(?:tutti )?i |)multipli (?:di|del) (\d{1,4}) (?:fino a|entro|minori di|sotto (?:il |a )?) ?(\d{1,5})", t):
+        k, fine = int(m[1]), int(m[2])
+        return ", ".join(str(x) for x in range(k, fine + 1, k)) + "." if k and 2 <= fine // k <= 200 else ""
     if m := re.fullmatch(r"(?i)(?:scomponi|scomposizione|fattorizza|scomporre|scomponimi)(?: in)?(?: fattori(?: primi)?)?(?: (?:di|il numero|il))? (\d{1,12})(?: in fattori(?: primi)?)?", t):
         n = int(m[1])
         if n < 2:
@@ -222,6 +259,6 @@ def risposta(testo, adesso: datetime) -> str:
     t = re.sub(r"(?i)\A(?:(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi dici|sai dirmi|dimmi|mi sai dire|ma|e)[ ,]+)+|[ ,]+(?:per favore|grazie)\Z", "", t).strip(" ?!.,;")
     t = anni_in_cifre(t)
     try:
-        return _calendario(t, adesso) or _durate(t) or _cucina(t) or _corrente(t) or _numeri(t)
+        return _orologio(t, adesso) or _calendario(t, adesso) or _durate(t) or _cucina(t) or _corrente(t) or _numeri(t)
     except (ValueError, OverflowError, ZeroDivisionError):
         return ""

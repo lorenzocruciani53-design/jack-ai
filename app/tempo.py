@@ -425,9 +425,14 @@ def _da_quel_giorno(testo: str, oggi: date) -> str:
 # «Nato il dodici maggio del duemila»: l'anno a parole si perdeva, e i conti partivano dal maggio scorso (1/1/2027).
 _ANNO_DETTO = re.compile(rf"(?i)(?<![a-zà-ÿ])((?:{'|'.join(MESI)}|nel|anno|dal|del)\s{{1,3}}(?:del\s{{1,3}})?)(duemila[a-zé]{{0,20}}|mille(?:sette|otto|nove)cento[a-zé]{{0,20}})(?![a-zà-ÿ]| ?(?:euro|lire|metri|person|abitant|volt|passi|pezzi))")
 
+# «Il quindici agosto del novanta», «il 3 maggio dell'85» (1/1/2027)
+_DECINE = "trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta"
+_ANNO_CORTO = re.compile(rf"(?i)((?<![a-zà-ÿ])(?:{'|'.join(MESI)})\s{{1,3}}del(?:l['’]|\s{{1,3}})['’]?)(\d\d|(?:{_DECINE})(?:uno|due|tré|tre|quattro|cinque|sei|sette|nove)?|(?:trent|quarant|cinquant|sessant|settant|ottant|novant)(?:uno|otto))(?![a-zà-ÿ\d]| ?(?:euro|%|per ?cento|metri|person))")
+
 
 def anni_in_cifre(testo: str) -> str:
     from .conti_detti import _parola   # qui, perche' conti_detti si porta dietro strumenti
+    testo = _ANNO_CORTO.sub(lambda m: m[1] + str(n + (1900 if n > 30 else 2000)) if (n := int(m[2]) if m[2].isdigit() else _parola(m[2].lower()) or 0) else m[0], testo)
     return _ANNO_DETTO.sub(lambda m: m[1] + str(n) if (n := _parola(m[2].lower())) and 1700 <= n <= 2100 else m[0], testo)
 
 

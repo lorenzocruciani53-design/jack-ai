@@ -156,12 +156,12 @@ def _pieno(t: str) -> list[str]:
 
 
 def _mancia(t: str) -> list[str]:
-    m = re.search(rf"\b{_N} ?% di (?:mancia|commissione|caparra|acconto|anticipo|provvigione) su (?:un (?:conto|totale|prezzo) di )?(?:€ ?)?{_N}", t)
+    m = re.search(rf"\b{_N} ?% di (?:sconto|mancia|commissione|caparra|acconto|anticipo|provvigione) su (?:un (?:conto|totale|prezzo) di )?(?:€ ?)?{_N}", t)
     if not m or _quanti_numeri(t) != 2:
         return []
     p, c = _num(m[1]), _num(m[2])
-    che = re.search(r"mancia|commissione|caparra|acconto|anticipo|provvigione", m[0])[0]
-    return [f"il {scritto(p)}% di {_euro(c)} è {_euro(c * p / 100)}" + (f"; in tutto {_euro(c * (1 + p / 100))}" if che in ("mancia", "commissione") else f"; restano {_euro(c * (1 - p / 100))}" if che != "provvigione" else "")]
+    che = re.search(r"sconto|mancia|commissione|caparra|acconto|anticipo|provvigione", m[0])[0]
+    return [f"il {scritto(p)}% di {_euro(c)} è {_euro(c * p / 100)}" + (f"; in tutto {_euro(c * (1 + p / 100))}" if che in ("mancia", "commissione") else f"; paghi {_euro(c * (1 - p / 100))}" if che == "sconto" else f"; restano {_euro(c * (1 - p / 100))}" if che != "provvigione" else "")]
 
 
 def _parte_di_parte(t: str) -> list[str]:

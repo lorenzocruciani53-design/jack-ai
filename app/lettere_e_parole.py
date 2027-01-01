@@ -73,6 +73,7 @@ def sillabe(parola: str) -> str:
     return "-".join([*fuori, ora])
 
 
+_NOMI_LETTERE = {"erre": "r", "esse": "s", "emme": "m", "enne": "n", "elle": "l", "effe": "f", "acca": "h", "zeta": "z", "doppie": "", "ti": "t", "pi": "p", "bi": "b", "di": "d", "vu": "v", "cu": "q"}
 _COLORI = {"rosso": "FF0000", "verde": "008000", "blu": "0000FF", "giallo": "FFFF00", "nero": "000000", "bianco": "FFFFFF", "arancione": "FFA500", "viola": "800080", "rosa": "FFC0CB", "marrone": "8B4513", "grigio": "808080", "azzurro": "007FFF", "celeste": "87CEEB", "turchese": "40E0D0", "oro": "FFD700",
            "argento": "C0C0C0", "bordeaux": "800020", "beige": "F5F5DC", "fucsia": "FF00FF", "lilla": "C8A2C8", "verde acqua": "00FFBF", "blu notte": "191970", "rosso scuro": "8B0000", "verde scuro": "006400", "verde chiaro": "90EE90"}
 
@@ -132,6 +133,13 @@ def risposta(testo) -> str:
         n = sum(conto)
         dentro = ", ".join(f"{w.strip('.,;:!?')} ({c})" for w, c in zip(dove.split(), conto) if c)
         return (f"La «{lettera}» c'è **{n} volt{'a' if n == 1 else 'e'}**" + (f": {dentro}" if 0 < n and len(dentro) <= 260 else "") + ".") if n else f"La «{lettera}» non c'è."
+    if (m := re.fullmatch(rf"(?i)quant[ei] ({'|'.join(_NOMI_LETTERE)})(?: ci sono| si trovano| ha| contiene)? ?(?:in|nella parola|nel nome|la parola)? [«\"“']?([a-zà-ÿ]{{3,40}})[»\"”']?(?: ci sono)?", t)) and (c := _NOMI_LETTERE[m[1].lower()]):
+        n = _senza_accenti(m[2]).count(c)
+        return f"Nella parola «{m[2].lower()}» la «{c}» c'è **{n} volt{'a' if n == 1 else 'e'}**: {'-'.join(m[2].lower())}."
+    if m := re.fullmatch(r"(?i)(?:ordina|metti|disponi)(?:mi)?(?: (?:queste|questi|le|i)(?: (?:cose|parole|nomi|voci))?)? in ordine alfabetico ([a-zà-ÿ' ]{8,300})", t):   # a voce i due punti non ci sono
+        voci = m[1].split()
+        if 3 <= len(voci) <= 30 and not any(re.fullmatch(r"(?i)(?:il|lo|la|i|gli|le|l|un|una|di|del|della|dei|delle|e|con|per|nel|che|da|mi[eoa]i?|quest\w+|nomi|parole|cose|tutt\w+|file|cartell\w+|contatti|canzoni)", v) for v in voci):
+            return _blocco(", ".join(sorted(voci, key=lambda v: _senza_accenti(v))))
     if m := re.fullmatch(r"(?i)(?:fa(?:mmi|i)?|qual è|dammi|crea(?:mi)?|scrivi(?:mi)?) (?:l'|la |le |una |un )?(?:acronimo|sigla|iniziali) (?:di|del nome|per) ?:? ?[«\"“']?([^\n«»\"“”:,]{5,120}?)[»\"”']?", t):
         parole = [w for w in m[1].split() if not re.fullmatch(r"(?i)(?:di|del|della|dei|delle|degli|e|ed|a|al|alla|per|in|il|la|lo|i|gli|le|da|con|su|un|una|d|l)", w)]
         parole = [re.sub(r"(?i)^(?:l|d|dell|all|nell|un)'", "", w) for w in parole]

@@ -93,7 +93,11 @@ def cifre(testo: str) -> str:
         n = _parola(p) if p.isalpha() else None
         dopo = pezzi[i + 2] if i + 2 < len(pezzi) and pezzi[i + 1].isspace() else ""
         per_cento = p == "cento" and len(fuori) >= 2 and fuori[-2] == "per"
-        if n is None or per_cento or p in _ARTICOLO and not (p == "sei" and dopo in ("ore", "giorni", "euro", "mesi", "anni", "minuti", "persone", "settimane")) and dopo not in ("per", "percento", "virgola", "più", "piu", "meno", "diviso", "fratto", "milione", "milioni"):
+        # «ho preso sei, sette e otto», «sei e mezzo», «da uno a dieci»: qui e' un numero, non il verbo e non l'articolo
+        poi = pezzi[i + 4] if dopo == "e" and i + 4 < len(pezzi) else pezzi[i + 3] if i + 3 < len(pezzi) and pezzi[i + 1] == "," else dopo
+        conta = p == "sei" and (poi in ("mezzo", "mezza") or poi.isalpha() and poi not in _ARTICOLO and _parola(poi) is not None) or p == "uno" and dopo in ("a", "e") and len(fuori) >= 2 and fuori[-2] in ("da", "dall'", "tra", "fra") \
+            and i + 4 < len(pezzi) and (pezzi[i + 4].isdigit() or pezzi[i + 4].isalpha() and _parola(pezzi[i + 4]) is not None)
+        if n is None or per_cento or not conta and p in _ARTICOLO and not (p == "sei" and dopo in ("ore", "giorni", "euro", "mesi", "anni", "minuti", "persone", "settimane")) and dopo not in ("per", "percento", "virgola", "più", "piu", "meno", "diviso", "fratto", "milione", "milioni"):
             fuori.append(p)
             i += 1
             continue

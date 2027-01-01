@@ -34,6 +34,9 @@ def _pulito(link: str) -> str:
 def _protetto(s: str) -> str:
     return re.sub(r'([\\;,:"])', r"\\\1", s)
 
+# «un QR con scritto ciao»: senza virgolette il testo e' quello che viene dopo, fino in fondo (1/1/2027)
+_CON_SCRITTO = re.compile(r"(?i)\b(?:con (?:su |dentro )?(?:scritto|la scritta|il testo)|che dic[ae]|con scritto dentro)\s?:?\s(?!(?:il|lo|la|i|gli|le|un|una|mio|mia)\s(?:mio |mia |nostro |nostra )?(?:link|sito|numero|indirizzo|nome|menu|menù|contatto)\b)([^\n]{2,300}?)(?: (?:da stampare|per favore|grazie))?[.!?]?$")
+
 
 def contenuto(testo: str) -> tuple[str, str]:
     """(quello che va nel codice, che cosa succede quando si inquadra), ("", "") se non c'e'."""
@@ -55,7 +58,7 @@ def contenuto(testo: str) -> tuple[str, str]:
             numero = numero if len(numero) > 10 else "39" + numero
             return f"https://wa.me/{numero}", f"apre una chat WhatsApp con {m[0].strip()}"
         return f"tel:{numero}", f"chiama {m[0].strip()}"
-    if m := _VIRGOLETTE.search(testo):
+    if m := _VIRGOLETTE.search(testo) or _CON_SCRITTO.search(" ".join(testo.split())):
         return m[1].strip(), f"mostra il testo «{m[1].strip()[:80]}»"
     return "", ""
 

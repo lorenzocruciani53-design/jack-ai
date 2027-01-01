@@ -7,7 +7,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 import json, pathlib, re, sys
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
-from app import a_caso, codice_fiscale, conti_esatti, da_stampare, lettere_e_parole, risposte_svelte, timer_detto
+from app import a_caso, codice_fiscale, conti_esatti, da_stampare, lettere_e_parole, pronte, risposte_svelte, timer_detto
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -20,7 +20,7 @@ for f in [*RADICE.glob("scripts/**/*.json"), *RADICE.glob("app/manuale_dati/*.js
             frasi.add(json.loads(f'"{x}"'))
         except ValueError:
             pass
-prese = [(m.__name__, x[:120]) for x in sorted(frasi - GIUSTE) for m, g in ((da_stampare, da_stampare.chiesto), (a_caso, a_caso.risposta), (conti_esatti, conti_esatti.risposta), (codice_fiscale, codice_fiscale.risposta), (timer_detto, timer_detto.chiesto), (lettere_e_parole, lettere_e_parole.risposta), (risposte_svelte, lambda x: risposte_svelte.risposta(x, ORA))) if g(x)]
+prese = [(m.__name__, x[:120]) for x in sorted(frasi - GIUSTE) for m, g in ((da_stampare, da_stampare.chiesto), (a_caso, a_caso.risposta), (conti_esatti, conti_esatti.risposta), (codice_fiscale, codice_fiscale.risposta), (timer_detto, timer_detto.chiesto), (lettere_e_parole, lettere_e_parole.risposta), (risposte_svelte, lambda x: risposte_svelte.risposta(x, ORA)), (pronte, lambda x: pronte._PRIMA.match(x) and pronte.risposta(x, ORA))) if g(x)]
 bene = len(frasi) > 20_000 and not prese
 print(("OK  " if bene else "FAIL"), f"nessun falso allarme su {len(frasi)} frasi", prese[:8] or "")
 print("\ntutto ok" if bene else "\nCI SONO ERRORI")

@@ -1,0 +1,37 @@
+"""Tutte le risposte che il programma da' da solo, in fila: sorteggi, codice fiscale, conti, date, elenchi, lettere. «Allora, senti, quanto fa venticinque per quattro?» vale come «25 per 4» (1/1/2027).
+
+Chi parla dice i numeri a parole, comincia con «ehm» e finisce con «secondo te»: la frase com'e' ha la precedenza, poi si prova quella ripulita. Dove le parole contano come parole (un testo da
+scrivere in morse, una lettera da contare) i numeri non si toccano."""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from . import a_caso, codice_fiscale, conti_detti, conti_esatti, conti_piccoli, date_piccole, elenchi_piccoli, lettere_e_parole, risposte_svelte, testi_piccoli
+
+_PRIMA = re.compile(r"(?i)\A(?:(?:allora|senti|ehm+|eh|ecco|dunque|ma|e|ok|okay|ciao|ehi|jack|scusa(?:mi)?|per favore|mi (?:dici|sai dire|puoi dire|diresti)|sai dirmi|dimmi|sapresti dirmi|sai|vorrei sapere|volevo sapere|volevo chiederti|ti volevo chiedere|una cosa|un'informazione|secondo te)[ ,:]{1,3}){1,6}")
+_DOPO = re.compile(r"(?i)(?:[ ,]{1,3}(?:secondo te|per favore|per piacere|grazie(?: mille)?|scusa|jack|lo sai|me lo dici|dai|in tutto)){1,3}[ ?!.]{0,4}\Z")
+_PAROLE_VERE = re.compile(r"(?i)\b(?:letter[ae]|parol[ae]|fras[ei]|test[oi]|morse|spelling|sillab\w+|farfallino|scritt[oa]|acronimo|sigla|iniziali|vocali|consonanti|alfabetic\w+|nomi|maiuscol\w+|minuscol\w+)\b|[«\"“:\n]")
+
+
+def _sui_numeri(t: str, adesso: datetime) -> str:
+    return a_caso.risposta(t) or codice_fiscale.risposta(t) or conti_esatti.risposta(t) or conti_piccoli.risposta(t, adesso.date()) or date_piccole.risposta(t, adesso) or risposte_svelte.risposta(t, adesso) or elenchi_piccoli.risposta(t)
+
+
+def pulita(testo: str) -> str:
+    """Senza «allora senti» e «secondo te»; i numeri a parole in cifre, se la frase non parla di parole."""
+    t = _DOPO.sub("", _PRIMA.sub("", " ".join(testo.split()))).strip()
+    if not _PAROLE_VERE.search(t):
+        nuova = conti_detti.cifre(t)
+        t = nuova if re.sub(r"\d", "", nuova) != re.sub(r"\d", "", t.lower()) else t
+    return t
+
+
+def risposta(testo, adesso: datetime) -> str:
+    if not isinstance(testo, str):
+        return ""
+    if pronta := _sui_numeri(testo, adesso) or testi_piccoli.risposta(testo) or lettere_e_parole.risposta(testo):
+        return pronta
+    if len(testo) > 220 or "\n" in testo.strip() or (t := pulita(testo)).lower() == testo.strip().lower() or len(t) < 6:
+        return ""
+    return _sui_numeri(t, adesso) or lettere_e_parole.risposta(t)

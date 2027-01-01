@@ -63,7 +63,7 @@ def risposta(testo) -> str:
             return ""
         usciti = [secrets.randbelow(facce) + 1 for _ in range(n)]
         return f"È uscito **{usciti[0]}**." if n == 1 else f"Sono usciti **{_elenco([str(x) for x in usciti])}**, in tutto {sum(usciti)}."
-    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estrai(?:mi|ne)?|sorteggi(?:a|ami)?)\b", t) and len(t) < 110:
+    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estrai(?:mi|ne)?|sorteggi(?:a|ami)?|(?:scegli|pesca|dammi|dimmi|di) un numero)\b", t) and len(t) < 110:
         n, a, b = int(m[1]) if (m[1] or "").isdigit() else 1, int(m[2]), int(m[3])
         if not (a < b and 1 <= n <= b - a + 1 and n <= 50):
             return ""
