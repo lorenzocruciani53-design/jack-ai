@@ -4,7 +4,8 @@ Due cose:
 - `controllo(user)`: guarda l'account (email, sicurezza, abbonamento, crediti, prova, dispositivi) e dice cosa non va,
   ognuna con l'argomento dell'assistente che la risolve (gli id sono quelli di `argomentiAssistenza` in impostazioni.js).
 - `rispondi(user, domanda, storia)`: quando l'utente scrive una domanda sua («Altro…»), risponde un modello gratuito
-  che conosce tutte le impostazioni di Jack e lo stato dell'account. Mai Claude, non scala crediti: l'assistenza
+  che conosce tutte le impostazioni di Jack e lo stato dell'account. La risposta nasce in italiano, come la guida, e a chi scrive in un'altra
+  lingua arriva tradotta (1/1/2027): fatta subito nell'altra lingua, un modello piccolo la mescolava e sbagliava anche i prezzi. Mai Claude, non scala crediti: l'assistenza
   deve funzionare anche a crediti finiti. Al massimo DOMANDE_AL_GIORNO al giorno per persona.
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import archivio, crediti, credito, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
+from . import archivio, crediti, credito, dispositivi, due_passaggi, email_sender, fatto_lingue, lingue, pagamenti, piani, preferenze, users, voce
 
 DOMANDE_AL_GIORNO = 40
 MAX_DOMANDA = 500
@@ -54,7 +55,7 @@ _ISTRUZIONI = """\
 Sei l'assistenza clienti di Jack, dentro Impostazioni › Assistenza. Rispondi SOLO in italiano (mai parole inglesi), \
 con frasi brevi e parole semplici, al massimo 5 frasi. Dai del tu. Usa SOLO le informazioni qui sotto e lo STATO DELL'ACCOUNT: se non sai \
 una cosa, o serve una persona (account bloccato, addebiti strani, dati da recuperare, bug), dillo e proponi \
-«Scrivici». Non inventare funzioni, prezzi, date o pagine. Non chiedere mai password o codici. Non dire mai di aver \
+«Scrivici». Non inventare funzioni, prezzi, date o pagine. Non chiedere mai password o codici, e non offrirti di cambiarli tu: si cambiano solo col bottone. Non dire mai di aver \
 fatto qualcosa (sistemato, mandato, cambiato): qui non puoi fare azioni, puoi solo spiegare e dare i bottoni. Sei \
 Jack, creato da Lorenzo Cruciani e Gianluca Neroni: non nominare mai modelli o aziende di AI. Se la domanda non \
 riguarda Jack, rispondi che qui aiuti solo con Jack e che per il resto può chiedere a Jack nella chat.
@@ -72,6 +73,66 @@ ELENCO DEI BOTTONI (id: cosa fa):
 """
 
 _uso: dict[str, list[float]] = {}
+
+
+# ------------------------------------------------------------------ nelle altre lingue
+_SEZIONI = ("Impostazioni", "Account", "Aspetto", "Personalizzazione", "Voce", "Memoria", "Connettori", "Notifiche", "Privacy e sicurezza",
+            "Piano", "Credito", "Assistenza", "Gratis")
+_NON_ITALIANE = re.compile(r"[ąćęłńśźżčšřžěůőűăâîșşțţğıåæøäöüßñçãõđħ¿¡]")   # senza (?i): per Python «ı» turca e «i» sarebbero la stessa
+# Parole che sono solo italiane: una basta, in mezzo a una risposta tedesca («du exportierst tutti i tuoi Chats»).
+_RIMASTE = re.compile(r"(?i)(?<![\w'])(?:tutt[ie]|tuoi|dell[aeo]|degli|nell[aeo]|negli|puoi|sono|più|perché|quest[aeio]|quell[aeio]|anche|oppure|tocc(?:a|ala|alo|are)|"
+                      r"clicca\w*|premi|scegli|trov(?:i|erai)|vai|scrivici|scrivimi|conferma(?:re)?|cancellare|eliminare|cambiare|scaricare|impostazioni|dispositivi|pulsante|bottone)(?!\w)")
+
+
+def _in_che_lingua(user: str, domanda: str) -> tuple[str, str]:
+    """(codice, come si dice al traduttore) della lingua in cui rispondere; ("it", "") = niente da tradurre, ("", "…") = la riconosce il traduttore.
+    Conta la lingua in cui scrive; se non e' chiara, quella scelta per le risposte o quella dell'app."""
+    certa = voce.lingua_certa(domanda)
+    if certa in preferenze.LINGUE:
+        return certa, preferenze.LINGUE[certa]
+    scelta = preferenze.ottieni(user).get("lingua")
+    di_casa = scelta if scelta in preferenze.LINGUE else lingue.di(user)
+    if not certa and (fatto_lingue.lingua(domanda) == "it" or di_casa == "it" and not _NON_ITALIANE.search(domanda.lower())):
+        return "it", ""
+    return "", "nella lingua in cui è scritta la domanda" + ("" if di_casa == "it" else f" (se non si capisce qual è, in {preferenze.LINGUE[di_casa]})")
+
+
+def _nomi_nel_testo(testo: str, app: str, bottoni: list[dict]) -> str:
+    """Come si chiamano sul suo schermo le sezioni e i pulsanti nominati nella risposta."""
+    nomi = dict.fromkeys((*re.findall(r"«([^«»{}]{2,60})»", CONOSCENZA), *_SEZIONI, *(str(b.get("domanda") or "")[:80] for b in bottoni)))
+    return "; ".join(f"{x} = {lingue.tr(app, x)}" for x in nomi if x and re.search(rf"(?<!\w){re.escape(x)}(?!\w)", testo))
+
+
+async def _traduci(testo: str, user: str, domanda: str, codice: str, in_che: str, bottoni: list[dict]) -> str:
+    """La risposta nella lingua di chi ha scritto, coi pulsanti coi nomi che vede. Se non riesce resta in italiano: meglio che niente."""
+    from . import ai_router
+    app = lingue.di(user)
+    nomi = _nomi_nel_testo(testo, app, bottoni)
+    regola = (f"Sei un traduttore. Traduci la risposta dall'italiano {'in ' + in_che if codice else in_che}: tutta, senza lasciare parole in italiano, con frasi "
+              "semplici e naturali, dando del tu se in quella lingua è normale. Non aggiungere e non togliere niente: numeri, prezzi, orari e grassetti "
+              "restano uguali. «Jack» non si traduce. Scrivi SOLO la traduzione.")
+    if nomi and app == "it":
+        regola += (" La sua app è in italiano: questi nomi lasciali in italiano, con la traduzione tra parentesi: "
+                   + "; ".join(x.split(" = ")[0] for x in nomi.split("; ")) + ".")
+    elif nomi:
+        regola += f" Sul suo schermo sezioni e pulsanti si chiamano così, usa questi nomi: {nomi}."
+    messaggi = [{"role": "system", "content": regola}, {"role": "user", "content": testo if codice else f"DOMANDA (serve solo a riconoscere la lingua, non scriverla): {domanda}\n\nRISPOSTA DA TRADURRE:\n{testo}"}]
+    for _ in range(2):
+        nuova = _pulisci_risposta(await ai_router.chiamata_di_servizio(messaggi))
+        nuova = re.sub(r"^\W*(?:RISPOSTA DA TRADURRE|RISPOSTA|TRADUZIONE)\W*:\s*", "", nuova)
+        nuova = re.sub(r"(?i)^[^\n:]{0,90}(?:translat|traduc|traduz|übersetz|перевод)[^\n:]{0,90}:\s*\n+", "", nuova)   # «Here is the translation:»
+        if nuova and _tradotta_bene(testo, nuova, codice, app):
+            return nuova
+    return testo
+
+
+def _tradotta_bene(prima: str, dopo: str, codice: str, app: str) -> bool:
+    """Niente parole italiane rimaste, la lingua giusta quando si sa qual e', e gli stessi numeri."""
+    senza_nomi = dopo if app != "it" else re.sub(r"«[^»]*»|\*\*[^*]*\*\*|\"[^\"]*\"", " ", dopo)
+    sua = fatto_lingue.lingua(senza_nomi)
+    if sua == "it" or codice and sua not in ("", codice) or app != "it" and _RIMASTE.search(senza_nomi):
+        return False
+    return sorted(re.findall(r"\d+", prima)) == sorted(re.findall(r"\d+", dopo)) or len(dopo) > 40 and set(re.findall(r"\d+", prima)) >= set(re.findall(r"\d+", dopo))
 
 
 def conoscenza() -> str:
@@ -96,7 +157,7 @@ def _credito() -> str:
             f"Finito il limite, chi paga Plus, Pro o Max e non vuole aspettare può toccare «Continua subito» sopra la casella: {e(credito.CONTINUA['plus'][0])} con Plus, {e(credito.CONTINUA['pro'][0])} con Pro, {e(credito.CONTINUA['max'][0])} con Max, per altro uso che non scade; "
             "o «Finiscilo adesso» per un lavoro lungo rimasto in pausa, col prezzo scritto prima (se non riesce i soldi tornano). Non parte mai da solo. "
             "Nella pagina: dove l'hai speso, pagamenti e ricevute, il massimo al mese, «Ricarica da sola», e l'interruttore dei siti online."
-            + ("" if credito.si_vende() else " " + credito.PER_ORA_GRATIS))
+            + ("" if credito.si_vende() else " ADESSO le ricariche non sono ancora aperte e i lavori di questo listino sono gratis per tutti: a chi chiede quanto costa un lavoro dillo per primo. Plus, Pro e Max invece costano quello che c'è scritto in PIANI."))
 
 
 def _gratis() -> str:
@@ -266,6 +327,21 @@ def _pulisci_risposta(testo: str) -> str:
     return testo.strip()
 
 
+_CHIEDE_SEGRETI = re.compile(r"(?i)\b(?:(?:dimmi|dirmi|dammi|darmi|dica(?:mi)?|scriv(?:imi|ermi)|mand(?:ami|armi)|comunic(?:ami|armi)|invi(?:ami|armi)|forni(?:scimi|rmi))"
+                             r"|scriv(?:i|ere|ila|erla)\s+(?:qui|qua|in chat))\b[^.!?\n]{0,70}\b(?:password|codic[ei]|pin)\b"
+                             r"|\b(?:password|codic[ei]|pin)\b[^.!?\n]{0,40}\b(?:dimmel[aoi]|scrivimel[aoi]|mandamel[aoi]|scrivil[aoi] (?:qui|qua)|in (?:questa )?chat)\b")
+_NIENTE_SEGRETI = "Password e codici non scriverli mai qui: si usano solo nelle pagine di Jack."
+
+
+def senza_segreti(testo: str) -> str:
+    """Un modello piccolo a volte si offre: «dimmi la nuova password e la cambio io» (1/1/2027). Quella frase non arriva a nessuno."""
+    if not _CHIEDE_SEGRETI.search(testo):
+        return testo
+    frasi = [f if not _CHIEDE_SEGRETI.search(f) or re.search(r"(?i)\b(?:non|mai|nessuno)\b", f) else "" for f in re.split(r"(?<=[.!?])(?=\s)|(?=\n)", testo)]
+    resta = "".join(frasi).strip()
+    return testo if resta == testo.strip() else f"{resta}\n\n{_NIENTE_SEGRETI}".strip()
+
+
 def leggi_bottoni(testo: str, ammessi: set[str]) -> tuple[str, list[str]]:
     """Toglie la riga «BOTTONI: ...» dalla risposta e ritorna (testo, id validi)."""
     trovata = re.search(r"^\s*\**\s*BOTTONI\s*\**\s*:\s*(.*)$", testo, flags=re.M | re.I)
@@ -301,11 +377,18 @@ async def rispondi(user: str, domanda: str, storia: list[dict], bottoni: list[di
         testo = str(m.get("testo") or "").strip()[:600]
         if testo:
             messaggi.append({"role": "user" if m.get("chi") == "tu" else "assistant", "content": testo})
-    messaggi.append({"role": "user", "content": domanda})
+    codice, in_che = _in_che_lingua(user, domanda)
+    messaggi.append({"role": "user", "content": f"{domanda}\n\n(Rispondi in italiano, senza dire niente sulla lingua.)" if in_che else domanda})
     testo = ai_router.correggi_identita(_pulisci_risposta(await ai_router.chiamata_di_servizio(messaggi)))
     if not testo:
         return {"risposta": "", "azioni": []}
     testo, azioni = leggi_bottoni(testo, ammessi)
+    testo = senza_segreti(testo)
+    for b in bottoni:   # «usa il bottone cambia-password»: quello e' l'id, non il nome
+        if "-" in str(b.get("id")) and b.get("domanda"):
+            testo = re.sub(rf"(?<![\w-]){re.escape(str(b['id']))}(?![\w-])", lambda _, n=str(b["domanda"])[:80]: n, testo)
+    if in_che:
+        testo = ai_router.correggi_identita(await _traduci(testo[:1500], user, domanda, codice, in_che, bottoni))
     return {"risposta": testo[:1500], "azioni": azioni}
 
 
