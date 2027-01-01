@@ -372,7 +372,7 @@ def _pagine(p: Path, cassetto: Path):
 
 def unisci(a: dict) -> dict:
     """Piu' PDF (e foto) in un PDF solo, nell'ordine in cui sono detti. Le pagine restano com'erano: il testo si cerca e si copia ancora."""
-    quali = [q for p in file_pc._quali(a, massimo=MASSIME) for q in (sorted((x for x in p.iterdir() if x.suffix.lower() == ".pdf"), key=lambda x: x.name.lower()) if p.is_dir() else [p])]
+    quali = [q for p in file_pc._quali(a, massimo=MASSIME, ripetuti=not any(c in str(a.get("file")) for c in "*?")) for q in (sorted((x for x in p.iterdir() if x.suffix.lower() == ".pdf"), key=lambda x: x.name.lower()) if p.is_dir() else [p])]
     if altri := [p.name for p in quali if p.suffix.lower() != ".pdf" and p.suffix.lower() not in IMMAGINI]:
         raise Errore(f"{file_pc._elenco(altri, 5)}: non e' un PDF ne' una foto. Prima va salvato in PDF dal suo programma («File», «Esporta» o «Salva con nome»), poi si unisce.")
     if len(quali) < 2:

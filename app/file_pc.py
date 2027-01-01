@@ -984,7 +984,7 @@ def _quali_ci_sono(a: dict, cambiare: bool) -> tuple[list[Path], list[str]]:
         return list(dict.fromkeys(ci_sono)), no
 
 
-def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list[Path]:
+def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE, ripetuti: bool = False) -> list[Path]:
     """I file detti da Jack: percorsi, nomi dentro «cartella», o un gruppo («*.pdf», «foto»). Se uno non c'e' non si comincia nemmeno."""
     if a.get("come_prova"):   # l'utente ha detto di si' a un elenco preciso: quello, anche se nel frattempo ne e' arrivato un altro che somiglia
         visti = _PROVE.get(str(a["come_prova"]))
@@ -1030,7 +1030,7 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
         if not os.path.lexists(p):
             raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
         scelti.append(p)
-    scelti = [_si_puo(mani_file.senza_seguire(p), cambiare) for p in dict.fromkeys(scelti)]
+    scelti = [_si_puo(mani_file.senza_seguire(p), cambiare) for p in (scelti if ripetuti else dict.fromkeys(scelti))]
     if not cambiare:
         for p in scelti:   # si va a leggere quello che c'e' dietro
             _si_puo(p.resolve())
