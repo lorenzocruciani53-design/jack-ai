@@ -385,6 +385,11 @@ _RE_DOPO_IL_CONTO = re.compile(r" ?(?:[-−+*×:/÷^)]|(?:meno|piu|per|x|diviso|
 _RE_UNO_DIVERSO = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di|da)) (?:il conto (?:di|da) )?(?:€ ?)?{_N}{_EURO}? (?:in|tra|fra) (\d{{1,3}})\b(?! ?(?:rate|mesi|anni))[^.!?]{{0,90}}?\b(?:€ ?)?{_N}{_EURO}? (?:in )?(meno|piu) (?:degli altri|di tutti|di noi|rispetto)")
 
 
+# «87,60 in 3, io ho bevuto 12 euro in più»: anche detto cosi' la parte non e' uguale per tutti, e «diviso 3 fa 29,2» portava fuori strada (1/1/2027).
+_RE_UNO_IN_PIU = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di|da)) (?:il conto (?:di|da) )?(?:€ ?)?{_N}{_EURO}? (?:in|tra|fra) (\d{{1,3}})\b(?! ?(?:rate|mesi|anni))[^.!?\d]{{0,60}}?\bh[oa] [^.!?\d]{{0,40}}?(?:€ ?)?{_N}{_EURO}? (?:in|di) (meno|piu)\b")
+_RE_NON_UGUALI = re.compile(r"\d[^.!?]{0,20}\b(?:in|di) (?:piu|meno)\b|\b(?:tranne|solo io|a parte)\b")
+
+
 def fatti(messaggio: str) -> list[str]:
     """I conti gia' fatti, da dare all'AI. [] se la domanda non ne ha."""
     testo = messaggio or ""
@@ -394,7 +399,7 @@ def fatti(messaggio: str) -> list[str]:
     if not re.search(r"\d", t) or _RE_PER_MILLE.search(testo) or re.search(r"\d ?(?:mila|milion|miliard)", t):
         return []
     note: list[str] = []
-    if m := _RE_UNO_DIVERSO.search(t):   # «187,50 in 5, Luca paga 10 euro in meno degli altri»: l'AI toglieva 10 dalla quota uguale, e la somma non era piu' quella che diceva lui (31/12/2026)
+    if m := _RE_UNO_DIVERSO.search(t) or _RE_UNO_IN_PIU.search(t):   # «187,50 in 5, Luca paga 10 euro in meno degli altri»: l'AI toglieva 10 dalla quota uguale, e la somma non era piu' quella che diceva lui (31/12/2026)
         totale, n, diff = _num(m[1]), int(m[2]), _num(m[3]) * (-1 if m[4] == "meno" else 1)
         altri = (totale - diff) / n
         if 2 <= n <= 100 and altri > 0 and altri + diff >= 0:
@@ -427,7 +432,7 @@ def fatti(messaggio: str) -> list[str]:
         quanto = _VOLTE[m[1]] if m[1] else (1 if m[2] == "un" else int(m[2])) / _DI_QUANTI[m[3]]
         note.append(f"{re.sub(r' di [^ ]*$', '', m[0]).replace('la meta', 'meta').replace('meta', 'la metà')} di {scritto(_num(m[4]))} è {_circa(_num(m[4]) * quanto)}")
     for m in _RE_DIVISO_TRA.finditer(t):
-        if (parti := _num(m[3])):
+        if (parti := _num(m[3])) and not _RE_NON_UGUALI.search(t[m.end():]):
             note.append(f"{scritto(_num(m[1] or m[2]))} diviso {scritto(parti)} fa {_circa(_num(m[1] or m[2]) / parti)}")
     for m in _RE_RADICE.finditer(t):
         cubica = (m[1] or "").startswith("cub")

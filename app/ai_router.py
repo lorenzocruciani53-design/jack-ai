@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import conti_piccoli  # «1994 in numeri romani», «mcm di 12 e 18», «metti in ordine alfabetico: …»: una risposta sola, subito
 from . import abilita  # il programma che Jack si scrive per una cosa che nessuno strumento sa fare, e che si tiene
 from . import negozi  # i prodotti da comprare: annunci veri col prezzo, accanto ai risultati della ricerca
 from . import senza_prove  # articoli di legge e telefoni scritti a memoria
@@ -9971,8 +9972,8 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto):
-        if vocale and "```" in pronto:   # una password non si legge ad alta voce
+    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()):
+        if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
             return None
         pronto = pronto.replace("**", "") if vocale else pronto
         _evento("testo", pronto)
