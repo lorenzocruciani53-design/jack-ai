@@ -12,7 +12,7 @@ for q in SI:
     if not f(q): male += 1; print('FAIL manca', q)
 for q in NO:
     if f(q): male += 1; print('FAIL scatta', q)
-SI2 = """mio marito nn respira piu|aiuto mia mamma a un infarto|ha un dolore forte al peto e al bracio|mio figlio a ingoiato la candegina|perdo tanto sange dal bracio|la padela va a fuoco|sento puza di gas in casa|mia nonna nn riesce a parlare e a la boca storta|mio figlio a le convulsioni|ha preso la scosa e svenuto""".split("|")
+SI2 = """ho un dolore forte al petto da un'ora|mio marito nn respira piu|aiuto mia mamma a un infarto|ha un dolore forte al peto e al bracio|mio figlio a ingoiato la candegina|perdo tanto sange dal bracio|la padela va a fuoco|sento puza di gas in casa|mia nonna nn riesce a parlare e a la boca storta|mio figlio a le convulsioni|ha preso la scosa e svenuto""".split("|")
 for q in SI2:
     if not f(q): male += 1; print("FAIL manca", q)
 for q, c in {"non si sveglia e non respira": "massaggio", "il neonato non respira": "5 soffi", "mio figlio di 20 anni non respira": "Mani una sull'altra", "non si sveglia ma respira": "fianco", "mia figlia di 8 mesi non respira ha un pezzo di mela in gola": "avambraccio", "sta soffocando con il latte e ha pochi mesi": "avambraccio"}.items():

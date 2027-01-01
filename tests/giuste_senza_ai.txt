@@ -128,3 +128,5 @@ volume della sfera
 3 sta a 5 come x sta a 20
 derivata di e alla x
 derivata di ln x
+quanti minuti per l'uovo sodo
+quanto cuoce un uovo sodo

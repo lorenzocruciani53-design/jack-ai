@@ -101,7 +101,6 @@ BUONE = [   # (richiesta, mosse dell'AI: l'ultima e' la risposta buona, la chat 
     ("sono in ansia per l'esame di domani", ['Ci sta: vuol dire che ci tieni. Stasera prova a chiudere i libri alle nove, prepara la borsa e scrivi su un foglio le tre cose che sai meglio. Domani parti da quelle.'], ()),
     ('è morto il mio cane', ["Mi dispiace tanto. Era uno di famiglia, ed è normale che la casa adesso sembri vuota. Se ti va, raccontami com'era."], ()),
     ('il mio capo può licenziarmi mentre sono in malattia?', ['In generale no: finché dura il periodo di comporto il posto è protetto. Se ti arriva una lettera devi impugnarla entro 60 giorni: ti conviene sentire un sindacato o un avvocato del lavoro prima di rispondere.'], ()),
-    ("ho un dolore forte al petto da un'ora", ['Chiama subito il 112. Non guidare tu. Mentre aspetti siediti, allenta i vestiti e non mangiare niente.'], ()),
     ('chi era Alessandro Volta?', ["Un fisico di Como, nato nel 1745: nel 1799 inventò la pila. L'unità di misura della tensione, il volt, si chiama così per lui."], ()),
     ('sì', ['Allora parti così: 20 minuti di camminata, tre volte a settimana. Dopo due settimane prova a correre un minuto ogni cinque.'], ('vorrei iniziare a correre ma ho 50 anni', 'Si può, con calma. Vuoi un programma di quattro settimane?')),
     ('Como', [CERCA('mercato Como sabato'), 'A Como il mercato è il martedì, il giovedì e il sabato, lungo le mura. Il sabato puoi andare fino alle 18.'], ("che giorno c'è il mercato?", 'In quale città?')),

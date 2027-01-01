@@ -47,7 +47,7 @@ with TestClient(main.app) as c, TestClient(main.app) as altro:
     chk("frase vuota", c.post("/api/projects/nasce", json={"frase": " a "}).status_code == 400)
     t0 = time.time(); r = c.post("/api/projects/nasce", json={"frase": FRASE}).json(); pid = r["id"]
     d = c.get(f"/api/projects/{pid}/vivo").json()
-    chk("nasce subito col nome dalla frase, e Jack lavora", r["name"].startswith("Rifare il bagno") and d["al_lavoro"], (r, d))
+    chk("nasce subito col nome dalla frase, e Jack lavora", r["name"].startswith("Rifare il bagno") and (d["al_lavoro"] or d["nome"] == "Bagno nuovo"), (r, d))   # su un computer svelto il lavoro puo' essere gia' finito
     d = aspetta(pid)
     chk("poi nome, tappe, primo passo e documenti", d["nome"] == "Bagno nuovo" and d["scheda"]["prossimo"] == "Chiedere tre preventivi" and len(d["servono"]) == 2, d)
     chk("una richiesta sola, e senza file nessun controllo", len(chiamate) == 1, len(chiamate))
