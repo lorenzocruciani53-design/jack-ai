@@ -844,5 +844,16 @@
   "chiede": ["come si usa excel", "excel per principianti", "imparare excel da zero", "come si scrive una formula in excel"],
   "anche": ["non so usare excel", "cosa serve sapere di excel", "cos'è una cella in excel", "excel per un colloquio di lavoro"],
   "sapere": "Il foglio è una griglia: ogni casella (cella) ha un nome, come B3: colonna B, riga 3. 1) Si clicca, si scrive, Invio. 2) Una formula comincia sempre con =: =B2+B3, =B2*3, =SOMMA(B2:B10); se cambia un numero, il risultato si aggiorna. 3) Si copia in basso trascinando il quadratino nell'angolo della cella. 4) Il $ blocca una cella: $B$1 non si sposta copiando. 5) Prima riga con i titoli, una cosa per colonna, niente righe vuote in mezzo. Poi, in ordine: ordinare e filtrare, MEDIA, SE, CERCA.VERT, grafici, tabelle pivot. Per provare: le spese del mese, con il totale in fondo. Ctrl+Z annulla.",
-  "fonte": "https://www.aranzulla.it/come-usare-excel-17592.html"}
+  "fonte": "https://www.aranzulla.it/come-usare-excel-17592.html"},
+ {"nome": "Togliere un virus dal computer (Windows)",
+  "chiede": ["come si toglie un virus dal computer", "ho preso un virus sul pc", "credo di avere un virus nel computer", "il pc apre pubblicità da solo"],
+  "anche": ["finestra che dice che il pc è infetto", "come si toglie un malware", "eliminare un virus senza formattare", "chiama il numero microsoft il tuo pc è bloccato"],
+  "sapere": "1) Staccare Internet; non entrare in banca o nella posta. 2) Sicurezza di Windows > Protezione da virus e minacce > Opzioni di analisi: Analisi completa e, se torna, Microsoft Defender (analisi offline): il PC si riavvia da solo, salvare prima i file. 3) Impostazioni > App: togliere i programmi sconosciuti, in ordine di data. 4) Nel browser togliere le estensioni mai volute e le notifiche dei siti. 5) Aggiornare Windows. 6) Da un altro dispositivo pulito cambiare le password di email e banca. Se i file sono bloccati con una richiesta di soldi: non pagare, spegnere e chiedere aiuto.",
+  "mai": "Non chiamare il numero che compare in una finestra «PC infetto»: è una truffa. Si chiude il browser e basta.",
+  "fonte": "https://navigaweb.net/2011/12/windows-defender-offline-anti-malware.html"},
+ {"nome": "Fare una tabella in Excel",
+  "chiede": ["come si fa una tabella su excel", "creare una tabella in excel", "come metto i bordi alle celle in excel", "trasformare i dati in tabella excel"],
+  "anche": ["fare una tabella con le righe colorate", "aggiungere una riga alla tabella excel", "riga dei totali nella tabella", "come faccio un elenco ordinato in excel"],
+  "sapere": "1) Nella prima riga scrivere i titoli (Data, Nome, Importo), sotto i dati, senza righe vuote. 2) Cliccare una cella e premere Ctrl+T (o Home > Formatta come tabella), lasciare la spunta su «Tabella con intestazioni», OK. Così arrivano righe colorate, frecce per ordinare e filtrare, e la tabella si allarga da sola quando si scrive sotto. 3) Per i totali: Struttura tabella > Riga Totale. Solo i bordi, senza altro: selezionare le celle, Home > pulsante Bordi > Tutti i bordi. Colonna stretta (####): doppio clic fra due lettere in alto.",
+  "fonte": "https://support.microsoft.com/it-it/office/creare-e-formattare-tabelle-e81aa349-b006-4f8a-9806-5af9df0ac664"}
 ]
