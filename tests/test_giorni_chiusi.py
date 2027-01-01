@@ -78,8 +78,98 @@ ver(G.togli(S(), righe) == (righe, "", ""), "se c'e' scritto «chiuso» va bene 
 ver(G.togli(S("fammi il calendario e segna quelli in cui è chiuso"), presenze(TUTTI)[0][1])[1:] == ("", ""), "se li vuole vedere, restano")
 ver(G.togli(S(), {"testo": "\n".join(f"- Martedì {d.day} marzo: lezione" for d in (D(2027, 3, 2), D(2027, 3, 9), D(2027, 3, 16), D(2027, 3, 23)))})[2].count("16/03/2027") == 1, "anche in un testo, riga per riga")
 ver(G.togli(S(), {"righe": [["Voce", "Data"], ["Affitto", "09/02/2027"], ["Luce", "16/03/2027"]]})[2] == "" and G.togli({}, {"righe": [["a"], ["b"]]})[1:] == ("", "") and G.togli(S(), None)[0] is None, "un altro foglio non si tocca")
+# ---- il calendario giusto non si tocca e non si rifiuta (1/1/2027): «saltando i giorni di chiusura» nella richiesta valeva come avviso, e dal foglio sparivano tutte le date
+LEZIONI = lambda giorni, da, a: [d for n in range((a - da).days + 1) if (d := da + datetime.timedelta(n)).weekday() in giorni]  # noqa: E731
+MAR = LEZIONI((1,), D(2027, 1, 12), D(2027, 3, 30))
+SENZA = lambda *via, tutte=MAR: [d for d in tutte if (d.day, d.month) not in via]  # noqa: E731
+GIN = LEZIONI((0, 2, 4), D(2027, 1, 11), D(2027, 3, 31))
+M, PAL = "Tutti i martedì dal 12 gennaio al 30 marzo{}. Le chiusure stanno in avviso.txt. Fammi il foglio presenze in Excel.", "Il corso in palestra è il lunedì, il mercoledì e il venerdì, dall'11 gennaio al 31 marzo, dalle 18 alle 19. Le chiusure sono nell'avviso: mi fai il calendario?"
+for nome, chiede, avviso, giusti in (
+        ("saltando i giorni di chiusura", M.format(", saltando i giorni di chiusura del centro"), "Il centro è chiuso il 9 febbraio.", SENZA((9, 2))),
+        ("tolte le chiusure", "Mi prepari il calendario delle lezioni, ogni martedì dal 12 gennaio al 30 marzo, tolte le chiusure? L'avviso è nei Documenti.", "Il centro è chiuso il 9 febbraio.", SENZA((9, 2))),
+        ("certi giorni è chiuso", "Tutti i martedì dal 12 gennaio al 30 marzo faccio pilates; il centro certi giorni è chiuso, l'avviso è nei Download. Mi fai il calendario?", "Avviso. Il centro è chiuso il 9 febbraio.", SENZA((9, 2))),
+        ("con le barre", M.format(""), "Giorni di chiusura\n- dal 08/02/2027 al 10/02/2027: lavori\n- 16/03/2027: assemblea", SENZA((9, 2), (16, 3))),
+        ("con le barre, senza l'anno", M.format(""), "Chiusura per lavori: dal 8/2 al 12/2.", SENZA((9, 2))),
+        ("anno corto", M.format(""), "Chiuso dal 08/02/27 al 10/02/27.", SENZA((9, 2))),
+        ("dall'8 all'11", M.format(""), "Chiuso dall'8 all'11 febbraio.", SENZA((9, 2))),
+        ("dall'8 febbraio all'11", M.format(""), "Chiusi dall'8 febbraio all'11 per la fiera.", SENZA((9, 2))),
+        ("la settimana dall'8 al 14", M.format(""), "Chiuso la settimana dall'8 al 14 febbraio.", SENZA((9, 2))),
+        ("fino al 20 gennaio", M.format(""), "Il centro è chiuso fino al 20 gennaio.", SENZA((12, 1), (19, 1))),
+        ("chiuso per ferie, riapre", M.format(""), "Chiuso per ferie, riapriamo mercoledì 20 gennaio.", SENZA((12, 1), (19, 1))),
+        ("col trattino", M.format(""), "CHIUSO 8-12 febbraio 2027, 16/3 e 23/3", SENZA((9, 2), (16, 3), (23, 3))),
+        ("trattino e barre", M.format(""), "Chiuso: 9-10/2 e 16/3", SENZA((9, 2), (16, 3))),
+        ("e riapre martedì 16", M.format(""), "Il centro resta chiuso da lunedì 8 febbraio a lunedì 15 febbraio e riapre martedì 16 febbraio.", SENZA((9, 2))),
+        ("riapre, e poi la chiusura", M.format(""), "Il centro riapre il 16 febbraio dopo la chiusura dall'8 al 15 febbraio.", SENZA((9, 2))),
+        ("dal 9, e riapre", M.format(""), "Chiuso dal 9 febbraio, si riapre martedì 23 febbraio.", SENZA((9, 2), (16, 2))),
+        ("invece l'altro è aperto", M.format(""), "Martedì 9 febbraio il centro è chiuso, invece il 16 febbraio è regolarmente aperto.", SENZA((9, 2))),
+        ("non è chiuso", M.format(""), "Il 9 febbraio il centro non è chiuso.\nIl 16 marzo è chiuso per assemblea.", SENZA((16, 3))),
+        ("le iscrizioni", M.format(""), "Le iscrizioni si chiudono il 19 gennaio.\nIl centro è chiuso il 9 febbraio, disdette entro il 2 febbraio.", SENZA((9, 2))),
+        ("si recupera", M.format(""), "La lezione del 9 febbraio è sospesa e si recupera martedì 30 marzo.", SENZA((9, 2))),
+        ("aperto tranne", M.format(""), "Il centro è aperto tutti i giorni tranne il 9 e il 16 febbraio.", SENZA((9, 2), (16, 2))),
+        ("non è aperto", M.format(""), "Il 9 febbraio il centro non è aperto.", SENZA((9, 2))),
+        ("gli altri giorni aperto", M.format(", dalle 18 alle 20"), "Chiuso il 9 febbraio, gli altri giorni aperto dalle 9 alle 22.", SENZA((9, 2))),
+        ("la mattina del 9 chiuso", M.format(", dalle 18 alle 20"), "Il 9 febbraio mattina chiuso per disinfestazione.\nIl 16 febbraio aperto solo la mattina.", SENZA((16, 2))),
+        ("dalle 14 chiuso", M.format(", dalle 18 alle 20"), "Martedì 9 febbraio 2027 dalle 14 chiuso per il torneo.", SENZA((9, 2))),
+        ("gli orari della settimana", PAL, "Orari: lunedì-venerdì 9-22, sabato 9-12, domenica chiuso.\nChiusure straordinarie: 12 febbraio, 17 marzo; il bar resta aperto.", SENZA((12, 2), (17, 3), tutte=GIN)),
+        ("la palestra", PAL, "PALESTRA VERDE\nChiusure:\n- mercoledì 6 gennaio\n- da venerdì 12 a lunedì 15 febbraio (Carnevale)\n- venerdì 19 marzo, san Giuseppe\nRiapertura regolare martedì 16 febbraio. Info 333 5550142.", SENZA((12, 2), (15, 2), (19, 3), tutte=GIN)),
+        ("la scuola", "Il doposcuola è dal lunedì al venerdì, da gennaio a marzo 2027, alle 15. Il calendario della scuola è in calendario.txt: fammi il registro.", "Calendario scolastico 2026/2027\nVacanze di Natale: dal 23 dicembre 2026 al 6 gennaio 2027, si riprende giovedì 7 gennaio.\nCarnevale: lezioni sospese lunedì 8 e martedì 9 febbraio.\nVacanze di Pasqua: dal 25 al 30 marzo.",
+         [d for d in LEZIONI(range(5), D(2027, 1, 7), D(2027, 3, 31)) if d not in (D(2027, 2, 8), D(2027, 2, 9)) and not D(2027, 3, 25) <= d <= D(2027, 3, 30)]),
+        ("la piscina", "Nuoto libero ogni giovedì dal 14 gennaio al 25 marzo, dalle 19 alle 20. Mi fai il foglio? Le chiusure sono nel file della piscina", "PISCINA BLU - avviso ai soci\nLa vasca resta chiusa dal 1° al 5 febbraio per il cambio dell'acqua.\nGiovedì 11 marzo chiude alle 18 per le gare.\nGiovedì 18 marzo si apre alle 15.", SENZA((4, 2), (11, 3), tutte=LEZIONI((3,), D(2027, 1, 14), D(2027, 3, 25)))),
+        ("la biblioteca", "Il gruppo di lettura è ogni venerdì dal 15 gennaio al 26 marzo alle 17, in biblioteca. Le chiusure sono nell'avviso, fammi il calendario", "BIBLIOTECA\nChiusa il lunedì.\nChiusa anche venerdì 5 e sabato 6 febbraio per inventario; venerdì 12 febbraio aperta regolarmente.\nVenerdì 26 marzo chiusa il pomeriggio.", SENZA((5, 2), (26, 3), tutte=LEZIONI((4,), D(2027, 1, 15), D(2027, 3, 26))))):
+    c = G.conta(chiede, {"a": avviso}, OGGI)
+    ver(bool(c) and c["giorni"] == giusti and not c["incerti"], f"i giorni giusti: {nome}", c and ([str(d) for d in c["giorni"]], c["saltano"], c["incerti"]))
+    s = {"giorni_aperti": c, "chiesto": chiede, "messages": [{"role": "user", "content": chiede}]}
+    a = presenze(giusti)[0][1]
+    ver(G.togli(s, a) == (a, "", ""), f"il calendario giusto resta identico: {nome}", G.togli(s, a)[1:])
+
+# ---- quando non si capisce ci si tira indietro: qualunque calendario abbia fatto l'AI, resta com'e'
+GM, UNO = "Ho il corso il martedì{}, da gennaio a marzo{}. Le chiusure stanno nell'avviso. Mi fai il foglio presenze?", "Il centro è chiuso il 9 febbraio e il 18 marzo."
+for nome, chiede, avviso in (
+        ("tranne la prima settimana di febbraio", GM.format("", ", tranne la prima settimana di febbraio che sono via"), UNO), ("una settimana sì e una no", GM.format(", una settimana sì e una no", ""), UNO), ("ogni due settimane", GM.format(" ogni due settimane", ""), UNO),
+        ("a settimane alterne", GM.format(" a settimane alterne", ""), UNO), ("a febbraio sono via", GM.format("", ", ma la seconda settimana di febbraio non ci sono"), UNO), ("saltando il Carnevale", GM.format("", ", saltando il Carnevale"), UNO), ("due giorni con persone diverse", "Anna viene il lunedì e Bruno il martedì, da gennaio a marzo. Le chiusure sono nell'avviso, fammi il foglio", UNO),
+        ("a febbraio chiuso", M.format(""), "A febbraio il centro è chiuso per lavori."), ("la settimana di Carnevale", M.format(""), "Chiuso il 16 marzo.\nChiuso anche nella settimana di Carnevale."), ("il primo martedì del mese", M.format(""), "Chiuso il 16 marzo e il primo martedì del mese."), ("un giorno, e ogni lunedì", M.format(""), "Chiuso il 16 marzo e tutti i lunedì di febbraio."), ("da una data in poi", M.format(""), "Il centro è chiuso dal 9 febbraio."),
+        ("tutti i giorni tranne", M.format(""), "Chiuso tutti i giorni tranne il 9 febbraio."), ("i giorni senza il mese", M.format(""), "Chiusure di febbraio\n- martedì 9\n- martedì 16"), ("il martedì è chiuso", M.format(""), "Il martedì il centro è chiuso.")):
+    ver(G.conta(chiede, {"a": avviso}, OGGI) is None, f"non si sa, e non si conta: {nome}", G.conta(chiede, {"a": avviso}, OGGI))
+# chiuso solo in parte, o un altro posto, o una festa di cui l'avviso non parla: che l'AI lo metta o lo tolga, va bene
+for nome, chiede, avviso, dubbio in (("la segreteria", M.format(""), "La segreteria è chiusa il 9 febbraio, le lezioni si tengono regolarmente.\nIl centro è chiuso il 16 marzo.", D(2027, 2, 9)), ("la mattina, e l'ora non si sa", M.format(""), "Il 9 febbraio chiuso la mattina.\nIl 16 marzo chiuso.", D(2027, 2, 9)),
+                                     ("la palestra, e il corso e' in piscina", "Ho nuoto in piscina tutti i martedì dal 12 gennaio al 30 marzo, mi fai il foglio?", "La palestra resta chiusa il 9 febbraio.\nLa piscina è chiusa il 16 marzo.", D(2027, 2, 9)), ("spostata", M.format(""), "La lezione di martedì 9 febbraio è spostata a mercoledì 10 febbraio.\nChiuso il 16 marzo.", D(2027, 2, 9)),
+                                     ("il 2 giugno", "Tutti i mercoledì dal 7 aprile al 30 giugno. Le chiusure stanno in avviso.txt. Fammi il foglio presenze in Excel.", "Chiuso il 14 aprile e il 16 marzo.", D(2027, 6, 2)), ("un avviso dell'anno prima", M.format(""), "Chiusure 2026\n- 9 febbraio\n- 24 febbraio 2026", D(2027, 2, 9))):
+    c = G.conta(chiede, {"a": avviso}, OGGI)
+    tutte = LEZIONI((2,), D(2027, 4, 7), D(2027, 6, 30)) if "giugno" in chiede else MAR
+    buone = [d for d in tutte if not c or d not in [x for x, _p in c["saltano"]]]
+    for quale, giorni in (("messo", buone), ("tolto", [d for d in buone if d != dubbio])):
+        s, a = {"giorni_aperti": c, "chiesto": chiede, "messages": [{"role": "user", "content": chiede}]}, presenze(giorni)[0][1]
+        ver(dubbio in buone and G.togli(s, a) == (a, "", ""), f"nel dubbio resta com'e' ({nome}, {quale})", (c and c["saltano"], G.togli(s, a)[1:]))
+    ver(not c or f"{dubbio:%d/%m/%Y}" in G.nota({"documenti_letti": {"a": avviso}}, chiede, {"a": avviso}).replace(f", {G._detto(dubbio)}", "", 1), f"e lo dice ({nome})", G.nota({"documenti_letti": {"a": avviso}}, chiede, {"a": avviso}))
+c = G.conta(M.format(", saltate i festivi").replace("martedì", "venerdì").replace("30 marzo", "30 giugno"), {"a": "Chiuso il 9 aprile."}, OGGI)
+ver(c and [d for d, _p in c["saltano"]] == [D(2027, 4, 9)], "«saltate i festivi»: nessuno cade di venerdì", c)
+c = G.conta(M.format(", tranne i festivi").replace("martedì", "mercoledì").replace("30 marzo", "30 giugno"), {"a": "Chiuso il 7 aprile."}, OGGI)
+ver(c and [d for d, _p in c["saltano"]] == [D(2027, 4, 7), D(2027, 6, 2)], "«tranne i festivi»: il 2 giugno salta", c)
+
+# ---- quello che si dice e' vero
+c = G.conta(M.format(""), {"a": "Chiuso il 9 febbraio."}, OGGI)
+S2 = lambda: {"giorni_aperti": c, "chiesto": "x", "messages": [{"role": "user", "content": "x"}]}  # noqa: E731
+ver("nel file sono 3:" in G.togli(S2(), presenze([d for d in MAR if d.month == 2])[0][1])[1], "il numero e' quello dei giorni che ci sono nel file", G.togli(S2(), presenze([d for d in MAR if d.month == 2])[0][1])[1])
+ver(G.togli({**S2(), "giorni_detti": True}, presenze(MAR, "x")[0][1])[2].startswith("NON CREATO"), "il segno lasciato dal programma di un viaggio (giorno_per_giorno.py) non fa cadere niente")
+s = {"documenti_letti": {"a": "Chiuso il 9 febbraio."}}
+G.nota(s, M.format(""), {"a": "Chiuso il 9 febbraio."})
+s["documenti_letti"]["b"] = "Chiuso anche il 16 marzo."
+ver("Sono 10" in G.nota(s, M.format(""), {"b": "Chiuso anche il 16 marzo."}) and len(s["giorni_aperti"]["giorni"]) == 10, "un secondo avviso letto dopo: si riconta", s.get("giorni_aperti"))
+s["documenti_letti"]["c"] = "A marzo il centro è chiuso per lavori."
+ver(G.nota(s, M.format(""), {"c": s["documenti_letti"]["c"]}) == "" and not s.get("giorni_aperti"), "e se il terzo non si capisce non si conta piu'", s.get("giorni_aperti"))
+
+# ---- tutto insieme, con la richiesta in una frase sola
+pulita()
+(DOC / "iscritti.txt").write_text("Ada Po\nIvo Neri\n", encoding="utf-8")
+(DOC / "chiusure.txt").write_text("Il centro resta chiuso da lunedì 8 febbraio a lunedì 15 febbraio e riapre martedì 16 febbraio.\n", encoding="utf-8")
+oggi = datetime.date.today()
+if oggi.year == 2027 and oggi < D(2027, 2, 1):   # le date della richiesta sono senza l'anno
+    r, volte = jack("Mi fai in Excel il foglio presenze, una colonna per ogni lezione: tutti i martedì dal 12 gennaio al 30 marzo, saltando i giorni di chiusura del centro. I nomi sono in iscritti.txt, le chiusure in chiusure.txt, nei Documenti. Salvalo sul desktop.", LEGGI, presenze(SENZA((9, 2))), *["Fatto: il foglio è sul desktop."] * 3)
+    t = testata()
+    ver(t and [v.date() for v in t[0][1:-1]] == SENZA((9, 2)) and "ho tolto" not in str(volte[-1]) and "NON CREATO" not in str(volte[-1]), "il foglio giusto arriva com'e'", t[:1])
+
 t0 = time.time()
-for brutto in ("chiuso il " * 20_000, "dal 8 al " * 20_000, "1, 2, 3, " * 20_000, ("martedì " * 30 + "\n") * 2000, "chiuso 1 e 2 e 3 e " * 9000, "9/2 " * 50_000):
+for brutto in ("chiuso il " * 20_000, "dal 8 al " * 20_000, "1, 2, 3, " * 20_000, ("martedì " * 30 + "\n") * 2000, "chiuso 1 e 2 e 3 e " * 9000, "9/2 " * 50_000, "chiuso e riapre, " * 12_000, "chiuso il 9 febbraio e aperto il 10 febbraio, " * 4_000, "Chiusure\n" + "9 e 16\n" * 20_000, "dall'8 all'" * 20_000, "chiuso lunedì, " * 12_000, "dal 8/2/2027 - " * 12_000, "9 febbraio chiuso\n" * 4_000):
     G.conta(CHIEDE, {"a": brutto}, OGGI)
     G.conta("tutti i martedì dal 12 gennaio al 25 marzo " + brutto, {"a": AVVISO}, OGGI)
 ver(time.time() - t0 < 4, "svelto anche coi testi enormi", round(time.time() - t0, 2))
