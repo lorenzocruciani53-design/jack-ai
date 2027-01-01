@@ -166,6 +166,8 @@ s = stato("Crea la cartella Relazioni e salvaci il documento che ho aperto in Wo
                                                                                       ("pc_scrivi_testo", {"nome": "Nome file", "testo": "Documenti/Relazioni/bilancio finale"}, "Scritto.")], file_provati=[(True, "x")])
 ver(D.mai_nato(s, "Ho salvato «bilancio finale.docx» nella cartella Relazioni.", s["chiesto"]) == "" and D.mai_nato(s, "Ho salvato anche conti.xlsx.", s["chiesto"]) == "conti.xlsx", "salvato da Word, che ci mette il tipo da solo: e' vero")
 ver(D.mai_nato(stato("Ciao"), "Ho creato nota.txt", "Ciao") == "", "chi non ha toccato i file non passa di qui")
+for detto, mai in (("Fatto: ho creato 7 PDF. I file si chiamano **Cognome Nome.pdf**.", ""), ("Ho creato i file col nome Data_Cliente.pdf", ""), ("Ho creato i PDF, nominati nome.pdf", ""), ("Ho creato cognome.txt", "cognome.txt"), ("Ho creato Data Rossi.pdf", "Data Rossi.pdf")):
+    ver(D.mai_nato({"file_provati": [1], "messages": []}, detto, "Dividi il PDF") == mai, f"lo schema del nome non e' un file: «{detto}»", D.mai_nato({"file_provati": [1], "messages": []}, detto, "Dividi il PDF"))
 
 
 # ---- tutto il giro, con un PC finto

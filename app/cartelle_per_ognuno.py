@@ -23,7 +23,8 @@ _UNA_PER = re.compile(r"\b(?:cartell(?:a|e|ina|ine)|sottocartell[ae]|folders?|su
 _FARE = re.compile(r"\b(?:fa(?:i|mmi|mmel\w|mmi|cci\w{0,4}|re|rmi|rmel\w|temi)|cre(?:a|i|ar|am|at)\w{0,6}|prepar\w{1,8}|apri(?:mi)?|make|create|prepare|set up|erstell\w{0,4}|leg\w? .{0,40}an|cré\w{1,4}|crea\w{0,4}|cria\w{0,2})\b", re.I)
 # I file che ci sono gia' vanno divisi, spostati, messi in ordine: e' un altro lavoro
 _SPOSTARE = re.compile(r"\b(?:spost\w{1,8}|smist\w{1,8}|divid\w{1,8}|raggrupp\w{1,8}|riordin\w{1,8}|sistema\w{0,5}|mett(?:i|imi|ili|ile|ici) (?:i|le|gli|tutt\w|in ordine|ognun\w|ogni (?:foto|file|fattura|documento|pdf))\b(?! (?:[\w'’]+ ){0,3}(?:sotto)?cartell)|move|sort|split|organi[sz]e|verschieb\w*|sortier\w*|déplac\w*|trier?|mueve|ordena)\b", re.I)
-_COMPILATI = re.compile(r"\b(?:compilat\w|compila\w{0,4}|riempit\w|riempi\w{0,4}|coi (?:suoi|loro) dati|con i (?:suoi|loro) dati|gia' intestat\w|già intestat\w|filled|ausgefüllt\w*|rempli\w*|rellen\w*|preench\w*)\b", re.I)
+# «una copia del Word vuoto che poi riempio io», «la scheda da compilare»: va vuota (1/1/2027: presa per «riempile tu», e le cartelle le faceva l'AI una alla volta)
+_COMPILATI = re.compile(r"\b(?:(?<!non )(?<!ancora )(?:compilat|riempit)\w|(?<!da )(?<!che )(?:compila|riempi)(?:mel[aeio]|l[aeio]|mi|re|ndo\w{0,2})?\b|coi (?:suoi|loro) dati|con i (?:suoi|loro) dati|gia' intestat\w|già intestat\w|filled|ausgefüllt\w*|rempli\w*|rellen\w*|preench\w*)\b", re.I)
 _VOCE = re.compile(r"^- (?P<n>[^\n]{1,200}?)(?P<d>/)?(?: \([^\n()]{1,60}\)| — [^\n]{1,80})?$", re.M)
 _CASA = {"documenti", "documents", "desktop", "scrivania", "download", "downloads", "scaricati", "immagini", "pictures", "foto", "video", "videos", "musica", "music", "onedrive"}
 _VIETATI = re.compile(r"[\\/:*?\"<>|\x00-\x1f]")

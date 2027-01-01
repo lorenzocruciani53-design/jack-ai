@@ -67,6 +67,9 @@ def prova(*mosse, **k):
     return r, volte, {x.name: sorted(y.name for y in x.iterdir()) for x in sorted(base.iterdir())}
 
 
+for t, si in ((CHIEDE, True), (CHIEDE.replace("una copia di liberatoria", "una copia di liberatoria, che è il Word vuoto che poi riempio io"), True), (CHIEDE.replace("una copia di liberatoria", "la liberatoria da compilare"), True), (CHIEDE.replace("una copia di liberatoria", "la liberatoria non compilata"), True),
+              (CHIEDE.replace("una copia di liberatoria", "la liberatoria compilata coi suoi dati"), False), (CHIEDE.replace("una copia di liberatoria", "una copia di liberatoria e riempila"), False), (CHIEDE.replace("una copia di liberatoria", "la liberatoria già riempita"), False)):
+    ver(bool(K.serve({"sul_pc": True}, t, {"corso.xlsx": "a\nb\nc\nd"})) == si, f"{'vuote' if si else 'riempite: un altro lavoro'}: «{t[250:380]}»")
 GIUSTE = {"01 Verdolini": ["Copioni", "Foto", "liberatoria.docx"], "03 Conti-Rossi": ["Copioni", "Foto", "liberatoria.docx"], "04 Tarli": ["Copioni", "Foto", "liberatoria.docx"], "05 Zeni": ["Copioni", "Foto", "liberatoria.docx"]}
 LEGGI = [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/corso teatro.xlsx"]})]
 

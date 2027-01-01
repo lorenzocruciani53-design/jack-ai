@@ -7688,12 +7688,13 @@ async def _la_pagina_uguale(stato: dict, pc: dict | None, doc: str) -> str:
     try:
         dati, _nome, dove = await _il_file_intero(stato, pc, doc)
         q = pagina_uguale.quale(chiesto, await argini.in_corsia("documenti", pagina_uguale.fogli, dati)) if dati else None
+        riga = await argini.in_corsia("documenti", pagina_uguale.riga, dati, q["uguale_a"]) if q else {}
     except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
         print(f"[pagina uguale] saltata: {type(exc).__name__}")
         return ""
     if not q:
         return ""
-    stato["pagina_uguale"] = {"doc": dove, "q": q}
+    stato["pagina_uguale"] = {"doc": dove, "q": q, "riga": riga}
     pagina_uguale.promessa(stato)
     return pagina_uguale.nota(stato["pagina_uguale"])
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 import casa_finta  # noqa: F401
 from casa_finta import *  # noqa: F401,F403
 
+import json
+
 import openpyxl
 from openpyxl.utils import get_column_letter as L
 
@@ -86,6 +88,7 @@ r, volte, w = prova(LEGGI, [("pc_foglio", {"file": FILE, "che": "foglio", "fogli
 ver("LA PAGINA «2027» SI FA CON UNA CHIAMATA SOLA" in str(volte[1]), "letto il foglio, la chiamata e' pronta", str(volte[1][-1])[:600])
 ver(a_posto(w, AFFITTO), "con la chiamata pronta, e poi l'affitto", "2027" in w.sheetnames and list(w["2027"].values))
 ver(len(volte) <= 5, "in poche domande", len(volte))
+ver('\\"Voce\\": \\"<com' in json.dumps(volte[2], ensure_ascii=False) or "\"Voce\": \"<com" in str(volte[2][-1].get("content")), "dopo, la riga da riempire ha i nomi veri delle colonne", str(volte[2][-1])[-700:])
 r, volte, w = prova(GUARDA, [("pc_foglio", {"file": FILE, "che": "foglio", "foglio": "2027", "righe": [{"Voce": "Stipendio", "Gennaio": 0}, RIGA]})], SCRIVE)
 ver("UNA CHIAMATA SOLA" in str(volte[1]), "anche solo guardando com'e' fatto")
 ver(a_posto(w, AFFITTO), "la stava rifacendo riga per riga: si fa quella giusta", "2027" in w.sheetnames and list(w["2027"].values))

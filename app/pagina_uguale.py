@@ -133,6 +133,17 @@ def fogli(dati: bytes) -> list[str]:
     return [f.nome for f in foglio._Libro(dati).fogli]
 
 
+def riga(dati: bytes, come: str) -> dict:
+    """Una riga di quella pagina, coi nomi veri delle colonne da riempire: «{"Voce": "<la voce>", "Gennaio": "…"}». {} = non ha una tabella sola."""
+    f = foglio._Libro(dati).per_nome.get(come.lower())
+    if not f or len(f.tabelle) != 1:
+        return {}
+    t = f.tabelle[0]
+    voci = foglio_uguale._le_voci(t)
+    vuote = {c for _r, c in foglio_uguale._da_vuotare(f, "voci", [])}
+    return {n: "<com'e' scritta li'>" if c in voci else "…" for c, n in sorted(t.nomi.items()) if c in voci or c in vuote} if voci and vuote else {}
+
+
 def promessa(stato: dict) -> None:
     """Se l'AI risponde senza averla fatta, la fa l'app: anche se in quel file ha gia' scritto dell'altro."""
     from . import al_posto_suo   # solo qui: si appoggia a tante altre
@@ -165,5 +176,6 @@ def dopo(stato: dict, a: dict) -> str:
     for k in ("da_fare_lei", "manca_di_sicuro", "date_pronte"):
         if stato.get(k):
             stato[k] = [x for x in stato[k] if x != pronta(c["doc"], c["q"])]
-    return ("\nLe righe che avevi scritto tu non le ho messe: le voci ci sono gia', copiate." if a.get("righe") else "") + (f"\nAdesso in «{c['q']['foglio']}» scrivi solo quello che l'utente ha detto lui (che=\"compila\", «foglio»: «{c['q']['foglio']}»); se non ha detto niente, hai finito: non riempire le altre caselle."
+    come = json.dumps({"file": c["doc"], "che": "compila", "foglio": c["q"]["foglio"], "righe": [c["riga"]]}, ensure_ascii=False) if c.get("riga") else f"che=\"compila\", «foglio»: «{c['q']['foglio']}»"
+    return ("\nLe righe che avevi scritto tu non le ho messe: le voci ci sono gia', copiate." if a.get("righe") else "") + (f"\nAdesso in «{c['q']['foglio']}» scrivi solo quello che l'utente ha detto lui, tutto in una chiamata ({come}: una riga per ogni voce, e dentro solo le colonne che ha detto); se non ha detto niente, hai finito: non riempire le altre caselle."
                                                                                                          if c["q"]["resta"] != "tutto" else "")

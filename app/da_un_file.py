@@ -485,6 +485,17 @@ def manca(stato: dict, risposta: str, chiesto) -> str:
 _NATO = re.compile(r"\b(?:cre|salv|scri|mess|gener|rinomin|convert|stamp|trasform|spost|copi|esport|scaric|sav|wr[io]t|mov|renam|export|download)\w{0,10}\b", re.I)
 
 
+# «I file si chiamano Cognome Nome.pdf»: dice com'e' fatto il nome, non che ce n'e' uno cosi' (1/1/2027: sotto a sette PDF giusti c'era scritto «Cognome Nome.pdf non l'ho creato»)
+_AL_POSTO_DI = re.compile(r"(?i)(?:cognom[ei]|nom[ei]|nominativo|data|anno|mese|giorno|numero|num|nr?|titolo|tipo|cliente|azienda|ditta|fornitore|oggetto|importo|codice|classe|a{2,4}|m{2}|g{2}|x{2,4}|y{2,4}|d{2}|surname|name|first|last|lastname|firstname|date|year|month|number|title|client|customer|"
+                          r"nachname|vorname|datum|jahr|monat|nummer|kunde|prenom|prénom|annee|année|mois|numéro|apellidos?|nombre|fecha|ano|año|mes|número|sobrenome|data)")
+_SI_CHIAMANO = re.compile(r"(?i)\b(?:si\schiam\w+|nominat[ie]|rinominat[ie]|col\snome|con\sil\snome|formato|schema|tipo|named|called|format|hei[sß]+en|nomm[ée]s|llaman|chamam)\b")
+
+
+def _e_uno_schema(nome: str, frase: str) -> bool:
+    parole = re.findall(r"[^\W\d_]+|\d+", nome.rsplit(".", 1)[0])
+    return bool(parole) and all(_AL_POSTO_DI.fullmatch(p) for p in parole) and (len(parole) > 1 or bool(_SI_CHIAMANO.search(frase)))
+
+
 def mai_nato(stato: dict, risposta: str, chiesto) -> str:
     """«L'ho creato sul desktop col nome benvenuto.txt»: un file che nessuno strumento ha mai nominato. "" = nessuno."""
     if not stato.get("file_provati"):   # ai file non ha messo mano
@@ -492,7 +503,7 @@ def mai_nato(stato: dict, risposta: str, chiesto) -> str:
     candidati = []
     for frase in re.split(r"(?<=[.!?])\s+|\n", str(risposta or "")[:20_000]):
         if _NATO.search(frase) and not re.search(r"(?i)\b(?:non|nessun\w*|senza|vuoi|posso|potrei|potresti|puoi|se|not|n't|can|could|would|if)\b", frase):
-            candidati += [re.split(r"[\\/]", x[0])[-1] for x in nomi(re.sub(r"[*`_]{1,3}(?=\S)|(?<=\S)[*`]{1,3}", " ", frase))]
+            candidati += [n for x in nomi(re.sub(r"[*`_]{1,3}(?=\S)|(?<=\S)[*`]{1,3}", " ", frase)) if not _e_uno_schema(n := re.split(r"[\\/]", x[0])[-1], frase)]
     if not candidati:
         return ""
     # Quello che dicono i file veri, e l'utente: il nome intero. Quello che ha scritto o letto in un programma anche senza il tipo: Word ci mette da solo «.docx».
