@@ -15,6 +15,9 @@ _NON_QUI = re.compile(r"\b(?:app|sito|gioco|indovin\w+|programma|codice|script|p
 _PASSWORD = re.compile(r"\b(?:fammi|dammi|crea(?:mi|ne)?|genera(?:mi|ne)?|inventa(?:mi|ne)?|mi serve|suggerisci(?:mi)?|voglio|vorrei|mi fai|scrivi\w*|puoi (?:farmi|darmi|generarmi|crearmi))\b(?: (?:tu|un|una|delle|qualche|per favore|a caso|bella|buona|nuova))*? (?:(\d{1,2}|una?|due|tre|quattro|cinque) )?(?:nuov[ae] )?password\b")
 _SORTE = re.compile(r"\b(?:(?:estrai(?:mi|ne)?|estrarre|sorteggi(?:a|ami|ane|are)?|scegli(?:mi|ne)?|pesca(?:mi|ne)?|tira(?:mi)? (?:a sorte|fuori))\b[^:.!?]{0,40}|\ba (?:sorte|caso)\b[^:.!?]{0,30})(?:\b(?:tra|fra)\b|:) ?(?:questi |queste |i seguenti )?(?:nomi|persone|amici)? ?:? ?")
 _DA_UN_TESTO = re.compile(r"\bestrai\w* (?:solo )?(?:tutt[ie] )?(?:i |gli |le |l'|la |il )?(?:indirizz\w+ |date|dati|importi|prezzi|e-?mail|mail|link|numer[oi]|telefon\w+|cellular\w+|parole|testo|informazion\w+|punti)\b(?!.{0,60}\b(?:a caso|a sorte|tra|fra)\b)")   # «estrai i numeri da: ho 3 cani e 12 gatti» non e' un sorteggio
+_SCEGLI_TU = re.compile(r"(?i)(?:(?:jack|ok|dai|per favore),? )*(?:scegli(?:mi)?|decidi)(?: (?:tu|per me|tu per me))?(?:: ?| (?:tra|fra) )(?:[:] ?)?([^.!?:]{5,90})")
+# Le scelte che pesano non si tirano a sorte: ci pensa l'AI, con le domande giuste.
+_SCELTE_SERIE = re.compile(r"\b(?:lavor\w+|cas[ae]|affitto|mutuo|comprare|medic\w+|farmac\w+|cur[ae]|operazion\w+|intervent\w+|universit\w+|facolta|laure\w+|scuol\w+|liceo|istituto|econom\w+|ingegner\w+|giurisprudenza|psicolog\w+|lasciar\w*|divorzi\w+|separa\w+|figli\w*|abort\w+|invest\w+|azion[ei]|fondi|btp|bitcoin|assicurazion\w+|auto|diesel|benzina|telefon\w+|iphone|samsung|android|windows|tachipirina|oki|ibuprofene|paracetamolo|aspirina|avvocat\w+|contratt\w+|risposte?|opzion[ei]|parol[ae]|verbo|corrett[oa])\b")
 _SQUADRE = re.compile(r"\b(\d{1,2}) (squadre|gruppi|team|coppie)\b")
 _NUMERI = re.compile(r"\b(?:(\d{1,2}|un|uno) )?(?:numer[oi]|estrazion[ei])\b[^.!?\d]{0,30}(?:a caso|casual\w+|a sorte|random)?[^.!?\d]{0,20}\b(?:tra|fra|da|dall?')(?: l'| il)? ?(\d{1,7}) (?:e|a|al|ed)(?: il)? ?(\d{1,7})\b")
 
@@ -57,6 +60,9 @@ def risposta(testo) -> str:
                f"```testo\n{nuove}\n```\nSono fatte a caso, {n} caratteri l'una, senza quelli che si confondono (0 e O, 1 e l). Usane una diversa per ogni sito."
     if re.fullmatch(r"(?:jack |ok |dai |per favore )*(?:(?:lancia|tira|fai|facciamo)(?:mi)? )?(?:una |la )?(?:moneta|testa o croce)[ .!?]*(?:testa o croce[ .!?]*)?", t):
         return f"È uscita **{secrets.choice(('testa', 'croce'))}**."
+    if len(originale) < 120 and (m := _SCEGLI_TU.fullmatch(originale.strip(" .!?"))) and not _SCELTE_SERIE.search(t):   # «scegli tra pizza e sushi», «scegli tu: mare o montagna»
+        nomi = _nomi(m[1])
+        return f"Ho tirato a sorte: **{secrets.choice(nomi)}**." if 2 <= len(nomi) <= 12 and len({x.lower() for x in nomi}) == len(nomi) and all(len(x.split()) <= 3 for x in nomi) else ""
     if m := re.fullmatch(r"(?:jack |ok |dai |per favore )*(?:lancia|tira|lanciami|tirami) (un|il|i|\d) dad[oi](?: a (\d{1,3}) facce| da (\d{1,3}))?[ .!?]*", t):
         n, facce = int(m[1]) if m[1].isdigit() else 2 if m[1] == "i" else 1, int(m[2] or m[3] or 6)
         if not 1 <= n <= 9 or facce < 2:

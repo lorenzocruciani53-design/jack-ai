@@ -30,6 +30,7 @@ _UGUALI = (
 
 
 def _radici(t: str) -> frozenset:
+    t = re.sub(r"(?i)\be mezz([oa])\b", r"emezz\1", t)   # «un chilo e mezzo» non è «mezzo chilo»
     t = t.lower().replace("’", "'")
     for cerca, metti in _UGUALI:
         t = re.sub(cerca, metti, t)
@@ -155,7 +156,7 @@ def risposta(testo, adesso: datetime | None = None) -> str:
         return ""
     t = re.sub(r"[«»\"“”]", "", " ".join(testo.replace("’", "'").split())).strip(" ?!.,").lower()
     t = re.sub(r"^(?:jack,? |senti,? |scusa,? |ma |allora,? |ehi,? |(?:mi )?(?:sai|sapresti|puoi|potresti) (?:dire|dirmi) |dimmi )+", "", t)
-    if re.search(r"[?!.;:] \w|\be mezz[oa]\b", t):   # due domande insieme; «un chilo e mezzo» non è «mezzo chilo»
+    if re.search(r"[?!.;:] \w", t):   # due domande insieme
         return ""
     if detto := _autore(t) or _vita(t) or _animali(t):
         return re.sub(r"(C\.\*\*)\.$", r"\1", detto)
