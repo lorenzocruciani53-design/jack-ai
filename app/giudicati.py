@@ -173,8 +173,9 @@ def altri(stato: dict, cartella: str, file: list[str]) -> dict[str, str]:
     return {_ultimo(d): t for d, t in (stato.get("documenti_letti") or {}).items() if str(t).strip() and not (_ultimo(d) in file and _ultimo(re.sub(r"[\\/][^\\/]+$", "", str(d))).lower() == _ultimo(cartella).lower())}
 
 
-def tieni(stato: dict, cartella: str, esito: dict) -> None:
-    stato["giudicati"] = {**esito, "cartella": cartella, "fatti": [], "in": None, "detto": set()}
+def tieni(stato: dict, cartella: str, esito: dict, file=None) -> None:
+    """«file» = tutti quelli che ci sono li', anche quelli che non si leggono."""
+    stato["giudicati"] = {**esito, "cartella": cartella, "fatti": [], "in": None, "detto": set(), "altri": None if file is None else [f for f in file if f not in esito["schede"]]}
 
 
 def _riga(g: dict, n: str) -> str:
@@ -212,15 +213,21 @@ def sistema(stato: dict, azione: str, a: dict) -> tuple[dict, str, str]:
     """(la chiamata coi file giusti, che cosa e' cambiato, il rifiuto)."""
     if not e_questa(stato, azione, a):
         return a, "", ""
-    g, suoi = stato["giudicati"], [_ultimo(f) for f in _file(a)]
-    if not all(f in g["schede"] or re.search(r"[*?]", f) for f in suoi):   # un file che li' non c'era: non e' affar nostro
+    g = stato["giudicati"]
+    come_sono = {n.lower(): n for n in [*g["schede"], *(g["altri"] or ())]}
+    suoi = [come_sono.get((n := _ultimo(f)).lower(), n) for f in _file(a)]
+    strani = [f for f in suoi if f not in g["schede"] and not re.search(r"[*?]", f)]
+    non_letti = [f for f in strani if f in (g["altri"] or ())]   # una foto, un programma: c'e', e non l'ha giudicato nessuno
+    if strani and (g["altri"] is None or len(non_letti) == len(suoi)):   # non e' affar nostro
         return a, "", ""
+    inventati = [f for f in strani if f not in non_letti]   # «CI Marta.pdf», e li' si chiama «carta identita' Marta.pdf»: bastava un nome sbagliato, e gli altri dieci partivano senza guardare (AI vera, 1/1/2027)
+    suoi = [f for f in suoi if f not in strani]
     restano, firma = [n for n in g["si"] if n not in g["fatti"]], (azione, tuple(sorted(suoi)))
     di_troppo = [n for n in suoi if n in g["schede"] and n not in g["si"]]
-    if set(suoi) == set(restano) or firma in g["detto"]:   # sono quelli, o ci ha gia' ripensato
+    if set(suoi) == set(restano) and not inventati or firma in g["detto"]:   # sono quelli, o ci ha gia' ripensato
         return a, "", ""
     if not restano or a.get("nomi"):
-        if not di_troppo:
+        if not di_troppo or non_letti and not restano:
             return a, "", ""
         g["detto"].add(firma)
         return a, "", (f"NON {_FATTO[azione]} ANCORA: l'app li ha letti tutti, e questi non sono fra quelli da {_DIRE[azione]}:\n" + "\n".join(_riga(g, n) for n in di_troppo) +
@@ -228,10 +235,11 @@ def sistema(stato: dict, azione: str, a: dict) -> tuple[dict, str, str]:
     mancavano = [n for n in restano if n not in suoi and not any(re.search(r"[*?]", f) for f in suoi)]
     detto = f"\nI FILE LI HA SCELTI L'APP, che li ha letti tutti e {len(g['schede'])}: sono {len(restano)}."
     detto += ("\nTOLTI dalla tua chiamata, restano dove sono:\n" + "\n".join(_riga(g, n) for n in di_troppo)) if di_troppo else ""
+    detto += f"\nNON ESISTONO li', erano nomi inventati: {', '.join(f'«{n}»' for n in inventati[:12])}." if inventati else ""
     detto += ("\nAGGIUNTI, che mancavano:\n" + "\n".join(_riga(g, n) for n in mancavano)) if mancavano else ""
     detto += ("\nMANCANO proprio, e all'utente vanno dette nella risposta:\n" + "\n".join(f"- {x}" for x in g["manca"])) if g["manca"] else ""
     detto += ("\nNON SI CAPISCE che cosa sono, e vanno detti: " + ", ".join(f"«{n}»" for n in g["boh"])) if g["boh"] else ""
-    return {**{k: v for k, v in a.items() if k != "file"}, "file": restano, "cartella": g["cartella"]}, detto + "\nRacconta all'utente questi e solo questi, non quelli che avevi scelto tu:\n" + "\n".join(f"- «{n}»: {g['schede'][n].split(': ')[0]}" for n in restano), ""
+    return {**{k: v for k, v in a.items() if k != "file"}, "file": [*restano, *non_letti], "cartella": g["cartella"]}, detto + "\nRacconta all'utente questi e solo questi, non quelli che avevi scelto tu:\n" + "\n".join(f"- «{n}»: {g['schede'][n].split(': ')[0]}" for n in restano), ""
 
 
 def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:

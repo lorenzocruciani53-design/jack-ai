@@ -7422,7 +7422,7 @@ async def _scelti_da_dentro(stato: dict, pc: dict, testo: str) -> str:
             return ""
         detto = await _una_riga(giudicati.domanda(chiesto, oggi_per_jack(), testi, giudicati.altri(stato, cartella, file)), _solo_riservate(stato), giudicati.TEMPO, 60 * len(testi) + 500, campo=scelta_ai.RILEGGE, pensa=giudicati.PENSA)
         if esito := giudicati.le_ultime(giudicati.letta(detto, testi), chiesto, *giudicati.altri(stato, cartella, file).values()):
-            giudicati.tieni(stato, cartella, esito)
+            giudicati.tieni(stato, cartella, esito, file)
     except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
         print(f"[giudicati] saltato: {type(exc).__name__}: {exc}", file=sys.stderr)
     return giudicati.nota(stato)

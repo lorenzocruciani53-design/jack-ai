@@ -136,4 +136,17 @@ ver("Visura catastale ✓" in (x := G.manca(st, BUGIA)) and "Compromesso" not in
 st["giudicati"].pop("ricordato", None)
 GIUSTA = "In Mutuo ci sono:\n- Compromesso firmato di via delle Rose 18, 12 dicembre 2026\n- Planimetria di via delle Rose 18\n- Carta d'identità di Marta Riva, scade 14/03/2031\n- Certificazione Unica 2026 (redditi 2025) di Marta Riva\n- Buste paga di Marta Riva: settembre, ottobre e novembre 2026\n\nHo lasciato fuori:\n- Visura catastale di garage di via dei Gelsi 4, Bruno Riva\n- Carta d'identità di Marta Riva, scade 02/06/2024\n\nManca la visura catastale di via delle Rose 18."
 ver(G.manca(st, GIUSTA) == "", "la risposta giusta passa", G.manca(st, GIUSTA))
+# ---- un nome inventato fra gli altri, e il giudizio giusto non serviva piu' a niente (AI vera, 1/1/2027)
+st = {}
+G.tieni(st, "Documenti/Carte", G.le_ultime(G.letta(VERA, nomi), LISTA), [*nomi, "casa.heic"])
+si = list(st["giudicati"]["si"])
+a, detto, no = G.sistema(st, "copia", {"azione": "copia", "cartella": "Documenti/Carte", "file": ["CI Marta.pdf", "F3.pdf", "f4.pdf", "f24.pdf"], "in": "Desktop/Mutuo"})
+ver(a["file"] == si and not no and "CI Marta.pdf" in detto and "nomi inventati" in detto and "f3.pdf" in detto, "valgono quelli giudicati", (a, detto[:600]))
+ver(G.sistema(st, "copia", {"azione": "copia", "cartella": "Documenti/Carte", "file": ["CI Marta.pdf", "CU.pdf"], "in": "Desktop/Mutuo"})[0]["file"] == si, "anche se erano tutti inventati")
+a, detto, no = G.sistema(st, "copia", {"azione": "copia", "cartella": "Documenti/Carte", "file": ["f4.pdf", "casa.heic"], "in": "Desktop/Mutuo"})
+ver(a["file"] == [*si, "casa.heic"] and "inventati" not in detto, "una foto che non si legge resta com'ha detto", a)
+sola = {"azione": "copia", "cartella": "Documenti/Carte", "file": ["casa.heic"], "in": "Desktop/Mutuo"}
+ver(G.sistema(st, "copia", sola) == (sola, "", ""), "e da sola passa")
+giusta = {"azione": "copia", "cartella": "Documenti/Carte", "file": si, "in": "Desktop/Mutuo"}
+ver(G.sistema(st, "copia", giusta) == (giusta, "", ""), "quella giusta passa com'e'")
 fine()
