@@ -11,6 +11,7 @@ import email
 import html
 import mimetypes
 import re
+import sys
 import struct
 from datetime import datetime, timedelta, timezone
 from email.errors import CloseBoundaryNotFoundDefect
@@ -175,8 +176,8 @@ def _ora_di_qui(d: datetime) -> datetime:
     try:
         from zoneinfo import ZoneInfo
         return d.astimezone(ZoneInfo("Europe/Rome"))
-    except Exception:  # noqa: BLE001 - un computer senza l'elenco dei fusi: l'ora com'e' scritta
-        return d
+    except Exception:  # noqa: BLE001 - Windows non ha l'elenco dei fusi: l'ora di quel computer, che e' quella dell'utente; altrove com'e' scritta
+        return d.astimezone() if sys.platform == "win32" else d
 
 
 def senza_codice(t: str) -> str:
