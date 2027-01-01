@@ -144,7 +144,7 @@ for frase, nomi, atteso in (
     ("me la fai in png?", UNA, {"azione": "converti", "formato": "png"}), ("convertila in JPEG", UNA, {"azione": "converti", "formato": "jpg"}),
     ("il sito non accetta png, mettila in jpg", UNA, {"azione": "converti", "formato": "jpg"}), ("uniscili", PD, {"azione": "unisci"}), ("mettimeli insieme", PD, None),
     ("mettili insieme", MISTI, {"azione": "unisci"}), ("uniscili, prima il secondo", PD, None), ("pesa troppo, il sito accetta al massimo 1 mega", UNA, {"azione": "alleggerisci", "peso_mb": 1.0}),
-    ("riducila a 500 kb", UNA, {"azione": "alleggerisci", "peso_mb": 500 / 1024}), ("riducila a 800 pixel", UNA, {"azione": "alleggerisci", "lato": 800}), ("comprimi questo pdf", ["a.pdf"], {"azione": "alleggerisci"}),
+    ("riducila a 500 kb", UNA, {"azione": "alleggerisci", "peso_mb": 500 / 1024}), ("riducila a 800 pixel", UNA, {"azione": "misura", "largo": 800}), ("comprimi questo pdf", ["a.pdf"], {"azione": "alleggerisci"}),
     ("girala a sinistra", UNA, {"azione": "gira", "gradi": 270, "verso": True}), ("è sottosopra, girala", UNA, {"azione": "gira", "gradi": 180, "verso": True}), ("raddrizzala", UNA, {"azione": "gira", "gradi": 90, "verso": False}),
     ("levami l'ultima pagina", U, {"azione": "pagine", "pagine": "ultima", "togli": True}), ("togli la pagina 3", U, {"azione": "pagine", "pagine": "3", "togli": True}),
     ("toglimi le pagine 2, 4 e 7 per favore", U, {"azione": "pagine", "pagine": "2, 4, 7", "togli": True}), ("mi serve un file per ogni pagina", U, {"azione": "pagine", "pagine": ""}),
@@ -156,7 +156,7 @@ for frase, nomi, atteso in (
         continue
     chk(f"subito: «{frase}»", F.chiesto(frase, nomi) == atteso, F.chiesto(frase, nomi))
 for frase, nomi in (("cosa c'è scritto?", UNA), ("traducila", UNA), ("mi gira la testa, cosa può essere?", UNA), ("togli lo sfondo e mettila in png", UNA), ("riassumi in un pdf", ["a.pdf"]), ("rendila invernale", UNA),
-                    ("riducilo a due pagine", ["a.pdf"]), ("togli il nome dalla pagina 3", U), ("cosa c'è a pagina 3?", U), ("dammi il riassunto della pagina 3", U), ("togli la pagina 3 e gira la 4", U), ("spiegami la prima pagina", U), ("sposta la pagina 2 in fondo", U), ("dammi la pagina 3 in word", U), ("a pagina 3 non capisco", U), ("togli la frase a pagina 2", U), ("fanne un word", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
+                    ("riducilo a due pagine", ["a.pdf"]), ("togli il nome dalla pagina 3", U), ("cosa c'è a pagina 3?", U), ("dammi il riassunto della pagina 3", U), ("togli la pagina 3 e gira la 4", U), ("spiegami la prima pagina", U), ("dammi la pagina 3 in word", U), ("a pagina 3 non capisco", U), ("togli la frase a pagina 2", U), ("fanne un word con la traduzione", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
                     ("è un bel posto?", UNA), ("quanti mega sono in un giga?", UNA), ("fanne un pdf con la traduzione", UNA), ("mi serve più piccolo il divano, che dici?", UNA), ("", UNA), (None, UNA), ("fanne un pdf", []), ("ritaglia solo il cane", UNA), ("mettila in bianco e nero ma lascia rossa la rosa", UNA), ("fammi un collage", UNA), ("mettilo in bianco e nero", ["a.pdf"])):
     chk(f"all'AI: «{frase}»", F.chiesto(frase, nomi) is None, F.chiesto(frase, nomi))
 chk("il ritocco non ridisegna una foto da convertire", not any(modifica_foto.vuole_modifica(x) for x in ("trasformala in png", "mettile in uno zip", "cambia formato alla foto")) and modifica_foto.vuole_modifica("trasformala in un quadro"))
@@ -172,6 +172,11 @@ chk("un file di molto prima, o «fanne un PDF» senza file: all'AI", asyncio.run
 chk("una chat senza file", asyncio.run(ai_router.sui_file_mandati("girala", [], "prova.allegati", [])) is None)
 chk("una domanda sulla foto va all'AI", asyncio.run(ai_router.sui_file_mandati("che gatto è?", [f"![gatto.jpg]({u3})"], "prova.allegati")) is None)
 chk("il file di un altro no", "Non ci sono riuscito" in asyncio.run(ai_router.sui_file_mandati("fanne un pdf", [f"![gatto.jpg]({u3})"], "un.altro"))["reply"])
+e = asyncio.run(ai_router.sui_file_mandati("ruota la pagina 2", [f"![contratto.pdf]({u1})"], "prova.allegati"))   # l'1/1/2027 mancava «verso» e la risposta si rompeva
+chk("gira una pagina sola", e and "Ecco fatto" in e["reply"] and "a sinistra" in e["reply"], e)
+e = asyncio.run(ai_router.sui_file_mandati("quante pagine ha?", [f"![contratto.pdf]({u1})"], "prova.allegati"))
+chk("quante pagine, senza file nuovi", e and re.search(r"\*\*\d pagine\*\*", e["reply"]) and "/media/" not in e["reply"], e)
+chk("«fanne un Word» dopo una risposta e' la risposta: all'AI", asyncio.run(ai_router.sui_file_mandati("fanne un word", [], "prova.allegati", S)) is None)
 t0 = time.perf_counter(); F.chiesto("gira " * 40, UNA); F.nella_chat([{"role": "user", "content": "![" * 200000}]); 
 chk("i testi enormi non lo fermano", time.perf_counter() - t0 < 2, time.perf_counter() - t0)
 

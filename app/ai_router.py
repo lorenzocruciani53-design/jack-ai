@@ -10019,7 +10019,7 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
         presi = (file_allegati.nella_chat((history or [])[-2:]) or [[]])[-1]
     argomenti = file_allegati.chiesto(testo, [url for _n, url in presi])
     # Senza un file nuovo «fanne un PDF» puo' voler dire il testo che Jack ha appena scritto: decide l'AI, che lo legge.
-    if not argomenti or not marcatori and (argomenti["azione"] == "unisci" or argomenti.get("formato") == "pdf"):
+    if not argomenti or not marcatori and (argomenti["azione"] in ("unisci", "testo") or argomenti.get("formato") == "pdf"):
         return None
     _evento("stato", "Preparo il file…")
     stato = {"username": username, "media": []}
@@ -10029,7 +10029,7 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
         return {"reply": f"Non ci sono riuscito. {str(exc)[:1].upper()}{str(exc)[1:]}", "passi": [], "fonti": []}
     if not nuovi:
         return {"reply": detto[:1].upper() + detto[1:], "passi": [], "fonti": []}
-    if argomenti["azione"] == "gira" and not argomenti["verso"]:
+    if argomenti["azione"] == "gira" and not argomenti.get("verso"):
         detto += " Se andava dall'altra parte, dimmi «a sinistra»."
     return {**_chiudi(stato, "Ecco fatto. " + detto.replace("NON è rispettato, dillo", "non è rispettato")), "passi": ["Preparo il file…"]}
 
