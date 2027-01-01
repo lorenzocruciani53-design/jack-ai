@@ -17,7 +17,7 @@ from .quale_riga import liscio
 
 _CONTI = re.compile(r"\b(?:medi[ae]|calcol\w+|cont(?:a|ami|are|eggi\w*|i)|quant[oaie]|quanti|somm\w+|total[ei]|rimast\w+|rimanenz\w+|restan\w+|percentual\w+|differenz\w+|saldo|spett\w+|dev[eo]n?o? dare|gli devo|le devo|or[ae] (?:lavorat\w+|di \w+|giust\w+)|consum\w+|guadagn\w+|average|how (?:many|much)|hours|totals?|remaining|left)\b")
 _OGNUNO = re.compile(r"\b(?:(?:per|di|a|ad|in) (?:ogni|ognun\w|ciascun\w*|tutt[ie])|ogni \w+|ognun\w|a testa|accanto|colonn\w|riga per riga|riempi\w*|compil\w+|(\w{4,}) per \1|each|every|column|fill)\b")
-TEMPO, GETTONI, RIGHE, MOSTRA = 40, 1600, 600, 70
+TEMPO, GETTONI, PENSA, RIGHE, MOSTRA = 60, 1800, 1500, 600, 70   # provato il 1/1/2027 con l'AI vera: senza pensarci sbagliava un programmino su due, pensandoci (20 secondi) li ha scritti giusti
 _CAMBIA = re.compile(r"(?m)^\[Foglio: ([^\]\n]{1,80})\]\s*$")
 
 
@@ -99,9 +99,10 @@ I DATI, gia' caricati nella variabile «fogli» (un foglio = una lista di righe,
 {chr(10).join(dati)[:24000]}
 
 Scrivi il programmino che calcola i numeri chiesti, leggendo i dati da «fogli» (non ricopiarli nel codice). Le altre cose che chiede l'utente le fa un altro: qui solo i numeri.
-Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, enumerate, zip, range, any, all, int, float, str, i metodi normali dei testi, delle liste e dei dizionari, e queste quattro:
+Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, enumerate, zip, range, any, all, int, float, str, i metodi normali dei testi, delle liste e dei dizionari, e queste cinque:
 - numero(x): da un testo o un numero a un numero, None se non lo e' (un testo come «8+» va spezzato da te);
-- ore(x): «9:30» → 9.5, None se non e' un'ora. Se l'uscita viene prima dell'entrata e' dopo mezzanotte: aggiungi 24;
+- durata(entrata, uscita): le ore fra due orari, giuste anche se si finisce dopo mezzanotte. Usa sempre questa, mai una sottrazione;
+- ore(x): «9:30» → 9.5, None se non e' un'ora;
 - data(x) o data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica);
 - festivo(x): True se quella data e' domenica o una festa italiana (8 e 25 dicembre, 26 dicembre, 1 gennaio, Pasquetta…).
 Alla fine devono esistere:
@@ -128,12 +129,16 @@ def codice(risposta) -> str:
 
 def fai(prog: str, tt: dict[str, list[dict]]) -> dict:
     """{"righe", "totali", "note"}. programmino.Fermo = non va, col perche'."""
-    fuori = programmino.esegui(prog, {"fogli": {n: [dict(r) for r in righe] for n, righe in tt.items()}})
+    fuori = programmino.esegui(prog, {"fogli": {n: [programmino.Riga(r) for r in righe] for n, righe in tt.items()}})
     righe, totali, note = fuori.get("righe"), fuori.get("totali"), fuori.get("note")
     righe = [r for r in righe if isinstance(r, dict) and r] if isinstance(righe, list) else []
     totali = {str(k)[:60]: v for k, v in totali.items() if isinstance(v, (int, float, str)) or v is None} if isinstance(totali, dict) else {}
     if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for r in [*righe, totali] for v in r.values()):
         raise programmino.Fermo("alla fine «righe» e «totali» non contengono nessun numero")
+    for r in [*righe, totali]:
+        for k, v in r.items():
+            if isinstance(v, (int, float)) and v < 0 and re.search(r"\b(?:ore|ora|hours|notti|giorni|minuti|eta)\b", liscio(str(k))):
+                raise programmino.Fermo(f"{_bello(r.get('chi', 'nei totali'))}: «{k}» viene {_bello(v)}, e non puo' essere negativo. Se sono orari, chi finisce dopo mezzanotte esce il giorno dopo: usa durata(entrata, uscita)")
     return {"righe": righe, "totali": totali, "note": [str(n)[:200] for n in note if isinstance(n, str)][:10] if isinstance(note, list) else []}
 
 

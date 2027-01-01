@@ -80,9 +80,9 @@ def _voci(t: str) -> list[tuple[float, str]] | None:
 def conto(detto, mm: list[tuple[str, str]]) -> dict:
     """Dalle righe dell'AI al conto. {} = non si capisce, e non si dice niente."""
     righe: dict[int, str] = {}
-    for r in str(detto or "").split("\n"):
-        if m := re.match(r"\W{0,3}(\d{1,3})\s*(?:\||\.|\))\s*(.*?)\s*\|?\s*$", r):
-            n, resto = int(m[1]), m[2]
+    for r in str(detto or "")[:60_000].split("\n"):
+        if m := re.match(r"[^\w\n]{0,3}(\d{1,3})\s{0,3}[|.)]", r):
+            n, resto = int(m[1]), r[m.end():].strip().removesuffix("|").strip()
             if "|" in resto:   # ha rimesso anche il nome: «3 | Chi | + 1 x cosa»
                 resto = resto.split("|")[-1].strip()
             if 1 <= n <= len(mm) and n not in righe:

@@ -13,7 +13,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 
 PASSI, GRANDE, FONDO = 400_000, 60_000, 24
-_SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "festivo", "print", "bool"))
+_SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "durata", "festivo", "print", "bool"))
 _GUARDANO_TUTTO = frozenset("sort index count remove copy union intersection difference issubset reverse split replace find".split())
 
 
@@ -54,7 +54,7 @@ def numero(x) -> float | None:
         return None
     if isinstance(x, (int, float)):
         return float(x)
-    m = re.fullmatch(r"\s*(-?)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?|\d{1,12}(?:[.,]\d{1,6})?)\s*(?:€|euro|eur|kg|h|ore|%|pz)?\s*", str(x)[:60], re.I)
+    m = re.fullmatch(r"(-?) {0,2}(\d{1,3}(?:\.\d{3}){1,4}(?:,\d{1,6})?|\d{1,12}(?:[.,]\d{1,6})?) {0,2}(?:€|euro|eur|kg|h|ore|%|pz)?", " ".join(str(x)[:60].split()), re.I)
     if not m:
         return None
     t = m[2]
@@ -68,6 +68,16 @@ def ore(x) -> float | None:
         return float(x)
     m = re.match(r"\s*(\d{1,3})[:.](\d{2})(?::(\d{2}))?\s*$", str(x)[:20])
     return int(m[1]) + int(m[2]) / 60 + int(m[3] or 0) / 3600 if m else None
+
+
+def durata(da, a) -> float | None:
+    """Le ore fra due orari: «20:30» e «00:30» → 4. Chi esce a un'ora piu' piccola di quella in cui e' entrato e' uscito il giorno dopo."""
+    x, y = ore(da), ore(a)
+    return None if x is None or y is None else y - x + (24 if y < x else 0)
+
+
+class Riga(dict):
+    """Una riga dei dati. Una colonna che non c'e' si dice, anche con .get(): «m.get("Annata")» in un foglio senza annate dava sempre niente, e le bottiglie rimaste erano quelle di partenza (1/1/2027)."""
 
 
 def tondo(x, n=None):
@@ -124,7 +134,7 @@ class _Giro:
             "int": lambda x=0: int(x) if not isinstance(x, str) or len(x) < 30 else self._no("int"), "float": lambda x=0.0: float(x), "str": lambda x="": _misura(str(x)), "list": lambda x=(): _misura(finiti(x)), "tuple": lambda x=(): _misura(tuple(finiti(x))), "set": lambda x=(): _misura(set(finiti(x))),
             "dict": lambda x=(), **k: _misura({**dict(finiti(x) if not isinstance(x, dict) else x), **k}), "range": lambda *x: range(*x) if len(range(*x)) <= GRANDE else self._no("range"), "enumerate": lambda x, start=0: list(enumerate(finiti(x), start)), "zip": lambda *x: list(zip(*map(finiti, x))),
             "map": lambda f, *x: [self._chiama(f, list(v), {}) for v in zip(*map(finiti, x))], "filter": lambda f, x: [v for v in finiti(x) if (self._chiama(f, [v], {}) if f else v)], "reversed": lambda x: finiti(x)[::-1], "isinstance": lambda x, t: isinstance(x, _tipi(t)),
-            "print": lambda *x, **k: None, "numero": numero, "ore": ore, "data": data, "festivo": festivo}
+            "print": lambda *x, **k: None, "numero": numero, "ore": ore, "data": data, "festivo": festivo, "durata": durata}
         self.tipi = {"int": int, "float": float, "str": str, "list": list, "dict": dict, "bool": bool, "tuple": tuple, "set": set}
 
     def _costa(self, *vv):
@@ -452,6 +462,8 @@ class _Giro:
             v = self.vale(n.func.value, qui)
             for t, quali in _METODI.items():
                 if isinstance(v, t) and n.func.attr in quali:
+                    if isinstance(v, Riga) and n.func.attr == "get" and a and isinstance(a[0], str) and a[0] not in v:
+                        raise Fermo(f"la colonna {a[0]!r} in quel foglio non c'e'. Ci sono: {', '.join(map(repr, v))}")
                     self._costa(*a, *([v] if n.func.attr in _GUARDANO_TUTTO else []))
                     if n.func.attr == "sort":
                         v.sort(**self._chiave(k))

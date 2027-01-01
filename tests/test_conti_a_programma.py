@@ -28,6 +28,9 @@ ver(esce("def voto(v):\n    if v is None:\n        return None\n    s = str(v).s
 ver(esce("e, u = ore('20:30'), ore('00:30')\nif u < e:\n    u += 24\nx = u - e")["x"] == 4, "le ore dopo mezzanotte")
 ver(esce("x = (round(6.125, 2), round(2.5), round(-2.5), round(7), round(1234.5, -2), round(8.4583333, 2))")["x"] == (6.13, 3, -3, 7, 1200, 8.46), "si arrotonda come a scuola")
 ver(esce("d = data('13/12/2026')\nx = (d.weekday(), d == data(2026, 12, 13), (data('2026-12-26') - d).days, f'{2.5:.2f}')")["x"] == (6, True, 13, "2.50"), "le date")
+ver(esce("x = (durata('20:30:00', '00:30:00'), durata('9:00', '11:45'), durata('boh', '9:00'))")["x"] == (4, 2.75, None), "le ore fra due orari, anche di notte")
+RIGHE = {"m": [P.Riga({"Vino": "Bellone", "Quantità": 3})]}
+ver("'Annata' in quel foglio non c'e'. Ci sono: 'Vino', 'Quantità'" in fermo("x = [r.get('Annata') for r in fogli['m']]", fogli=RIGHE) and esce("x = [r.get('Vino') for r in fogli['m']]", fogli=RIGHE)["x"] == ["Bellone"], "una colonna che non c'è si dice")
 ver(esce("x = [festivo(g) for g in ('2026-12-08', '13/12/2026', '2026-12-26', '2026-12-11', '2026-04-06', 'boh')]")["x"] == [True, True, True, False, True, False], "le feste")
 ver(esce("gruppi = {}\nfor r in righe:\n    gruppi.setdefault(r['a'], []).append(r['n'])\nx = sorted(gruppi.items(), key=lambda c: -sum(c[1]))\ny = {k: max(v) for k, v in gruppi.items() if len(v) > 1}\nz = sum(r['n'] for r in righe if r.get('a') in ('p', 'q'))", righe=[{"a": "p", "n": 2}, {"a": "q", "n": 9}, {"a": "p", "n": 3}]) | {"gruppi": 0, "righe": 0} ==
     {"gruppi": 0, "righe": 0, "r": {"a": "p", "n": 3}, "x": [("q", [9]), ("p", [2, 3])], "y": {"p": 3}, "z": 14}, "dizionari, ordine, funzioni piccole")
@@ -96,7 +99,7 @@ ver([x["valori"] for x in pr] == [[3, 3.5, 4], [30, 35, 56]] and pr[0]["nome_col
 ver(not C.pronte(o, C.tabelle(ORE), "Documenti/ore.xlsx", "quante ore ha fatto ogni giorno?") and not C.pronte(o, C.tabelle(ORE), "Documenti/ore.pdf", "metti le ore accanto"), "niente da scrivere: niente chiamata")
 ver(not C.pronte({**o, "righe": o["righe"][::-1]}, C.tabelle(ORE), "Documenti/ore.xlsx", "metti accanto le ore"), "se l'ordine non è quello del foglio, niente chiamata")
 ver(C.codice("NIENTE") == "" and C.codice("Non servono conti.") == "" and C.codice("righe = []") == "righe = []", "quando non servono")
-for brutto in ("righe = []\ntotali = {}", "righe = [{'chi': 'a'}]", "righe = fogli['Secondo']"):
+for brutto in ("righe = [{'chi': 'a', 'Ore': -20}]", "righe = []\ntotali = {}", "righe = [{'chi': 'a'}]", "righe = fogli['Secondo']"):
     try:
         C.fai(brutto, t)
         ver(False, f"senza risultati non vale: {brutto}")

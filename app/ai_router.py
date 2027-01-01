@@ -3149,7 +3149,7 @@ async def _entro_o_niente(attesa, secondi: float) -> None:
         pass
 
 
-async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0, campo: str = scelta_ai.SMISTA) -> str:
+async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0, campo: str = scelta_ai.SMISTA, pensa: int = 0) -> str:
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
@@ -3183,7 +3183,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
         for prova in range(4 if con_calma else 2):
             try:
                 detto = await provider_ai.chiama(servizi[p.servizio], messages, p.modello, None, timeout=max(6, tempo),
-                                                 extra={"max_tokens": gettoni, "temperature": calore, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
+                                                 extra={"max_tokens": gettoni + pensa, "temperature": calore, **(pensa and scelta_ai.pensa_al_massimo(p.servizio, p.modello, pensa) or scelta_ai.parametri(p.servizio, p.modello, scelta_ai.MEDIO if pensa else scelta_ai.SPENTO))})
                 return provider_ai.testo_risposta(detto).strip()
             except httpx.HTTPStatusError as exc:
                 quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
@@ -7066,7 +7066,7 @@ async def _file_preparato(stato: dict, letti: dict[str, str]) -> str:
     tt, come, errore, prog = file_preparato.i_dati(letti[quali[0]]), letti[quali[1]], "", ""
     for _volta in range(2):
         try:
-            detto = await _una_riga(file_preparato.domanda(chiesto, tt, come, errore, prog), _solo_riservate(stato), file_preparato.TEMPO, file_preparato.GETTONI, campo=scelta_ai.RILEGGE)
+            detto = await _una_riga(file_preparato.domanda(chiesto, tt, come, errore, prog), _solo_riservate(stato), file_preparato.TEMPO, file_preparato.GETTONI, campo=scelta_ai.RILEGGE, pensa=file_preparato.PENSA)
             if not (prog := file_preparato.codice(detto)):
                 return ""
             stato["file_preparato"] = await argini.in_corsia("documenti", file_preparato.fai, prog, tt, come)
@@ -7089,7 +7089,7 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
     tt, errore, prog = conti_a_programma.tabelle(testo), "", ""
     for _volta in range(2):
         try:
-            detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog, conti_a_programma.sopra(testo)), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE)
+            detto = await _una_riga(conti_a_programma.domanda(chiesto, tt, errore, prog, conti_a_programma.sopra(testo)), _solo_riservate(stato), conti_a_programma.TEMPO, conti_a_programma.GETTONI, campo=scelta_ai.RILEGGE, pensa=conti_a_programma.PENSA)
             if not (prog := conti_a_programma.codice(detto)):
                 return ""
             fatti = await argini.in_corsia("documenti", conti_a_programma.fai, prog, tt)

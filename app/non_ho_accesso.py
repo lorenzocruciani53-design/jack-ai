@@ -44,7 +44,7 @@ _NON_E = re.compile(r"\b(?:pc|computer|portatile)\b[^.!?\n]{0,40}\bnon (?:[eè]|
 _COSA_E = re.compile(r"\b(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
 _ALTRO = re.compile(r"\b(?:schermo|monitor|wi-?fi|bluetooth|stampante|scanner|telefono|router|tastiera|mouse|cuffie|audio|microfono|webcam|risparmio|disco|chiavetta)\b", _I)
 # «Se il computer è spento la copia non parte», «il portatile di Anna è spento»: e' una spiegazione, o un altro computer
-_CASOMAI = re.compile(r"\b(?:se|quando|finch[eé]|qualora|nel caso(?: in cui)?|ogni volta che|a meno che|anche|mentre|if|when|while|unless|wenn|falls|si|quand|lorsque|cuando|quando)\s(?:\w+['’]?\s?){0,3}(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
+_CASOMAI = re.compile(r"\b(?:se|quando|finch[eé]|qualora|nel caso(?: in cui)?|ogni volta che|a meno che|anche|mentre|if|when|while|unless|wenn|falls|si|quand|lorsque|cuando|quando)\s(?:\w{1,24}(?:['’]\s?|\s)){0,3}(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
 _DI_UN_ALTRO = re.compile(r"\b(?:[Pp][Cc]|[Cc]omputer|[Pp]ortatile|[Nn]otebook|[Ll]aptop)\s(?:(?:d(?:i|el(?:l[ao]|l['’])?|ei|egli|elle)|in|al(?:l[ao]|l['’])?|nel(?:l[ao]|l['’])?)\s?[^\W\d_]|n?\.?\s?\d|[A-Z]{1,6}-?\d)")
 NOTA_SPENTO = ("Hai scritto che il PC dell'utente e' spento o scollegato: non e' vero. L'ultimo gesto li' sopra e' riuscito adesso. Se manca ancora qualcosa falla tu, subito, coi tuoi strumenti; se e' gia' tutto fatto rispondi "
                "dicendo che cosa hai fatto, senza parlare di PC spento.")

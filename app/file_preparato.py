@@ -20,7 +20,7 @@ from .quale_riga import liscio
 _VUOLE = re.compile(r"\b(?:come (?:l[oaie] )?(?:vogliono|vuole|voglion|chiedono|chiede|dicono|dice|pretend\w+)|istruzion\w+|tracciat\w+|format[oi]|import(?:are|arl[oaie]|azione)|caric(?:are|arl[oaie]|amento)|rifiut\w+|non (?:me )?l[oaie] (?:accett\w+|prend\w+|legg\w+)|"
                     r"convert\w+|trasform\w+|specific\w+|secondo le|regole|upload|template|requirements?|the way they want)\b")
 _SEGNI = (";", "\t", "|", ",")
-TEMPO, GETTONI, MOSTRA, RIGHE = 45, 2000, 25, 5000
+TEMPO, GETTONI, PENSA, MOSTRA, RIGHE = 60, 2200, 1500, 25, 5000
 PAROLA = "FILE PREPARATO"
 
 
@@ -113,7 +113,7 @@ def _detto(v) -> str:
 def fai(prog: str, tt: dict[str, list[dict]], istruzioni: str) -> dict:
     """{"testo", "campi", "righe", "saltate", "note"}. Fermo = non va, col perche'."""
     segno, vogliono = _testa(istruzioni) or (";", [])
-    fuori = programmino.esegui(prog, {"fogli": {n: [dict(r) for r in righe] for n, righe in tt.items()}})
+    fuori = programmino.esegui(prog, {"fogli": {n: [programmino.Riga(r) for r in righe] for n, righe in tt.items()}})
     campi, righe = fuori.get("campi"), fuori.get("righe")
     if not isinstance(campi, list) or [str(c) for c in campi] != vogliono:
         raise programmino.Fermo(f"«campi» dev'essere {vogliono!r}, identico alle istruzioni")
