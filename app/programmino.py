@@ -1263,12 +1263,49 @@ def _controlla(albero) -> None:
                     raise Fermo(f"«{x[:60]}» non si puo' usare qui")
 
 
+_PARENTESI = re.compile(r"closing parenthesis '[)\]}]' does not match opening parenthesis '([(\[{])'")
+
+
+def _albero(codice: str) -> ast.Module:
+    """ast.parse, con le due sviste che un'AI fa di continuo messe a posto: «])» al posto di «})», e «dal = data(…)» scritto sotto a dove serve (1/1/2027)."""
+    for _volta in range(6):
+        try:
+            albero = ast.parse(codice)
+            break
+        except SyntaxError as exc:
+            righe = codice.split("\n")
+            if _volta == 5 or not (m := _PARENTESI.search(str(exc.msg))) or not 0 < (exc.lineno or 0) <= len(righe) or (exc.offset or 0) < 1:
+                raise
+            r, dove = righe[exc.lineno - 1], len(righe[exc.lineno - 1].encode()[:exc.offset - 1].decode("utf-8", "ignore"))
+            dove = exc.offset - 1 if r[exc.offset - 1:exc.offset] in (")", "]", "}") else dove
+            if r[dove:dove + 1] not in (")", "]", "}"):
+                raise
+            righe[exc.lineno - 1] = r[:dove] + {"(": ")", "[": "]", "{": "}"}[m[1]] + r[dove + 1:]
+            codice = "\n".join(righe)
+    scritti, usati = {}, {}   # quante volte si scrive un nome, e in che riga si legge la prima volta
+    for i, s in enumerate(albero.body):
+        for n in ast.walk(s):
+            if isinstance(n, ast.Name):
+                if isinstance(n.ctx, ast.Store):
+                    scritti[n.id] = scritti.get(n.id, 0) + 1
+                else:
+                    usati.setdefault(n.id, i)
+    posto = {}
+    for i, s in enumerate(albero.body):
+        nome = s.targets[0].id if isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name) else ""
+        if nome and usati.get(nome, i) < i and scritti[nome] == 1 and all(isinstance(n, (ast.Constant, ast.Call, ast.UnaryOp, ast.USub, ast.Load)) or isinstance(n, ast.Name) and n.id in ("data", "ore") for n in ast.walk(s.value)):
+            posto[i] = usati[nome] - .5
+    if posto:
+        albero.body = [s for _p, _i, s in sorted(((posto.get(i, i), i, s) for i, s in enumerate(albero.body)), key=lambda x: x[:2])]
+    return albero
+
+
 def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, persi: list | None = None, file: list | None = None) -> dict:
     """I nomi che ci sono alla fine. Fermo = non si puo', col perche'. «punto»: nei dati «1.125» e' uno virgola uno (numero()). In «persi» finiscono i testi con una cifra che numero(), ore(), durata() e data() non hanno letto."""
     if len(codice) > 12_000:
         raise Fermo("il programma e' troppo lungo")
     try:
-        albero = ast.parse(codice)
+        albero = _albero(codice)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
         raise Fermo(f"non si legge: {type(exc).__name__} alla riga {getattr(exc, 'lineno', '?')}") from None
     _controlla(albero)

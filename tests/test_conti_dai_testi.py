@@ -124,6 +124,10 @@ ver(esce('{"primo giorno di malattia": data(2027, 1, 4), "ultimo giorno di malat
 DETTE = T.fai(PROG)
 ver(not T.manca(DETTE, "Alfina basta fino a mercoledì 13, dal 14 gennaio manca.") and T.manca(DETTE, "Alfina finisce il 31 gennaio: 13 compresse e 14 gocce."), "il mese detto una volta sola")
 
+RIGHE = '[{"chi": "Alfina", "scatole": 2}, {"chi": "Gammol", "scatole": 1}]'
+uno, due, tre = (esce('{"scatole": ' + x + ', "la prima": "Alfina"}', RIGHE) for x in ('{"Alfina": 2, "Gammol": 1}', "3", "4"))
+ver(T.accordo(uno, due) and T.accordo(due, uno) and not T.accordo(uno, tre) and not T.accordo(tre, uno), "quante in tutto, e quante per ognuna")
+
 # ---- le scorte le conta l'app
 from app import programmino as PR, scorte  # noqa: E402
 
@@ -179,6 +183,16 @@ try:
     ver(not PR.esegui('x = data(2027, 1, 3).strftime("%99999999d")', {}), "una riga da un giga no")
 except PR.Fermo:
     ver(True, "una riga da un giga no")
+
+ver(PR.esegui("# prima\nv = [{'quando': giorni(dal, al)}]\ndal = data(2027, 1, 4)\nal = data(2027, 1, 31)\nx = len(v[0]['quando'])", {})["x"] == 28, "«dal» scritto sotto a dove serve")
+ver(PR.esegui("a = 1\nb = a + 1\na = 5\nx = b", {})["x"] == 2, "un nome scritto due volte non si sposta")
+ver(PR.esegui("r = []\nfor v in [1, 2]:\n    r.append({\n        'è': v,\n   ])\nx = [d['è'] for d in r]", {})["x"] == [1, 2] and PR.esegui("x = {'perché': [1, 2}, 'b': 3}", {})["x"] == {"perché": [1, 2], "b": 3}, "una parentesi al posto di un'altra")
+for storto in ("x = (1, 2", "x = 1)", "x = [1, 2}}"):
+    try:
+        PR.esegui(storto, {})
+        ver(False, "quello che non si capisce non si aggiusta", storto)
+    except PR.Fermo:
+        ver(True, "quello che non si capisce non si aggiusta", storto)
 
 # ---- i giorni accanto a ogni cosa sono quelli del conto
 ANIMALI = T.fai("""

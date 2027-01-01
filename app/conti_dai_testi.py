@@ -62,7 +62,7 @@ Scrivilo in quest'ordine:
 3) I dati dell'utente in variabili: le date dal… al… compresi, le persone, i giorni.
 4) righe = [] e un ciclo sulle voci: una riga per ognuna, {{"chi": nome, …}} con le quantita' che servono a rispondere, col loro nome («servono», «ci sono», «da prendere»).
    Una cosa che si consuma giorno per giorno non la conti tu: ci sono due funzioni gia' pronte.
-   giorni(dal, al) = le date in cui si usa, comprese la prima e l'ultima; giorni(dal, al, ogni=2) uno si' e uno no cominciando dal primo, ogni=3 uno ogni tre; giorni(dal, al, solo=["domenica"]); giorni(dal, al, tranne=["sabato", data(2027, 1, 6)]).
+   giorni(dal, al) = le date in cui si usa, comprese la prima e l'ultima (dal = data(2027, 1, 4) e al = data(2027, 1, 31) scrivili prima di «voci»); giorni(dal, al, ogni=2) uno si' e uno no cominciando dal primo, ogni=3 uno ogni tre; giorni(dal, al, solo=["domenica"]); giorni(dal, al, tranne=["sabato", data(2027, 1, 6)]).
    scorta(ci_sono, al_giorno, giorni, confezione) = un dizionario con «servono», «ci sono», «bastano» (True o False), «mancano», «avanzano», «basta fino a tutto il giorno», «manca dal giorno» (None se bastano), «da prendere» (quante confezioni; confezione = quanto ce n'e' in una, None se non c'e' scritto: allora e' quello che manca). al_giorno: un numero, o una lista con una quantita' per ogni giorno. Dove non si sa quanto ce n'e' o quanto se ne usa metti None: torna tutto None.
    Cosi': s = scorta(v["ci_sono"], v["al_giorno"], v["quando"], v["confezione"]); righe.append({{"chi": v["nome"], "servono": s["servono"], …}}). In «voci» metti le stesse chiavi a tutte, con None dove non c'e', e i giorni gia' dentro («quando»: giorni(dal, al, ogni=3)). In «chi» ci va la cosa di cui si parla (le crocchette dei gatti), una riga per ognuna, mai due righe con lo stesso «chi».
    Quello che si usa in un giorno solo (una cena, una festa) non e' una scorta: bastano «servono», «ci sono», «mancano», e le confezioni con -(-mancano // confezione).
@@ -168,11 +168,19 @@ def _nominati(v, chi: set) -> set:
     return {n for n in chi if n and f" {n} " in t}
 
 
+def _in_tutto(v) -> float | None:
+    """{"Alfina": 2, "Betina": 1} sono 3 in tutto."""
+    numeri = list(v.values()) if isinstance(v, dict) else []
+    return round(sum(numeri), 2) if numeri and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in numeri) else None
+
+
 def _diversi(a: dict, b: dict, chi: set) -> bool:
     """La stessa voce, col nome uguale, e due risposte che non sono la stessa."""
     suoi, altrui = ({_chiave(k): v for k, v in x.items()} for x in (a, b))
     for k in suoi.keys() & altrui.keys() - {frozenset()}:
         x, y = suoi[k], altrui[k]
+        if any(isinstance(n, (int, float)) and not isinstance(n, bool) and _in_tutto(d) == round(n, 2) for d, n in ((x, y), (y, x))):   # «scatole: 4», e l'altro «una, due e una» (1/1/2027)
+            continue
         if isinstance(x, bool) and isinstance(y, bool) and x != y or _nominati(x, chi) != _nominati(y, chi):
             return True
         vx, vy = (_valori(_bello(z)) - {0.0} for z in (x, y))   # «0» e «nessuna» sono la stessa cosa
@@ -197,17 +205,18 @@ def accordo(a: dict, b: dict) -> bool:
         giorni = {x for x in detti | _valori(" | ".join(righe)) if not isinstance(x, float)}
         manca = set()
         for k, v in miei.items():
-            di = " ".join(f"{_bello(x)}" for n in _nominati(k, chi) for x in sue[n].values())   # «da prendere Alfina: 2», e l'altro l'ha scritto nella riga di Alfina
-            valori = _valori(_bello(v)) - {0.0}
+            di = " ".join(f"{_bello(x)}" for n in _nominati(k, chi) | (_nominati(" ".join(map(str, v)), chi) if isinstance(v, dict) else set()) for x in sue[n].values())   # «da prendere Alfina: 2», e l'altro l'ha scritto nella riga di Alfina
+            valori = _valori(_bello(v)) - {0.0} - ({round(v, 2)} & {_in_tutto(x) for x in suoi.values()} if type(v) in (int, float) else set())
             persi = _manca_in(valori, detti | giorni | _valori(di))
             if any(not isinstance(x, float) for x in persi):
                 return False
             manca |= persi
             trovati += len(valori) - len(persi)
+            trovati += type(v) in (int, float) and not valori and v != 0
         fuori.append(len(manca))
     if min(fuori) or max(fuori) > max(1, .3 * trovati):
         return False
-    na, nb = (set().union(*(_nominati(v, chi) for v in t.values())) for t in (ta, tb))
+    na, nb = (set().union(*(_nominati(v, chi) for v in t.values() if _in_tutto(v) is None or _in_tutto(v) not in {x for x in altri.values() if type(x) in (int, float)})) for t, altri in ((ta, tb), (tb, ta)))
     return na == nb and bool(trovati or na)
 
 
