@@ -31,7 +31,8 @@ _NON_ORA = re.compile(r"\?\s*$|^\W*(?:se|quando|quanto|quante|quanti|quale|chi|c
 # «fino a marzo», «da aprile in poi»: da una colonna a un'altra, non in una. «Da marzo ad aprile» pure
 _DA_LI_IN_POI = re.compile(r"\b(?:fino a(?:l|lla)?|a partire da(?:l|lla)?|dopo|d[ae](?:l|lla)?|until|till|from|since|ab|bis|jusqu'a|depuis|hasta|desde|ate) (?:fine |tutto |tutta |inizio |il mese di )?([^\W\d_]{3,})")
 # «la pagina 2027 uguale a quella del 2026»: quello che dice va in quella nuova, e non in quelle che ci sono
-_PAGINA_NUOVA = re.compile(r"\b(?:pagin\w|fogli[oa]|linguett\w|sched[ae]|copia)\b[^.;!?]{0,60}\b(?:ugual\w|identic\w|come quell\w|stess\w)\b|\b(?:duplic|ricopi)\w+\b[^.;!?]{0,40}\b(?:pagin\w|fogli\w|linguett\w)|\b(?:aggiung|crea|fa|mett|prepar)\w*\b[^.;!?]{0,25}\b(?:pagin\w|fogli[oa]|linguett\w)(?: \w+)? (?:nuov\w|(?:19|20)\d\d)\b")
+_PAGINA_NUOVA = re.compile(r"\b(?:pagin\w|fogli[oa]|linguett\w|sched[ae]|copia)\b[^.;!?]{0,60}\b(?:ugual\w|identic\w|come quell\w|stess\w)\b|\b(?:duplic|ricopi)\w+\b[^.;!?]{0,40}\b(?:pagin\w|fogli\w|linguett\w)|\b(?:aggiung|crea|fa|mett|prepar)\w*\b[^.;!?]{0,25}(?<!nel )(?<!nella )(?<!sul )(?<!sulla )(?<!al )(?<!alla )(?<!del )(?<!della )(?<!in )\b(?:pagin\w|fogli[oa]|linguett\w)(?: \w+)? (?:nuov\w|(?:19|20)\d\d)\b")
+_POI_COME_PRIMA = re.compile(r"[,;(]? ?(?:e |poi |e poi )?(?:d[ae](?:l|lla)?|dopo) [^\W\d_]{3,20}(?: in poi)? (?:torn|rest|riman|e' (?:di nuovo|come)|(?:di nuovo|come|al) (?:prima|solito|normal))\w{0,8}(?: (?:come|a|al|quell\w|normal\w|prima|solit\w|di|era)\b){0,4}")   # «affitto di marzo a 600, da aprile torna normale»
 MASSIMI = 12
 
 
@@ -164,6 +165,7 @@ def cambi(chiesto, colonne: list[str], righe: list[list[str]]) -> list[dict]:
     for frase in re.split(r"[;!\n]|(?<=\?)|\.(?!\d)|:\s(?=[A-ZÀ-Ý])", testo):
         if not frase.strip() or _NON_ORA.search(liscio(frase)):
             continue
+        frase = _POI_COME_PRIMA.sub(" ", frase, count=1) if " torn" in frase or " rest" in frase or " prima" in frase or " solito" in frase or " normale" in frase else frase
         if any(m[1] in tutte_le_teste for m in _DA_LI_IN_POI.finditer(liscio(frase))):   # «600 euro fino a marzo e 630 da aprile»: sono tante caselle, e 630 finiva in quella di marzo (1/1/2027)
             continue
         pezzi = _pezzi(frase)

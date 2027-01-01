@@ -245,9 +245,12 @@ class _Funzione:
         giro.profonde += 1
         if giro.profonde > FONDO:
             raise Fermo("troppe funzioni una dentro l'altra")
+        prima = giro.riga   # la riga che la chiama: se poi e' quella a sbagliare, l'errore e' li' e non dentro alla funzione
         try:
             giro.corpo(self.corpo, qui)
+            giro.riga = prima
         except _Ritorna as r:
+            giro.riga = prima
             return r.v
         except (_Esce, _Continua):
             raise Fermo("«break» o «continue» fuori posto") from None
@@ -755,6 +758,7 @@ class _Giro:
             self.riga = r   # dove si e' fermato, se si ferma
             self._paga(1)
             (self.come.get(type(r)) or self._cerca("i_", r))(r, qui)
+            self.riga = r   # di nuovo lei: dentro c'erano le righe di una funzione o di un ciclo, e l'errore di quella dopo le veniva dato (ricontrollo del 1/1/2027)
 
     def _cerca(self, che: str, n):
         f = self.come[type(n)] = getattr(self, che + type(n).__name__, self._mai)
@@ -926,6 +930,7 @@ class _Giro:
             self._paga(1)
             if not self._cicla(n, qui):
                 return
+            self.riga = n   # si torna alla condizione
         self.corpo(n.orelse, qui)
 
     def i_Try(self, n, qui):

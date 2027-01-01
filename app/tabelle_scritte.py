@@ -553,7 +553,7 @@ def senza_comandi(stato: dict, a: dict) -> tuple[dict, str, str]:
         if (not sue or not tutto) and not stato.get("comando_nel_testo"):
             stato["comando_nel_testo"] = True
             return a, "", (f"NON CREATO ANCORA: in «sezioni» c'e' un comando scritto a meta', e nel documento si leggerebbe «{testo.strip()[:60]}…». Rifai la chiamata con «sezioni» fatto cosi': "
-                           "[{\"titolo\": \"\", \"testo\": \"il testo intero\"}], e dentro al testo le virgolette « ».")
+                           "[{\"titolo\": \"\", \"testo\": \"il testo intero\"}], e per una tabella {\"titolo\": \"\", \"tabella\": [[\"Nome\", \"Prezzo\"], [\"…\", \"…\"]]}, tutte le righe in un elenco solo; dentro al testo le virgolette « ».")
         if not sue:
             fuori.append(s)
             continue

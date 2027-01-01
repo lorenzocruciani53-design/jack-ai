@@ -113,6 +113,10 @@ def verita(stato: dict, risposta: str, chiesto) -> str:
     somma, insieme = lambda x: round(conti_giusti.numero(x) * 100), {0}  # noqa: E731
     for x in list(dict.fromkeys(d for d in detti if d and somme._c_era(d, fonti)))[:14]:   # «in tutto 415»: la somma di quelli veri, anche se l'ha fatta a mente
         insieme |= {y + somma(x) for y in insieme}
+    for t in list((stato.get("documenti_letti") or {}).values())[:8]:   # «i soffitti sono 390 euro in piu'»: 1.650 e 390, nello stesso preventivo, fanno 2.040 (1/1/2027)
+        with contextlib.suppress(ValueError, ArithmeticError):
+            suoi = list(dict.fromkeys(somma(m[1] or m[2] or m[3]) for m in list(somme._SOLDI.finditer(str(t)[:60_000]))[:40]))
+            insieme |= {a + b for n, a in enumerate(suoi) for b in suoi[n + 1:]} if len(suoi) <= 12 else set()
     with contextlib.suppress(ValueError, ArithmeticError):
         insieme |= _conti_chiesti(stato, chiesto)
     with contextlib.suppress(ValueError, ArithmeticError):

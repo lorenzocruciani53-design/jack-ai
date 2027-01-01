@@ -64,7 +64,7 @@ def prova(*mosse, **k):
     r, volte = jack(CHIEDE, *mosse, *["Ho preparato le cartelle degli iscritti che hanno pagato. Bini Fulvio resta fuori."] * 3, **k)
     casa_finta.RIGA[0] = None
     base = DOC / "Allievi 2027"
-    return r, volte, {x.name: sorted(y.name for y in x.iterdir()) for x in sorted(base.iterdir())}
+    return r, volte, {x.name: sorted(y.name for y in x.iterdir()) if x.is_dir() else "file" for x in sorted(base.iterdir())}
 
 
 for t, si in ((CHIEDE, True), (CHIEDE.replace("una copia di liberatoria", "una copia di liberatoria, che è il Word vuoto che poi riempio io"), True), (CHIEDE.replace("una copia di liberatoria", "la liberatoria da compilare"), True), (CHIEDE.replace("una copia di liberatoria", "la liberatoria non compilata"), True),
@@ -91,6 +91,30 @@ r, volte, ci = prova(LEGGI, [("pc_file_cambia", {"azione": "crea_cartella", "car
 ver(ci == GIUSTE and com_era(), "ne fa una a modo suo: si fanno tutte, e una volta sola", ci)
 ver(K.sua({"cartelle_per": {"fatto": "si", "dove": "Documenti/A", "cartelle": [("01 Bini", ["Foto"], [("Documenti/x.docx", "x.docx")])]}}, "copia", {"file": ["Documenti/x.docx"], "in": "Documenti/A/01 Bini"}), "rifatta: gia' fatto")
 ver(not K.sua({"cartelle_per": {"fatto": "si", "dove": "Documenti/A", "cartelle": [("01 Bini", ["Foto"], [("Documenti/x.docx", "x.docx")])]}}, "copia", {"file": ["Documenti/y.pdf"], "in": "Documenti/A/01 Bini"}), "una cosa in piu' si fa")
+# una copia d'altro, prima che le cartelle ci siano: si fanno le cartelle, e poi anche quella (ricontrollo del 1/1/2027: si perdeva, e «ho messo anche l'elenco» passava)
+r, volte, ci = prova(LEGGI, [("pc_file_cambia", {"azione": "copia", "file": ["Documenti/corso teatro.xlsx"], "in": "Documenti/Allievi 2027/01 Verdolini"})])
+ver(ci == {**GIUSTE, "01 Verdolini": ["Copioni", "Foto", "corso teatro.xlsx", "liberatoria.docx"]} and com_era(), "la copia d'altro si fa insieme alle cartelle", ci)
+r, volte, ci = prova(LEGGI, [("pc_file_cambia", {"azione": "copia", "file": ["Documenti/liberatoria.docx", "Documenti/corso teatro.xlsx"], "in": "Documenti/Allievi 2027/01 Verdolini"})])
+ver(ci == {**GIUSTE, "01 Verdolini": ["Copioni", "Foto", "corso teatro.xlsx", "liberatoria.docx"]} and com_era(), "e di due si copia solo quella che manca", ci)
+# un file che si chiama come una cartella da creare: non nasce niente, e non lo si racconta come fatto
+vera = prepara
+
+
+def col_file():
+    vera()
+    (DOC / "Allievi 2027" / "03 Conti-Rossi").write_bytes(b"un file, non una cartella")
+
+
+prepara = col_file
+r, volte, ci = prova(LEGGI, [("pc_file_cambia", {"azione": "crea_cartella", "cartella": "Documenti/Allievi 2027", "file": [K.PAROLA]})])
+prepara = vera
+detto = " ".join(str(m["content"]) for m in volte[-1] if m.get("role") == "tool")
+ver("01 Verdolini" in ci or "Create 2 cartelle" not in detto + str(r.get("ricevute")) and "NON FATTO: le cartelle" in detto, "non ce n'e' nessuna, e non dice «Create 2 cartelle»", (ci, detto[-700:], r.get("ricevute")))
+ver("01 Verdolini" in ci or "non ho cambiato niente" in r["reply"], "e nemmeno la risposta", r["reply"])
+ver((DOC / "Allievi 2027" / "03 Conti-Rossi").read_bytes() == b"un file, non una cartella", "e quel file resta com'era")
+for riga, cc, ff in (("- 01 Verdolini — Tarli/", ["01 Verdolini — Tarli"], []), ("- 01 Verdolini — Tarli/ (3 file)", ["01 Verdolini — Tarli"], []), ("- Foto — mare.jpg — 2 MB, 3/12/2026", [], ["Foto — mare.jpg"]), ("- Foto (2)/ (vuota)", ["Foto (2)"], []),
+                     ("- a.txt — 1 kB, ieri alle 10:20", [], ["a.txt"]), ("- a.txt", [], ["a.txt"]), ("- a.txt (1 kB)", [], ["a.txt"]), ("… altri 20: restringi", [], []), ("Il piu' grande: a.txt (2 MB).", [], [])):
+    ver(K.voci("Documenti (C:/x): 1 cartella, 1 file.\n" + riga + "\nIdentici: - z.txt") == (cc, ff), f"l'elenco del PC: «{riga}»", K.voci(riga))
 r, volte, ci = prova(LEGGI, modo="piano")
 ver(ci == {"04 Tarli": ["Foto", "liberatoria.docx"], "05 Zeni": []} and not domande, "in piano non si tocca niente", (ci, domande))
 

@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lascia_scritte, pagina_uguale, solo_il_conto
+from . import da_un_file, lascia_scritte, pagina_uguale, scritta_chiesta, solo_il_conto
 from .quale_riga import liscio
 
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
-CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico")
-DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila",
+CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico", "scritta")
+DATI = ("dove", "che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila",
         "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
@@ -215,6 +215,8 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
         return bool(_quello_nuovo(t) or _AGGIUNGE.search(t) or pagina_uguale.vuole(chiesto))
     if che == "grafico":
         return bool(re.search(r"grafic|istogramm|diagramm|\bchart|\btorta\b", t, _I))
+    if che == "scritta":
+        return scritta_chiesta.chiesta(chiesto) is not None
     if che == "togli":
         return bool(_TOGLIE.search(t))
     if che == "ordina":
@@ -393,7 +395,7 @@ def _insieme(righe):
 
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
-_DETTE = (("grafico", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:grafic|chart|diagramm|istogramm)"),
+_DETTE = (("scritta", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:scritta|titolo|title|intestazion|heading|header|caption|nota$|frase|banner)"), ("grafico", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:grafic|chart|diagramm|istogramm)"),
           ("foglio", r"^foglio$|(?:aggiung|nuov|add|new|cre)\w*_?(?:un[oa]?_?|a_)?(?:nuov[oa]_)?(?:fogli|linguett|sched|(?:work)?sheet|tab\b)|(?:fogli|linguett|sched|sheet|tab)\w*_?(?:nuov|new)"),
           ("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
           ("aggiungi", r"aggiung|inser|append|add|accod|nuov[ae]_?rig|new_?row|registr|segna|annot"), ("togli", r"togl|elimin|cancell|rimuov|delet|remov|drop"), ("ordina", r"ordin|sort"),
@@ -443,7 +445,7 @@ def non_si_sa(argomenti: dict) -> str:
     if che_cosa(argomenti) != "guarda" or not detta and not suoi or _GUARDA.search(detta) and not suoi:
         return ""
     return (f"NON CAMBIATO ANCORA: pc_foglio non conosce «{detta or suoi[0]}», e il foglio e' rimasto com'era. «che» e' uno di questi: scrivi (una casella: {{\"che\":\"scrivi\",\"casella\":\"B2\",\"valore\":33}}; le righe che dici tu: «quale» o «tutte», «colonna», «valore», anche \"+10%\"), "
-            "compila (tante righe insieme: «righe» con «quale» e le colonne coi valori), aggiungi (righe nuove), togli, colonna, foglio, ordina, grafico, guarda. Rifalla cosi'.")
+            "scritta (una frase in cima o in fondo, fuori dalla tabella: {{\"che\":\"scritta\",\"valore\":\"…\",\"dove\":\"in cima\"}}); compila (tante righe insieme: «righe» con «quale» e le colonne coi valori), aggiungi (righe nuove), togli, colonna, foglio, ordina, grafico, guarda. Rifalla cosi'.")
 
 
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
@@ -468,6 +470,11 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     if "foglio" not in a and (suo := next((str(argomenti[k]) for k in ("nome_foglio", "nuovo_foglio", "foglio_nuovo") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
         a["foglio"] = suo
     a["che"] = che_cosa({**argomenti, **a})
+    if a["che"] == "scritta" and not str(a.get("valore") or "").strip() and (suo := next((argomenti[k] for k in ("testo", "frase", "titolo", "scritta", "nota") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
+        a["valore"] = suo
+    a = scritta_chiesta.giusta(a, chiesto)   # la frase da mettere in cima finiva in A1, al posto del nome della colonna (1/1/2027)
+    if a["che"] != "scritta":
+        a.pop("dove", None)
     if a["che"] in ("aggiungi", "compila") and "righe" in a:
         a["righe"] = _insieme(a["righe"])
     nuove = a["che"] == "aggiungi" or (a["che"] == "compila" and isinstance(a.get("righe"), list) and all(isinstance(r, dict) and len(r) > 1 and not any(str(k).strip().lower() == "quale" for k in r) for r in a["righe"])
@@ -579,6 +586,14 @@ def _aumento(t: str, file: str, nomi: list[str]) -> str:
 
 
 def chiamate(chiesto, file: str, com_e: str) -> list[str]:
+    """Le chiamate per quello che chiede; e, se vuole una frase in cima o in fondo, anche quella, per ultima."""
+    if not (c := scritta_chiesta.chiesta(chiesto)) or not (fogli := colonne(com_e)):
+        return _le_altre(chiesto, file, com_e)
+    foglio = next((f for f in fogli if len(fogli) > 1 and re.search(rf"\b{re.escape(liscio(f))}\b", liscio(_testo(chiesto)))), "")
+    return [*(_le_altre(c["resto"], file, com_e) if len(c["resto"]) > 12 else []), _json({"file": [file], **({"foglio": foglio} if foglio else {}), "che": "scritta", "valore": c["frase"], "dove": c["dove"]})]
+
+
+def _le_altre(chiesto, file: str, com_e: str) -> list[str]:
     """Le chiamate per quello che chiede, coi nomi veri delle colonne. Quello che non si sa resta coi puntini, da riempire."""
     t, fogli = _testo(chiesto), colonne(com_e)
     if not fogli:

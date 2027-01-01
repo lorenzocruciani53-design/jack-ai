@@ -74,7 +74,35 @@ def _trovati(pagina: str) -> dict[str, list[str]]:
     return fuori
 
 
-_FIRMA = re.compile(r"\b(?:firm|president|segretar|dott|dr\b|medic|responsabil|allenat|maestr|istrutt|insegnant|amministrator|direttor|referent|signed|coach|teacher|manager)", re.I)   # chi firma tutte le carte puo' essere uno di loro
+_FIRMA = re.compile(r"\b(?:firm|president|segretar|dott|dr\b|medic|responsabil|preparat|redatt|compilat|uffici|incaricat|accompagn|delegat|tutor|genitor|madre|padre|mamma|papa|sostitu|per conto|prepared|accompanied|parent|allenat|maestr|istrutt|insegnant|amministrator|direttor|referent|signed|coach|teacher|manager)", re.I)   # chi firma tutte le carte puo' essere uno di loro
+# «RIEPILOGO AZIENDALE… Stipendio piu' alto: Ines Verdolini»: parla di lei sola, e non e' sua (ricontrollo del 1/1/2027)
+_DI_TUTTI = re.compile(r"\b(?:riepilog|riassunt|totali\b|prospett|elenc|statistic|graduatori|classific|riservat|summary|overview|report)\w*")
+_PRIMA_DEL_NOME = frozenset(("sig signor signora signorina signorino gent gentile egr egregio spett dott dottor dottoressa il la lo che di a ad per da e con visitato visitata atleta alunno alunna bambino bambina paziente socio socia dipendente cliente nome cognome "
+                             "nominativo sottoscritto sottoscritta minore ragazzo ragazza studente studentessa iscritto iscritta certificato certificata medico attesta attestato dichiara intestato intestata mr mrs ms dear").split())
+
+
+def _e_lui(riga: str, come: re.Pattern) -> bool:
+    """Quel nome, e non «Maria Ines Verdolini» o «Ines Verdolini Tarli»: un altro nome attaccato e' un'altra persona."""
+    parole = re.findall(r"\w+", riga)
+    lisce = [liscio(p) for p in parole]
+    for m in come.finditer(" ".join(lisce)):
+        i = " ".join(lisce)[:m.start()].count(" ")
+        j = i + m[0].count(" ") + 1
+        prima, dopo = parole[i - 1] if i else "", parole[j] if j < len(parole) else ""
+        attaccato = re.search(r"(?i)" + r"\W+".join(map(re.escape, parole[max(0, i - 1):j + 1])), riga)
+        tra = re.findall(r"\W+", attaccato[0]) if attaccato else []
+        if prima[:1].isupper() and prima.isalpha() and liscio(prima) not in _PRIMA_DEL_NOME and tra and not tra[0].strip():
+            return False
+        if dopo[:1].isupper() and dopo.isalpha() and not dopo.isupper() and tra and not tra[-1].strip():
+            return False
+        if dopo.isupper() and dopo.isalpha() and len(dopo) > 2 and parole[i].isupper() and liscio(dopo) not in _PRIMA_DEL_NOME | {"nato", "nata", "residente", "matricola", "classe"} and tra and not tra[-1].strip():
+            return False
+    return True
+
+
+def _titolo(pagina: str) -> str:
+    """Di che carta si tratta: la prima riga, senza i numeri."""
+    return " ".join(re.findall(r"[^\W\d_]+", liscio(next((r for r in pagina.splitlines() if r.strip()), ""))))[:60]
 
 
 def _nominati(trovati: list[dict], pagine: list[str], quale_di: list, e: str) -> list[dict]:
@@ -83,17 +111,20 @@ def _nominati(trovati: list[dict], pagine: list[str], quale_di: list, e: str) ->
     if len(nomi) < 2 or any(len(k.split()) < 2 for k in nomi):
         return trovati
     come = {k: re.compile(rf"(?<!\w)(?:{re.escape(k)}|{re.escape(' '.join([*k.split()[1:], k.split()[0]]))}|{re.escape(' '.join([k.split()[-1], *k.split()[:-1]]))})(?!\w)") for k in nomi}
-    fuori, quanti = [dict(t) for t in trovati], {}
+    fuori, quanti, titoli = [dict(t) for t in trovati], dict.fromkeys(nomi, 0), []
     for n, p in enumerate(pagine):
         if trovati[n].get(e) or _continua(quale_di, n):
             continue
-        testo = " ".join(_chi(r) for r in p.splitlines()[:200] if not _FIRMA.search(r))
+        righe = [r for r in p.splitlines()[:200] if not _FIRMA.search(liscio(r))]
+        testo = " ".join(map(_chi, righe))
         suoi = [k for k, c in come.items() if c.search(testo)]
-        if len(suoi) != 1:
+        if len(suoi) != 1 or _DI_TUTTI.search(testo) or not all(_e_lui(r, come[suoi[0]]) for r in righe):
             return trovati
+        titoli.append(_titolo(p))
         fuori[n][e] = [nomi[suoi[0]]]
-        quanti[suoi[0]] = quanti.get(suoi[0], 0) + 1
-    return fuori if len(set(quanti.values())) == 1 else trovati   # a uno tre pagine e a un altro una: meglio guardarle
+        quanti[suoi[0]] += 1
+    # A uno tre pagine e a un altro una: meglio guardarle. Uno che non ne ha (il certificato non l'ha portato) va bene solo se le altre sono tutte la stessa carta
+    return fuori if len(set(quanti.values())) == 1 or max(quanti.values()) == 1 and len(titoli) > 1 and len(set(titoli)) == 1 else trovati
 
 
 def _chi(nome: str) -> str:

@@ -93,7 +93,17 @@ OGNUNO = "A me serve un PDF per ogni ragazzo, col suo modulo e il suo certificat
 ver(U.serve(OGNUNO), "col suo modulo e il suo certificato")
 ver(U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO) == [("Verdolini Ines", [1, 6]), ("Salici Fulvio", [2, 3, 7]), ("Salici Irma", [4, 5])], "ogni certificato va col modulo suo", U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO))
 ver(U._chiamata("x.pdf", U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO))["pagine"] == "1, 6; 2-3, 7; 4-5", "la chiamata con le pagine staccate")
-for pagine, perche in ((ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ada Brugoli")], "un certificato di uno che non c'e'"),
+# uno il certificato non l'ha portato: gli altri due sono la stessa carta, e vanno col loro
+ver(U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini")), False, OGNUNO) == [("Verdolini Ines", [1, 6]), ("Salici Fulvio", [2, 3]), ("Salici Irma", [4, 5])], "a uno manca il certificato", U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini")), False, OGNUNO))
+ver(U.gruppi(T(*ISCRITTI, CERTO("IRMA SALICI"), CERTO("la bambina Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO), "il nome in maiuscolo, o dopo «la bambina»")
+for altra in ("RIEPILOGO AZIENDALE RISERVATO\nTotale 4.000 euro\nPreparato da Ines Verdolini", "Costo del mese\nStipendio piu' alto: Ines Verdolini\nRiepilogo", "Totale del mese\nUfficio paghe: Ines Verdolini", "Costi del mese\n4.000 euro\nRichiesti da Ines Verdolini"):
+    ver(not U.gruppi(T(*ISCRITTI, altra), False, OGNUNO), "una carta di tutti non va a chi ci e' nominato", altra[:40])
+for pagine, perche in ((ISCRITTI + [CERTO("Irma Salici"), CERTO("Maria Ines Verdolini"), CERTO("Fulvio Salici")], "«Maria Ines Verdolini» e' un'altra"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini Tarli"), CERTO("Fulvio Salici")], "«Ines Verdolini Tarli» e' un'altra"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("MARIA INES VERDOLINI"), CERTO("Fulvio Salici")], "«MARIA INES VERDOLINI» e' un'altra"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ada Conti, accompagnata da Ines Verdolini"), CERTO("Fulvio Salici")], "chi accompagna non e' chi e' stato visitato"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ada Brugoli")], "uno che non c'e', e uno senza"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ada Brugoli")], "un certificato di uno che non c'e'"),
                        (ISCRITTI + [CERTO("Irma Salici e Ines Verdolini"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")], "un certificato che parla di due"),
                        (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ines Verdolini")], "a uno due e a uno nessuno"),
                        ([MODULO("Verdolini Ines"), MODULO("Salici Irma"), "REGOLAMENTO\nLa presidente\nfirmato: Ines Verdolini", "Ringraziamenti\nPresidente: Irma Salici"], "chi firma non e' di chi parla")):

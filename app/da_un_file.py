@@ -488,12 +488,12 @@ _NATO = re.compile(r"\b(?:cre|salv|scri|mess|gener|rinomin|convert|stamp|trasfor
 # «I file si chiamano Cognome Nome.pdf»: dice com'e' fatto il nome, non che ce n'e' uno cosi' (1/1/2027: sotto a sette PDF giusti c'era scritto «Cognome Nome.pdf non l'ho creato»)
 _AL_POSTO_DI = re.compile(r"(?i)(?:cognom[ei]|nom[ei]|nominativo|data|anno|mese|giorno|numero|num|nr?|titolo|tipo|cliente|azienda|ditta|fornitore|oggetto|importo|codice|classe|a{2,4}|m{2}|g{2}|x{2,4}|y{2,4}|d{2}|surname|name|first|last|lastname|firstname|date|year|month|number|title|client|customer|"
                           r"nachname|vorname|datum|jahr|monat|nummer|kunde|prenom|prénom|annee|année|mois|numéro|apellidos?|nombre|fecha|ano|año|mes|número|sobrenome|data)")
-_SI_CHIAMANO = re.compile(r"(?i)\b(?:si\schiam\w+|nominat[ie]|rinominat[ie]|col\snome|con\sil\snome|formato|schema|tipo|named|called|format|hei[sß]+en|nomm[ée]s|llaman|chamam)\b")
+_SI_CHIAMANO = re.compile(r"(?i)\b(?:si\schiam\w+|(?:per|a)\s(?:ogni|ciascun\w|ognun\w|testa)|ogni|ciascun\w|ognun\w|nominat[ie]|rinominat[ie]|col\snome|con\sil\snome|formato|schema|tipo|named|called|format|hei[sß]+en|nomm[ée]s|llaman|chamam)\b")
 
 
 def _e_uno_schema(nome: str, frase: str) -> bool:
     parole = re.findall(r"[^\W\d_]+|\d+", nome.rsplit(".", 1)[0])
-    return bool(parole) and all(_AL_POSTO_DI.fullmatch(p) for p in parole) and (len(parole) > 1 or bool(_SI_CHIAMANO.search(frase)))
+    return bool(parole) and all(_AL_POSTO_DI.fullmatch(p) for p in parole) and (bool(_SI_CHIAMANO.search(frase)) or len({p.lower() for p in parole} & {"cognome", "nome", "surname", "name", "lastname", "firstname"}) > 1)   # «Ho creato Codice cliente.xlsx» e' un file (ricontrollo del 1/1/2027)
 
 
 def mai_nato(stato: dict, risposta: str, chiesto) -> str:

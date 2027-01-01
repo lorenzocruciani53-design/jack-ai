@@ -1,0 +1,49 @@
+"""Nel PDF 1.650 euro e nella risposta 2.040 (app/file_e_risposta.py); la tabella scritta come in un programma; la somma di due numeri dello stesso preventivo; i conti fatti prima del file (app/conti_dai_testi.py)."""
+import json
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from casa_finta import fine, ver  # noqa: I001 - per prima: vuota le chiavi
+
+from app import conti_dai_testi as C, file_e_risposta as F, fine_lavoro, soldi_letti, strumento_giusto as G
+
+
+def creato(a: dict, esito="PDF creato: il pulsante per scaricarlo compare sotto la risposta.") -> dict:
+    return {"sul_pc": True, "messages": [{"role": "user", "content": "x"}, {"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "crea_file", "arguments": json.dumps(a)}}]}, {"role": "tool", "tool_call_id": "1", "content": esito}]}
+
+
+TABELLA = {"formato": "pdf", "titolo": "Preventivi", "sezioni": [{"titolo": "Confronto", "tabella": [["Imbianchino", "Totale", "Giorni"], ["Sarti", "1.650 euro", "6"], ["Nuova Tinta", "1.969 euro", "4"], ["Alberti", "1.920 euro", "5"]]}]}
+ELENCO = {"formato": "pdf", "titolo": "Preventivi", "sezioni": [{"titolo": "Confronto", "testo": "- Sarti: 1.650 euro, 6 giorni\n- Nuova Tinta: 1.969 euro\n- Alberti: 1.920 euro"}]}
+DETTA = "| Imbianchino | Totale |\n|---|---|\n| **Alberti** | 1.920 euro |\n| Nuova Tinta | 1.969 euro |\n| Sarti | 2.040 euro |"
+for nome, a in (("una tabella", TABELLA), ("un elenco", ELENCO)):
+    n = F.manca(creato(a), DETTA)
+    ver("Sarti, nel file 1.650 euro e nella risposta 2.040" in n and "Alberti" not in n, f"{nome}: dice qual è la riga diversa", n)
+    ver(F.manca(creato(a), DETTA.replace("2.040", "1.650")) == "", f"{nome}: uguali, niente da dire")
+ver(F.manca(creato(TABELLA, "Errore: non si puo'"), DETTA) == "", "il file non è nato: se ne occupano altri")
+ver(F.manca(creato(TABELLA), "Ecco il foglio: il più economico è Alberti con 1.920 euro.") == "", "senza elenco non si confronta")
+ver(F.manca(creato(TABELLA), "- Sarti: 1.650 euro più 390 euro di soffitti") == "", "due cifre nella stessa riga: non si sa quale")
+ver(F.manca(creato({"sezioni": "{storto"}), DETTA) == "" and F.manca({"messages": [None, {"role": "assistant", "tool_calls": [{}]}]}, DETTA) == "" and F.manca({}, None) == "", "cose storte")
+st = creato(TABELLA)
+ver("2.040" in fine_lavoro._file_e_risposta(st, DETTA) and not fine_lavoro._file_e_risposta(st, DETTA), "attaccato alla fine del lavoro, una volta sola")
+t0 = time.thread_time()
+F.manca(creato({"sezioni": [{"testo": "- a: 1 euro\n" * 4000}]}), "- Sarti 3 euro: 2 euro\n" * 3000)
+ver(time.thread_time() - t0 < 2, "un file enorme non lo rallenta", round(time.thread_time() - t0, 2))
+
+# ---- due elenchi sommati, come in un programma
+s = '[{"titolo": "Prezzi + [x] + [y]", "tabella": [["Ditta", "Prezzo"]] + [["Sarti", "1.650"], ["Alberti", "1.920"]]}]'
+ver(G._scritto(s) == [{"titolo": "Prezzi + [x] + [y]", "tabella": [["Ditta", "Prezzo"], ["Sarti", "1.650"], ["Alberti", "1.920"]]}], "la tabella torna intera, e nelle virgolette non si tocca niente", G._scritto(s))
+
+# ---- 1.650 e 390 nello stesso preventivo fanno 2.040
+letti = {"documenti_letti": {"sarti.pdf": "Ditta Sarti: 1.650 euro. Se volete anche i soffitti sono 390 euro in più.", "alberti.pdf": "Totale 1.920 euro"}, "letti_pc": ["Ditta Sarti: 1.650 euro. soffitti 390 euro", "Totale 1.920 euro"], "sul_pc": True}
+ver(soldi_letti.verita(dict(letti), "Sarti viene 2.040 euro.", "quanto spendiamo in tutto?") == "", "la somma di due cifre dello stesso documento non è inventata", soldi_letti.verita(dict(letti), "Sarti viene 2.040 euro.", "quanto spendiamo in tutto?"))
+ver("3.570" in soldi_letti.verita(dict(letti), "Sarti viene 3.571,30 euro e Alberti 3.570 euro.", "quanto spendiamo in tutto?") or "3.571,30" in soldi_letti.verita(dict(letti), "Sarti viene 3.571,30 euro.", "quanto spendiamo in tutto?"), "una cifra che non viene da niente si dice ancora")
+
+# ---- i conti prima del file
+Q = "Mi fai un foglio solo, in PDF, con una tabella da far vedere a mio marito? Per ognuno quanto spendiamo in tutto, coi soffitti e con l'IVA, quanti giorni ci mette. Per primo metti quello che costa meno."
+T = {"a/alberti.pdf": "RINO ALBERTI\nTotale: 1.920 euro, IVA compresa.\nDurata dei lavori: 5 giorni.", "a/sarti.pdf": "Ditta Mauro Sarti\nper imbiancare 1.650 euro.\nanche i soffitti sono 390 euro in più.\nCi vogliono 6 giorni"}
+for nome, st, q, t, si in (("sì", {}, Q, T, True), ("già fatti", {"contati_testi": {}}, Q, T, False), ("nessun file da fare", {}, "Quanto costa Alberti in tutto?", T, False), ("solo leggere", {}, "Leggimi i preventivi", T, False),
+                           ("un documento solo", {}, Q, {"a/alberti.pdf": T["a/alberti.pdf"]}, False), ("senza soldi", {}, Q, {"a.pdf": "ciao", "b.pdf": "6 giorni"}, False), ("fogli Excel", {}, Q, {"a.xlsx": T["a/sarti.pdf"], "b.xlsx": T["a/alberti.pdf"]}, False)):
+    ver(C.per_un_file(st, q, t) == si, f"i conti prima del file: {nome}")
+fine()

@@ -308,4 +308,14 @@ r, volte = jack("Nei Documenti c'e' listino nuovo.xlsx. " + SU + ".", [("pc_file
 RIGA[0] = None
 ver([c.value for c in openpyxl.load_workbook(DOC / "listino nuovo.xlsx").active["C"]] == ["Prezzo", 8.5, 19, "da 52,50 €", 24], "chiede se scriverli, e invece erano gia' chiesti: li scrive l'app", [c.value for c in openpyxl.load_workbook(DOC / "listino nuovo.xlsx").active["C"]])
 
+# la riga dell'errore e' quella giusta anche dopo una funzione e nella condizione di un ciclo (ricontrollo del 1/1/2027: «alla riga 2: return x» per uno sbaglio della 3)
+from app import programmino as _pr  # noqa: E402
+for codice, riga in (("def f(x):\n    return x\ny = f(1) + 'b'", 3), ("a = [3]\nwhile a[0] > 0:\n    a.pop()\nb = 1", 2), ("a = 1\nfor x in [1, 2]:\n    a += x\nb = a + 'c'", 4), ("a = 1\nif a:\n    b = a + 'c'", 3)):
+    try:
+        _pr.esegui(codice, {})
+        no = ""
+    except _pr.Fermo as exc:
+        no = str(exc)
+    ver(f"alla riga {riga}:" in no, f"l'errore e' alla riga {riga}", no)
+
 fine()

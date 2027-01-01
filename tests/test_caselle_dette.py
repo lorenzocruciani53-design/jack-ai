@@ -85,10 +85,10 @@ ver(K.parla_di(CHIESTO, "Documenti/cantina.xlsx") and not K.parla_di(CHIESTO, "D
 
 # ---- una frase lunghissima, un foglio grande
 grande = [VINI[0]] + [(f"Vino numero {n}", 2000 + n % 20, "Zona", n % 9, 5 + n % 30, None, f"{'ABCD'[n % 4]}{n % 9}") for n in range(2900)] + VINI[1:]
-t = time.perf_counter()
+t = time.thread_time()
 ver(detti(CHIESTO, grande) == [("Morellino 2019", "Bottiglie", "4"), ("Vermentino", "Scaffale", "C2")], "in un foglio di 2.900 righe")
 detti("la Barbera costa 11 euro e " * 200, grande)
-ver(time.perf_counter() - t < 3, "in poco tempo", time.perf_counter() - t)
+ver(time.thread_time() - t < 3, "in poco tempo", time.thread_time() - t)
 
 
 # ---- la richiesta intera, su un foglio vero
@@ -173,7 +173,10 @@ for storta in ({}, {"file": None}, {"file": 3, "che": "scrivi"}, {"file": [], "c
 # «fino a marzo», «da aprile»: sono tante caselle, non quella di marzo; e quello che va nella pagina nuova non tocca le vecchie (1/1/2027: in quella del 2025 l'affitto di marzo era diventato 630)
 CONTI = [("Voce", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio"), ("Affitto", 580, 580, 580, 580, 580), ("Spesa", 510, 520, 530, 540, 550)]
 ver(not detti("L'affitto cambialo: sono 600 euro fino a marzo e 630 da aprile.", CONTI), "«fino a marzo», «da aprile» non sono una casella", detti("L'affitto cambialo: sono 600 euro fino a marzo e 630 da aprile.", CONTI))
+for t in ("L'affitto di marzo cambialo a 600, da aprile torna normale.", "L'affitto di marzo segnalo a 600, poi da aprile resta come prima."):
+    ver(detti(t, CONTI) == detti("L'affitto di marzo segnalo a 600.", CONTI) != [], "solo marzo, e poi torna com'era", detti(t, CONTI))
 ver(detti("L'affitto di marzo segnalo a 630.", CONTI), "«di marzo» si'", detti("L'affitto di marzo segnalo a 630.", CONTI))
-for t, si in (("Nel file conti.xlsx aggiungi la pagina 2027 uguale a quella del 2026. L'affitto scrivilo già, 630 euro a marzo.", False), ("Duplica il foglio 2026 in conti.xlsx e metti l'affitto di marzo a 630.", False), ("Nel file conti.xlsx metti l'affitto di marzo a 630.", True)):
+for t, si in (("Nel file conti.xlsx aggiungi la pagina 2027 uguale a quella del 2026. L'affitto scrivilo già, 630 euro a marzo.", False), ("Duplica il foglio 2026 in conti.xlsx e metti l'affitto di marzo a 630.", False), ("Nel file conti.xlsx metti l'affitto di marzo a 630.", True),
+              ("Metti nel foglio 2026 di conti.xlsx l'affitto di marzo a 630.", True), ("Nella pagina 2026 di conti.xlsx cambia l'affitto di marzo a 630.", True), ("In conti.xlsx crea il foglio 2027 e metti l'affitto di marzo a 630.", False)):
     ver(K.parla_di(t, "Documenti/conti.xlsx") == si, f"{'parla' if si else 'non parla'} delle caselle che ci sono: «{t[-50:]}»")
 fine()

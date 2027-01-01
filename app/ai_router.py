@@ -196,6 +196,10 @@ from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il fo
 from . import stessa_casa  # una busta sola per quelli che abitano insieme
 from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si riconosce»: riga per riga, e riletta
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
+from . import che_si_ripete  # l'estratto conto: che cosa torna ogni mese, quanto costa adesso e quanto fa in un anno
+from . import conti_dai_testi  # i conti da mettere nel file, fatti prima di scriverlo
+from . import scritta_chiesta  # «scrivi in alto che i prezzi valgono dal primo febbraio»: una riga sopra alla tabella
+from . import ordine_non_testo  # «in cima mettici Gentile dottor Salani» e' un ordine, non una riga della lettera
 from . import da_ogni_data  # «un anno e mezzo da quando le ho fatte»: una data per ogni cosa, contata da un programma
 from . import piano_a_settimane  # «settimana 1, settimana 2…» e il giorno della gara: le date vere le conta un programma
 from . import entro_giorni  # «entro 5 giorni da quando è successo»: l'ultimo giorno lo conta un programma
@@ -6583,6 +6587,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
     if azione == "foglio" and a.get("che") == "grafico" and (vecchio := _troppo_vecchio(pc, 28)):
         return "NON FATTO: il grafico dentro a quel file non l'ho messo. " + vecchio
+    if azione == "foglio" and a.get("che") == "scritta" and (vecchio := _troppo_vecchio(pc, scritta_chiesta.DA_VERSIONE)):
+        return "NON FATTO: la scritta nel foglio non l'ho messa, e in una casella della tabella non va messa: coprirebbe quello che c'e'. " + vecchio
     if azione == "foglio" and a.get("che") == "foglio" and (vecchio := _troppo_vecchio(pc, pagina_uguale.DA_VERSIONE if a.get("uguale_a") else 28)):
         return "NON FATTO: il foglio nuovo dentro a quel file non l'ho creato. " + vecchio
     if azione == "foglio" and not pronto and (fatta := await _la_pagina_giusta(stato, pc, a)):   # la stava rifacendo riga per riga (1/1/2027)
@@ -6597,10 +6603,14 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente, in_piu = stato["username"], e_una_copia
     if not pronto and cartelle_per_ognuno.sua(stato, azione, a):   # una per ogni lavoro accettato (1/1/2027)
-        return await _crea_le_cartelle(stato, pc)
+        in_piu_ = cartelle_per_ognuno.altro(stato, azione, a)
+        detto = await _crea_le_cartelle(stato, pc)
+        return detto + "\n" + await _esegui_file(stato, nome, in_piu_, pronto=pronto) if in_piu_ and stato["cartelle_per"].get("fatto") else detto
     if not pronto and da_modello.sua(azione, a):   # gli attestati, le lettere: uno per ognuno, dal suo modello (1/1/2027)
         return await _documenti_dal_modello(stato, pc, a)
     if not pronto and (no := da_modello.fermo(stato, azione, a)):
+        return no
+    if not pronto and azione in ("scrivi", "cambia_testo", "foglio") and (no := ordine_non_testo.fermo(stato, estranei.intera(stato), [a.get("testo"), a.get("valore"), a.get("con")], "se non l'hai ancora letto, leggi il file, e poi cambia quello che va cambiato.")):   # 1/1/2027
         return no
     if not pronto and senza_nomi.sua(stato, azione, a):   # la copia dove il ragazzo non si riconosce (1/1/2027)
         return await _scrivi_senza_nomi(stato, pc, a)
@@ -6873,8 +6883,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito + await _coi_nomi(stato, pc, nomi_da_dentro.dove(esito))
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
+        scritta_chiesta.fatta(stato, a)
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            if a.get("che") == "guarda" and not _troppo_vecchio(pc, scritta_chiesta.DA_VERSIONE):
+                scritta_chiesta.promessa(stato, estranei.intera(stato), str(esito.get("dove") or ""))
             if uguale := await _la_pagina_uguale(stato, pc, str(esito.get("dove") or "")):
                 return f"{pc['nome']}: {esito.get('testo')}{uguale}"
             if letto := await _letto_per_contare(stato, pc, str(esito.get("dove") or "")):
@@ -7041,6 +7054,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 if no := valori_mancanti.a_vuoto(a, prova, estranei.intera(stato)):
                     return no
                 da_un_file.segna(stato, azione, pronti_file.a_posto(a) or bool(prova.get("gia")))
+                scritta_chiesta.fatta(stato, a)
                 return f"{pc['nome']}: {prova.get('testo')}" + await valori_mancanti.chi_c_e(a, prova, estranei.intera(stato), del_foglio)
             if prova.get("come_prova"):   # si fa su quei file, quelli che l'utente vede nella domanda: non su quelli arrivati mentre decideva
                 a["come_prova"] = prova["come_prova"]
@@ -7071,6 +7085,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione in ("converti", "unisci", "dividi") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
+    scritta_chiesta.fatta(stato, a)
     fine_lavoro.messi(stato, azione, a, esito)
     stesse_cartelle.segna(stato, azione, a, esito)
     mai_spostati.segna(stato, azione, esito)
@@ -7688,6 +7703,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle
     for doc in testi:
+        if stato.get("sul_pc") and not isinstance(suo := _pc_scelto(stato, None), str) and not _troppo_vecchio(suo, scritta_chiesta.DA_VERSIONE):
+            scritta_chiesta.promessa(stato, estranei.intera(stato), doc)   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
         if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
             return allergie + uguale
     davanti, basta = await _dal_modello(stato, testi)
@@ -7704,6 +7721,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         for doc, testo in testi.items():
             fuori += await _conti_a_programma(stato, doc, testo)
     fuori += await argini.in_corsia("documenti", giorni_chiusi.nota, stato, estranei.intera(stato), testi)   # le lezioni del martedi', saltando i giorni in cui e' chiuso (1/1/2027)
+    fuori += await argini.in_corsia("documenti", che_si_ripete.nota, stato, estranei.intera(stato), testi)   # gli abbonamenti nell'estratto conto (1/1/2027)
     fuori += await argini.in_corsia("documenti", da_ogni_data.nota, stato, estranei.intera(stato), testi)   # una scadenza per ogni cosa (1/1/2027)
     fuori += await argini.in_corsia("documenti", piano_a_settimane.nota, stato, estranei.intera(stato), testi)   # il piano a settimane, con le date vere (1/1/2027)
     fuori += await argini.in_corsia("documenti", entro_giorni.nota, stato, estranei.intera(stato), testi)   # «entro 5 giorni da quando è successo»: che giorno e' (1/1/2027)
@@ -7720,9 +7738,26 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     fuori += await _la_data_del_foglio(stato, testi)   # «in fondo c'è scritto da quando vale»: quale casella, e come diventa (1/1/2027)
     fuori += chi_e_dove.nota(stato, estranei.intera(stato), testi)   # chi sta dove nei turni, messaggio per messaggio (1/1/2027)
     fuori += await _i_cambi_pronti(stato)   # quali si fanno, e la chiamata gia' scritta (1/1/2027)
+    fuori += await _contati_per_il_file(stato, testi)   # tre preventivi, e per ognuno quanto si spende in tutto (1/1/2027)
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
     return fuori + await _file_preparato(stato, letti)
+
+
+async def _contati_per_il_file(stato: dict, testi: dict[str, str]) -> str:
+    """I conti che vanno nel file da fare, prima di farlo: due programmi scritti ognuno per conto suo (conti_dai_testi.py, 1/1/2027). "" = non serve, o non vanno d'accordo."""
+    chiesto = estranei.intera(stato)
+    if stato.get("modo") == "piano" or not conti_dai_testi.per_un_file(stato, chiesto, testi):
+        return ""
+    stato["contati_testi"] = {}
+    try:
+        _passo(stato, _STATO_STRUMENTI["calcola"])
+        fatti = await conti_dai_testi.prova({"documenti_letti": dict(testi)}, chiesto, oggi_per_jack(), lambda m, calore=0: _una_riga(
+            m, _solo_riservate(stato), conti_dai_testi.TEMPO, conti_dai_testi.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=conti_dai_testi.PENSA))
+        return conti_dai_testi.nota_per_il_file(stato, fatti) if fatti else ""
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[conti per il file] saltato: {type(exc).__name__}")
+        return ""
 
 
 async def _la_pagina_uguale(stato: dict, pc: dict | None, doc: str) -> str:
@@ -7840,8 +7875,10 @@ async def _crea_le_cartelle(stato: dict, pc: dict) -> str:
         for x in [*da_fare, *({"azione": "copia", "file": [da], "in": a} for da, a, _n in m["copia"])]:
             esito = await _esegui_file(stato, "pc_file_cambia", x, pronto=True)
             if ragionamento.fallito("pc_file_cambia", esito):
+                if x in da_fare:   # senza le cartelle non c'e' niente di fatto: «Create 3 cartelle», e non ce n'era nessuna (ricontrollo del 1/1/2027)
+                    return esito if esito.startswith("FERMATO") else f"NON FATTO: le cartelle non ci sono ancora. {esito[:600]}"
                 male.append(esito[:200])
-                if x in da_fare or len(male) > 2 or esito.startswith("FERMATO"):
+                if len(male) > 2 or esito.startswith("FERMATO"):
                     break
     finally:
         stato.pop("gia_permessi", None)

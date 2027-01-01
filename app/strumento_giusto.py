@@ -187,12 +187,18 @@ def _rimesso(testo: str) -> str:
 _VIRGOLETTA_IN_PIU = re.compile(r'(?P<via>[{,]\s{0,6}"[^"\\\n]{1,80}")\\?"(?=\s{0,3}:)')   # «{"N."": "1", …}»: sette alberi giusti, e la tabella «non aveva nessun valore» (AI vera, 27/12/2026)
 
 
+def _attaccati(t: str) -> str:
+    """«[["Ditta", "Prezzo"]] + [["Sarti", "1.650"]]», due elenchi sommati come in un programma: uno solo (1/1/2027: la tabella dei preventivi era andata persa). Dentro alle virgolette non si tocca niente."""
+    pezzi = re.split(r'("(?:[^"\\]|\\.)*")', t[:200_000])
+    return "".join(p if n % 2 else re.sub(r"\]\s{0,20}\+\s{0,20}\[", ",", re.sub(r"\]\s{0,20}\]\s{0,20}\+\s{0,20}\[\s{0,20}\[", "], [", p)) for n, p in enumerate(pezzi))
+
+
 def _scritto(testo: str):
     """L'elenco, o l'oggetto, che c'e' in un testo. None = non si capisce."""
     t = testo.strip()
     if _DISCO.search(t) and "\\\\" not in t:   # «["C:\\Users\\Marta\\x.pdf"]», con le barre scritte una volta sola
         t = re.sub(r'\\(?!")', r"\\\\", t)
-    for come in (lambda: json.loads(t, strict=False), lambda: json.loads(_VIRGOLETTA_IN_PIU.sub(r"\g<via>", t), strict=False), lambda: json.loads(_rimesso(t), strict=False), lambda: json.loads(json.dumps(ast.literal_eval(t))) if len(t) < 20_000 else None):
+    for come in (lambda: json.loads(t, strict=False), lambda: json.loads(_VIRGOLETTA_IN_PIU.sub(r"\g<via>", t), strict=False), lambda: json.loads(_rimesso(t), strict=False), lambda: json.loads(_attaccati(t), strict=False) if "+" in t else None, lambda: json.loads(json.dumps(ast.literal_eval(t))) if len(t) < 20_000 else None):
         try:
             v = come()
         except (ValueError, SyntaxError, TypeError, RecursionError, MemoryError):

@@ -67,7 +67,8 @@ VERSIONE = "29"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     affiancate (finestre_pc.py), «chiudi tutte tranne...» (pc_chiudi.py)
 #                 27: le notifiche di Jack sul Mac (desktop/avvisi_mac.py)
 #                 28: due cartelle a confronto, e i file copiati ognuno nella sua sottocartella (due_cartelle.py)
-#                 29: la pagina 2027 uguale a quella del 2026, con le voci, le formule e le caselle vuote (foglio_uguale.py)
+#                 29: la pagina 2027 uguale a quella del 2026, con le voci, le formule e le caselle vuote (foglio_uguale.py); una scritta
+#                     in cima o in fondo a un foglio, fuori dalla tabella (scritta_nel_foglio.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

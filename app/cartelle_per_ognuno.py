@@ -25,8 +25,8 @@ _FARE = re.compile(r"\b(?:fa(?:i|mmi|mmel\w|mmi|cci\w{0,4}|re|rmi|rmel\w|temi)|c
 _SPOSTARE = re.compile(r"\b(?:spost\w{1,8}|smist\w{1,8}|divid\w{1,8}|raggrupp\w{1,8}|riordin\w{1,8}|sistema\w{0,5}|mett(?:i|imi|ili|ile|ici) (?:i|le|gli|tutt\w|in ordine|ognun\w|ogni (?:foto|file|fattura|documento|pdf))\b(?! (?:[\w'’]+ ){0,3}(?:sotto)?cartell)|move|sort|split|organi[sz]e|verschieb\w*|sortier\w*|déplac\w*|trier?|mueve|ordena)\b", re.I)
 # «una copia del Word vuoto che poi riempio io», «la scheda da compilare»: va vuota (1/1/2027: presa per «riempile tu», e le cartelle le faceva l'AI una alla volta)
 _COMPILATI = re.compile(r"\b(?:(?<!non )(?<!ancora )(?:compilat|riempit)\w|(?<!da )(?<!che )(?:compila|riempi)(?:mel[aeio]|l[aeio]|mi|re|ndo\w{0,2})?\b|coi (?:suoi|loro) dati|con i (?:suoi|loro) dati|gia' intestat\w|già intestat\w|filled|ausgefüllt\w*|rempli\w*|rellen\w*|preench\w*)\b", re.I)
-_VOCE = re.compile(r"^- (?P<n>[^\n]{1,200}?)(?P<d>/)?(?: \([^\n()]{1,60}\)| — [^\n]{1,80})?$", re.M)
 _CASA = {"documenti", "documents", "desktop", "scrivania", "download", "downloads", "scaricati", "immagini", "pictures", "foto", "video", "videos", "musica", "music", "onedrive"}
+_UNA_CARTELLA, _QUANTO_E = re.compile(r"- ([^/\n]{1,255})/(?: \([^\n()]{1,60}\)| — [^\n]{1,80})?$"), re.compile(r" \([^\n()]{1,60}\)$")   # «01 Verdolini — Tarli/ (3 file)» (ricontrollo del 1/1/2027)
 _VIETATI = re.compile(r"[\\/:*?\"<>|\x00-\x1f]")
 
 
@@ -42,8 +42,13 @@ def serve(stato: dict, chiesto, letti: dict[str, str]) -> list[str]:
 
 def voci(elenco) -> tuple[list[str], list[str]]:
     """(le cartelle, i file) di un elenco del PC."""
-    righe = [(m["n"].strip(), bool(m["d"])) for m in _VOCE.finditer(re.split(r"\nIdentici|\n\nDentro c'e'", str(elenco or ""))[0])]
-    return [n for n, d in righe if d], [n for n, d in righe if not d]
+    dd, ff = [], []
+    for r in re.split(r"\nIdentici|\n\nDentro c'e'", str(elenco or ""))[0].split("\n"):
+        if m := _UNA_CARTELLA.match(r):
+            dd.append(m[1].strip())
+        elif r.startswith("- ") and (n := r[2:].rpartition(" — ")[0] or _QUANTO_E.sub("", r[2:])).strip():   # «Foto — mare.jpg — 2 MB, ieri»: il nome arriva fino all'ultima lineetta
+            ff.append(n.strip())
+    return dd, ff
 
 
 def nominata(chiesto, cartelle: list[str]) -> str:
@@ -273,6 +278,17 @@ def sua(stato: dict, azione: str, a: dict) -> bool:
     # Gia' fatte: la stessa cosa rifatta avrebbe messo «scheda (2)»; una cosa in piu' invece si fa
     sue = {liscio(x) for n, s, f in c["cartelle"] for x in (n, *s, *(y for da, a in f for y in (da.rsplit("/", 1)[-1], a)))}
     return all(liscio(re.split(r"[\\/]", str(x))[-1]) in sue for k in ("file", "nomi") for x in (a.get(k) if isinstance(a.get(k), list) else [a.get(k)]) if x)
+
+
+def altro(stato: dict, azione: str, a: dict) -> dict:
+    """Una copia di un file che non e' fra quelli preparati («copia corso teatro.xlsx in 01 Verdolini»): dopo le cartelle si fa anche quella (ricontrollo del 1/1/2027: si perdeva). {} = non c'e' altro."""
+    c = stato.get("cartelle_per") or {}
+    if azione != "copia" or c.get("fatto") or PAROLA in str(a.get("file")):
+        return {}
+    suoi = {liscio(da.rsplit("/", 1)[-1]) for _n, _s, f in c.get("cartelle") or [] for da, _a in f}
+    detti_ = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    resto = [x for x in detti_ if x and liscio(re.split(r"[\\/]", str(x))[-1]) not in suoi]
+    return {**a, "file": resto} if resto else {}
 
 
 def esito(c: dict, m: dict, male: list[str]) -> str:
