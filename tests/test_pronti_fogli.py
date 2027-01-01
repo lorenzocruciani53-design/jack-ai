@@ -282,6 +282,11 @@ for lungo in ("aggiungi " * 700, "nel foglio " * 600, "a" * 6000, "x.xlsx " * 90
     P.vuole(lungo), P.dentro(lungo), P.chiamate(lungo, "x.xlsx", LISTINO), P.l_ha_chiesto("scrivi", lungo), P.al_suo_posto(lungo, nuovo["fogli"], {"x.xlsx": GITA}), P.colonne(lungo)
     if (dt := time.perf_counter() - t0) > 0.6:
         ver(False, f"i testi enormi non rallentano: {lungo[:16]!r}", round(dt, 2))
+# «me lo sistemi?» e' chiesto, «non toccare niente» no (1/1/2027)
+for t in ("Mi trovi che cosa c'è che non va nel mio foglio e me lo sistemi?", "il totale non torna, aggiustalo senza toccare il resto", "rimettilo a posto, le altre cose non toccarle", "cambia il totale e non toccare nient'altro", "puoi sistemare il totale?"):
+    ver(P.l_ha_chiesto("scrivi", t), f"l'ha chiesto: {t[:60]}")
+for t in ("dimmi solo che cosa non va, non toccare il foglio", "come si sistema un totale che non torna?", "trova l'errore senza cambiare niente", "quanto ho speso nel sistema di irrigazione?", "controlla i conti ma non toccare il foglio"):
+    ver(not P.l_ha_chiesto("scrivi", t), f"non l'ha chiesto: {t[:60]}")
 ver(True, "i testi enormi non rallentano")
 
 # ---- «una riga per ognuno, sotto quelli che ci sono già» vuol dire righe nuove (26/12/2026)

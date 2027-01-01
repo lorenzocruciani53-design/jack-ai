@@ -76,7 +76,7 @@ def raccogli() -> list[tuple[str, int, str]]:
                     and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):
                 modi = 0
                 for x in ast.walk(n):
-                    if isinstance(x, ast.Attribute) and isinstance(getattr(re, x.attr, None), re.RegexFlag):
+                    if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id in ("re", "_re") and isinstance(getattr(re, x.attr, None), re.RegexFlag):   # «parole.L» non e' un modo
                         modi |= getattr(re, x.attr)
                 try:
                     metti(re.compile(n.args[0].value, modi), f"{file.stem}:{n.lineno}")

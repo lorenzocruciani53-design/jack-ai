@@ -6307,8 +6307,16 @@ async def _foglio_che_manca(stato: dict, testi: dict[str, str]) -> str:
         except Exception as exc:  # noqa: BLE001 - una ricerca in piu' non deve mai far cadere la lettura
             print(f"[foglio che manca] non cercato: {type(exc).__name__}")
             cercato = False
-    chi = [x for x in chi if not allegato_che_manca.e_qui(x["quale"], {}, trovati)]
-    return allegato_che_manca.nota(stato, chi, cercato) if chi else ""
+    accanto = []
+    if li := re.sub(r"[\\/]?[^\\/]*$", "", str(chi[0]["chi"])):   # «All. B.pdf», o un altro nome, nella stessa cartella
+        try:
+            esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=20)
+            accanto = nomi_da_esempio.nell_elenco(str(esito.get("testo") or ""))[1]
+        except Exception as exc:  # noqa: BLE001
+            print(f"[foglio che manca] cartella non vista: {type(exc).__name__}")
+    chi = [x for x in chi if not allegato_che_manca.e_qui(x["quale"], {}, "\n".join([trovati, *accanto]))]
+    letti = {re.split(r"[\\/]", str(d))[-1].lower() for d in [*(stato.get("documenti_letti") or {}), *testi]}
+    return allegato_che_manca.nota(stato, chi, cercato, [f for f in accanto if f.lower() not in letti and not f.endswith("/")]) if chi else ""
 
 
 async def _la_data_del_foglio(stato: dict, testi: dict[str, str]) -> str:
@@ -7113,11 +7121,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 if not prova.get("pdf") and (prova.get("incerto") or int(prova.get("fogli") or 0) > FOGLI_SENZA_CHIEDERE or not lavoro_pc.da_stampare(estranei.chiesto(stato))):
                     delicata, libera = True, modo == "ignora"
             libera = libera or azione == "foglio" and not delicata and caselle_dette.solo_quelle(stato, a, estranei.intera(stato), prova.get("testo"))
+            # ha appena detto di si' a cambiare quel foglio: la seconda casella dello stesso lavoro non si richiede, se e' una cosa che ha chiesto lui (1/1/2027). In Manuale si', sempre
+            il_foglio = (str(a.get("file") or "").replace("\\", "/").lower(), str(a.get("cartella") or "").lower()) if azione == "foglio" and not delicata and modo != "manuale" and a.get("che") != "togli" else None
+            libera = libera or bool(il_foglio) and not da_vedere and il_foglio in stato.get("fogli_si", ()) and pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) and not estranei.solo_leggere(stato)
             no = "" if libera else await _autorizza(stato, "cestino" if delicata else "archivio", "normale", {
                 "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": str(prova.get("testo") or "")[:3000],
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300], **({"una_volta": True} if delicata else {})})
             if no:
                 return no
+            if il_foglio and not stampa:
+                stato.setdefault("fogli_si", set()).add(il_foglio)
     if a.get("stesse_cartelle") and _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE):
         esito = await stesse_cartelle.col_vecchio(a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=300))
     else:

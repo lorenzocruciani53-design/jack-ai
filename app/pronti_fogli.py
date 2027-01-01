@@ -208,6 +208,14 @@ def foglio_nuovo(a: dict, esito, chiesto) -> dict | None:
     return {**{k: v for k, v in a.items() if k not in ("solo_vuote", "anche_doppie", "chi_c_e", "in_fila", "quale")}, "che": "foglio"}
 
 
+# «Il totale non mi torna: trovi che cosa c'è che non va e me lo sistemi?»: l'ha chiesto, e per due caselle Jack chiedeva due volte il permesso (1/1/2027)
+_SISTEMA = re.compile(r"(?<!\bil )(?<!\bun )(?<!\bi )(?<!\bdi )(?<!\bdel )(?<!\bnel )(?<!\bal )(?<!\bdal )(?<!\bsul )(?<!\bdei )(?<!\bnei )(?<!\bcol )(?<!\bsuo )(?<!\bmio )(?<!\bquesto )(?<!\bquel )\b(?:sistem(?:a|i|are|arlo|arla|arli|arle|armelo|armela|ami|amelo|amela|alo|ala|ali|ale|iamo|eresti)|aggiust(?:a|i|are|arlo|arla|ami|amelo|alo|ala|ali|ale)|ripar(?:a|i|are|alo|ala)|(?:mett\w{1,6}|rimett\w{1,6}) a posto|fallo tornare|fix|repair)\b", _I)
+_SENZA_TOCCARE = re.compile(r"(?<!cose )(?<!resto )(?<!altro )(?<!altre )(?<!altri )\bnon (?:toccar|cambiar|modificar|sistemar)\w{0,4}\b(?! (?:il resto|altro|nient|le altre|gli altri|l['’]altr|i dati))|\bsenza (?:toccar|cambiar|modificar)\w{0,4}\b(?! (?:il resto|altro|le altre|gli altri))|\b(?:dimmi|spiegami) (?:solo|soltanto|prima)\b|\bcome (?:si |lo |la |li |posso |devo |faccio a )?(?:sistem|aggiust|ripar)", _I)
+
+
+_NIENTE = re.compile(r"\b(?:non|senza) (?:me lo |mi |ci )?(?:toccar|cambiar|modificar|tocc|cambi|modific)\w{0,4} (?:niente|nulla|il foglio|il file|l['’]excel)(?! (?:altro|di altro|d['’]altro))\b", _I)
+
+
 def l_ha_chiesto(che: str, chiesto) -> bool:
     """Per farlo senza chiedere: questa cosa l'ha detta lui."""
     t = _testo(chiesto)
@@ -225,7 +233,9 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
         return bool(_AGGIUNGE.search(t) or _RIEMPIE.search(t) or _CAMBIA.search(t))
     if che == "colonna":
         return bool(_COLONNA.search(t) or re.search(r"\bcalcol|\bcomput|\bberechn", t, _I) or _AGGIUNGE.search(t))
-    return bool(_RIEMPIE.search(t) or _CAMBIA.search(t) or _AGGIUNGE.search(t) or _TOGLIE.search(t) or _di_quanto(t))
+    if _NIENTE.search(t):
+        return False
+    return bool(_RIEMPIE.search(t) or _CAMBIA.search(t) or _AGGIUNGE.search(t) or _TOGLIE.search(t) or _di_quanto(t) or _SISTEMA.search(t) and not _SENZA_TOCCARE.search(t))
 
 
 _DI_NUOVO = re.compile(r"\bun['’ ]?altr[ao]\b|\baltr[ie] (?:due|tre|\d)|\bdi nuovo\b|\bancora un|\banche se (?:c['’ ]?[eè]|ci sono) gi[aà]|(?<!in )\b(?:due|tre) volte\b|\bdoppi[oae]\b|\banother\b|\bone more\b|\bagain\b|\btwice\b|\bnoch (?:ein|mal)|"
