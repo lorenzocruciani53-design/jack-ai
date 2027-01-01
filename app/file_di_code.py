@@ -335,11 +335,25 @@ def _da_scrivere_nei_file(stato: dict) -> bool:
         prima = t[max((x.end() for x in _FINE_FRASE.finditer(t, 0, m.start())), default=0):m.start()]
         if not (_NON_LO_VUOLE.search(prima) or _CHIEDE_COME.search(prima)) and (m.re is _ORDINE or _COMINCIA.search(prima) or prima.rstrip().endswith("§")):
             return True
-    ora = estranei._richiesta(stato)
-    if _UN_SI.fullmatch(ora.strip()[:60]):   # «Vuoi che lo aggiunga?», «sì»
-        detto = next((str(m.get("content") or "") for m in reversed(stato.get("messages") or []) if m.get("role") == "assistant" and not m.get("tool_calls")), "")
-        return bool(re.search(r"\b(?:vuoi che|posso|procedo|se vuoi|lo faccio|la aggiungo|lo aggiungo)\b", detto[-600:], _I) and re.search(r"\b(?:aggiung|modific|corregg|cambi|sistem|sostitu|inser|tolg|implement|applic|aggiorn)\w*", detto[-600:], _I))
-    return False
+    return _ha_detto_si(stato)
+
+
+def _ha_detto_si(stato: dict) -> bool:
+    """«Vuoi che lo aggiunga?», «sì», e anche «sì, va bene, fallo come ti viene più comodo»: a quel sì un'AI vera ha inventato il programma intero, senza aprirlo (1/1/2027)."""
+    ora = estranei._richiesta(stato).strip()
+    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora):
+        return False
+    visto = False
+    detto = ""   # l'ultima cosa che Jack gli aveva scritto prima di quel si', non quelle di questa richiesta
+    for m in reversed(stato.get("messages") or []):
+        if m.get("role") == "assistant" and not m.get("tool_calls"):
+            detto = str(m.get("content") or "")[-600:]
+            if visto:
+                break
+        elif m.get("role") == "user" and str(per_intero.di(m.get("content")) or "").lstrip().startswith(ora[:60]):
+            visto = True
+    return bool(re.search(r"\b(?:vuoi che|preferisci che|posso|procedo|se vuoi|lo faccio|la aggiungo|lo aggiungo)\b", detto, _I)
+                and re.search(r"\b(?:aggiung|modific|corregg|cambi|sistem|sostitu|inser|tolg|togli|rimuov|implement|applic|aggiorn)\w*", detto, _I))
 
 
 def al_lavoro(stato: dict) -> bool:
@@ -370,29 +384,38 @@ def detto_e_non_fatto(stato: dict, risposta) -> str:
     if not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""
     passi = _passi(stato)
-    if not passi or any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _da_scrivere_nei_file(stato):
+    if not passi and not _ha_detto_si(stato) or any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _da_scrivere_nei_file(stato):
         return ""
     m = _ho_cambiato(_BLOCCO.sub(" ", risposta[:8000]))
     if not m:
         return ""
     letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
     return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{m[0].strip()[:90]}», ma nessuno strumento ha scritto niente: i file della cartella sono com'erano. Fallo adesso con {strumento.replace('scrivi', 'modifica')}"
-            + (f" su {_elenco(letti[:3])}, che hai gia' letto" if letti else "") + f" (o con {strumento}, se il file e' nuovo), poi lancialo per vedere che funzioni. La risposta di prima l'utente non l'ha vista: alla fine racconta solo quello che hai fatto davvero.")
+            + (f" su {_elenco(letti[:3])}, che hai gia' letto" if letti else f", e prima leggi il file con {strumento.replace('scrivi', 'leggi')}: quello che ricordi non e' il file vero" if not passi else "") + f" (o con {strumento}, se il file e' nuovo), poi lancialo per vedere che funzioni. La risposta di prima l'utente non l'ha vista: alla fine racconta solo quello che hai fatto davvero.")
+
+
+# Se non ha scritto niente non ha nemmeno provato niente: «Prova fatta: ha funzionato», «Vuoi che lo provi con un altro attrezzo?»
+_HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?(?:provat|testat|lanciat|eseguit|verificat)\w|ha funzionato|(?:tutto )?funziona (?:bene|corretta\w*|come (?:volevi|previsto))|file (?:toccat|modificat|cambiat)[oi]|"
+                         r"vuoi che (?:lo |la |li |le )?(?:ri)?prov\w+|(?:ora|adesso) (?:puoi|lo puoi) (?:usar|lanciar|provar)\w*|com['’]erano (?:prima|dopo)|tested|it works)\b|"
+                         r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
 
 
 def senza_il_fatto(stato: dict, risposta: str) -> str:
     """Due spinte, e ancora «ho aggiunto» senza aver scritto niente: le frasi false si tolgono, e si dice com'e' davvero. Il codice che ha preparato resta."""
     blocchi = list(_BLOCCO.finditer(risposta))
     testo = _BLOCCO.sub(lambda m: f"\x00{next(i for i, b in enumerate(blocchi) if b.start() == m.start())}\x00", risposta)
-    for _ in range(12):
-        if not (m := _ho_cambiato(testo)):
+    for _ in range(20):
+        prova = _HA_PROVATO.search(testo)
+        if not (m := prova or _ho_cambiato(testo)):
             break
         inizio = max((x.end() for x in re.finditer(r"[.!?]\s|\n|\x00", testo[:m.start() + 1])), default=0)
-        fine = next((m.end() + x.end() for x in re.finditer(r"[.!?:](?=\s|$)|(?=[\n\x00])", testo[m.end():])), len(testo))
+        fine = next((m.end() + x.end() for x in re.finditer(r"[.!?](?=\s|$)|(?=[\n\x00])" if prova else r"[.!?:](?=\s|$)|(?=[\n\x00])", testo[m.end():])), len(testo))
         testo = testo[:inizio] + testo[max(fine, inizio + 1):]
     testo = re.sub(r"\x00(\d+)\x00", lambda m: blocchi[int(m[1])][0], testo)
     testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*[-*•✅✓]*[ \t]*$", "", testo)).strip()
     vero = "Non ho ancora cambiato niente: i file della cartella sono com'erano."
+    if not _passi(stato):   # il file non l'ha nemmeno aperto: il codice che ha scritto e' un altro programma
+        return f"{vero} Scrivimi «riprova» e lo rifaccio."
     if "```" in re.sub(r"```(?:suggerimenti|scelta)\b.*?(?:```|\Z)", "", testo, flags=re.S):
         return f"{vero} Questo è quello che va fatto:\n\n{testo}"
     return f"{vero}\n\n{testo}" if len(testo) > 40 else f"{vero} Scrivimi «riprova» e lo rifaccio."

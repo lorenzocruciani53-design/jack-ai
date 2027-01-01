@@ -257,13 +257,40 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
             f"Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
 
 
+_COMUNI_DI_VOCE = frozenset("totale totali somma resto spese costi costo spesa prezzo importo quota varie altro altre altri voce voci mese anno settimana euro numero data note nuovo nuova primo prima ultimo ultima foglio file tabella elenco lista casa".split())
+
+
+_DI_TANTI = re.compile(r"\b(?:aggiun\w*|inser\w*|nuov[oaie]|anche|tutt[oaie]|ognun\w*|ogni|altr[oaie]|rest[oi]|scambi\w*|add\w*|new|all|every|others?)\b")
+
+
+def _di_un_altra_voce(chi: dict[int, str], colonne: set, riga: int, chiesto: str, valore, lettere: str) -> str:
+    """«La palestra per la pallavolo ci costa 780 euro, non 640», e l'AI sta per cambiare «Pullmino per le trasferte», che e' 640 anche lui (1/1/2027): l'utente ha nominato una voce sola del foglio, e non e' questa."""
+    sola = lambda t: re.sub(r"([^\W\d_])\1", r"\1", liscio(t))  # noqa: E731 - «pulmino» e «pullmino»
+    detto = sola(chiesto)
+    comuni = {sola(p) for p in _COMUNI_DI_VOCE | colonne}
+    radici = {r: {p[:max(4, len(p) - 1)] for p in re.findall(r"[^\W\d_]{4,}", sola(n)) if p not in comuni} for r, n in chi.items()}
+    dette = lambda r: {p for p in radici[r] if re.search(rf"(?<![^\W_]){re.escape(p)}[^\W\d_]{{0,2}}(?![^\W_])", detto)}  # noqa: E731
+    if riga not in radici or not radici[riga] or dette(riga) or la_dice(chi[riga], liscio(chiesto)) or re.search(rf"\b(?:righ?[ae]|row|zeile)\b[^.;\n]{{0,20}}\b{riga}\b", detto):
+        return ""
+    altre = [r for r in radici if r != riga and any(sum(p in q for q in radici.values()) == 1 for p in dette(r))]
+    if len(altre) != 1:
+        return ""
+    numero = re.sub(r",0+$", "", str(valore if valore is not None else "").strip().replace(".", ",").replace("€", "").strip())
+    la_frase = next((f for f in re.split(r"[!?;\n]|\.(?!\d)", detto) if re.search(rf"(?<![\d,.]){re.escape(numero)}(?!\d|[,.]\d*[1-9])", f.replace(".", ","))), "") if re.fullmatch(r"-?\d+(?:,\d+)*", numero) else ""
+    if not la_frase or _DI_TANTI.search(la_frase):
+        return ""   # un numero che non ha detto lui (un conto, un altro lavoro), o che vale per piu' righe
+    return (f"NON SCRITTO: questa e' la riga di «{chi[riga][:60]}», e l'utente parla di «{chi[altre[0]][:60]}», che sta alla riga {altre[0]}: la sua casella e' {lettere}{altre[0]}. Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
+
+
 def _dal_nome(dati: bytes, a: dict, detto: str, chiesto: str = "") -> str:
     """Lo stesso con «quale»: «Piero Pace» e la spiegazione che parla di Ivo Conti, che nel foglio non c'e' ancora (31/12/2026: i suoi 5 metri sono finiti a Piero). Solo fra due persone."""
     chi, parole, colonne = _righe(dati, a)
     sue = [r for r, n in chi.items() if liscio(n) == liscio(a["quale"]).strip()]
+    col = next((c for c, n in valori_mancanti._apri(dati, a)[2].nomi.items() if liscio(str(n or "")) == liscio(a.get("colonna") or "")), None)
+    if len(sue) == 1 and col is not None and not (_parole(chi[sue[0]]) & _DI_PERSONA) and (no := _di_un_altra_voce(chi, colonne, sue[0], chiesto, a.get("valore"), _lettere(col))):
+        return no
     if len(sue) != 1 or not _NOME.fullmatch(chi[sue[0]]):
         return ""
-    col = next((c for c, n in valori_mancanti._apri(dati, a)[2].nomi.items() if liscio(str(n or "")) == liscio(a.get("colonna") or "")), None)
     return (di_un_altro(chi, parole, colonne, _lettere(col), sue[0], detto, a.get("valore")) or _di_chi_parlava(dati, a, chiesto, sue[0], detto, _lettere(col))) if col is not None else ""
 
 
@@ -293,6 +320,9 @@ async def guarda(stato: dict, a: dict, spiegazione, chiedi, chiesto: str = "") -
             no = await argini.in_corsia("documenti", lambda: _dal_nome(dati, a, str(spiegazione), str(chiesto or "")[:4000]) if quale else di_un_altro(*_righe(dati, a), m[1].upper(), int(m[2]), str(spiegazione), a.get("valore")))
             if not no and m:
                 no = await argini.in_corsia("documenti", _di_chi_parlava, dati, a, str(chiesto or "")[:4000], int(m[2]), str(spiegazione)[:1000], m[1].upper())
+                if not no:
+                    chi, _p, colonne = await argini.in_corsia("documenti", _righe, dati, a)
+                    no = "" if _parole(chi.get(int(m[2]))) & _DI_PERSONA else _di_un_altra_voce(chi, colonne, int(m[2]), str(chiesto or "")[:4000], a.get("valore"), m[1].upper())
     if no:
         stato.setdefault("caselle_di_altri", set()).add(questa)
     return no

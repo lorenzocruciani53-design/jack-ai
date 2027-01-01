@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import conti_giusti, somme
+from . import conti_giusti, ore_contate, somme
 
 _I = re.IGNORECASE
 _CIFRA = re.compile(r"(?<![\w.,])(?:\d{1,3}(?:[. ]\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![\w%]|[.,]\d)")
@@ -40,9 +40,12 @@ def quali(stato: dict) -> str:
 def sconosciuti(stato: dict, chiesto, espressione) -> list[str]:
     """Le cifre del conto che non ha letto e che nessuno le ha detto. Quelle piccole e intere no: sono le persone, i giorni, i pezzi."""
     fonti, fuori = _fonti(stato, chiesto), []
+    di_ore = ore_contate.serve(chiesto)   # «22-6.30» sono 8,5 ore: non c'e' scritto, e il conto giusto veniva buttato (1/1/2027)
     for m in list(_CIFRA.finditer(str(espressione or "")[:1000]))[:60]:
         try:
             v = conti_giusti.numero(m[0])
+            if di_ore and v <= 24 and v * 4 == int(v * 4):
+                continue
             if v >= 2 and v not in _DI_TUTTI and (v != int(v) or v >= 100) and not somme._c_era(m[0], fonti):
                 fuori.append(m[0])
         except (ValueError, ArithmeticError):

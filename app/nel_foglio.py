@@ -46,7 +46,8 @@ def _lasciate(q: dict | None) -> str:
 
 
 def _conti(r: dict) -> str:
-    detti = [f"{c} da {prima or 'vuoto'} a {dopo or 'vuoto'}" for c, prima, dopo in (r.get("conti") or [])[:8]]
+    nomi = r.get("conti_nomi") or {}
+    detti = [c + (f" («{nomi[c]}»)" if nomi.get(c) else "") + f" da {prima or 'vuoto'} a {dopo or 'vuoto'}" for c, prima, dopo in (r.get("conti") or [])[:8]]
     return (f"\nSi sono aggiornati da soli i conti: {'; '.join(detti)}." if detti else "") + (
         f"\n{_quante(int(r['da_rifare']), 'formula la calcola', 'formule le calcola')} il programma quando si apre il file." if r.get("da_rifare") else "")
 

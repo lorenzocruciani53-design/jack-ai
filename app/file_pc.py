@@ -1165,6 +1165,8 @@ def _gruppo_di(p: Path, per: str, italiano: bool) -> str:
     """In quale cartella va: «2024», «2024-08», «Foto», «JPG», «R»."""
     tipo = p.suffix.lower().lstrip(".")
     if per in ("anno", "mese", "giorno"):
+        if (m := re.match(r"((?:19|20)\d\d)[-_. ](0[1-9]|1[0-2])[-_. ](0[1-9]|[12]\d|3[01])(?!\d)", p.name)):   # «2026-03-12 - Idraulica Bassi.pdf»: la sua data e' quella, non il giorno in cui e' stato salvato (1/1/2027)
+            return "-".join(m.groups()[:{"anno": 1, "mese": 2, "giorno": 3}[per]])
         return datetime.fromtimestamp(_quando(p, p.stat())).strftime({"anno": "%Y", "mese": "%Y-%m", "giorno": "%Y-%m-%d"}[per])
     if per == "tipo":
         chi = "programmi" if tipo in ("exe", "msi", "msix", "dmg", "pkg", "deb", "rpm", "appimage", "apk") else next((k for k, v in _TIPI.items() if tipo in v), "altro")
@@ -1947,6 +1949,14 @@ _A_RIGHE = (".txt", ".md", ".csv", ".tsv", ".log", ".ini", ".yaml", ".yml", ".sr
 _SI = ("true", "si", "sì", "1")
 
 
+_PAROLINE = frozenset("il lo la i gli le l un uno una di del dello della dei degli delle d da dal dalla a al alla ai alle in nel nella su sul sulla per con e ed the of for to and a an der die das fur von und le les du des pour et el los las de para y o os as do da dos das em".split())
+
+
+def _che_contano(nome: str) -> frozenset:
+    """«spesa per la baita» e «spesa baita»: lo stesso nome, per chi parla (1/1/2027: la riga e' finita in un file nuovo, accanto a quello vero)."""
+    return frozenset(p for p in re.findall(r"[^\W_]+", nome) if p not in _PAROLINE)
+
+
 def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
     """Il file di testo che c'e' gia': dove ha detto Jack, o dove sta davvero. None = non c'e' da nessuna parte, e si fa nuovo."""
     nome = [x for x in re.split(r"[\\/]+", t) if x][-1]
@@ -1956,7 +1966,8 @@ def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
         if "piu' posti" in str(exc) or "Ho trovato" in str(exc):
             raise
     ceppo = piatto(nome.rsplit(".", 1)[0] if _CON_TIPO.search(nome) else nome)
-    altri, _t = _gira(cartelle().values(), lambda n, p: not p.is_dir() and difflib.SequenceMatcher(None, piatto(n.rsplit(".", 1)[0]), ceppo).ratio() >= 0.85, tempo=2.0)
+    sue = _che_contano(ceppo)
+    altri, _t = _gira(cartelle().values(), lambda n, p: not p.is_dir() and (difflib.SequenceMatcher(None, piatto(n.rsplit(".", 1)[0]), ceppo).ratio() >= 0.85 or len(sue) >= 2 and _che_contano(piatto(n.rsplit(".", 1)[0])) == sue), tempo=2.0)
     if altri:   # «diario.txt» sul Desktop non c'e': sta nei Documenti, o e' un Word. Farne uno nuovo sarebbe un doppione
         raise Errore(f"«{t}» non c'e'. C'e' {', '.join(bella(v['p']) for v in altri[:5])}: se e' quello, ripeti con quel percorso in «file».")
     return None

@@ -19,6 +19,9 @@ _ORDINE = re.compile(
 _ALFABETICO = re.compile(rf"\b(?:ordine\s|in\s)?(?:alfabetic\w{{1,6}}|alphabetical\w{{0,2}}|alphabetisch\w{{0,2}}|alphab[ée]tique\w{{0,4}}|alfab[ée]tic\w{{1,6}})\b(?:\s(?:order\s)?(?:di|per|by|nach|par|por)\s{_ART}(?P<che>[^\W\d_]{{3,20}}))?", _I)
 _CRONOLOGICO = re.compile(r"\bcronologic\w{1,6}\b|\bchronological\w{0,2}\b|\bchronologisch\w{0,2}\b|\bchronologique\w{0,4}\b|\bcronol[óo]gic\w{1,6}\b", _I)
 _DAL_AL = re.compile(r"\bdal(?:la|le|l['’])?\s(?:\w{3,14}\s)?(?:più|piu['’]?|meno)\s(?P<come>\w{3,14})\s(?:\w{3,14}\s)?(?:al|alla|alle|all['’])\b", _I)
+# «Dalla prima vendita all'ultima»: le righe del file scaricato erano alla rinfusa, e cosi' sono rimaste, con la risposta che diceva «dalla piu' vecchia» (1/1/2027)
+_PRIMA_ULTIMA = re.compile(r"\bdal(?:la|l['’])?\sprim[oa]\s(?!(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))(?:[^\W\d_]{3,20}\s)?(?:all['’]\s?|al(?:la|lo)?\s)ultim[oa]\b(?!\s(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))|\bfrom\s(?:the\s)?first\s(?:\w{3,20}\s)?to\s(?:the\s)?last\b(?!\s(?:row|column|page|cell|sheet))", _I)
+_ULTIMA_PRIMA = re.compile(r"\bdal(?:la|l['’])\s?ultim[oa]\s(?!(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))(?:[^\W\d_]{3,20}\s)?al(?:la)?\sprim[oa]\b(?!\s(?:rig|colonn|pagin|casell|letter|parol|fogli|cartell|file|cap))", _I)
 _DATE_SI = re.compile(r"vecchi|recent|antic|vicin|lontan|prossim", _I)
 _SOLDI_SI = re.compile(r"car[oaie]\b|cari\b|costos|econom|alt[oaie]\b|bass[oaie]\b|grand|piccol|pesant|legger", _I)
 _INDIETRO = re.compile(r"\bdecrescent|\bdiscendent|\bdescending\b|\babsteigend|\bdécroissant|\bdescendente|\bordine inverso|\bal contrario\b|"
@@ -198,6 +201,8 @@ def voluti(chiesto) -> list[dict]:
         fuori.append({"che": "", "tipo": "data", "da": m.start(), "a": m.end()})
     if not fuori and (m := _DAL_AL.search(testo)) and (tipo := "data" if _DATE_SI.match(m["come"]) else "numero" if _SOLDI_SI.match(m["come"]) else ""):
         fuori.append({"che": "", "tipo": tipo, "da": m.start(), "a": m.end()})
+    if not fuori and (m := _PRIMA_ULTIMA.search(testo) or _ULTIMA_PRIMA.search(testo)):
+        return [{"che": "", "tipo": "data", "da": m.start(), "a": m.end(), "indietro": m.re is _ULTIMA_PRIMA}]
     for o in fuori:
         vicino = testo[max(0, o["da"] - 30):o["a"] + 90]
         o["indietro"] = bool(numeri_in_ordine._ALL_INDIETRO.search(vicino) or _INDIETRO.search(vicino))

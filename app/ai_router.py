@@ -236,6 +236,7 @@ from . import totali_insieme  # quattro scontrini, tre bollette: il totale di og
 from . import scritte_foto  # quali file sono foto: le parole ce le legge il PC
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
 from . import parole_vicine  # «il codice della vernice del salotto», e nel foglio c'e' scritto «pareti del soggiorno»
+from . import mai_creato_da_solo  # «Nessun articolo con il codice CT-350», e lo creava lui, «(inserire nome)» (1/1/2027)
 from . import mai_cominciato  # «segna restituito l'ombrello»: ha trovato la riga giusta, ha spiegato che cosa farebbe, e si e' fermato
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
@@ -6232,6 +6233,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and isinstance(a.get("nomi"), list):
             coppie = [da_non_scrivere.nomi_giusti(stato, str(n)) for n in a["nomi"]]
             a["nomi"], in_piu = [n for n, _ in coppie], "".join(dict.fromkeys(nota for _, nota in coppie))
+            a, del_tipo = nomi_da_dentro.del_suo_tipo(a, estranei.intera(stato))
+            in_piu += del_tipo
         if azione in ("crea_cartella", "sposta", "copia"):
             a, una_sola = in_quale_cartella.una_per_persona(stato, estranei.intera(stato), a)
             in_piu += una_sola
@@ -8113,7 +8116,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return gia
     if no := resta_cosi.no(stato, nome, argomenti):   # «il giorno va bene quello che c'e'», e insieme all'ora cambiava anche il giorno
         return f"NON SCRITTO: {no}. Vai avanti col resto."
-    if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
+    if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or mai_creato_da_solo.fermo(stato, nome, argomenti, estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
     if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or la_sua_riga.fermo(stato, nome, argomenti, la_sua_riga.parole(stato))):   # vuole la bici 12, e sta per scegliere la 1
         return no

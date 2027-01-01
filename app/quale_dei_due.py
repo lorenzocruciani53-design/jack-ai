@@ -15,7 +15,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from . import alle_italiano, conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
+from . import alle_italiano, conoscenti, conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -42,6 +42,7 @@ _TITOLO = r"(?:signor[aei]?|sig\.?(?:ra|na|ri)?|dott\.?(?:or|oressa|ssa)?|avv\.?
 # «La signora Conti», «il signor Conti»: dei nomi in -a e in -o si sa chi e'.
 _DONNA = re.compile(r"\b(?:signora|signorina|sig\.? ?(?:ra|na)\b|dottoressa|dott\.? ?ssa|avvocata|professoressa|mrs|ms|miss|frau|madame|mademoiselle|senora|senhora)\.? ?$|\bla $", _I)
 _UOMO = re.compile(r"\b(?:signore?|sig|dottore?|dott|avvocato|avv|professore?|mr|herrn?|monsieur|senor|senhor)\.? ?$|\bil $", _I)
+_DI_BATTESIMO = conoscenti.NOMI | frozenset("sandra sandro sergio ivo ada elsa ines dante oscar igor nora gina pino tito olga irma ida iole lea zoe leda dino renzo enzo rita bruno silvio silvia ugo elda marta piero nino tina lina".split())
 _UOMINI_IN_A = frozenset("""andrea luca nicola mattia elia tobia enea gianluca battista giambattista zaccaria isaia geremia barnaba gianmaria joshua noa sasha simone davide giuseppe michele gabriele raffaele daniele samuele emanuele
                          pasquale cesare ettore salvatore achille ercole oreste clemente felice carmine giovanni luigi gianni gigi nanni dionigi ivan christian cristian kevin thomas manuel samuel gabriel daniel david michael omar""".split())
 _DONNE = frozenset("adele irene beatrice alice matilde rachele clotilde cloe zoe noemi ester esther miriam carmen ines iris nives agnese dafne penelope celeste selene edith judith ingrid sarah deborah rachel nicole michelle maribel mercedes consuelo rosario".split())
@@ -175,6 +176,14 @@ def _uguali(stato: dict, righe: dict[int, list[str]], numero: int, chiesto: str)
     if not altre:
         return niente
     stessa = all(any(liscio(a) == liscio(b) and nome <= _parole(a) for a in mia for b in righe[n]) for n in altre)
+    # Cognome e nome in due colonne: «il signor Rinaldi» fra Sandra e Sergio e' Sergio, e glielo chiedeva lo stesso (1/1/2027)
+    nomi = {n: {p for c in righe[n] if len(pp := _parole(c)) == 1 for p in pp if p in _DI_BATTESIMO and p not in nome} for n in (numero, *altre)}
+    if all(nomi.values()) and len({frozenset(x) for x in nomi.values()}) == len(nomi):
+        vanno = {n: _va_bene(chiesto, nome, nomi[n]) for n in nomi}
+        if vanno[numero] and not any(vanno[n] for n in altre):
+            return niente
+        if not vanno[numero] and sum(vanno.values()) == 1:
+            return [], next(n for n in altre if vanno[n]), False
     if not stessa:
         solo = {n: set().union(*(_parole(_la_cella(righe[n], p)[1]) for p in nome)) - nome for n in (numero, *altre)}
         vanno = {n: _va_bene(chiesto, nome, solo[n]) for n in solo}   # «Conti P.», «la signora Conti», «Paolino Conti»

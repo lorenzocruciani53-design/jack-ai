@@ -142,6 +142,10 @@ _NON_METTERLO = re.compile(r"\b(?:(?<!cose )(?<!frasi )da non (?:scriver|metter|
                            r"|nicht(?= (?:ins?|in (?:den|das|die)|auf den) )|nicht aufnehmen\b|weglassen\b|ne (?:l'|le |la |les )(?:mets|mettez) pas\b|ne pas (?:le |la |les )mettre\b|no (?:lo|la|los|las) pongas\b|no ponerl[oa]s?\b|nao (?:coloc|coloqu|escrev|mencion|inclu|ponh)[a-z]{1,4}\b)")
 _PER_CHI_LEGGE = re.compile(r"\b(?:password|codic[ei]|pin|credenzial[ei]|passwort|kennwort|mot de passe|contrasena|senha|clave|code)\b")   # «Il codice è personale, non dirlo a nessuno»
 _UNA_SORPRESA = re.compile(r"\b(?:a |una |di )?sorpres[ae]\b|\b(?:surprise|uberraschung\w{0,6}|surpresa)\b")   # «Festa a sorpresa per Nora: non dirlo a Nora!» va nell'invito
+# L'avviso della tombola da appendere in bacheca diceva «sorpresa per i 70 anni di Piero (acqua in bocca!)», e Piero la bacheca la legge (1/1/2027)
+_LO_LEGGONO_TUTTI = re.compile(r"\b(?:bachec\w*|append\w*|affigg\w*|affiss\w*|locandin\w*|manifest\w*|cartell[oi]\b|volantin\w*|avvis[oi]\b|facebook|instagram|sul sito|pubblic\w+|notice ?board|poster|flyer|aushang|affiche\w*|cartel(?:es)?\b|cartaz\w*)")
+_LA_FESTA_E_QUELLA = re.compile(r"\b(?:invit\w*|festa a sorpresa|surprise party|uberraschungs\w*|fete surprise|fiesta sorpresa|festa surpresa)\b")
+_NON_LO_SA = re.compile(r"\bacqua in bocca\b|\b(?:non (?:ne )?sa (?:ancora )?(?:niente|nulla)|non (?:lo )?deve (?:sapere|sapere niente|scoprir\w+)|non dit[eo] (?:niente|nulla)|(?:non|senza) farglielo sapere|mi raccomando (?:il )?(?:silenzio|segreto)|e' un segreto|keep it (?:a )?secret|don'?t tell (?:him|her|them)|(?:he|she) doesn'?t know)\b")
 _INCISO = re.compile(r"\(([^()\n]{3,140})\)")
 _UN_COMMENTO = re.compile(r"(?:tanto (?:non|nessuno|ormai|e' inutile)|boh|mah|bah|uffa|figurat\w{1,3}|mannaggia|che (?:palle|noia|barba|rottura)|ma dubito|chissa (?:se|quando|come)|ah(?:ah){1,5}|lol|sob|non so (?:se|ancora)|who knows|ugh|keine ahnung)\b")
 _PER_ALTRI = re.compile(r"\b(?:convoc|avvis|cartell[oi]\b|letter[ae]\b|invit|volantin|manifest|comunicat|comunicazion|circolar|annunci|locandin|append|affigg|bachec|mandar|inviar|spedir|pubblicar|consegnar|da dare|preventiv|offerta|relazion|verbale|bella (?:forma|copia)|presentabil"
@@ -248,6 +252,11 @@ def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
     vere = [unicodedata.normalize("NFC", " ".join(r.split())) for r in str(testo or "")[:200_000].split("\n")]
     piane, piano, fuori, sue = [_piatto(r) for r in vere], _piatto(str(chiesto or "")[:3000]), [], set()
     sorpresa = any(_UNA_SORPRESA.search(p) for p in piane)
+    if sorpresa and _LO_LEGGONO_TUTTI.search(piano) and not _LA_FESTA_E_QUELLA.search(piano):
+        for i, (vera, piana) in enumerate(zip(vere, piane)):
+            for m in re.finditer(r"(?:[^.!?;]|[.!?;](?!\s))+(?:[.!?;]{1,3}|\Z)", piana):
+                if _UNA_SORPRESA.search(m[0]) and (_NON_LO_SA.search(m[0]) or _NON_LO_SA.search(piana[m.end():m.end() + 90])):
+                    fuori.append((i, vera[m.start():m.end()].strip()))
     for i, (vera, piana) in enumerate(zip(vere, piane)):
         if len(fuori) >= 40:
             break

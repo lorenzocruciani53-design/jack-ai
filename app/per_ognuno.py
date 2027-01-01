@@ -323,6 +323,8 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
     if not scelte and (gia := gia_in_elenco.gia_cercati(stato, mancano)):
         return gia
     if not scelte:
+        if (file := next((v for v in dette if re.search(r"\.[A-Za-z0-9]{2,5}$", str(v).strip()) and str(v).strip().lower() in "\n".join(map(str, stato.get("documenti_letti") or {})).lower()), "")):   # sei giri a cercare sullo schermo un file che aveva gia' letto (1/1/2027)
+            return f"Errore: «{file}» e' un file, e l'hai gia' letto: quello che c'e' dentro ce l'hai qui sopra. Non aprirlo e non cercarlo sullo schermo: fai adesso quello che ha chiesto l'utente (un documento o un foglio nuovo si fa con crea_file)."
         return "Errore: " + (f"in questa finestra non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}." if mancano else "in questa finestra non c'e' un elenco.") + " Metti in «voci» le righe, le schede o le voci da aprire, coi nomi dell'elenco che hai davanti." + (f" {altrove}" if mancano and (altrove := _fine._dove_altro(stato)) else "")
     lette, no = [], []
     for v in scelte[:MASSIMO]:

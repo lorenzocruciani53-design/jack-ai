@@ -3370,11 +3370,20 @@ class _Lavoro:
         in_piu = {"lasciate": self.lasciate} if self.lasciate is not None else {}
         in_piu |= {"cambi": self.cambi} if self.cambi is not None else {}
         in_piu |= self.altro() if self.altro else {}
-        return nuovo, {"foglio": f.nome, "righe": self.righe, "prima": self.prima[:_ELENCO], "dopo": dopo[:_ELENCO], "conti": self._conti_cambiati(esiti),
+        return nuovo, {"foglio": f.nome, "righe": self.righe, "prima": self.prima[:_ELENCO], "dopo": dopo[:_ELENCO], "conti": self._conti_cambiati(esiti), "conti_nomi": {c: n for c, n in self.nomi_dei_conti.items() if n},
                        "da_rifare": sum(1 for g in self.conti.fogli for cc in g.celle.values() for k in cc.values() if k[3] is not None and k[2] is None), "colonne": self.t.colonne() if self.t else [], **in_piu}
+
+    def _come_si_chiama(self, g, r: int, c: int) -> str:
+        """«Quota per ragazza»: la scritta a sinistra del conto. Senza, un'AI vera ha detto «Prima rata (settembre)», e li' c'era scritto «a gennaio» (1/1/2027)."""
+        for k in sorted((x for x in g.celle.get(r, {}) if x < c), reverse=True):
+            v = g.leggi_valore(g.celle[r][k])
+            if isinstance(v, str) and re.search(r"[^\W\d_]{2}", v) and not v.startswith("="):
+                return " ".join(v.split())[:50]
+        return ""
 
     def _conti_cambiati(self, esiti: dict) -> list[list[str]]:
         """Le formule col risultato diverso: prima i totali, poi quelle dentro ai dati."""
+        self.nomi_dei_conti = {}
         fuori, dati = [], range(self.t.prima, max(self.t.fine, max(self.righe, default=0)) + 1) if self.t else ()
         for (foglio, r, c), v in esiti.items():
             g = self.libro.per_nome[foglio]
@@ -3386,6 +3395,8 @@ class _Lavoro:
             if prima != dopo:
                 suo = g is self.f
                 fuori.append((suo and r in dati and r0 not in self.t.totali and self.t.c1 <= c <= self.t.c2, not suo, r, c, [("" if suo else conti.fra_apici(g.nome) + "!") + f"{lettera(c)}{r}", prima, dopo]))
+                if not fuori[-1][0]:   # dentro ai dati la riga si vede gia' intera
+                    self.nomi_dei_conti[fuori[-1][-1][0]] = self._come_si_chiama(g, r, c)
         return [q[-1] for q in sorted(fuori, key=lambda q: q[:4])[:_ELENCO]]
 
 

@@ -57,6 +57,26 @@ _OROLOGIO = re.compile(r"(?<![\d.,:/])[0-2]?\d[:.][0-5]\d(?![\d:/])")
 _INIZIO_FINE = re.compile(r"(?<![\d.,:/])(?P<ao>[0-2]?\d)[:.](?P<am>[0-5]\d)(?P<aq>)(?P<ay>)(?P<ap>)(?P<an>) ?\|? ?(?P<bo>[0-2]?\d)[:.](?P<bm>[0-5]\d)(?P<bq>)(?P<by>)(?P<bp>)(?P<bn>)(?![\d:/])")
 
 
+# Accanto all'orario c'e' scritto com'e' andata davvero (1/1/2027, un'AI vera coi turni di un portiere di notte): «22-6, però sono andato via alle 7.15», «22-6 no, ho fatto cambio», «malato, sono rimasto a casa».
+_A_CASA = re.compile(r"\b(?:malat\w|malattia|ferie|permesso|riposo|libero|sciopero|a casa|sick|holiday|day off|off|krank|urlaub|frei|malade|conge|repos|enferm\w|vacaciones|libre|doente|folga)\b")
+_FINITO_ALLE = re.compile(r"\b(?:andat\w via|venut\w via|uscit\w|finit\w|staccat\w|smontat\w|rimast\w|restat\w|left|finished|stayed|gegangen|parti\w?|sali|saiu)\b(?: \w{2,8}){0,2}? (?:fino )?(?:alle?|all'|at|till?|until|um|bis|a|as|las) ?" + _ORA.format("b") + r"(?![\w:/]|[.,]\d)")
+_MA = re.compile(r"\b(?:pero|ma|invece|anzi|cambio|cambiat\w|scambi\w*|sostituit\w|al (?:mio )?posto mio|al mio posto|l'ha fatt\w|prima del previsto|in anticipo|in ritardo|tardi|but|instead|swap\w*|late|early|aber|getauscht|mais|echang\w*|pero|troc\w*)\b")
+
+
+def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
+    """(minuti, che cosa ne dice il commento): "" = l'orario vale com'e', «no» = quel turno non l'ha fatto, «fino» = e' finito a un'altra ora, «?» = lo deve capire chi legge."""
+    tratti = [*_DA_A.finditer(resto), *_TRATTO.finditer(_DA_A.sub(lambda m: " " * len(m[0]), resto))]
+    if len(tratti) != 1:
+        return minuti, ""
+    dopo = resto[tratti[0].end():]
+    if re.match(r"\W{0,3}(?:no|nein|non|nao)\b(?! (?:stop|paus))", dopo):
+        return 0, "no"
+    if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (inizio := _minuti(tratti[0], "a")):
+        quanti = (fine[0] - inizio[0]) % 1440
+        return (quanti, "fino") if 0 < quanti <= 960 and abs(quanti - minuti) <= 360 else (minuti, "?")
+    return minuti, "?" if _MA.search(dopo) else ""
+
+
 def _piatta(riga: str) -> str:
     return " ".join(liscio(re.sub(r"(?i)\bmar[çÇ]o\b", "marzo", re.sub(r"\b[eE][`´’'](?!\w)|\b[èéÈÉ](?!\w)", "e'", riga))).replace("’", "'").split())   # «Marco» e' una persona
 
@@ -188,7 +208,7 @@ def conta(testo) -> dict | None:
     """{"gruppi": {chiave: {"nome", "minuti", "volte", "fuori", "forse"}}, "totale": minuti, "scritto": minuti o None}. None = non e' un elenco di ore, o una riga non si capisce."""
     if not isinstance(testo, str) or len(testo) > 400_000:
         return None
-    gruppi, titolo, chi_c_e, viste, scritto, vuota, usati, datate = {}, ("", ""), Counter(), 0, None, True, [], 0
+    gruppi, titolo, chi_c_e, viste, scritto, vuota, usati, datate, dubbie = {}, ("", ""), Counter(), 0, None, True, [], 0, []
     for riga in testo.splitlines()[:RIGHE]:
         t = _piatta(riga[:400])
         if not t:
@@ -200,7 +220,14 @@ def conta(testo) -> dict | None:
         suo, resto, col_giorno = _data_davanti(t)
         if not col_giorno and (m := _MESE_E_BASTA.match(t)) and m.end() < len(t):   # «Luglio: 12 ore»
             suo, resto = (int(m["a"] or 0), _QUALE_MESE[m["m"]]), t[m.end():]
-        ore = _della_riga(resto if not totale else t)
+        ore, fino = _della_riga(resto if not totale else t), ""
+        if ore is None and col_giorno and _A_CASA.search(resto):   # «gio 10  malato, sono rimasto a casa»: quel giorno zero ore
+            ore, no = (0, ""), True
+        if ore and not totale and not no:
+            quanti, fino = _com_e_andata(resto, ore[0])
+            if fino == "?":
+                dubbie.append(" ".join(riga.split())[:140])
+            ore, no = (quanti, ore[1]), fino == "no"
         if ore is None:
             if col_giorno and not no and (re.search(r"\d", resto) or not re.search(r"[a-z]{3}", resto)):   # «lun 9/12» e basta: una data, o tre ore?
                 return None
@@ -247,7 +274,7 @@ def conta(testo) -> dict | None:
             chi_c_e[chi.split()[0]] += 1
         g["minuti"] += minuti
         g["volte"] += 1
-        if _FORSE.search(t):
+        if _FORSE.search(t) or fino in ("fino", "?"):
             g["forse"].append(corta)
     if viste < (2 if datate == viste else 3) or not gruppi or sum(g["volte"] for g in gruppi.values()) < 2:
         return None
@@ -267,7 +294,7 @@ def conta(testo) -> dict | None:
         elif 0 in anni:
             return None
     totale = sum(g["minuti"] for g in gruppi.values())
-    return {"gruppi": gruppi, "totale": totale, "scritto": scritto if scritto and scritto > 0 else None}
+    return {"gruppi": gruppi, "totale": totale, "scritto": scritto if scritto and scritto > 0 else None, "dubbie": dubbie}
 
 
 # ---- come si dicono
@@ -296,6 +323,9 @@ def nota(stato: dict, chiesto, dove: str, testo, a_meta: bool = False) -> str:
     if len(letti) >= QUANTI and dove not in letti:
         return ""
     nuovo = dove not in letti
+    if c["dubbie"]:   # il totale non e' certo: si dice com'e' stato contato, e non si corregge chi ne scrive un altro
+        return (f"\n\nLE ORE, contate da Jack coi soli orari: {_ore(c['totale'])} in tutto. Ma accanto a {'queste righe' if len(c['dubbie']) > 1 else 'questa riga'} c'e' scritto anche altro: {'; '.join(f'«{x}»' for x in c['dubbie'][:6])}. "
+                "Leggi tu quante ore sono davvero, togli o aggiungi la differenza con calcola, e di' all'utente come le hai contate.")
     letti[dove] = c
     if not nuovo:
         return ""

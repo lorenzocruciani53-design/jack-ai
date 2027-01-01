@@ -1452,6 +1452,25 @@ def segna(stato: dict, azione: str, esito) -> None:
 _UGUALI_DI_TIPO = ({"jpg", "jpeg"}, {"tif", "tiff"}, {"htm", "html"}, {"mpg", "mpeg"})
 
 
+_ALTRO_TIPO = re.compile(r"\b(?:estension\w+|formato|convert\w+|trasform\w+|extension|format|umwandel\w*|konvert\w*|in (?:un )?(?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx)|to (?:pdf|word|excel|txt|csv|jpe?g|png|docx|xlsx))\b", re.I)
+_TIPI_VERI = frozenset("pdf doc docx odt rtf txt md csv xls xlsx xlsm ods ppt pptx jpg jpeg png gif webp heic tif tiff bmp mp3 wav m4a mp4 mov avi mkv zip rar 7z eml msg html htm xml json".split())
+
+
+def del_suo_tipo(a: dict, chiesto) -> tuple[dict, str]:
+    """(la chiamata, la nota). «da pagare.txt» diventava «2026-11-19 - Vetreria Neri - 212,30.pdf»: un testo che si chiama PDF non si apre piu' (1/1/2027). Cambiare nome non cambia il tipo, se l'utente non lo chiede."""
+    file, nomi = _lista_di(a.get("file")), _lista_di(a.get("nomi"))
+    if a.get("azione") != "rinomina" or len(file) != len(nomi) or not nomi or _ALTRO_TIPO.search(str(chiesto or "")[:6000]):
+        return a, ""
+    fuori, rimessi = [], []
+    for f, n in zip(file, nomi):
+        tipo, suo = _gambo(f)[1], re.search(r"\.([A-Za-z0-9]{2,5})\s*\Z", n)
+        if tipo[1:].lower() in _TIPI_VERI and suo and suo[1].lower() in _TIPI_VERI and suo[1].lower() != tipo[1:].lower():
+            n = n[:suo.start()].rstrip() + tipo
+            rimessi.append(n)
+        fuori.append(n)
+    return ({**a, "nomi": fuori}, f" (Ho lasciato a ogni file il suo tipo: {', '.join(f'«{x}»' for x in rimessi[:4])}.)") if rimessi else (a, "")
+
+
 def col_punto(a: dict) -> dict:
     """«Sorrentino Greta 2A docx» su un .docx: il punto s'e' perso, e il file diventava «…2A docx.docx» (26/12/2026). «Guida pdf» su un Word e' un nome."""
     file, nomi = _lista_di(a.get("file")), _lista_di(a.get("nomi"))

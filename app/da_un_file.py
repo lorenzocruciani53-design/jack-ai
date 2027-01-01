@@ -257,7 +257,7 @@ def _corretto(stato: dict, chiesto) -> bool:
 
 
 def _scritto(stato: dict) -> bool:
-    return "scrivi" in (stato.get("fatto_ai_file") or ()) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))
+    return bool({"scrivi", "foglio"} & set(stato.get("fatto_ai_file") or ())) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))   # «correggilo in pallavolo.xlsx»: cambiata la casella, e' scritto li' (1/1/2027)
 
 
 def sul_computer(stato: dict) -> bool:
