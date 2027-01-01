@@ -1489,5 +1489,15 @@
   "chiede": ["come si studia storia", "come ricordare le date di storia", "come studiare storia velocemente", "non riesco a studiare storia"],
   "anche": ["confondo le date", "come esporre storia all'orale", "troppe pagine di storia da studiare", "linea del tempo per studiare"],
   "sapere": "Prima il quadro, poi i dettagli. 1) Leggere titoli, paragrafi, figure e cartina: di che anni e di che posto si parla. 2) Per ogni fatto rispondere a cinque domande: chi, quando, dove, perché è successo, che cosa è cambiato dopo. 3) Linea del tempo con poche date, 5 o 6: le altre si agganciano a quelle. 4) Uno schema con cause a sinistra, fatto al centro, conseguenze a destra. 5) Chiudere il libro e raccontarlo ad alta voce come una storia, collegando con «perciò» e «intanto»; dove ci si ferma si rilegge. 6) Ripassare il giorno dopo e dopo una settimana.",
-  "fonte": "https://www.studenti.it/come-studiare-storia.html"}
+  "fonte": "https://www.studenti.it/come-studiare-storia.html"},
+ {"nome": "Imparare una lingua da soli",
+  "chiede": ["come imparo una lingua da solo", "imparare lo spagnolo da zero", "imparare il francese da soli", "quanto ci vuole per imparare una lingua"],
+  "anche": ["imparare il tedesco da solo", "la lingua più facile per un italiano", "imparare il giapponese", "app per imparare le lingue"],
+  "sapere": "Poco ogni giorno: 20-30 minuti valgono più di tre ore la domenica. Primo mese: le 300 parole più usate, con schede che ritornano nei giorni, sempre dentro frasi; i suoni; presentarsi, chiedere, ordinare. Poi: un podcast o video facile al giorno, ascoltato due volte e ripetuto ad alta voce; una serie già conosciuta con i sottotitoli in quella lingua. Parlare presto, anche male: scambio con un madrelingua, o conversazione scritta con un'AI che corregge. Tempi a mezz'ora al giorno: spagnolo per cavarsela 4-6 mesi, francese un po' di più, tedesco circa un anno, giapponese o arabo molto di più.",
+  "fonte": "https://www.mosalingua.com/it/10-step-per-imparare-una-lingua-da-zero-video/"},
+ {"nome": "Leggere di più",
+  "chiede": ["voglio leggere di più", "come prendere l'abitudine di leggere", "non riesco a finire un libro", "come tornare a leggere"],
+  "anche": ["da quanto tempo non leggo un libro", "leggere la sera prima di dormire", "libri per chi non legge mai", "quante pagine leggere al giorno"],
+  "sapere": "Dieci pagine al giorno fanno una dozzina di libri l'anno. 1) Sempre lo stesso momento: a letto, sul treno, dopo il caffè. 2) Libro sul cuscino, telefono in un'altra stanza. 3) Cominciare da libri corti, sotto le 200 pagine, di un genere che piace nei film: giallo, avventura, storie vere. 4) Se dopo 50 pagine annoia, cambiarlo senza sensi di colpa. 5) Biblioteca: gratis, anche per gli ebook (MLOL). 6) Audiolibri mentre si cammina o si guida: valgono. Per consigliare un titolo: chiedere gli ultimi due libri o film piaciuti e quanto tempo c'è.",
+  "fonte": "https://www.ilpost.it/2025/10/08/consigli-tempo-lettura/"}
 ]

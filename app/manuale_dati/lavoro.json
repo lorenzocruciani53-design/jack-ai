@@ -1272,5 +1272,16 @@
   "chiede": ["voglio aprire un negozio online", "come si apre un e-commerce", "vendere online serve la partita iva", "quanto costa aprire un negozio online"],
   "anche": ["scia per vendere online", "vendere su internet le mie creazioni", "aprire uno shop su instagram", "vendere su etsy o amazon da privato", "dropshipping serve partita iva"],
   "sapere": "Chi vende in modo continuo è un commerciante come chi ha il negozio: partita IVA, Registro imprese, INPS commercianti (tutto con la Comunicazione unica) e SCIA al SUAP del Comune. Chi svuota l'armadio ogni tanto no. Costi: SCIA 80-400 euro secondo il Comune, commissioni sui pagamenti 1,5-3,5%, sito da circa 30 euro al mese con un servizio pronto, da 1.000 in su se fatto fare. Sul sito: nome e partita IVA, prezzo totale, spedizione, privacy e 14 giorni per il reso. Prima di spendere: vendere 10 pezzi su un mercato già pronto e fare il conto di quanto resta dopo merce, spedizioni, resi e tasse.",
-  "fonte": "https://www.money.it/come-aprire-un-negozio-online-la-guida-e-costi-da-sostenere"}
+  "fonte": "https://www.money.it/come-aprire-un-negozio-online-la-guida-e-costi-da-sostenere"},
+ {"nome": "Non so che lavoro fare o cosa fare della mia vita",
+  "chiede": ["non so cosa fare della mia vita", "ho 20 anni e non so che lavoro fare", "come capire che lavoro fare", "non so cosa fare dopo il diploma"],
+  "anche": ["non ho passioni", "non so cosa voglio", "ho 30 anni e non ho ancora un mestiere", "che lavoro fa per me"],
+  "sapere": "È molto comune: più di metà dei ragazzi dice lo stesso. Non si capisce pensando, si capisce provando. 1) Scrivere 5 momenti in cui il tempo è volato e cosa si stava facendo: con le mani, con le persone, coi numeri, all'aperto? 2) Scrivere anche cosa non si sopporta. 3) Scegliere 3 mestieri e parlare 20 minuti con chi li fa. 4) Provarne uno: stagione, tirocinio, corso breve, volontariato. 5) Dopo 2-3 mesi decidere solo il passo dopo, non tutta la vita. Aiuti gratis: Centro per l'impiego, Informagiovani, orientamento di scuole e università, servizio civile (fino a 28 anni).",
+  "mai": "Se niente dà più piacere da settimane, o viene il pensiero di farla finita: medico, e 112 se è adesso.",
+  "fonte": "https://www.randstad.it/come-trovare-lavoro/che-lavoro-fare-come-capirlo/"},
+ {"nome": "Rimandare sempre: come cominciare le cose",
+  "chiede": ["rimando sempre tutto", "come smettere di procrastinare", "mi riduco sempre all'ultimo", "non riesco a iniziare le cose che devo fare"],
+  "anche": ["come mi organizzo la giornata", "ho mille cose da fare e non so da dove partire", "tecnica del pomodoro", "non finisco mai quello che comincio"],
+  "sapere": "Di solito non è pigrizia: il compito sembra troppo grande, noioso o fa paura. 1) Scrivere solo il primo gesto, minuscolo: non «tesi» ma «aprire il file e scrivere il titolo». 2) Farlo per 5 minuti, col permesso di smettere: quasi sempre si va avanti. 3) Telefono in un'altra stanza, 25 minuti di lavoro e 5 di pausa. 4) Quello che prende meno di 2 minuti, farlo subito. Per la giornata: la sera prima scegliere 3 cose, non 10; la più difficile per prima, con un'ora scritta. Se succede in tutto e rovina lavoro o studio: psicologo o medico, può esserci ansia o ADHD.",
+  "fonte": "https://www.studenti.it/come-smettere-di-rimandare-tutto-guida-pratica-anti-auto-sabotaggio-per-studenti.html"}
 ]

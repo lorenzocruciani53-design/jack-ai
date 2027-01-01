@@ -264,7 +264,7 @@
   "fonte": "https://support.google.com/android/answer/9459346?hl=it"},
  {"nome": "Computer portatile: RAM, disco e schermo",
   "chiede": ["che portatile compro per l'università", "8 o 16 giga di ram per il computer", "computer portatile per casa cosa guardare", "un ssd da 256 basta", "portatile da 14 o 15 pollici", "quale computer portatile per lavorare da casa"],
-  "anche": ["notebook per studenti", "pc portatile economico", "laptop leggero", "quanta ram", "computer nuovo per casa"],
+  "anche": ["quanta ram mi serve", "notebook per studenti", "pc portatile economico", "laptop leggero", "quanta ram", "computer nuovo per casa"],
   "sapere": "Per casa, studio e ufficio: 16 GB di RAM (8 è il minimo e spesso non si può aggiungere dopo) e disco SSD da 512 GB, o 256 se i file stanno online. Schermo da 13-14 pollici e meno di 2 kg per chi lo porta in giro, 15-16 per casa, 17 solo se sta quasi sempre fermo: è ingombrante e pesante. Un processore di fascia media recente basta a tutti, tranne a chi monta video o gioca. Provare tastiera e schermo in negozio e contare le prese che servono. Meglio un medio di quest'anno che un modello di punta di cinque anni fa.",
   "mai": "Non farsi tentare dai portatili con 4 GB di RAM o 64 GB di memoria: costano poco ma diventano subito lenti.",
   "fonte": "https://www.altroconsumo.it/hi-tech/computer-portatili/come-scegliere"},
@@ -763,5 +763,15 @@
   "anche": ["password monouso alla consegna", "il fattorino mi chiede sei numeri", "il locker vuole un pin che non ho", "non sono in casa, chi dà il codice al corriere?", "ho cancellato l'email con il codice di ritiro", "senza codice non mi lascia la spedizione"],
   "sapere": "È normale per i pacchi di valore: senza codice il corriere non può lasciarli. Con Amazon sono 6 cifre: arrivano il giorno della consegna per email, SMS o WhatsApp, si vedono anche nell'app o sul sito, in «I miei ordini», accanto al pacco, e valgono fino a fine giornata. Il codice si dice al corriere solo di persona, col pacco davanti; se non si è in casa lo si dà a una persona di fiducia, che riceve il pacco. Con gli altri corrieri e negli armadietti arriva di solito per email o SMS, al contatto scritto nell'ordine. Se manca: guardare nello spam, poi chiederlo al venditore o al corriere.",
   "mai": "Mai dirlo a chi telefona o al citofono, e mai dare i dati della carta per ricevere un pacco: un corriere vero non li chiede.",
-  "fonte": "https://www.amazon.it/gp/help/customer/display.html?nodeId=GXHYX22CS752PLE3"}
+  "fonte": "https://www.amazon.it/gp/help/customer/display.html?nodeId=GXHYX22CS752PLE3"},
+ {"nome": "Processori dei computer: quale va bene",
+  "chiede": ["che differenza c'è tra i processori", "intel o amd quale scegliere", "meglio i5 o i7", "che processore serve per il mio computer"],
+  "anche": ["ryzen 5 va bene per l'università", "cosa vuol dire core ultra", "snapdragon su un portatile windows conviene", "i3 basta per navigare"],
+  "sapere": "Il numero dice la fascia: 3 per navigare e scrivere, 5 va bene a quasi tutti, 7 e 9 per video, 3D e giochi. Vale per Intel (Core, Core Ultra) e per AMD (Ryzen), che sono alla pari: si sceglie sul prezzo. Conta anche l'età: un 5 recente batte un 7 di cinque anni fa. Snapdragon: batteria lunga e silenzio, ma qualche programma o gioco vecchio può non andare: controllare prima. Apple serie M: ottimi, solo sui Mac. Lettera finale: U consuma poco, H o HX è potente ma scalda. Per uso normale, prima del processore contano 16 GB di RAM e un disco SSD da 512 GB.",
+  "fonte": "https://www.notebookcheck.it/I-migliori-laptop-per-l-autunno-2026-49-notebook-provati-e-testati.1405408.0.html"},
+ {"nome": "Regalo per il fidanzato o la fidanzata",
+  "chiede": ["cosa regalo al mio ragazzo", "cosa regalo alla mia ragazza", "regalo per la fidanzata", "idee regalo per il mio fidanzato"],
+  "anche": ["regalo per il primo mese insieme", "regalo per mio marito", "regalo per mia moglie", "regalo economico per il mio ragazzo", "regalo anniversario"],
+  "sapere": "Il regalo giusto viene da quello che ha detto negli ultimi due mesi: cosa si è rotto, cosa guarda nei negozi, cosa rimanda. Quattro strade: 1) fare qualcosa insieme (concerto, cena, gita, corso): si ricorda di più; 2) una cosa che usa ogni giorno, più bella di quella che ha; 3) qualcosa del suo hobby, chiedendo a un amico che se ne intende; 4) fatto da te: foto stampate, lettera, cena a tema. Insieme da poco: 15-40 euro e niente di troppo serio. Un biglietto scritto a mano vale metà regalo. Per proporre idee precise servono età, passioni e quanto spendere.",
+  "fonte": "https://dilei.it/lifestyle/regali-per-coppia-fidanzati-idee-originali/533400/"}
 ]
