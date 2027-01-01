@@ -554,7 +554,7 @@ _DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’
 # «La scheda è stata corretta, la prova è spostata a giovedì»: raccontato al passivo, e non aveva scritto niente (con un'AI vera, 26/12/2026)
 _E_STATO_CAMBIATO = re.compile(rf"(?i)(?:\b(?:sono|viene|vengono)|(?<!\w)(?:è|e['’]))\s+(?:(?:ora|adesso|stat[aeio]|anche|correttamente|poi)\s+){{0,3}}(?:{_CAMBIATO}|(?:posticip|anticip|rimand|rettific|riprogramm|segn|archivi|assegn|fiss|sostitu|rinvi)(?:at|it)[oaie])\b|"
                                r"\b(?:has|have)\s+(?:now\s+)?been\s+(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|corrected|created|booked|cancel+ed|marked|rescheduled)\b")
-_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|scorri|browser_scorri|leggi_schermo|guarda_schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
+_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|scorri|browser_scorri|leggi_schermo|guarda_schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda|calcola$|altri_strumenti$")   # un conto con le ore non e' il lavoro fatto: dopo, «il PDF non lo so fare» passava (1/1/2027)
 
 
 def solo_guardato(stato: dict) -> bool:
@@ -975,8 +975,8 @@ def _ultima_versione(stato: dict, risposta: str) -> str:
 
 def _scadenze_contate(stato: dict, risposta: str) -> str:
     """«Fino al 10 gennaio 2026, piu' altri 3 anni: fino al 10 gennaio 2027» (1/1/2027)."""
-    from . import entro_giorni, giudicati, scadenze_contate
-    return giudicati.manca(stato, risposta) or entro_giorni.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
+    from . import appello, entro_giorni, giudicati, scadenze_contate
+    return appello.manca(stato, risposta) or giudicati.manca(stato, risposta) or entro_giorni.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
 
 
 def _grafico_li_dentro(stato: dict, risposta: str) -> str:
@@ -1117,6 +1117,9 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import dato_mai_detto, l_ho_fatto_io, rimasti_li, scritto_da_me
         from . import compleanni   # solo qui
         risposta = scritto_da_me.dillo(stato, dato_mai_detto.dillo(stato, rimasti_li.dillo(stato, compleanni.dillo(stato, l_ho_fatto_io.verita(stato, risposta)))))
+        if stato.get("appello"):   # «dimmi chi non me l'ha mandata», e ne diceva uno su tre (1/1/2027)
+            from . import appello
+            risposta = appello.aggiungi(stato, risposta)
         if stato.get("pagine_mancano"):   # «tutte e 9 le pagine», e la 6 non c'e' (1/1/2027)
             from . import pagine_in_ordine
             risposta = pagine_in_ordine.dillo(stato, risposta)

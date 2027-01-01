@@ -56,4 +56,7 @@ for lungo in ("si chiama " * 400, "il file " * 500, "il file a b c d " * 300, "n
     t0 = time.perf_counter()
     I.nominato(lungo), I.fermo({"sul_pc": True, "chiesto": lungo, "user_message": lungo}, "scrivi", {})
     ver(time.perf_counter() - t0 < 0.3, f"veloce: {lungo[:16]}…", round(time.perf_counter() - t0, 2))
+for chiede, c_e in (("L'elenco delle classi è elenco classi, nei Documenti. Dimmi chi manca", ["Documenti/elenco classi"]), ("Devo sistemare l'orario, è orario corsi, un Excel nei Documenti", ["Documenti/orario corsi"]), ("Il file è rovinato, nei Documenti ne ho un altro", []),
+                    ("Il PDF mettimelo sul desktop", []), ("Il word mandamelo nei documenti", []), ("Apri il file spese casa sul desktop", ["Desktop/spese casa"])):
+    ver(I.nominato(chiede) == c_e, "detto con «è», e gli ordini non sono nomi", (chiede, I.nominato(chiede)))
 fine()

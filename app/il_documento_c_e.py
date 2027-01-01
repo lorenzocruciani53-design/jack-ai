@@ -10,6 +10,9 @@ QUANTO = 4000
 _TIPO = r"(?:word|excel|pdf|file|foglio|modulo|documento|testo|tabella|lista|elenco|scheda|delega|contratto|lettera|verbale|registro|modello|calc|csv)"
 # «si chiama delega ritiro», «chiamato delega ritiro», «col nome delega ritiro»: il nome finisce alla prima parola che non puo' starci.
 _SI_CHIAMA = re.compile(rf"(?i)\b(?:si chiama|chiamat[oa]|(?:col|con il) nome(?: di)?|di nome|dal titolo|intitolat[oa]|(?P<il>(?:il|nel|dal|sul|del) (?:mio )?(?:file|foglio|word|excel|pdf)(?: (?:di )?(?:excel|word|pdf|testo))?))\s{{1,3}}(?:tipo\s|proprio\s)?[«\"“']?(?=(?P<nome>[^\W_][\w'’-]*(?:\s[\w'’-]+){{0,7}}))")
+# «L'elenco delle classi è elenco classi, nei Documenti», «l'orario è orario corsi, un Excel nei Documenti» (1/1/2027)
+_E_QUELLO = re.compile(r"(?i)\b(?:elenco|lista|foglio|file|modulo|documento|orario|registro|programma|listino|tabella|contratto|modello|calendario|rubrica|inventario)\b[^.;:,?!\n]{0,40}?,?\s(?:è|e')\s{1,2}[«\"“']?(?=(?P<nome>[^\W_][\w'’-]*(?:\s[\w'’-]+){0,7}))")
+_POI_DOVE = re.compile(rf"(?i)[»\"”']?\s{{0,2}},\s{{1,2}}(?:(?:(?:è|e'|ed è)\s)?un[ao']?\s?{_TIPO}\b|(?:è|sta|si trova)?\s?(?:nei|nella|sul|sulla)\s(?:miei\s|mio\s)?(?:documenti|download|scaricati|desktop|scrivania)\b)")
 _FINISCE = frozenset("è e é sta stanno che allora io tu lui lei noi nei nel nella nelle negli sul sulla sui sulle in ma ed o oppure devi dovresti puoi me mi ti ci si lo la li le il gli un una uno poi adesso ora ecco senti scusa ok okay va vorrei voglio serve così cosi perché perche quando dove come quello quella c'è ce ho hai ha "
                       "abbiamo metti aggiungi togli scrivi leggi guarda apri fammi dimmi riempi compila sono era is in on and it that which please".split())
 _ANCHE_IN_MEZZO = frozenset("e di del della dei delle degli da al alla per con a il la le i lo gli in su un una".split())   # «turni di gennaio», «spese della casa»: in mezzo al nome si'
@@ -21,6 +24,7 @@ _LO_FA_ADESSO = re.compile(r"(?i)\b(?:fa(?:mmi|mmelo|mmene|i|re)|crea\w*|prepar\
 
 _E_UN = re.compile(rf"(?i)\W{{0,3}}(?:(?:è|e'|ed è) )?(?:un|una|il|la) {_TIPO}\b")
 _NON_E_UN_NOME = re.compile(r"(?i)(?:d[iae]l?|dell\w|dei|degli|dall\w|col|coi|con|per|più|piu|meno|nuov[oa]|vecchi[oa]|ultim[oa]|prim[oa]|second[oa]|stess[oa]|giust[oa]|grand\w+|piccol\w|intero|originale|allegat[oa]|vuot[oa]|finale|aperto|corretto|sbagliato|qui|lì|li|che|sopra|sotto|non|new|old|last|same)\b")
+_UN_ORDINE = re.compile(r"(?i)(?:mett|salv|mand|fa|stamp|cre|scriv|invi|prepar|lasci|port|spost|copi|chiam|tien|apr|d[aà])[a-z]{0,6}(?:l[oaie]|mi)\b")   # «Il PDF mettimelo sul desktop»: si cercava «Desktop/mettimelo» (1/1/2027)
 _SALVA_LI = re.compile(r"(?i)\b(?:crea\w*|salva\w*|esport\w+|rinomin\w*|chiam\w+|create|save)\b(?:\s[\w'’]+){0,6}\s*$")   # «nel file spese casa»: c'e' gia', anche dopo «metti»
 
 
@@ -45,6 +49,14 @@ def nominato(chiesto) -> list[str]:
         return []
     c = chiesto[:QUANTO]
     fuori = []
+    for m in _E_QUELLO.finditer(c):
+        nome = _nome(m["nome"])
+        fine = m.start("nome") + len(nome)
+        dopo = re.split(r"[.!?;\n]", c[fine:fine + 90])[0]
+        if len(nome) > 2 and not re.search(r"\.\w{2,5}$", nome) and not _NON_E_UN_NOME.match(nome) and (m_li := _POI_DOVE.match(dopo)) and (" " in nome or re.search(r"(?i)\bun", m_li[0])):   # «il file è rovinato, nei Documenti…» no
+            posti = list(dict.fromkeys(n for n, come in da_un_file.lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", dopo, re.I)))
+            if len(posti) == 1:
+                fuori.append(f"{posti[0]}/{nome}")
     for m in _SI_CHIAMA.finditer(c):
         prima = re.split(r"[.!?;\n]", c[max(0, m.start() - 110):m.start()])[-1]
         nome = _nome(m["nome"])
@@ -52,7 +64,7 @@ def nominato(chiesto) -> list[str]:
         dopo = re.split(r"[.!?;\n]", c[fine:fine + 90])[0]
         if not nome or len(nome) < 3 or re.search(r"\.\w{2,5}$", nome) or re.match(r"\.\w{2,5}\b", c[m.start("nome") + len(nome):]):   # «turni.xlsx» lo sa gia' da_un_file
             continue
-        if m["il"] and _NON_E_UN_NOME.match(nome):   # «il file delle spese», «il file più grande»: non e' detto che si chiami cosi'
+        if m["il"] and (_NON_E_UN_NOME.match(nome) or _UN_ORDINE.match(nome)):   # «il file delle spese», «il file più grande»: non e' detto che si chiami cosi'
             continue
         cartelle, tipi = [x.start() for x in _CARTELLA.finditer(prima)], [x.start() for x in _IL_TIPO.finditer(prima)]
         if not (m["il"] or tipi or _E_UN.match(dopo)) or cartelle and (not tipi or cartelle[-1] > tipi[-1]) or (_SALVA_LI if m["il"] else _LO_FA_ADESSO).search(prima):
