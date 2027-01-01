@@ -19,7 +19,7 @@ def _dati() -> dict:
     d = json.loads((pathlib.Path(__file__).parent / "luoghi_dati.json").read_text(encoding="utf-8"))
     nudo = lambda n: re.sub(r"(?i)\A(?:(?:il|lo|la|i|gli|le) |l')", "", n).lower()   # noqa: E731
     return {"stati": {nudo(n): (n, *v) for n, v in d["stati"].items()}, "capitali": {v[0].lower().split(" (")[0]: n for n, v in d["stati"].items() if v[0]},
-            "monete": d["monete"], "lingue": d["lingue"], "sigle": d["province"], "province": {v[0].lower(): s for s, v in d["province"].items()}, "prefissi": {k.lower(): (k, v) for k, v in d["prefissi"].items()}}
+            "monete": d["monete"], "lingue": d["lingue"], "viaggio": d["viaggio"], "sigle": d["province"], "province": {v[0].lower(): s for s, v in d["province"].items()}, "prefissi": {k.lower(): (k, v) for k, v in d["prefissi"].items()}}
 
 
 def _stato(x: str):
@@ -156,8 +156,38 @@ def _comune(t: str) -> str:
     return f"{n} è in provincia di **{sigle[s][0]}** ({s}), {_nella(sigle[s][1])} {sigle[s][1]}."
 
 
+_FORMA = {"A": "due lame piatte", "B": "due lame piatte e un tondo", "C": "due poli tondi, la spina sottile dei caricatori", "D": "tre poli tondi grossi", "E": "due fori tondi e un perno", "F": "la Schuko, tonda con due fori", "G": "tre poli rettangolari", "H": "tre poli tondi a triangolo",
+          "I": "due o tre lame piatte inclinate", "J": "quella svizzera a tre poli", "K": "quella danese a tre poli", "L": "quella italiana a tre poli in fila", "M": "tre poli tondi grossi", "N": "tre poli tondi, quasi in fila", "O": "tre poli tondi"}
+_CERCA_PRESE = (r"(?:che|quali|quale|che tipo di) (?:pres[ae]|spin[ae]|corrente|voltaggio|tensione|adattator[ei])(?: elettric\w+| di corrente)? (?:c'è|ci sono|usano|si usa|si usano|serve|mi serve|servono|hanno|ha|bisogna portare|devo portare)|(?:serve|mi serve|ci vuole|devo portare|bisogna portare) (?:un |l')?adattatore|"
+                r"(?:il |l')?(?:voltaggio|tensione|adattatore|corrente)(?: elettric\w+| di corrente| da viaggio)?|(?:le |la )?(?:pres[ae]|spin[ae])(?: elettric\w+| di corrente)?|quanti volt (?:ci sono|c'è|hanno)?|com'è la (?:presa|corrente)|come sono le prese")
+_A = r"(?:in|a|nel|nei|negli|nelle|nella|per|per il|per la|per l'|per gli|del|della|dell'|di|degli|delle|dei) ?"
+
+
+def _prese_e_guida(t: str) -> str:
+    """«Che adattatore serve in Inghilterra?», «che voltaggio c'è in America?», «in Giappone si guida a sinistra?»."""
+    if m := re.fullmatch(rf"(?i)(?:{_CERCA_PRESE}) (?:{_A})?{_NOME}|{_A}{_NOME} (?:{_CERCA_PRESE})", t):
+        s = _stato(m[1] or m[2])
+        v = s and _dati()["viaggio"].get(s[0], "").split("|")
+        if not v or len(v) != 3 or s[0] == "l'Italia":
+            return ""
+        volt, tipi = v[0].replace("/", " o "), list(v[1])
+        dove = _in(s[0])
+        entra = [x for x in tipi if x in "CEFJKLNH"]
+        quali = " e ".join(f"**{x}** ({_FORMA[x]})" for x in tipi) if len(tipi) <= 3 else "**" + ", ".join(tipi) + "**"
+        nota = ("La spina sottile a due poli dei caricatori entra senza niente; per quelle a tre poli italiane serve un adattatore." if entra == tipi else "Una parte delle prese prende la spina sottile a due poli, ma porta un adattatore." if entra else "Serve un adattatore.")
+        bassa = int(v[0].split("/")[0]) < 200
+        return f"{dove} ci sono **{volt} volt** e prese di tipo {quali}. {nota}" + (" Guarda anche che sul caricatore ci sia scritto «100-240 V»: telefoni e computer di solito ce l'hanno, phon e piastre spesso no." if bassa else "")
+    if m := re.fullmatch(rf"(?i)(?:in |a |nel |nei |negli |nelle ){_NOME} (?:si |come si )?(?:guida|guidano)(?: (?:a|sulla|tenendo la))?(?: (?:destra|sinistra))?(?: o (?:a )?(?:destra|sinistra))?|(?:(?:da |su )?(?:che|quale) (?:lato|parte) |dove |come )?(?:si )?(?:guida|guidano)(?: (?:a|sulla|tenendo la) (?:destra|sinistra))?(?: o (?:a )?(?:destra|sinistra))? (?:in|a|nel|nei|negli|nelle) {_NOME}", t):
+        s = _stato(re.sub(r"(?i)(?: come)? si\Z", "", m[1] or m[2]))
+        lato = (_dati()["viaggio"].get(s[0], "") if s else "")[-1:]
+        if not re.search(r"(?i)destra|sinistra|lato|parte", t) or lato not in ("s", "d"):
+            return ""
+        return f"{_in(s[0])} si guida a **{'sinistra' if lato == 's' else 'destra'}**" + (", col volante a destra." if lato == "s" else ", come in Italia." if s[0] != "l'Italia" else ".")
+    return ""
+
+
 def risposta(testo) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 90:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
-    return _capitale(t) or _moneta_e_lingua(t) or _prefisso(t) or _provincia(t) or _comune(t)
+    return _capitale(t) or _moneta_e_lingua(t) or _prese_e_guida(t) or _prefisso(t) or _provincia(t) or _comune(t)

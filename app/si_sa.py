@@ -12,7 +12,7 @@ from functools import lru_cache
 
 _QUI = pathlib.Path(__file__).parent
 # Parole che non cambiano la domanda. «Non», «senza», «piu'», «prima» ci restano: la cambiano.
-_VUOTE = frozenset("""il lo la i gli le l un uno una di del dello della dell dei degli delle d a al allo alla all ai agli alle da dal dallo dalla dall dai dagli dalle in nel nello nella nell nei negli nelle su sul sullo sulla sull per con tra fra
+_VUOTE = frozenset("""deve dovrebbe devono il lo la i gli le l un uno una di del dello della dell dei degli delle d a al allo alla all ai agli alle da dal dallo dalla dall dai dagli dalle in nel nello nella nell nei negli nelle su sul sullo sulla sull per con tra fra
 e' e si ci c ne che mi sai dire dimmi sapere vorrei jack ciao scusa senti ma allora ha hanno ho abbiamo avuto sono era erano fu furono qual quale essere fatto fa ecco ehi hey me lo te puoi dirmi sapresti esattamente circa piu_o_meno un' po""".split()) - {"fa"}
 _UGUALI = (
     (r"\b(è|sono|era|erano|fu) stat[oaie]\b", r"\1"),   # «lo stato piu' grande» e' un'altra cosa
@@ -21,7 +21,7 @@ _UGUALI = (
     (r"\bquanto (?:è|sono) alt[oaie]\b|\bquant[oi] metri (?:è|sono) alt[oa]\b|\bquanto misura in altezza\b|\baltezza\b|\ba quanto arriva\b", "altezza "),
     (r"\bquanto pesa(?:no)?\b|\bquanti grammi pesa\b|\bche peso ha\b|\bpeso\b", "peso "),
     (r"\bquanti anni vive\b|\bquanto (?:vive|campa|può vivere)\b|\bvita media\b|\bquanto tempo vive\b|\bquanti anni (?:campa|può vivere)\b", "vive "),
-    (r"\bquanto (?:tempo )?(?:dura|durò|è durata)\b|\bdurata\b", "dura "),
+    (r"\bquant[oi] (?:tempo |anni |mesi |ore |minuti |giorni )?(?:dura|durano|durò|è durata)\b|\bdurata\b", "dura "),
     (r"\bquanto (?:è|sono) (?:lung[oa]|lunghe)\b|\blunghezza\b", "lunghezza "),
     (r"\ba (?:che|quale|quanti gradi|quanta) temperatura\b|\ba quanti gradi\b|\bpunto di (?=fusione|ebollizione)", "temperatura "),
     (r"\bquanto dista(?:no)?\b|\bdistanza\b|\bquanto è (?:lontan|distant)[oa]\b", "distanza "),
@@ -150,6 +150,8 @@ def _animali(t: str) -> str:
 
 def risposta(testo, adesso: datetime | None = None) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 100 or "\n" in testo.strip():
+        return ""
+    if re.search(r"(?i)\b(?:ho|abbiamo|mi restano|mi rimangono)\b.{0,20}\bpatent", testo):   # i punti di chi scrive li sa il Portale dell'Automobilista
         return ""
     t = re.sub(r"[«»\"“”]", "", " ".join(testo.replace("’", "'").split())).strip(" ?!.,").lower()
     t = re.sub(r"^(?:jack,? |senti,? |scusa,? |ma |allora,? |ehi,? |(?:mi )?(?:sai|sapresti|puoi|potresti) (?:dire|dirmi) |dimmi )+", "", t)
