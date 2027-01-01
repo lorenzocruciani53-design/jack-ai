@@ -104,7 +104,7 @@ for t in ("Fatto: domani alle 9 ti ricorderò la visita.", "Ho spostato le foto.
           "Ho aggiunto Rosa: riceverà la tessera a casa.", "I'll let you know when it arrives.", "Il corso comincerà il 12 e finirà a marzo.", "Il volo passerà per Roma.", "Mario proverà il costume sabato.", "Domani pioverà."):
     ver(not M._promette(t), f"non annuncia: «{t}»", M._promette(t))
 # «Como», risposto a Jack: quello che aveva raccontato lui («ho cliccato su Prenota») non l'ha chiesto l'utente (28/12/2026, con un'AI vera: si e' vista dire di riempire il modulo della newsletter)
-from app import estranei, modulo_vuoto as MV  # noqa: E402
+from app import estranei, fine_lavoro, modulo_vuoto as MV  # noqa: E402
 
 FILM = "guidami a vedere che film danno stasera su cinemaverdolini.test"
 RACCONTO = ("I film in programmazione stasera sono:\n- Il faro\n- La volpe blu\n\nGli orari di proiezione specifici per ogni cinema li trovi sulla pagina del sito (ho cliccato su \"Prenota\" e attendendo che si carichi; ancora non ho gli orari esatti "
@@ -124,6 +124,15 @@ ISCRIVE = [("user", "iscrivimi alla newsletter del cinema Verdolini, la mia emai
 ver("modulo" in MV.a_lui(dopo("sì", ISCRIVE), "Per iscriverti devi compilare il modulo con la tua email e premere ISCRIVITI."), "chi l'ha chiesto davvero, e poi dice «sì», ha chi glielo riempie")
 OFFRE = [("user", "che corsi ci sono alla piscina Verdolini?"), ("assistant", "C'è il corso di nuoto, il lunedì alle 18. Vuoi che ti iscriva e compili io il modulo?")]
 ver("compili io il modulo" in estranei.detto_da_lui(dopo("sì", OFFRE)), "la domanda di Jack a cui dice «sì» resta")
+
+# «scrivimelo qui»: in chat, non nel computer (AI vera, 1/1/2027)
+CONTA = "I genitori mi hanno rimandato i questionari, sono dei Word nei Documenti, nella cartella questionari mensa. Mi conti le risposte? Per ogni domanda quanti hanno messo una cosa e quanti un'altra, scrivimelo qui che stasera lo leggo alla riunione."
+ver(not M.vuole(CONTA) and not M.vuole("Scrivimi qui i totali del foglio spese."), "scritto qui: basta la risposta", M.vuole(CONTA))
+for t in ("Scrivimelo qui e poi salvalo nei Documenti", "Scrivimelo qui e mettilo anche nel foglio", "Scrivi qui nel Word la data", "Mettilo qui in cartella Carte", "Scrivi il totale nel foglio spese.xlsx"):
+    ver(bool(M.vuole(t)), f"questo invece cambia qualcosa: {t}")
+guarda = {"sul_pc": True, "modo": "accetta", "chiesto": "Mettimi in ordine i moduli dei genitori nella cartella mensa", "fatti_pc": [("pc_file_leggi", {"azione": "elenca"}, "12 file")], "strumenti_usati": ["pc_file_leggi"]}
+ver(not fine_lavoro._racconta(guarda, "Compilati e contati: 10") and not fine_lavoro._racconta(guarda, "**Firmati (con la data):** 4 su 12"), "«Compilati: 10» dice come sono i fogli")
+ver(fine_lavoro._racconta(guarda, "Ho compilato i moduli.") and fine_lavoro._racconta({**guarda, "chiesto": "Compila i moduli dei genitori nella cartella mensa"}, "Compilati e contati: 10"), "ma se l'ha chiesto, lo racconta")
 
 # qualunque cosa arrivi, e testi enormi
 for x in (None, 5, "", [], {}):

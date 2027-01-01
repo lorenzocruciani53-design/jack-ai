@@ -75,6 +75,37 @@ def giorni_in(piana: str) -> list[tuple[dict, int, int]]:
     return [(d, m.start(), m.end()) for m in GIORNO.finditer(piana) if (d := un_giorno(m)) and (d["g"] is None or 1 <= d["g"] <= 31) and (d["m"] is None or 1 <= d["m"] <= 12)]
 
 
+# «Lun/Gio 18:00», «lun-ven 9:00»: il primo, senza un numero vicino, non si riconosceva, e restava solo l'ultimo
+_ACCANTO = re.compile(rf"(?i)\b({_C})\b\.?(?=\s?(?:[-–/,+&]|\be|\bal?)\s?(?:{_S}|{_C})\b)")
+_DAL = re.compile(r"\s{0,3}(?:-|–|—|\bal?|\balla|\bfino al?|\bto)\s{0,3}")
+_ANCHE = re.compile(r"[\s,;/+&]{0,5}(?:(?:e|ed|and)[\s,]{1,3})?(?:il |la |l')?")
+
+
+def _per_esteso(r: str) -> str:
+    return _ACCANTO.sub(lambda m: next(s for s, n in _SETT.items() if n == _CORTI[m[1].lower()]).capitalize(), r)
+
+
+def _in_fila(piana: str, gg: list) -> list[dict]:
+    """«Lunedi' e giovedi' 18:00»: tutti e due. «Dal lunedi' al venerdi'»: cinque."""
+    fuori: list[dict] = []
+    for n, (d, i, _f) in enumerate(gg):
+        tra = piana[gg[n - 1][2]:i] if n else ""
+        if n and _DAL.fullmatch(tra) and fuori and fuori[-1]["sett"] is not None and d["sett"] is not None and d["g"] is None and fuori[-1]["sett"] < d["sett"]:
+            fuori += [{"sett": s, "g": None, "m": None, "n": None} for s in range(fuori[-1]["sett"] + 1, d["sett"] + 1)]
+            continue
+        fuori = [*fuori, d] if not n or _ANCHE.fullmatch(tra) else [d]
+    return fuori
+
+
+def _di_quando(piana: str, gg: list, ss: list, n: int) -> list[dict]:
+    """I giorni scritti prima dell'orario n, dopo quello prima; se non ce ne sono, quelli dell'orario prima. [] = non ci sono."""
+    while n >= 0:
+        if suoi := [x for x in gg if (ss[n - 1]["f"] if n else 0) <= x[1] < ss[n]["i"]]:
+            return _in_fila(piana, suoi)
+        n -= 1
+    return []
+
+
 def stesso(a: dict, b: dict) -> bool:
     """«Sabato» e «sabato 8 maggio»: lo stesso, se niente di quello che dicono e' diverso e almeno una cosa e' uguale."""
     comuni = [k for k in ("sett", "g", "m", "n") if a.get(k) is not None and b.get(k) is not None]
@@ -177,6 +208,8 @@ def _solo_ore(c: str) -> dict | None:
 
 
 def _giorno_solo(c: str) -> dict | None:
+    if (corto := liscio(c).strip(" .")) in _CORTI:   # «Lun | Mar | Mer», in cima a una tabella
+        return {"sett": _CORTI[corto], "g": None, "m": None, "n": None}
     gg = giorni_in(liscio(c))
     return gg[0][0] if len(gg) == 1 and _titolo_di_un_giorno(liscio(c), gg, []) else None
 
@@ -235,19 +268,27 @@ def _tabella(righe: list[list[str]], giorni: _Giorni, adesso) -> tuple[list[dict
     k_i = k_i if k_i is not None else k_o
     if k_i is None or k_t is None or quante(k_i, _solo_ore) * 2 < pieni:
         return None
-    voci, ultima = [], None
+    voci, ultima, insieme = [], None, [adesso]
     for r in corpo:
         piene = [c for c in r if c]
         if len(piene) == 1 and (d := _giorno_solo(piene[0])):
             adesso, ultima = giorni.metti(d), None
+            insieme = [adesso]
             continue
         if k_g is not None and r[k_g]:
-            if not (gg := giorni_in(liscio(r[k_g]))):
-                gg = giorni_in(re.sub(rf"^({_C})\.?$", lambda m: GIORNI[_CORTI[m[1]]].replace("ì", "i"), liscio(r[k_g])))
-            if len(gg) != 1:
+            detto = liscio(_per_esteso(r[k_g]))
+            if not (gg := giorni_in(detto)) or not any(d["g"] for d, _i, _f in gg):   # «Lun», «Mar e Gio»
+                gg = giorni_in(detto := re.sub(rf"\b({_C})\b\.?", lambda m: GIORNI[_CORTI[m[1]]].replace("ì", "i"), detto))
+            if not gg and _solo_ore(r[k_i]) and r[k_t]:
+                return None   # «Tutti i giorni», «Da definire»: le righe dopo non si possono buttare via zitti
+            if len(gg) != 1 and (not gg or len(suoi := _in_fila(detto, gg)) < len(gg)):
                 return None if gg else (voci, adesso)
-            nuovo = giorni.metti(gg[0][0])
-            adesso, ultima = nuovo, ultima if nuovo == adesso else None
+            insieme = [giorni.metti(d) for d in (suoi if len(gg) > 1 else [gg[0][0]])]
+            adesso, ultima = insieme[-1], ultima if insieme[-1] == adesso else None
+        elif k_g is None:
+            insieme = [adesso]
+        if len(spans(liscio(r[k_i]), True)) > 1:
+            return None   # «9:00 - 10:00 / 18:00 - 19:00» nella stessa casella
         s, eredita = _solo_ore(r[k_i]), False
         if not s and not r[k_i] and r[k_t] and ultima:
             s, eredita = ultima, True   # la casella dell'ora unita a quella sopra: forse
@@ -258,7 +299,7 @@ def _tabella(righe: list[list[str]], giorni: _Giorni, adesso) -> tuple[list[dict
         if k_dur is not None and s["a"] is None and (m := re.fullmatch(r"(\d{2,3})\s?(?:'|min\w*)?", r[k_dur].strip())):
             s = {**s, "a": s["da"] + int(m[1])}
         ultima = s
-        if v := _voce(adesso, s, r[k_t], dubbio=eredita):
+        for v in [v for g in insieme if (v := _voce(g, s, r[k_t], dubbio=eredita))]:
             voci.append({**v, "dove": r[k_d][:120] if k_d is not None and r[k_d] else v["dove"], "altro": "; ".join(x for x in (v["altro"], *(r[k] for k, che in enumerate(ruoli) if che == "note" and r[k])) if x)[:200]})
     return voci, adesso
 
@@ -299,7 +340,7 @@ def leggi(testo) -> dict | None:
             if m[1] != "Foglio":
                 continue
             r = m[2]
-        nuda = _nuda(r)
+        nuda = _nuda(_per_esteso(r))
         if not nuda.strip():
             continue
         piana = liscio(nuda)
@@ -307,7 +348,7 @@ def leggi(testo) -> dict | None:
             nuda = piana
         gg, ss = giorni_in(piana), spans(piana, nude)
         ss = [s for s in ss if not any(i < s["f"] and s["i"] < f for _d, i, f in gg)]
-        if _titolo_di_un_giorno(piana, gg, ss) and not (ss and (len(ss) > 1 or k < len(righe) and not spans(liscio(_nuda(righe[k])), nude) and not giorni_in(liscio(righe[k])))):
+        if _titolo_di_un_giorno(piana, gg, ss) and not (ss and (len(ss) > 1 or k >= len(righe) or not spans(liscio(_nuda(righe[k])), nude) and not giorni_in(liscio(righe[k])))):
             adesso, chiuso = giorni.metti(gg[0][0]), True
             continue
         if not ss and len(gg) >= 2 and not [p for p in re.findall(r"[^\W\d_]{2,}", re.sub(GIORNO, " ", piana)) if p not in _VUOTE] and re.search(r"\s{3,}", nuda.strip()):
@@ -330,10 +371,9 @@ def leggi(testo) -> dict | None:
             sopra, li = testi[-1][1].strip() if testi and testi[-1][0] == k - 1 else "", ""
             if sopra and _POSTO.match(liscio(sopra)) and len(testi) > 1 and testi[-2][0] == k - 2:   # «Il bosco segreto», «Sala 1», e sotto gli orari
                 sopra, li = testi[-2][1].strip(), sopra
-            for s in ss:
-                suo = [d for d, i, _f in gg if i < s["i"]]
-                quali.append({"giorno": giorni.metti(suo[-1]) if suo else in_cima, "s": s})
-            grezze.append({"sole": quali, "riga": k, "sotto": [], "sopra": sopra, "li": li})
+            for n, s in enumerate(ss):
+                quali += [{"giorno": g, "s": s} for g in [giorni.metti(d) for d in _di_quando(piana, gg, ss, n)] or [in_cima]]
+            grezze.append({"sole": quali, "ore": len(ss), "riga": k, "sotto": [], "sopra": sopra, "li": li})
             chiuso = False
             continue
         davanti = senza[:ss[0]["i"]]
@@ -346,14 +386,17 @@ def leggi(testo) -> dict | None:
                 (resto.append(nuda) if chiuso or not grezze else grezze[-1]["sotto"].append(nuda.strip()))
                 continue
             titolo, in_fila = nuda[:min([ss[0]["i"], *(i for _d, i, _f in gg)])] or davanti, len(ss) >= 3 and all(re.fullmatch(r"\s*[-–]?\s*", senza[a["f"]:b["i"]]) for a, b in zip(ss, ss[1:]))
-            for s in ss:
-                suo = [d for d, i, _f in gg if i < s["i"]]
-                coda = nuda[ss[-1]["f"]:].strip(" ):,.-–")
-                grezze.append({"giorno": giorni.metti(suo[-1]) if suo else adesso, "s": s, "testo": titolo.rstrip(" (,:-–") + (f"   {coda}" if coda and not in_fila else ""), "sotto": []})
+            titolo = re.sub(r"(?i)[\s:,(–-]+(?:dal|da|il|ogni|nei giorni|tutti i|tutte le)\s*$", "", titolo)
+            coda = nuda[ss[-1]["f"]:].strip(" ):,.-–")
+            for n, s in enumerate(ss):
+                for g in [giorni.metti(d) for d in _di_quando(piana, gg, ss, n)] or [adesso]:
+                    grezze.append({"giorno": g, "s": s, "testo": titolo.rstrip(" (,:-–") + (f"   {coda}" if coda and not in_fila else ""), "sotto": []})
             chiuso = False
             continue
+        davvero = [adesso]
         if gg and gg[0][1] < ss[0]["i"]:   # «Sabato 8, 10:00 - 11:00 Banda», e sotto le altre di sabato
-            adesso = giorni.metti(gg[0][0])
+            davvero = [giorni.metti(d) for d in _di_quando(piana, gg, ss, 0)]
+            adesso = davvero[0]
         insieme, fine = [ss[0]], ss[0]["f"]
         for s in ss[1:]:
             if re.fullmatch(r"\s*(?:,|;|/|\+|&|e|ed|and|poi)\s*(?:dalle\s|alle\s)?", piana[fine:s["i"]]):   # «11:00 - 11:45 e 15:00 - 15:45 Planetario»
@@ -365,7 +408,7 @@ def leggi(testo) -> dict | None:
                 break
         testo_ = nuda[fine:]
         for s in insieme:
-            grezze.append({"giorno": adesso, "s": s, "testo": testo_, "sotto": [], "insieme": len(insieme)})
+            grezze += [{"giorno": g, "s": s, "testo": testo_, "sotto": [], "insieme": len(insieme)} for g in davvero]
         chiuso = False
     return _componi(grezze, voci, resto, giorni)
 
@@ -373,7 +416,7 @@ def leggi(testo) -> dict | None:
 def _componi(grezze: list[dict], voci: list[dict], resto: list[str], giorni: _Giorni) -> dict | None:
     sole = [g for g in grezze if "sole" in g]
     if sole:   # le righe con la sola ora: il titolo sta sotto se sopra alla prima c'e' il giorno, o niente
-        sotto = not sole[0]["sopra"] and all(len(g["sole"]) == 1 for g in sole)
+        sotto = not sole[0]["sopra"] and all(g["ore"] == 1 for g in sole)
         nuove = []
         for n, g in enumerate(grezze):
             if "sole" not in g:
@@ -381,7 +424,7 @@ def _componi(grezze: list[dict], voci: list[dict], resto: list[str], giorni: _Gi
                 continue
             if sotto:
                 if g["sotto"]:
-                    nuove.append({"giorno": g["sole"][0]["giorno"], "s": g["sole"][0]["s"], "testo": g["sotto"][0], "sotto": g["sotto"][1:]})
+                    nuove += [{"giorno": q["giorno"], "s": q["s"], "testo": g["sotto"][0], "sotto": g["sotto"][1:]} for q in g["sole"]]
                 continue
             titolo = g["sopra"]
             if not titolo:

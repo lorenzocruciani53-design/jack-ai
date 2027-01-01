@@ -298,6 +298,8 @@ for t in NO:
     ver(not lavoro_pc.va_fatto_li(t), f"si risponde e basta: {str(t)[:60]}")
 for t in ("cosa succede se cancello un foglio in Excel?", "Jack, cosa succede se disinstallo Chrome?", "che succede se formatto il PC?", "what happens if I uninstall Chrome?"):   # voleva solo saperlo (1/1/2027)
     ver(not lavoro_pc.va_fatto_li(t), f"cosa succede se: {t}")
+for t in ("cosa succede se apri il gestionale, controlla e dimmi che errore dà", "che succede quando apro Excel sul mio pc guarda un po'"):   # dettato senza punti: lo vuole provato
+    ver(lavoro_pc.va_fatto_li(t), f"questo va fatto: {t}")
 for t in ("disinstalla Chrome", "cosa succede se disinstallo Chrome? disinstallalo; poi dimmi quanto spazio ho", "disinstalla Chrome e dimmi cosa succede ai preferiti"):
     ver(lavoro_pc.va_fatto_li(t), f"questo è un ordine: {t}")
 # il codice di un articolo, di un cancello, di una prenotazione non e' programmazione: si spegnevano tutti i controlli sui documenti (1/1/2027)

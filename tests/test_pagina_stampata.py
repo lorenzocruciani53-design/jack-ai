@@ -136,7 +136,7 @@ for come, chiesto, prima, dopo in (("i numeri stampati", CHIESTO, "6-9, 13-15, 1
                                    ("oltre l'ultima stampata", "estrai le pagine da 15 a 24", "15-24", "15-24"), ("«8 di 24»", "estrai la pagina 8 di 24", "8", "8"), ("«8 di 20»", "estrai la pagina 8 di 20", "8", "12"), ("la copertina, e quelle stampate", "la copertina e le pagine da 6 a 9", "1, 6-9", "1, 10-13"), ("le prime del file, e una stampata", "le prime 3 pagine e la pagina 6", "1-3, 6", "1-3, 10"), ("la copertina, e quelle giuste", "la copertina e le pagine da 6 a 9", "1, 10-13", "1, 10-13"), 
                                    ("«ultima»", "estrai la pagina 6 e l'ultima", "6, ultima", "6, ultima"), ("una per file", "dividi in pagine singole", "", ""), ("da 18 alla fine", "estrai da pagina 18 alla fine", "18-20", "22-24"), ("non parla di pagine", "dividi il pdf a metà", "1-12; 13-24", "1-12; 13-24")):
     r = gira(chiesto, prima)
-    ver(r[0] == dopo and not r[3] and bool(r[2]) == (prima != dopo), f"la chiamata: {come}", r)
+    ver(r[0] == dopo and not r[3] and ("li ho girati" in r[2]) == (prima != dopo) and ("girat" not in come or prima != dopo or "quelle chieste dall'utente" in r[2]), f"la chiamata: {come}", r)
     ver(gira(chiesto, prima, letto=False)[0] == dopo, f"… anche senza averlo letto prima: {come}")
 ver(gira("estrai le pagine 6-9", "6-9")[1] == ["dispensa giardino - pagine 6-9"] and gira("estrai le pagine 6-9", "6-9", nomi="esame.pdf")[1] == "esame.pdf" and gira("estrai le pagine 6-9", "6-9", **{"in": "Desktop/esame.pdf"})[1] is None, "il nome del file coi numeri che ha detto lui, se non ne ha un altro")
 ver(gira("togli le pagine 6 e 7", "6-7", togli=True)[:2] == ("10-11", ["dispensa giardino (senza pagine 6-7)"]), "togliere", gira("togli le pagine 6 e 7", "6-7", togli=True))
@@ -193,6 +193,21 @@ visto = "\n".join(str(x.get("content")) for v in volte for x in v)
 ver("I NUMERI DI PAGINA" in visto and "li ho girati in quelli del file: 10-13, 17-19, 22-23" in visto and "stampat" in str(r), "la nota, il cambio detto all'AI, e la risposta che lo dice", str(r)[-400:])
 ver(not any(str(x.get("content")).startswith("NON ") for v in volte for x in v), "nessun rifiuto per strada")
 
+# ---- quante pagine e quanti fogli: «sono 8 pagine, 2 fogli», ed erano nove (AI vera, 1/1/2027)
+pulita()
+pdf(DOWN / "dispensa giardino.pdf", libro())
+CON_FOGLI = CHIESTO + " Dimmi quanti fogli sono se stampo fronte e retro."
+GIUSTA = "Fatto: il PDF è sul desktop, 9 pagine in tutto, cioè 5 fogli fronte e retro. I numeri sono quelli stampati in fondo al foglio."
+r, volte = jack(CON_FOGLI, [("pc_file_leggi", {"azione": "cerca", "cartella": "Download", "cerca": "dispensa giardino", "spiegazione": "cerco"})], DIVIDI("10-13, 17-19, 22-23"), "Fatto: il PDF è sul desktop, con le pagine stampate 6-9, 13-15 e il glossario. Stampato fronte e retro sono **2 fogli**.", GIUSTA)
+visto = "\n".join(str(x.get("content")) for v in volte for x in v)
+ver("5 fogli" in r["reply"] and "sono le pagine stampate 6-9, 13-15, 18-19, quelle chieste" in visto and "le pagine sono 9: 5 fogli se si stampa fronte e retro" in visto, "il conto lo fa il programma, e una risposta sbagliata torna indietro", r["reply"][:300])
+c = {"convertite": True, "pagine_del_pdf": 10}
+for t in ("In tutto 10 pagine, cinque fogli fronte e retro.", "Sono 5 fogli fronte/retro.", "Il PDF è sul desktop, pronto da stampare.", "Stampando solo davanti vengono 10 fogli, fronte e retro 5.", "Ho tolto 2 fogli di calcolo.", "Le pagine da 6 a 9 e il glossario."):
+    ver(K.conto_sbagliato(dict(c), t) == "", f"il conto va bene: {t[:50]}", K.conto_sbagliato(dict(c), t))
+for t in ("Stampato in fronte-retro vengono **2 fogli**.", "In tutto sono 8 pagine.", "8 pagine totali.", "Fronte e retro sono quattro fogli."):
+    ver("10" in K.conto_sbagliato(dict(c), t), f"il conto non va: {t[:50]}", K.conto_sbagliato(dict(c), t))
+ver(K.quante_sono({}, {"azione": "dividi", "pagine": "1-3; 4-8"}, "x") == "" == K.quante_sono({}, {"azione": "dividi", "pagine": "1-3", "togli": True}, "x") and K.quante_sono({}, {"azione": "dividi", "pagine": "4"}, "da stampare") == " Nel PDF nuovo le pagine sono 1: un foglio se si stampa fronte e retro, 1 se si stampa da una parte sola.", "più PDF insieme, o pagine da togliere: non conta")
+
 pulita()
 pdf(DOWN / "dispensa giardino.pdf", libro())
 r, volte = jack("Estrai le pagine da 6 a 9 di dispensa giardino.pdf, che è nei Download, e mettile sul desktop", DIVIDI("6-9", nomi=None), "Fatto: sono le pagine col numero stampato 6-9 in fondo al foglio.")
@@ -225,4 +240,14 @@ for nome, pezzo in (("spazi", " "), ("tab", "\t"), ("lettere", "a"), ("cifre", "
     t0 = time.thread_time()
     K._dette(lungo), K._capitoli(lungo, K.indice(m)), K._pezzi(lungo), K._candidati(lungo[:160])
     ver(time.thread_time() - t0 < 1, f"una richiesta storta non lo rallenta: {nome}", round(time.thread_time() - t0, 2))
+# ---- dal ricontrollo dell'1/1/2027: libro con la stampata 1 = la 5 del file
+DET = K.numeri(T(libro()))
+for t, attese in (("fammi un pdf delle pagine 6 7 8 e 9", {6, 7, 8, 9}), ("le pagine da 6 a 9 tranne la 8", {6, 7, 9}), ("mi serve p. 6", {6})):
+    ver(K._voluto(t, dict(DET))["stampate"] == attese, f"«{t}»", K._voluto(t, dict(DET)))
+for t, pagine in (("le pagine 6 e 7 me le hai già date, adesso fammi un pdf con la 8 e la 9", "12-13"), ("dividi il pdf a pagina 6", "1-10; 11-16"), ("un pdf dall'inizio a pagina 6", "1-10"), ("un pdf con le pagine da 6 a 9 e anche quella dopo", "10-14"), ("tutte le pagine tranne la 6", "1-9, 11-16")):
+    a, _n, no = asyncio.run(K.sistema({"pagine_stampate": {NOME: dict(DET)}}, {"azione": "dividi", "file": [NOME], "pagine": pagine}, t, None, None))
+    ver(not no and a["pagine"] == pagine, f"numeri gia' giusti: non si toccano e non si fermano, «{t}»", (a, no))
+diario = K.numeri("\n".join(f"[Pagina {i}]\n{i + 4}\nlunedì\nparole di quel giorno {chr(96 + i)}" for i in range(1, 20)))
+a, _n, no = asyncio.run(K.sistema({"pagine_stampate": {NOME: diario}}, {"azione": "dividi", "file": [NOME], "pagine": "5-8"}, "fammi un pdf con le pagine da 5 a 8", None, None))
+ver(not no and a["pagine"] == "5-8", "fogli numerati da 5 in poi: non si sa quali vuole, e non si cambia niente", (a, no))
 fine()

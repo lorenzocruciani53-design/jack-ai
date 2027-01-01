@@ -363,6 +363,9 @@ ver(A.chiamata({**s, "schermo_fermato": True, "fatti_pc": []}, "", "x") is None 
 s = {"sul_pc": True, "user_message": METTI, "chiesto": METTI, "letti_pc": [PORTIERE], "fatti_pc": [("pc_clicca_elemento", '{"nome": "Letture acqua"}', "Cliccato")]}
 ver(A.mai_scritti(s, BUGIA) == ["1284", "873"], "letti dal foglio e mai scritti", A.mai_scritti(s, BUGIA))
 ver(A.mai_scritti({**s, "fatti_pc": [("pc_ognuno", '{"righe": [{"Interno": "2", "Metri cubi": "1284"}', "REGISTRATE 2 RIGHE SU 2")]}, BUGIA) == [], "scritti davvero: va bene")
+estratti = {**s, "chiesto": "Tirami fuori gli allegati e mettili in una cartella Allegati sul desktop. E dimmi che cosa devo pagare.", "user_message": "x", "fatti_pc": [("pc_file_cambia", '{"azione": "estrai"}', "PC1: FATTO: 5 allegati in Desktop/Allegati")]}
+ver(A.mai_scritti(estratti, "Gli allegati sono stati messi tutti nella cartella **Allegati sul desktop**. Da pagare: 1284 di IVA e 873 di contributi.") == [], "ha messo dei file in una cartella, non dei numeri da qualche parte")
+ver(A.mai_scritti({**estratti, "fatti_pc": []}, "Gli allegati sono stati messi nella cartella. Da pagare: 1284 e 873.") and A.mai_scritti(estratti, "Gli allegati sono stati messi nella cartella. Ho inserito nel foglio 1284 e 873."), "ma se non l'ha fatto, o dice anche altro, si vede")
 ver(A.mai_scritti(s, "Ho aggiunto le righe che mancavano.\nRiguardo all'interno 2: nel foglio c'è 1284, ma nella scheda è 873. Sarà una differenza da controllare.") == [], "racconta che cosa c'e' scritto: non dice di averlo messo lui (27/12/2026)")
 ver(A.mai_scritti(s, "Non ho ancora inserito 1284 e 873: il programma non risponde.") == [] and A.mai_scritti({**s, "user_message": "quanto fanno 1284 e 873?", "chiesto": "quanto fanno 1284 e 873?"}, BUGIA) == [], "se dice che non l'ha fatto, o non doveva: zitto")
 s = {"letti_pc": ["Ora e' davanti «Ruote di Lago - Noleggio biciclette».\n1. riga: 7 | Elettrica | rossa | Fuori"]}

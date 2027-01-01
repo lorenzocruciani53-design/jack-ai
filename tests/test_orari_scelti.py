@@ -239,4 +239,18 @@ t0 = time.perf_counter()
 molti = "Sabato 8 maggio\n" + "\n".join(f"{8 + i % 12:02d}:{i % 4 * 15:02d} - {9 + i % 12:02d}:{i % 4 * 15:02d} Cosa{chr(97 + i % 26)}{chr(97 + i // 26)}x, sala {i % 9}" for i in range(390))
 O.nota({}, "Mi fai il programma? Vogliono fare " + ", ".join(f"cosa{chr(97 + i)}ax" for i in range(9)) + " e cosakax.", {"f": molti})
 ver(time.perf_counter() - t0 < 2, "quattrocento voci, e dieci cose volute", time.perf_counter() - t0)
+# ---- dal ricontrollo dell'1/1/2027
+for t in ("Mi fai il programma? Vogliono fare i vulcani e non i robot", V.replace(". ", ", non le api. ") + "Mi fai il programma?", "Mi fai il programma? Vogliono fare i vulcani e i robot, il planetario no", "Mi fai il programma? Vogliono i vulcani e i robot. Ci mettiamo un'ora ad arrivare, partiamo alle 10",
+          "Mi fai il programma? Vogliono i vulcani e i robot. Partiamo alle 9", "Mi fai il programma? Vogliono i vulcani e i robot. Dobbiamo mangiare tra le 12 e le 14", "Mi fai il programma? Vogliono i vulcani e i robot. Abbiamo mezza giornata"):
+    ver(not scelti(t)[0], f"zitto: «{t[-60:]}»", scelti(t))
+for t in ("i bambini vogliono vulcani robot bolle planetario e fossili sabato arriviamo alle dieci e mezza domenica alle quattro andiamo via mi fai un programma", "sabato arriviamo alle dieci e mezza e domenica andiamo via alle quattro vogliono fare vulcani robot bolle planetario e fossili mi prepari un foglietto",
+          V + "Mi fai il programma? Sabato arriviamo alle 10:30, domenica via alle 16. Stampalo in 2 copie, grazie"):
+    ver(scelti(t)[:2] == (GIUSTI, 1), f"dettato, e non si perde niente: «{t[:50]}…»", scelti(t))
+quando = lambda t: sorted((x["giorni"][v["giorno"]]["sett"], v["da"] // 60, v["titolo"]) for v in x["voci"]) if (x := P.leggi(t)) else None  # noqa: E731
+SETTE = [(0, 18, "Yoga"), (2, 19, "Zumba"), (3, 18, "Yoga")]
+for nome, t in (("prima il titolo", "Yoga: lunedì e giovedì 18:00 - 19:00\nZumba: mercoledì 19:00 - 20:00"), ("prima i giorni", "Lun/Gio 18:00 - 19:00 Yoga\nMercoledì 19:00 - 20:00 Zumba"), ("il titolo sopra, e l'ultima riga", "Yoga\nlunedì e giovedì 18:00 - 19:00\nZumba\nmercoledì 19:00 - 20:00"),
+                ("in tabella", "Corso | Giorni | Orario\nYoga | lun e gio | 18:00 - 19:00\nZumba | Mer | 19:00 - 20:00"), ("i giorni corti in cima", "Ora | LUN | MER | GIO\n18:00 - 19:00 | Yoga |  | Yoga\n19:00 - 20:00 |  | Zumba | ")):
+    ver(quando(t) == SETTE, f"lo stesso corso in due giorni: {nome}", quando(t))
+ver(len(quando("Ginnastica: dal lunedì al venerdì 9:00 - 10:00\nZumba: mercoledì 19:00 - 20:00") or ()) == 6, "«dal lunedi' al venerdi'»: cinque giorni")
+ver(not scelti("Mi fai il programma? Vogliono i robot e le api", {"a.pdf": "SABATO 8 E DOMENICA 9 MAGGIO\n10:00 - 11:00 Robot\n10:00 - 11:00 Api\n12:00 - 13:00 Vulcani"})[0], "zitto: gli stessi orari valgono tutti e due i giorni")
 fine()

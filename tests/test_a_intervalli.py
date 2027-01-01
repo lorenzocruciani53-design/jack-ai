@@ -46,6 +46,23 @@ ver(len(set(x.nomi_nuovi("rinominale col nome della via e un numero", due).value
 for no in ("dividi le foto per mese", "metti in ordine il desktop", "quante foto ho?", "scrivi negli appunti di comprare il latte"):
     ver(not x.vuole(no), f"non c'entra: {no}")
 
+# ---- 2b. trovati dalla rilettura (1/1/2027, sera)
+LI = "Le foto sono nei Documenti, nella cartella giro case, e negli appunti ho segnato da che foto a che foto va ogni casa. "
+for no in (LI + "Quante foto ha ogni casa?", LI + "Non spostare niente, dimmi solo quante sono.", LI + "Come le divideresti?", LI + "Le ho già spostate io, controlla se ho saltato qualcosa.", LI + "Prima di dividerle dimmi se i numeri si accavallano.", "come divido le foto in cartelle secondo la lista?",
+           "ti avevo detto di dividere le foto secondo gli appunti, l'hai fatto?"):
+    ver(not x.vuole(no), f"non le vuole spostate adesso: {no[-60:]!r}")
+for si in (LI + "Me le dividi?", "fai una cartella per ogni casa con le foto, i numeri sono negli appunti", "Le foto dalla 1 alla 20 sono il mare e dalla 21 alla 40 la montagna, fammi due cartelle", "non riesco a dividere le foto, me le separi tu? c'è la lista nelle note", "sistemami le foto per casa, ho segnato i numeri negli appunti"):
+    ver(x.vuole(si), f"le vuole divise: {si[-60:]!r}")
+for no in ("dividile senza rinominarle, i nomi col numero li tengo", "dividile ma non rinominare le foto: il numero mi serve", "non le rinominare, tieni il numero"):
+    ver(x.nomi_nuovi(no, d["piano"]) == {}, f"non le vuole rinominate: {no!r}", x.nomi_nuovi(no, d["piano"]))
+TRE = "{}: 1-10\nmare: 11-20\nmonti: 21-30"
+for scarto in ("scartate", "da eliminare", "nessuna casa", "mosse"):
+    ver(x.trova("dividi le foto", F60, {"n": TRE.format(scarto)}) is None and quante(x.trova("dividile, le scartate lasciale dove sono", F60, {"n": TRE.format(scarto)})) == {"Mare": 10, "Monti": 10}, f"«{scarto}» non è una casa")
+for detto in ("Mare 1-20, la 7 non è mossa\nMonti 21-40", "Mare 1-20 (la 7 no, anzi sì)\nMonti 21-40", "Mare 1-20, la 7 non scartarla\nMonti 21-40"):
+    ver(x.trova("", F60, {"n": detto}) is None, f"al contrario, tace: {detto[:40]!r}", quante(x.trova("", F60, {"n": detto})))
+ver(quante(x.trova("", F60, {"n": "1. Mare: 1-20\n2. Monti: 21-40"})) == {"Mare": 20, "Monti": 20} and quante(x.trova("", F60, {"n": "dalla 1 alla 20 al mare, dalla 21 alla 40 in montagna"})) == {"Mare": 20, "Montagna": 20}, "il numero dell'elenco e «al» non fanno parte del nome")
+ver(x.nota({}, LI + "Me le metti ognuna nella sua cartella? Gli originali devono restare dove sono.", "", "Documenti/giro case", F60, {"n": "Mare: 1-20\nMonti: 21-40"}) == "", "gli originali restano lì: non si spostano")
+
 
 # ---- 3. il giro intero: l'AI guarda la cartella, e poi dice solo «fatto»
 def prepara(note: str, foto=FOTO) -> None:
@@ -109,7 +126,7 @@ r, volte = jack(CHIEDE, ELENCA, *["Negli appunti non ci sono i numeri: quali fot
 ver(all("/" not in v for v in dove_sono().values()), "appunti senza numeri: non si sposta niente", dove_sono())
 
 # ---- 4. i testi enormi
-for pezzo in (" ", "1 ", "dalla 1 alla ", "a", "- ", " e ", "via ", "dalla 1 alla 2 ", "1-2 ", ", la 7"):
+for pezzo in (" ", "1 ", "dalla 1 alla ", "a", "- ", " e ", "via ", "dalla 1 alla 2 ", "1-2 ", ", la 7", "non ", "non la ", "original ", "1. ", "scart ", "non le rinomina "):
     t = pezzo * (60_000 // len(pezzo))
     prima = time.thread_time()
     x.vuole(t), x.intervalli(t), x.trova(t, F60, {"n": t}), x.nomi_nuovi(t, due)

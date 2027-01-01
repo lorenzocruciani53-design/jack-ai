@@ -586,6 +586,9 @@ def _dice_com_e(stato: dict, risposta: str, verbo: str, frase: str) -> bool:
     return bool(_CHIEDE_QUALE.search(m[1])) or not re.search(rf"(?i)\b{re.escape(radice)}", str(estranei.chiesto(stato) or ""))
 
 
+_GIA_COSI = re.compile(r"(?i)[\s*_\-•–«\"]{0,8}(compil|riemp|firm|consegn|pag|restitu|contat|ricev|conteggi)[a-z]{1,6}(?:\s(?:e|ma|o)\s[a-zà-ù]{3,16})?(?:\s\([^()\n]{1,60}\))?[\s*_]{0,4}:[\s*_]{0,4}\d")
+
+
 def _racconta(stato: dict, risposta: str) -> str:
     """La frase che racconta un cambiamento, quando ha solo guardato."""
     from . import gia_concluso, mai_cominciato, totale_che_non_torna   # solo qui: si appoggiano a questo
@@ -595,6 +598,8 @@ def _racconta(stato: dict, risposta: str) -> str:
         inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
         fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
         inizio, fine = totale_che_non_torna.frase_intera(risposta, m.start(), m.end())   # «2.910,95»: quel punto non chiude la frase (1/1/2027)
+        if (com_erano := _GIA_COSI.match(risposta[inizio:fine])) and not re.search(rf"(?i)\b{com_erano[1]}", estranei.chiesto(stato)):   # «Compilati e contati: 10» sono i questionari dei genitori (AI vera, 1/1/2027)
+            continue
         # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
         if m.re is _E_STATO_CAMBIATO and _dice_com_e(stato, risposta, m[0], risposta[inizio:fine]):
             continue

@@ -50,7 +50,15 @@ for come, detto in (("coi pulsanti", COI_PULSANTI), ("a parole", A_PAROLE)):
 st = {"sul_pc": True, "conv_id": "c", "modo": "auto", "chiesto": CHIEDE, "messages": [{"role": "user", "content": CHIEDE}], "documenti_letti": {"Documenti/prezzi bottega.xlsx": "x"}}
 ver(mai_cominciato.nota(dict(st), COI_PULSANTI) != "", "riconosciuta coi pulsanti")
 ver(not mai_cominciato._sa_gia_tutto("Di martelli ce ne sono due, non c'è scritto quale.\n- Martello piccolo\n- Martello grande\n\nQuale cambio?"), "una domanda vera resta una domanda")
+for lui in ("- treno da Nocera a Salerno, 8:10\n- treno da Salerno a Nocera, 18:20\nPosti vicini non ce ne sono. Confermi la prenotazione?", "- conti.xlsx → Carte\n- note.txt → Carte\nLì c'è già un conti.xlsx e verrebbe sovrascritto. Procedo?",
+            "- Anna: 10 → 12\n- Ugo: 9 → 11\nPia non c'è: quale riga intendevi? Oppure vado avanti senza?"):
+    ver(not mai_cominciato._sa_gia_tutto(lui), f"questa la decide lui: {lui[-45:]!r}")
 ver(not mai_cominciato._sa_gia_tutto("- Martello: da 8,90 a 9,40\n\nProcedo?"), "un cambio solo: decidono gli altri controlli")
+
+# il pulsante «No, non cambiare niente» non l'ha detto lui: dopo il «sì» faceva richiedere il permesso per ogni riga (1/1/2027)
+dopo_il_si = {"chiesto": "Sì, procedi.", "user_message": "Sì, procedi.", "messages": [{"role": "user", "content": "Sì, procedi."}], "detti_prima": [("user", CHIEDE), ("assistant", COI_PULSANTI)]}
+ver("metti i costi nuovi" in estranei.chiesto(dopo_il_si) and "non cambiare niente" not in estranei.chiesto(dopo_il_si) and CHIEDE in estranei.chiesto(dopo_il_si), "il no non scelto non conta", estranei.chiesto(dopo_il_si))
+ver(estranei._senza_i_no("```scelta\nSposto i file?\n- Sì\n- No, lasciali\n- Annulla\n- Nota spese\n```\n- No, questo resta") == "```scelta\nSposto i file?\n- Sì\n\n\n- Nota spese\n```\n- No, questo resta", "solo i pulsanti, e solo i no", repr(estranei._senza_i_no("```scelta\n- No, lasciali\n```")))
 
 # ---- 2. il «sì» vale per la richiesta di prima: niente permessi uno per uno
 prepara()

@@ -29,6 +29,7 @@ _CODA, _TESTA = re.compile(r"[\s|–—·•-]{1,6}(\d{1,4})$"), re.compile(r"^(
 _CONTA = re.compile(r"(?:^|\W)(?:esercizi\w|sched[ae]|lezion[ei]|domand[ae]|capitol[oi]|cap|articol[oi]|art|unita|modul[oi]|tavol[ae]|tav|figur[ae]|fig|allegat[oi]|part[ei]|sezion[ei]|fattur[ae]|ricevut[ae]|n|nr|num|numero|tabell[ae]|tab|slide|diapositiv[ae]|giorn[oi]|"
                     r"settiman[ae]|class[ei]|ann[oi]|volume|vol|step|fas[ei]|punt[oi]|test|quiz|verbal[ei]|grupp[oi]|tapp[ae]|ricett[ae]|cartell[oi]|nota|paragraf[oi]|chapter|exercise|question|unit|lesson|week|day|figure|table|part|card|gennaio|febbraio|marzo|aprile|maggio|giugno|"
                     r"luglio|agosto|settembre|ottobre|novembre|dicembre)[.°]?$")
+_MESE = re.compile(r"(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)\b")   # «5 gennaio», in cima alle pagine di un diario
 _ROMANO = re.compile(r"m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})")
 _VALE = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
 
@@ -57,7 +58,7 @@ def _candidati(riga: str) -> list[tuple[int, str]]:
         return [(n, "") for n in dict.fromkeys(sicuri)]
     fuori = []
     for m, resto in ((_CODA.search(riga), lambda m: riga[:m.start()]), (_TESTA.search(riga), lambda m: riga[m.end():])):
-        if m and re.search(r"[a-z]{2}", r := resto(m)) and not (m.re is _CODA and _CONTA.search(r.rstrip(" .:-–—|"))):
+        if m and re.search(r"[a-z]{2}", r := resto(m)) and not (m.re is _CODA and _CONTA.search(r.rstrip(" .:-–—|")) or m.re is _TESTA and _MESE.match(r)):
             fuori.append((int(m[1]), " ".join(re.findall(r"[a-z]+", r))))
     return fuori
 
@@ -204,7 +205,7 @@ _DEL_PDF, _NEL_PDF = re.compile(r"\s{0,2}(?:del(?:lo stesso)?|di (?:quest|quel)\
 _STAMPATO = re.compile(r"\bnumer\w+\s(?:\w+\s){0,3}?(?:stampat\w|in (?:fondo|basso|cima|alto)|sul foglio|sulla carta|a pie)|\bstampat\w\s(?:in (?:fondo|basso|cima|alto)|sotto|sul foglio|sulla carta)|\bpagin\w (?:stampat\w \d|cartace\w)|\bsecondo l'indice\b|\bprinted (?:number|page)")
 _COME_SI_VEDE = re.compile(r"\b(?:bianc(?:a|he)|vuot[ae]|stort[ae]|rovesci\w*|capovolt[ae]|sottosopra|gira(?:mi|re|ta|te|la|le)?|ruot\w+|raddrizz\w+|doppi[ae]|blank|empty|upside|rotat\w+)\b")
 _PRIME = re.compile(r"\b(?:prim[ae]|ultim[ae]|first|last)\s(?:\w+\s)?(?:pagin\w|pages?)\b|\b(?:copertina|frontespizio|cover|indice|sommario)\b")   # «la copertina e le pagine da 6 a 9»: la copertina un numero non ce l'ha
-_PARLA = re.compile(r"\bpagin|\bpagg?\b|\bpages?\b|\bpp\b|\bseiten?\b|\bcapitol|\bchapter|\bsezion[ei]\b|\bparagraf|\bindice\b|\bglossari|\bappendic|\bbibliografi|\bintroduzion|\bprefazion|\bconclusion|\bsoluzioni\b")
+_PARLA = re.compile(r"\bpagin|\bpagg?\b|\bp\. ?\d|\bpages?\b|\bpp\b|\bseiten?\b|\bcapitol|\bchapter|\bsezion[ei]\b|\bparagraf|\bindice\b|\bglossari|\bappendic|\bbibliografi|\bintroduzion|\bprefazion|\bconclusion|\bsoluzioni\b")
 _CAPITOLO = r"(?:capitol\w|sezion\w|part[ei]|paragraf\w|argoment\w|lezion\w|unita|quell[oaie]|chapters?|sections?|parts?)"
 _SUL_TEMA = re.compile(rf"\b{_CAPITOLO}\s(?:\w+\s){{0,2}}?(?:su|sui|sugli|sulla|sulle|sullo|sul|sull|di|del|dei|degli|delle|della|dello|dell|about|on|dedicat\w a\w{{0,3}}|intitolat\w|chiamat\w|che parl\w+ d\w+)(?:\s?'\s?|\s)(?=(?P<x>[^.,;:!?()\n«»\"]{{2,70}}))")
 _OGNI_CAPITOLO = re.compile(r"\b(?:per|ogni|ciascun|tutti i|tutte le|in|singoli|each|every|by) (?:ogni |ciascun |singol[oi] )?(?:capitol[oi]|sezion[ei]|chapters?|sections?)\b(?! \d)")   # «un PDF per ogni capitolo»
@@ -219,12 +220,13 @@ def _numero(t: str) -> int:
 
 def _sequenza(tt: list[tuple[str, int, int]], i: int, piano: str) -> tuple[list[tuple[int, int]], int]:
     """Da «pagine» in avanti: «da 6 a 9, da pagina 14 a 17 e 20». ([(6, 9), (14, 17), (20, 20)], dove finisce nel testo). Una fine a 0 = in poi."""
-    fuori, fine, primo, i0 = [], tt[i - 1][2] if i else 0, True, i
+    fuori, fine, primo, i0, plurale = [], tt[i - 1][2] if i else 0, True, i, bool(i) and tt[i - 1][0] in ("pagine", "pag", "pagg", "pp", "pages", "seiten")
     while i < len(tt):
         k, lega = i, primo
         while k < len(tt) and k - i < 9 and (tt[k][0] in _RIEMPIE or tt[k][0] in _LEGA):
             lega = lega or tt[k][0] in _LEGA or tt[k][0] in ("da", "dalla", "from")   # a voce, senza virgole: «da 6 a 9 da 14 a 17»
             k += 1
+        lega = lega or k == i and plurale and fuori[-1][1] and _numero(tt[k][0]) > fuori[-1][1]   # «pagine 6 7 8 e 9»
         if k >= len(tt) or not lega or not (n := _numero(tt[k][0])) or tt[k][0] == "sei" and not primo and k + 1 < len(tt) and tt[k + 1][0].isalpha() and tt[k + 1][0] not in _FINO_A | _LEGA:
             break
         dopo = tt[k + 1][0] if k + 1 < len(tt) else ""
@@ -256,10 +258,10 @@ def _dette(chiesto) -> tuple[list[tuple[int, int]], bool | None, set[int]]:
     tt = [(m[0], m.start(), m.end()) for m in re.finditer(r"[a-z]+|\d+|[^\sa-z\d]", piano)]
     fuori, del_file, dubbio, i, su = [], False, False, 0, set()
     while i < len(tt):
-        if tt[i][0] not in _PAROLA_PAGINA and not (tt[i][0] in ("dalla", "from") and i + 3 < len(tt) and _numero(tt[i + 1][0]) and tt[i + 2][0] in ("alla", "to") and _numero(tt[i + 3][0]) and "pagin" in piano):
+        if tt[i][0] not in _PAROLA_PAGINA and not (tt[i][0] == "p" and i + 2 < len(tt) and tt[i + 1][0] == "." and tt[i + 2][0].isdigit()) and not (tt[i][0] in ("dalla", "from") and i + 3 < len(tt) and _numero(tt[i + 1][0]) and tt[i + 2][0] in ("alla", "to") and _numero(tt[i + 3][0]) and "pagin" in piano):
             i += 1
             continue
-        quali, fine = ([], 0) if i and tt[i - 1][0] in ("per", "ogni") else _sequenza(tt, i + (tt[i][0] in _PAROLA_PAGINA), piano)   # «due foto per pagina»
+        quali, fine = ([], 0) if i and tt[i - 1][0] in ("per", "ogni") else _sequenza(tt, i + (tt[i][0] in _PAROLA_PAGINA or tt[i][0] == "p"), piano)   # «due foto per pagina»
         if quali:
             fuori += [q for q in quali if q not in fuori]
             if m := re.match(r"\s?(?:/|di|su|of)\s?(\d{1,4})\b", piano[fine:fine + 20]):
@@ -277,6 +279,19 @@ def _dette(chiesto) -> tuple[list[tuple[int, int]], bool | None, set[int]]:
     elif _NEL_PDF.search(piano):
         dubbio = True
     return fuori, None if dubbio and not del_file else del_file, su
+
+
+_TRANNE = frozenset("tranne eccetto salvo escluso esclusa escluse esclusi escludendo senza meno except".split())
+# «Dividilo a pagina 12», «fino a pagina 6», «e anche quella dopo», «la 6 me l'hai gia' data»: quali pagine vuole nel PDF, dai numeri soli non si sa
+_ALTRE_ANCORA = re.compile(r"\b(?:divid|spezz|tagli|separ|split)\w*\b[^.;!?\n]{0,60}\ba pagina\b|(?<!\d )(?<!\d, )\bfino a(?:lla)? pagin|\b(?:dall'inizio|dall'indice|dalla copertina|dal frontespizio|dalla prima)\b|\b(?:resto|rest[oa]nt\w|rimanent\w|seguent\w|successiv\w|precedent\w|intorno|vicin\w|dopo|prima|next|previous|rest)\b")
+_GIA_DATE = re.compile(r"\bgia (?:\w+ )?(?:dat|fatt|lett|mandat|stampat|estratt|avut|vist)\w|\b(?:le|la) ho gia\b|\bce (?:le |l')ho gia\b|\bnon (?:la |le |quell[ae] )?(?:di )?pagin\w \w+,")
+
+
+def _tolte(chiesto) -> set[int]:
+    """«Da 6 a 9 tranne la 8»: la 8."""
+    piano = liscio(str(chiesto or "")[:6000])
+    tt = [(m[0], m.start(), m.end()) for m in re.finditer(r"[a-z]+|\d+|[^\sa-z\d]", piano)]
+    return {n for i, t in enumerate(tt) if t[0] in _TRANNE for a, b in _sequenza(tt, i + 1, piano)[0] for n in range(a, min(b or a, a + PAGINE) + 1)}
 
 
 def _capitoli(chiesto, voci: list[dict]) -> list[dict]:
@@ -317,10 +332,15 @@ def _voluto(chiesto, m: dict) -> dict:
     del_file = True if m["quante"] in su and ultima not in su else del_file   # «pagina 8 di 28», e 28 sono quelle del file
     nn = {n for a, b in dette for n in range(a, min(b or max(ultima, a), a + PAGINE) + 1)}
     voci = m.setdefault("indice", indice(m)) if _spostate(m) else []
-    v = {"stampate": set(), "file": set(), "voci": _capitoli(chiesto, voci), "dubbio": False, "prime": bool(_PRIME.search(liscio(str(chiesto or "")[:6000])))}
-    if not nn:
-        return v
+    piano = liscio(str(chiesto or "")[:6000])
+    v = {"stampate": set(), "file": set(), "voci": _capitoli(chiesto, voci), "dubbio": False, "prime": bool(_PRIME.search(piano)), "incerto": bool(_ALTRE_ANCORA.search(piano))}
+    if tolte := _tolte(chiesto):
+        v["incerto"], nn = v["incerto"] or not nn - tolte, nn - tolte or nn   # «tutte tranne la 6»: la 6 e' quella da togliere
+    if not nn or _GIA_DATE.search(piano):
+        return {**v, "incerto": v["incerto"] or bool(nn)}
     if del_file is None or _COME_SI_VEDE.search(liscio(str(chiesto or "")[:6000])) and del_file is False and not _STAMPATO.search(liscio(str(chiesto or "")[:6000])):   # «togli la 3, è bianca»: la sta guardando nel programma
+        v["dubbio"], v["file"] = True, nn
+    elif m["scarto"] < 0 and del_file is False and min(nn) <= m["quante"] and not _STAMPATO.search(piano):   # ricevute numerate da 5, o un pezzo di libro che comincia da pagina 5: la 6 c'e' in tutti e due i modi
         v["dubbio"], v["file"] = True, nn
     elif del_file or not all(_file_di(m, n) for n in nn):   # «da 15 a 28», e stampate arrivano a 24
         v["file"] = nn
@@ -368,6 +388,8 @@ def nota(stato: dict, chiesto, testi: dict) -> str:
             righe.append(f"«{x['titolo']}», dall'indice: stampate {_si_legge(range(x['da'], x['a'] + 1))}, nel file {di(range(x['da'], x['a'] + 1))}" + (f" (poi comincia «{x['dopo'][0]}», stampata {x['dopo'][1]})" if x["dopo"] else " (e' l'ultimo titolo dell'indice)"))
         if v["voci"] and not v["stampate"] and not v["file"] and _OGNI_CAPITOLO.search(liscio(str(chiesto or "")[:6000])):
             righe.append("per un PDF a capitolo, in pc_file_cambia «pagine» vuole i numeri del file, col punto e virgola fra un PDF e l'altro: \"" + "; ".join(di(range(x["da"], x["a"] + 1)) for x in v["voci"]) + "\"")
+        elif v["incerto"]:
+            righe.append("in pc_file_cambia «pagine» vuole i numeri del file")
         elif tutte := sorted({n + d for n in v["stampate"]} | {n + d for x in v["voci"] for n in range(x["da"], x["a"] + 1)} | v["file"] if not v["dubbio"] else ()):
             righe.append(f"se servono in un PDF a parte, in pc_file_cambia «pagine» vuole i numeri del file: \"{_si_legge(tutte)}\"")
         fuori += (f"\n(Dall'app, non dall'utente) I NUMERI DI PAGINA di «{dove}»: quello stampato sul foglio ({m['dove']}) non e' quello del file, cioe' di [Pagina …] qui sopra. Chi dice «pagina 6», e anche l'indice, parla di quello stampato. " + "; ".join(righe)
@@ -434,6 +456,7 @@ async def _letto(stato: dict, a: dict, chiedi, parole_di) -> dict | None:
     if len(file) != 1 or not _solo(file[0]) or re.search(r"[*?]", str(file[0])):
         return None
     visti = stato.setdefault("pagine_stampate", {})
+    stato["pagine_lette_adesso"] = False
     for dove, m in visti.items():
         if _solo(dove) in (_solo(file[0]), _solo(file[0]) + ".pdf"):
             return m
@@ -443,6 +466,7 @@ async def _letto(stato: dict, a: dict, chiedi, parole_di) -> dict | None:
     testo, altro = await parole_di(letto)
     quante = next((int(x[2]) for t in (altro, testo[-200:]) if (x := _SU_QUANTE.search(str(t or "")))), 0)
     m = visti[str(letto.get("dove") or file[0])] = numeri(testo, quante)
+    stato["pagine_lette_adesso"] = True
     return m
 
 
@@ -458,16 +482,20 @@ async def sistema(stato: dict, a: dict, chiesto, chiedi, parole_di) -> tuple[dic
     if not _spostate(m):
         return a, "", ""
     v, d = _voluto(chiesto, m), m["scarto"]
-    if v["dubbio"] and not v["voci"]:
+    come = _girate(pezzi, v, m) if v["stampate"] or v["voci"] else None
+    if v["dubbio"] and not v["voci"] or v["incerto"] and come is None and not stato.get("pagine_lette_adesso") and (v["stampate"] or v["voci"]):
         return a, (f" (Dall'app: in questo PDF il numero stampato sul foglio non e' quello del file: la stampata {m['prima'] - d} e' la {m['prima']} del file. Queste sono le pagine {'; '.join(', '.join(str(x) if x == y else f'{x}-{y}' for x, y in g) for g in pezzi)} del file: "
                    "se dalle parole dell'utente non e' chiaro quali voleva, diglielo in una riga.)"), ""
     if not v["stampate"] and not v["voci"]:
         return a, "", ""
-    come, firma = _girate(pezzi, v, m), json.dumps([_solo((a["file"] if isinstance(a["file"], list) else [a["file"]])[0]), pezzi])
+    firma = json.dumps([_solo((a["file"] if isinstance(a["file"], list) else [a["file"]])[0]), pezzi])
     if come is None:
         if firma in stato.setdefault("pagine_stampate_dette", []) or len(stato["pagine_stampate_dette"]) >= 2:
             return a, "", ""
         stato["pagine_stampate_dette"].append(firma)
+        if v["incerto"]:   # il PDF non l'aveva letto nessuno: quei numeri li ha presi dalle parole dell'utente
+            return a, "", (f"NON CREATO ANCORA: in questo PDF il numero stampato sul foglio non e' quello del file: la stampata {m['prima'] - d} e' la {m['prima']} del file, e cosi' via. In «pagine» ci vanno i numeri del file. Se i tuoi sono quelli detti dall'utente, che parla dei numeri stampati, "
+                           f"{'aggiungi' if d > 0 else 'togli'} {abs(d)} a ognuno (non alla prima e all'ultima del file) e rifai la chiamata; se erano gia' quelli del file, rimandala uguale.")
         giuste = sorted({n + d for n in v["stampate"]} | {n + d for x in v["voci"] for n in range(x["da"], x["a"] + 1)} | v["file"])
         return a, "", (f"NON CREATO ANCORA: in questo PDF il numero stampato sul foglio non e' quello del file (la stampata {m['prima'] - d} e' la {m['prima']} del file), e in «pagine» ce n'e' qualcuna che l'utente non ha detto. Lui ha chiesto "
                        + "; ".join(filter(None, (f"le stampate {_si_legge(v['stampate'])}" if v["stampate"] else "", *(f"«{x['titolo']}», stampate {_si_legge(range(x['da'], x['a'] + 1))}" for x in v["voci"]))))
@@ -486,15 +514,50 @@ async def sistema(stato: dict, a: dict, chiesto, chiedi, parole_di) -> tuple[dic
         return a, "", ""
     stampate = set().union(*detti)
     stato["pagine_stampate_usate"] = {"nn": _si_legge(n for n in stampate if n > 0), "dove": m["dove"]}
-    if not any(come):
-        return a, "", ""
+    if not any(come):   # erano gia' quelle del file: detto qui, se no chi ricontrolla legge «10-13» e fa rifare un PDF giusto (AI vera, 1/1/2027)
+        return a, f" (Dall'app: sono le pagine stampate {stato['pagine_stampate_usate']['nn']}, quelle chieste dall'utente. Va bene cosi', non rifarlo.)", ""
     scritte = "; ".join(", ".join(str(x) if x == y else f"{x}-{y}" for x, y in g) for g in nuovi)
     nuova = {**a, "pagine": scritte}
     if not a.get("nomi") and not str(a.get("in") or "").lower().endswith(".pdf"):   # se no il PC li chiamerebbe coi numeri del file
+        detta = lambda x: ("prime pagine e " if min(x) < 1 and max(x) > 0 else "") + _si_legge(n for n in x if n > 0) if max(x) > 0 else "prime pagine"  # noqa: E731
         base = re.sub(r"(?i)\.pdf$", "", re.split(r"[\\/]", str((a["file"] if isinstance(a["file"], list) else [a["file"]])[0]))[-1])
-        nuova["nomi"] = [f"{base} (senza pagine {_si_legge(stampate)})"] if a.get("togli") else [f"{base} - {'pagina' if len(x) == 1 else 'pagine'} {_si_legge(x)}" for x in detti]
+        nuova["nomi"] = [f"{base} (senza pagine {detta(stampate)})"] if a.get("togli") else [f"{base} - {'pagina ' if len(x) == 1 and min(x) > 0 else '' if min(x) < 1 else 'pagine '}{detta(x)}" for x in detti]
     return nuova, (f" (Dall'app: in «pagine» c'erano i numeri stampati sul foglio, e li ho girati in quelli del file: {scritte}. Va bene cosi', non rifarlo: dentro ci sono le pagine stampate {stato['pagine_stampate_usate']['nn']}. All'utente di' questi numeri, e in una riga che sono "
                    f"quelli stampati {m['dove']} alla pagina, non quelli che mostra il programma dei PDF.)"), ""
+
+
+def quante_sono(stato: dict, a: dict, chiesto) -> str:
+    """Dopo un «dividi» che fa un PDF solo: quante pagine ha e quanti fogli vengono. Un'AI vera: «8 pagine, 2 fogli», ed erano dieci (1/1/2027). "" = non si sa."""
+    stato.pop("pagine_del_pdf", None)
+    pezzi = _pezzi(a.get("pagine"))
+    if a.get("azione") != "dividi" or a.get("togli") or a.get("gira") or len(pezzi) != 1 or not 0 < (n := sum(y - x + 1 for x, y in pezzi[0])) <= 5000:
+        return ""
+    stato["pagine_del_pdf"] = n
+    return f" Nel PDF nuovo le pagine sono {n}" + (f": {_fogli(n)} se si stampa fronte e retro, {n} se si stampa da una parte sola." if _CARTA.search(liscio(str(chiesto or "")[:6000])) else ".")
+
+
+_CARTA = re.compile(r"\b(?:fogli|fronte|retro|stamp\w+|facciat\w|carta)\b")
+_QUANTI_FOGLI = re.compile(r"(?<![\d.,-])(\d{1,4}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|quindici|venti) (?:sol[oi] )?fogli[oi]?\b(?! (?:di calcolo|excel|nuov|present))")
+_QUANTE_PAGINE = re.compile(r"(?<![\d.,-])(\d{1,4}) pagine (?:in tutto|in totale|total\w+)\b|\b(?:in tutto|in totale)(?: (?:sono|ha|fa|fanno|vengono|contiene))? (\d{1,4}) pagine\b")
+_IN_CIFRE = {"un": 1, "uno": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "undici": 11, "dodici": 12, "quindici": 15, "venti": 20}
+
+
+def _fogli(n: int) -> str:
+    return "un foglio" if n <= 2 else f"{(n + 1) // 2} fogli"
+
+
+def conto_sbagliato(stato: dict, risposta) -> str:
+    """Quante pagine e quanti fogli, detti diversi da quelli del PDF appena fatto. Una volta sola."""
+    n = stato.get("pagine_del_pdf")
+    if not n or not stato.get("convertite") or stato.get("pagine_contate_detto") or not isinstance(risposta, str):
+        return ""
+    t = liscio(re.sub(r"[*_`]", "", risposta[:20_000]))
+    fogli = {_IN_CIFRE.get(m[1]) or int(m[1]) for m in _QUANTI_FOGLI.finditer(t)} if _CARTA.search(t) else set()
+    pagine = {int(m[1] or m[2]) for m in _QUANTE_PAGINE.finditer(t)}
+    if (not fogli or fogli & {(n + 1) // 2, n}) and (not pagine or n in pagine):
+        return ""
+    stato["pagine_contate_detto"] = True
+    return (f"il conto non torna: nel PDF che hai appena fatto le pagine sono {n}, cioe' {_fogli(n)} se si stampa fronte e retro e {n} da una parte sola. Il file va bene, non rifarlo: ridai la risposta per intero col numero giusto")
 
 
 _LO_DICE = re.compile(r"\bstampat\w|\bnumer\w+\s(?:\w+\s){0,4}?(?:in (?:fondo|basso|cima|alto)|sul foglio|sulla carta|sulla pagina|a pie)|\b(?:scritt\w|che (?:si legg\w+|legg\w+|ved\w+|trov\w+))\s(?:\w+\s){0,2}?(?:in (?:fondo|basso|cima|alto)|sul foglio|sulla carta|sulla pagina|sulle pagine|a pie)|\bprinted\b|\bnumerazione\b")
@@ -502,6 +565,8 @@ _LO_DICE = re.compile(r"\bstampat\w|\bnumer\w+\s(?:\w+\s){0,4}?(?:in (?:fondo|ba
 
 def manca(stato: dict, risposta) -> str:
     """La risposta non dice che sono le pagine stampate, o racconta quelle del file. Una volta sola."""
+    if storto := conto_sbagliato(stato, risposta):
+        return storto
     if stato.get("pagine_stampate_detto") or not isinstance(risposta, str) or not risposta.strip():
         return ""
     if (u := stato.get("pagine_stampate_usate")) and stato.get("convertite"):

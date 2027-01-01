@@ -195,12 +195,22 @@ def intera(stato: dict) -> str:
     return stato.get("richiesta_intera") or chiesto(stato)
 
 
+_SCELTE = re.compile(r"```scelta\b.*?(?:```|\Z)", re.S)
+_UN_NO = re.compile(r"(?mi)^[ \t]{0,4}[-*•][ \t]{0,4}(?:no|annulla|lascia (?:stare|tutto|perdere)|cancel)\b.{0,300}$")
+
+
+def _senza_i_no(testo) -> str:
+    """I pulsanti della domanda di Jack senza quelli che dicono di no: ha risposto «sì», e «No, non cambiare niente» passava per detto da lui (1/1/2027)."""
+    testo = str(testo or "")
+    return _SCELTE.sub(lambda m: _UN_NO.sub("", m[0]), testo) if "```scelta" in testo else testo
+
+
 def chiesto(stato: dict) -> str:
     """Che cosa c'e' da fare adesso: la sua richiesta (in un lavoro lungo la tappa in corso, con le sue parole); se e' un «sì, fallo», anche quello a cui risponde."""
     detto = _richiesta(stato)
     if not stato.get("richiesta_intera") and (_continua(stato, detto) or _gia_finito(stato)):
         prima = stato.get("detti_prima") or []
-        ultimi = [testo[-1500:] for _chi, testo in prima[-2:]]
+        ultimi = [_senza_i_no(testo)[-1500:] for _chi, testo in prima[-2:]]
         if _gia_finito(stato):   # «Il file è pronto. Vuoi che lo apra?», «sì»: quello di prima e' fatto, e conta quello che ha offerto Jack (30/12/2026)
             ultimi = ultimi[-1:]
         elif (vera := _richiesta_vera(prima)) and vera[-1500:] not in ultimi:   # «sì», «ok», «vai»: la richiesta sta piu' indietro

@@ -1623,7 +1623,7 @@ def _allegati(a: dict, mail: list[Path]) -> dict:
     """Gli allegati delle mail salvate, ognuno col suo nome (due «F24.pdf» diversi prendono l'oggetto della mail). Le mail restano dove sono (1/1/2027: «non li so tirare fuori»)."""
     detto = str(a.get("in") or "").strip()
     dove = cartella(detto, creare=True) if detto else mail[0].parent / ("Allegati" if len(mail) > 1 else f"Allegati {mail[0].stem}"[:120].strip(" ."))
-    lette, no, senza, disegnini, fine = [], [], [], [], time.monotonic() + TEMPO_ZIP
+    lette, no, senza, disegnini, tagliate, fine = [], [], [], [], [], time.monotonic() + TEMPO_ZIP
     for p in mail:
         if p.stat().st_size > 300 * 1024 ** 2 or time.monotonic() > fine:
             no.append(f"«{p.name}» e' troppo grande.")
@@ -1637,10 +1637,12 @@ def _allegati(a: dict, mail: list[Path]) -> dict:
         disegnini += [x["nome"] for x in m["allegati"] if x["disegnino"]]
         if not suoi:
             senza.append(p.name)
+        elif m.get("tagliata"):
+            tagliate.append(p.name)
         lette.append((p, m["oggetto"], [(x["nome"], hashlib.sha256(x["dati"]).hexdigest()) for x in suoi], sum(len(x["dati"]) for x in suoi)))
     salva, uguali, virus = mail_salvata.nomi([(p.name, o, s) for p, o, s, _n in lette])
     if not salva:
-        raise Errore((" ".join(no) + " " if no else "") + (f"Dentro {'a queste mail' if len(lette) > 1 else 'a questa mail'} non ci sono allegati." if lette and not virus else "") + (f" Ci sono solo programmi ({_elenco(virus)}), e non li tiro fuori: per mail di solito sono virus." if virus else ""))
+        raise Errore((" ".join(no) + " " if no else "") + (f"Dentro {'a queste mail' if len(lette) > 1 else 'a questa mail'} non ci sono allegati{', solo immagini piccole dentro al testo (di solito la firma): ' + _elenco(disegnini) if disegnini else ''}." if lette and not virus else "") + (f" Ci sono solo programmi ({_elenco(virus)}), e non li tiro fuori: per mail di solito sono virus." if virus else ""))
     if a.get("prova"):
         return _anteprima("Estrarre", [p for p, *_x in lette], altro=f"{len(salva)} allegati in {bella(dove)}: {_elenco([n for _i, _j, n in salva])}")
     if shutil.disk_usage(next(x for x in (dove, *dove.parents) if x.exists())).free < sum(x[3] for x in lette) * 1.05:
@@ -1671,7 +1673,9 @@ def _allegati(a: dict, mail: list[Path]) -> dict:
         _segna({"che": "copia", "coppie": [("", str(x)) for x in messi], "nuove": [str(x) for x in nuove], "detto": f"gli allegati di {len(lette)} mail"})
     return {"testo": (f"{'Estratti ' + str(len(messi)) + ' allegati' if len(messi) != 1 else 'Estratto 1 allegato'} in {bella(dove)}, controllato: {', '.join(detti[:40])}{f' e altri {len(detti) - 40}' if len(detti) > 40 else ''}." if messi else f"Gli allegati sono gia' tutti in {bella(dove)}.")
             + (f" C'erano gia', uguali: {_elenco(gia)}." if gia and messi else "") + (f" Allegati uguali in piu' mail, salvati una volta: {_elenco(list(dict.fromkeys(uguali)))}." if uguali else "") + (f" Senza allegati: {_elenco(senza)}." if senza else "")
-            + (f" NON tirati fuori perche' sono programmi, e per mail di solito sono virus: {_elenco(virus)}. Dillo all'utente." if virus else "") + (f" Non riusciti: {' '.join(no[:8])}" if no else "") + " Le mail sono ancora al loro posto.",
+            + (f" NON tirati fuori perche' sono programmi, e per mail di solito sono virus: {_elenco(virus)}. Dillo all'utente." if virus else "") + (f" Non riusciti: {' '.join(no[:8])}" if no else "") + " Le mail sono ancora al loro posto."
+            + (f" Nel testo c'erano anche immagini piccole, di solito la firma, e non le ho salvate: {_elenco(list(dict.fromkeys(disegnini)))}." if disegnini else "") + (f" ATTENZIONE: {_elenco(tagliate)} finisce a meta' (salvata o scaricata male): l'ultimo allegato puo' essere rovinato. Dillo all'utente." if tagliate else "")
+            + (f" Vuoti, zero byte, perche' la mail non e' stata scaricata tutta: {_elenco(vuoti)}. Dillo all'utente." if (vuoti := [q.name for q in messi if not q.stat().st_size]) else ""),
             "quanti": len(messi), "in": bella(dove), "file": [q.name for q in messi] or gia, "no": len(no)}
 
 

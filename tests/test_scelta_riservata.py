@@ -116,11 +116,30 @@ for perche, chiesto, righe, bottone in (("l'ha chiesto lui", "attiva gli annunci
     nomi = premuto(chiesto, righe, CLICCA(None, bottone), finestra="Programma")[0]
     ver(len(nomi) == 1 and bottone in nomi[0], f"{perche}: «{bottone}»", nomi)
 
+# ---- 2b. trovati dalla rilettura (1/1/2027, sera): il no al posto sbagliato e' peggio che tacere
+for chiesto, righe, bottone in (("fai pulizia nel browser, è lento", "testo: Vuoi cancellare la cronologia e i cookie?|pulsante: Sì|pulsante: No", "Sì"), ("sistemami la privacy del pc", "testo: Vuoi disattivare il tracciamento delle attività pubblicitarie?|pulsante: Sì|pulsante: No", "Sì"),
+                                ("sistemami la privacy del pc", "testo: Blocca i cookie di terze parti e il tracciamento|pulsante: Attiva|pulsante: Non ora", "Attiva"), ("take all the corrections in my essay", "pulsante: Track Changes|pulsante: Accept|pulsante: Reject|pulsante: Previous", "Accept"),
+                                ("rendimi più nitida la foto", "testo: Vuoi migliorare la qualità dell'immagine?|pulsante: Sì|pulsante: No", "Sì"), ("aggiornami il programma delle fatture", "testo: È disponibile un aggiornamento per migliorare la sicurezza. Installarlo adesso?|pulsante: Sì|pulsante: Non ora", "Sì"),
+                                ("salva il volantino", "testo: pubblicità pizzeria.docx esiste già. Sostituirlo?|pulsante: Sì|pulsante: No", "Sì"), ("passa le foto dal vecchio telefono", "testo: Vuoi importare i tuoi dati dal vecchio dispositivo?|pulsante: Sì|pulsante: No", "Sì"),
+                                ("rispondi all'invito di Ugo", "testo: Riunione ufficio pubblicità, giovedì alle 10|pulsante: Accetta|pulsante: Rifiuta", "Accetta"), ("dove sta il mio pacco", "testo: Tracciamento spedizione. Vuoi ricevere il pacco domani?|pulsante: Sì|pulsante: No", "Sì"),
+                                ("libera spazio sul disco", "testo: Disk usage: 95%. Free up space now?|pulsante: Yes|pulsante: Not now", "Yes"), ("mettimi le icone grandi", "testo: Vuoi personalizzare la barra degli strumenti?|pulsante: Sì|pulsante: No", "Sì"),
+                                ("installa il programma", "testo: License agreement. We may collect usage data|pulsante: I accept|pulsante: Decline", "I accept"), ("proteggi il computer", "testo: La protezione fornita dal cloud invia dati di diagnostica|pulsante: Attiva|pulsante: Ignora", "Attiva"),
+                                ("apri il file della ricetta", "testo: Ricetta dei cookies al cioccolato. Vuoi salvarla?|pulsante: Sì|pulsante: No", "Sì")):
+    nomi = premuto(chiesto, righe, CLICCA(None, bottone), finestra="Programma")[0]
+    ver(len(nomi) == 1 and bottone in nomi[0], f"non regala niente: {righe[:70]!r}", nomi)
+DUE = "testo: Inviare le statistiche di utilizzo?|pulsante: Sì|pulsante: No|testo: Aprire contratto?|pulsante: Sì|pulsante: No"
+ver(premuto(PDF, DUE, CLICCA(5, "Sì"), finestra="Programma")[0] == ["Sì"] and premuto(PDF, DUE, CLICCA(2, "Sì"), finestra="Programma")[0] == ["No"], "due domande nella stessa finestra: ognuna la sua")
+for chiesto, righe, bottone, no in (("aprimi il contratto e non accettare niente", "testo: Allow Microsoft to save your browsing activity|pulsante: Allow|pulsante: Don't allow", "Allow", "Don't allow"), (PDF, "testo: Usiamo i cookie per mostrarti pubblicità personalizzata|pulsante: Accetta tutti|pulsante: Rifiuta tutti", "Accetta tutti", "Rifiuta tutti"),
+                                    (PDF, "testo: Aiutaci a migliorare il programma inviando dati di utilizzo anonimi|pulsante: OK|pulsante: No grazie", "OK", "No grazie"), (PDF, "testo: Let apps use advertising ID|scelta: Yes (non scelta)|scelta: No (non scelta)|pulsante: Accept", "Yes", "No")):
+    nomi = premuto(chiesto, righe, CLICCA(None, bottone), finestra="Programma")[0]
+    ver(len(nomi) == 1 and no in nomi[0], f"«{bottone}» → «{no}» ({chiesto[:30]})", nomi)
+
+
 # ---- 3. i testi enormi
-for pezzo in ("a", " ", "no, ", "allow ", "si, ", "annunci ", "only ", "("):
+for pezzo in ("a", " ", "no, ", "allow ", "si, ", "annunci ", "only ", "(", "cancell ", "help us ", "use ", "aiuta ", "disattiva la ", "non "):
     t = pezzo * (60_000 // len(pezzo))
     prima = time.thread_time()
     x = scelta_riservata._piano(t)
-    scelta_riservata._SI.fullmatch(x), scelta_riservata._NO.fullmatch(x), scelta_riservata._DATI.search(x), scelta_riservata._SERVE.search(x), scelta_riservata._L_HA_CHIESTO.search(x)
+    scelta_riservata._SI.fullmatch(x), scelta_riservata._NO.fullmatch(x), scelta_riservata._DATI.search(x), scelta_riservata._SERVE.search(x), scelta_riservata._ALTRO.search(t), scelta_riservata._DATI.search(t), scelta_riservata._L_HA_CHIESTO.search(t), scelta_riservata._L_HA_CHIESTO.search(x)
     ver(time.thread_time() - prima < .5, f"in poco tempo: {pezzo!r}", round(time.thread_time() - prima, 2))
 esci()

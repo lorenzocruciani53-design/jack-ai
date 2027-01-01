@@ -6773,6 +6773,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return no
         a, girate, no = await pagina_stampata.sistema(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", x, attesa=60), _parole_di)   # i numeri stampati, girati in quelli del file (1/1/2027)
         in_piu += girate
+        if azione == "dividi" and not no:
+            in_piu += pagina_stampata.quante_sono(stato, a, estranei.intera(stato))
         if no:
             return no
         a, no = regole_dei_file.prima(stato, a, bool(_troppo_vecchio(pc, regole_dei_file.DA_VERSIONE)))   # «come dicono loro»: i nomi e la misura del regolamento (1/1/2027)

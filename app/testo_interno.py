@@ -171,8 +171,9 @@ _SI_RIPRENDE = re.compile(r"(?i)\A[^\n]{0,260}?[.!?…]\s{0,3}(?:(?:no|anzi|aspe
                           r"mi\s+(?:correggo|sono\s+sbagliat[oa]))|mi\s+correggo)\s?[,.:!]\s{0,3}(?P<poi>\S)")
 
 
+# Solo i conti: «ho sbagliato a cancellare il file: l'ho rimesso» l'utente lo deve sapere.
 # «…contiene 10 pagine, e ho sbagliato a contare: vengono **5 fogli**, non 4»: il 4 lo sapeva solo il controllo di Jack (AI vera, 1/1/2027).
-_HO_SBAGLIATO = re.compile(r"(?i)(?P<prima>[,;]?\s(?:e|ma|però|anche se)\s|\A|(?<=[.!?…]\s)|(?<=\n))(?:prima\s|scusa(?:mi)?,?\s)?(?:ho|avevo|mi\sero|mi\ssono)\ssbagliat[oa](?:\s(?:prima|a\s\w{3,15}|(?:il|lo|la|i|gli|le|nel|nella|sul|sulla)\s\w{3,15})){0,2}\s?[:;.]\s{0,2}(?P<poi>[*_]{0,2}\w)")
+_HO_SBAGLIATO = re.compile(r"(?i)(?P<prima>[,;]?\s(?:e|ma|però|anche se)\s|\A|(?<=[.!?…]\s)|(?<=\n))(?:prima\s|scusa(?:mi)?,?\s)?(?:ho|avevo|mi\sero|mi\ssono)\ssbagliat[oa](?:\s(?:prima|(?:a|nel)\s(?:cont|calcol|somm|legg|ricopi|riport|scriver)\w{1,8}|(?:il|i|nel|la|le|nella)\s(?:cont[oi]|conteggi\w?|calcol[oi]|total[ei]|numer[oi]|somm[ae]|cifr[ae]))){0,2}\s?[:;.]\s{0,2}(?P<poi>[*_]{0,2}\w)")
 _NON_QUELLO = re.compile(r"(?<=[\w*_]),?\s(?:e\s)?non\s(?:più\s)?[*_]{0,2}\d{1,6}(?:[.,]\d{1,3})?[*_]{0,2}(?:\s(?:€|euro|fogli|pagine|giorni|righe|ore|file))?(?=\s?(?:[.;\n]|\Z))")
 
 
@@ -195,7 +196,7 @@ def _senza_ripensamenti(messages, testo: str, chiesto: str) -> str:
         return testo
     if (m := _SI_RIPRENDE.match(testo)) and _lettere(testo[m.start("poi"):]) > 40 and not _SI_LAMENTA.search(chiesto[:1000]) and not _UN_TESTO_SUO.search(chiesto[:1000]):   # due robot che si parlano (30/12/2026)
         testo = m["poi"].upper() + testo[m.end():]
-    if not re.search(r"(?i)sbagliat", chiesto) and _dopo_un_controllo(messages):
+    if not re.search(r"(?i)sbagliat", chiesto) and not _UN_TESTO_SUO.search(chiesto[:1000]) and _dopo_un_controllo(messages):   # «Caro Ugo, ho sbagliato: dovevo avvisarti» e' la lettera che voleva
         testo = _senza_lo_sbaglio(testo)
     return testo if _DEL_CONTROLLO.search(chiesto) else _HA_RAGIONE.sub(lambda m: re.match(r"\s*", m["via"])[0] + m["poi"].upper(), testo)
 

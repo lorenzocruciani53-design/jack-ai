@@ -243,9 +243,13 @@ _UN_CAMBIO = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•–|]|\d{1,3}[.)])[^\n]{0,160}
 _VADO = re.compile(r"\b(?:procedo|procediamo|proceda|vado avanti|vada avanti|confermi|aggiorno|li cambio|le cambio|li metto|le metto|li aggiorno|le aggiorno)\b[^?\n]{0,160}\?\W*$", re.I)
 
 
+# «Confermi la prenotazione?», «verrebbe sovrascritto: procedo?», «quale riga intendevi?»: queste le decide l'utente
+_DECIDE_LUI = re.compile(r"\b(?:prenot|acquist|compr(?:o|a|are)\b|pag(?:o|a|are|amento)\b|bonific|ordin(?:o|e|are)\b|invi(?:o|a|are)\b|mand(?:o|a|are)\b|spedi|cancell|elimin|sovrascri|sostitui|perd(?:i|e|er)|definitiv|irreversib|qual[ei]\b|oppure\b|esiste gi)", _I)
+
+
 def _sa_gia_tutto(risposta: str) -> bool:
     """Ha scritto i dodici cambi da fare, uno per riga, e quelli che non ha trovato li lascia stare: non manca niente, chiede solo «Procedo?» (1/1/2027)."""
-    return len(_UN_CAMBIO.findall(risposta[:20_000])) >= 2 and bool(_VADO.search(risposta[-600:]))
+    return len(_UN_CAMBIO.findall(risposta[:20_000])) >= 2 and bool(_VADO.search(risposta[-600:])) and not _DECIDE_LUI.search(risposta[-600:])
 
 
 def _chiede_il_permesso(stato: dict, risposta: str) -> bool:

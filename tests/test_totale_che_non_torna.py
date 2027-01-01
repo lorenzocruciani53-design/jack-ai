@@ -270,4 +270,20 @@ for s in pezzi:
         come(t)
     quanto = time.perf_counter() - a
     ver(quanto < 1.5, f"60.000 caratteri di {s!r}", round(quanto, 2))
+# ---- dal ricontrollo dell'1/1/2027
+for t in ("Il totale non torna: trovami l'errore ma non sistemarlo, lo faccio io", "Il totale non torna, dimmi dov'è l'errore senza correggerlo", "Il totale non torna, prima di sistemarlo dimmi che cos'è", "Il totale e' sbagliato, ma non lo correggere", "Il totale non torna, a sistemarlo ci penso io"):
+    ver(K.chiede(t) and not K.vuole_sistemato(t), f"lo cerca, e non lo tocca: «{t}»")
+for t in ("Il totale non mi tornava ma l'ho già sistemato io, aggiungi solo una riga", "Il totale non torna ma lascialo così, metti solo il titolo in grassetto", "Scrivi una mail a Dario che il totale non torna", "Il telefono nella tabella è sbagliato, correggilo"):
+    ver(not K.chiede(t), f"non e' questo che chiede: «{t}»")
+for t in ("ho sbagliato qualche conto nel foglio, lo trovi?", "non riesco a far tornare il totale", "perché mi viene 1672 e non 1910?", "excel mi somma male le spese"):
+    ver(K.chiede(t), f"detto in un altro modo: «{t}»")
+PERCHE = "Il totale non torna, mi trovi l'errore e lo sistemi?"
+for nome, rr in (("con l'IVA", [["Lavori", 200], ["Materiali", 100], ["IVA 22%", 66], ["Totale", 366]]), ("con lo sconto", [["Lavori", 200], ["Materiali", 100], ["Sconto", 30], ["Totale", 270]]),
+                 ("entrate meno uscite", [["Entrate", 1500], ["Uscite", 700], ["Totale", 800]])):
+    w = openpyxl.Workbook()
+    for r in (["Voce", "Euro"], *rr):
+        w.active.append(r)
+    (b := io.BytesIO(), w.save(b))
+    d = K.diagnosi(b.getvalue(), F, PERCHE)
+    ver(not d or not d["chiamate"], f"un totale battuto a mano e giusto resta com'e': {nome}", d and d["chiamate"])
 fine()

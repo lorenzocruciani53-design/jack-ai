@@ -319,12 +319,16 @@ _CHE_SUCCEDE = re.compile(r"(?:(?:ciao|scusa|senti|jack|ma|e|dimmi|sai|sapresti 
                           r"what (?:happens|would happen) (?:if|when)\b[^?!;]{3,200}\??$|qu[ée] pasa si\b[^?!;]{3,200}\??$|que se passe-t-il si\b[^?!;]{3,200}\??$|was passiert,? wenn\b[^?!;]{3,200}\??$|o que acontece se\b[^?!;]{3,200}\??$", re.I)
 
 
+# «cosa succede se apri il gestionale, controlla e dimmi che errore dà», dettato senza punti: questo va fatto
+_MA_FALLO = re.compile(r"(?:, ?(?:e |poi )?|\b(?:e|poi|pc|computer) )(?:guarda(?:ci|lo)?|controlla(?:lo)?|verifica(?:lo)?|prova(?:ci|lo|la)?|fallo|falla|try it|check)\b", _I)
+
+
 def va_fatto_li(chiesto, sicuro: bool = False, nominato: str = "") -> bool:
     """Senza guardare o usare il computer una risposta a questa richiesta non puo' essere vera: «dal gestionale esporta l'elenco», «guarda nel file dei conti quanto manca», «stampa la foto».
     sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma.
     nominato: il nome che il PC ha riconosciuto come un suo programma. «Nella Rubrica Facile cambia il numero di Anna» → «Fatto.» in tre secondi, senza averla toccata (25/12/2026)."""
     t = " ".join(chiesto.split()) if isinstance(chiesto, str) else ""
-    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or _SE_SI_PUO.search(t) or _COME_FACCIO_IO.search(t) or _CHE_SUCCEDE.match(t) or not _chiede(t):
+    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or _SE_SI_PUO.search(t) or _COME_FACCIO_IO.search(t) or _CHE_SUCCEDE.match(t) and not _MA_FALLO.search(t) or not _chiede(t):
         return False
     return bool(nominato or _DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
 

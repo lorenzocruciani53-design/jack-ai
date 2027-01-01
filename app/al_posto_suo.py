@@ -636,6 +636,7 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
 # ---- «le ho inserite tutte», e quei numeri non li ha scritti da nessuna parte
 
 _DICE_MESSI = re.compile(r"\b(?:inserit|registrat|aggiunt|riportat|compilat|segnat|caricat|mess|scritt|entered|recorded|added|filled|eingetragen|erfasst|hinzugef|saisi|enregistr|ajout|introducid|registrad|a[nñ]adid|inserid|adicionad)\w*", _I)
+_IN_UNA_CARTELLA = re.compile(r"[^.!?\n]{0,70}?\b(?:cartell\w|sul desktop|sulla scrivania|folder|ordner|dossier|carpeta|pasta)\b", _I)
 _SCRIVONO = re.compile(r"scrivi|passi|ognuno|foglio|cambia|comando|crea_|modifica_|messaggio|impostazioni|testo|tasti")
 
 
@@ -648,6 +649,8 @@ def mai_scritti(stato: dict, risposta) -> list[str]:
     chiesto = estranei.intera(stato)
     if not isinstance(risposta, str) or not isinstance(chiesto, str) or not _METTERCI.search(chiesto) or not (m := _DICE_MESSI.search(risposta)) or re.search(r"\bnon\b[^.!?\n]{0,40}$", risposta[:m.start()]):
         return []
+    if not any(not _IN_UNA_CARTELLA.match(risposta[x.end():x.end() + 120]) for x in _DICE_MESSI.finditer(risposta[:8000])) and any(n == "pc_file_cambia" and not re.match(r"\s*(?:Errore|NON )", str(e)) for n, _a, e in stato.get("fatti_pc") or ()):
+        return []   # «gli allegati sono stati messi nella cartella Allegati», e sotto quanto c'e' da pagare: ha messo dei file, non dei numeri (AI vera, 1/1/2027)
     fatti = stato.get("fatti_pc") or ()
     detta = "\n".join(f for f in re.split(r"\n|(?<=[.!?;])\s", risposta[:8000]) if not _COM_E.search(f) or _DICE_MESSI.search(f))
     numeri = list(dict.fromkeys(re.findall(r"(?<![\w.,/:-])\d{3,7}(?:[.,]\d{1,2})?(?![\w/:-])", detta)))

@@ -52,9 +52,9 @@ def attivita(programma: dict) -> list[dict]:
     """Le cose che si possono fare, ognuna coi suoi orari: [{"titolo", "radici", "deboli", "voci"}]."""
     fuori: dict[str, dict] = {}
     for v in programma["voci"]:
-        titolo = re.sub(r"(?i)\s*[-–(]?\s*(?:replica|(?:\d|primo|secondo|terzo|i{1,3})[°ªº]?\s?(?:turno|spettacolo|replica)|turno\s?\w)\)?\s*$", "", v["titolo"]).strip() or v["titolo"]
+        titolo = re.sub(r"(?i)(?<!\s)\s*+(?:[-–(]\s*+)?(?:replica|(?:\d|primo|secondo|terzo|i{1,3})[°ªº]?\s?(?:turno|spettacolo|replica)|turno\s?\w)\)?\s*+$", "", v["titolo"]).strip() or v["titolo"]
         chiave = " ".join(_parole(titolo)) or liscio(titolo)
-        sue = _parole(re.sub(r"\s*\([^()]*\)\s*$", "", titolo)) or _parole(titolo)   # «Visita ai laboratori (ritrovo nell'atrio)»
+        sue = _parole(re.sub(r"(?<!\s)\s*+\([^()]*+\)\s*+$", "", titolo)) or _parole(titolo)   # «Visita ai laboratori (ritrovo nell'atrio)»
         forti, deboli = {_radice(p) for p in sue if p not in _GENERICHE}, {_radice(p) for p in sue if p in _GENERICHE}
         a = fuori.setdefault(chiave, {"titolo": titolo, "radici": forti or deboli, "deboli": deboli if forti else set(), "intero": not forti, "voci": []})   # «Visita ai laboratori»: tutte parole di tutti, e valgono solo insieme
         if not any((x["giorno"], x["da"], x["a"]) == (v["giorno"], v["da"], v["a"]) for x in a["voci"]):
@@ -73,9 +73,9 @@ def _quale(parole: list[str], aa: list[dict]) -> tuple[list[int], set[str]]:
         punti.append((len(forti), sum(any(_simili(r, x) for x in a["deboli"]) for r in radici)) if forti else (0, 0))
     meglio = max(punti, default=(0, 0))
     quali = [i for i, p in enumerate(punti) if p == meglio and p[0]]
-    tutte = {x for i in quali for x in aa[i]["radici"] | aa[i]["deboli"]}
     if len(quali) > 1 and len(esatte := [i for i in quali if all(any(_simili(r, x) for r in radici) for x in aa[i]["radici"])]) == 1:
         quali = esatte   # «i robot»: c'e' «Robot», e c'e' «Robot sott'acqua»
+    tutte = {x for i in quali for x in aa[i]["radici"] | aa[i]["deboli"]}
     return quali, {p for p, r in zip(parole, radici) if p not in _GENERICHE and not any(_simili(r, x) for x in tutte)}
 
 
@@ -154,15 +154,15 @@ _PIANO = re.compile(r"\b(?:incastr\w+|accavall\w+|sovrappo\w+|sovrapp\w+|combin\
                     r"far(?:e|ci stare|celi stare|cele stare) tutt\w|veder\w+ tutt\w|seguir\w+ tutt\w|giro|agenda|calendario|(?:un|l')\s?orario|schedule|plan|fit|clash\w*|overlap\w*|itinerary|timetable)\b")
 # «A che ora sono i vulcani e i robot?», «un foglietto con gli orari del planetario»: li vuole sapere tutti
 _INFORMAZIONI = re.compile(r"\b(?:a che or[ae]|quando) (?:sono|e'?|c'e'?|ci sono|cominci\w+|inizi\w+|finisc\w+|part(?:e|ono)|apr\w+|chiud\w+|si f\w+|li fanno|lo fanno|la fanno|is|are|does|do)\b|\borari[oi]? (?:di|del|dello|della|dell'|dei|degli|delle)\b|\btutti gli orari\b")
-_TUTTO_IL_PROGRAMMA = re.compile(r"\b(?:(?:tutto|intero) il programma|programma (?:complet\w+|inter\w+)|il programma (?:per intero|di tutti)|(?:riscriv|ricopi|ribatt|impagin|traduc|trascriv|copi|convert)\w*|tutti gli (?:eventi|appuntamenti|incontri)|whole program\w*|turn[io] (?:di|dei|per)|volontar\w+|chi sta (?:a|al|in|nel))\b")
+_TUTTO_IL_PROGRAMMA = re.compile(r"\b(?:(?:tutto|intero) il programma|programma (?:complet\w+|inter\w+)|il programma (?:per intero|di tutti)|(?:riscriv|ricopi|ribatt|impagin|traduc|trascriv|copi(?!e\b|a\b)|convert)\w*|tutti gli (?:eventi|appuntamenti|incontri)|whole program\w*|turn[io] (?:di|dei|per)|volontar\w+|chi sta (?:a|al|in|nel))\b")
 _IN_PIU = re.compile(r"\b(?:ci dividiamo|dividerci|ci dividete|uno di noi|una di noi|un genitore|chi vuole|ognuno|ciascuno|a testa|per conto (?:suo|mio)|separat\w+|a turno|due gruppi|in gruppi|mia moglie (?:porta|accompagna|va)|mio marito (?:porta|accompagna|va)|nel frattempo|contemporaneamente)\b")
 _VUOLE = re.compile(r"\b(?:vogli\w+|vole\w+|vuol\w*|vorre\w+|vorrei|piacere\w*|piaccion\w|piace|interess\w+|scelt\w+|scegli\w+|segnat\w+|(?:ci |mi )?teng(?:o|ono)|teniamo|per forza|assolutamente|perder\w*|mancare|seguire|vedere|fare|visitare|provare|ascoltare|andare|want|would like|wants|like|see|must|attend|do)\b")
 _FORSE = re.compile(r"\b(?:magari|eventualmente|possibilmente|al limite|forse|se (?:avanza|resta|rimane|c'e'? tempo|ci sta\w*|si puo'?|possibile|riusciamo|riesce|capita)|in alternativa|oppure|meglio se|di riserva|maybe|if possible|either)\b")
-_NO = re.compile(r"\b(?:tranne|eccetto|salvo|a parte|esclus\w+|escludi\w*|senza (?:il|la|lo|i|gli|le|l')|non (?:ci |gli |mi |le )?(?:interess\w+|piac\w+|vogli\w+|vole\w+|vuol\w*|vorre\w+|serv\w+|import\w+|va|vanno)|gia'? (?:vist|fatt|stat)\w+|(?:vist|fatt)[oaie] (?:gia'?|l'anno|ieri|venerdi)|lascia\w* (?:stare|perdere|fuori)|except|not interested|already)\b")
+_NO = re.compile(r"\b(?:tranne|eccetto|salvo|a parte|esclus\w+|escludi\w*|senza (?:il|la|lo|i|gli|le|l')|non (?:ci |gli |mi |le |lo |la |li |l')?(?:interess\w+|piac\w+|vogli\w+|vole\w+|vuol\w*|vorre\w+|serv\w+|import\w+|va|vanno)|gia'? (?:vist|fatt|stat)\w+|(?:vist|fatt)[oaie] (?:gia'?|l'anno|ieri|venerdi)|lascia\w* (?:stare|perdere|fuori)|except|not interested|already)\b")
 _NON_PERDERE = re.compile(r"\bnon (?:ci |si |mi )?(?:vogli\w+|vole\w+|vuol\w*|vorre\w+|devono|dobbiamo|deve|possono|possiamo|puo'?)? ?(?:assolutamente )?(?:perder\w*|mancar\w*|rinunciar\w*)")
 _NEUTRE = frozenset("""e ed o anche poi pure piu forza assolutamente cinque quattro tre due sei sette otto cose cosa tutti tutte tutto tutta insieme soprattutto prima bambini bambino ragazzi figli figlio figlia nipoti nipote nipotini loro noi io lui lei questi queste queste seguenti queste qui qua sono ecco cioe ovvero
  ossia invece almeno volta sola una uno un fare vedere seguire visitare provare ascoltare andare perdere vogliono vogliamo voglio vorrebbero vorremmo vorrei piacerebbe mi ci ti gli li le si che a al alla of the and all both too also ve ne attivita
- solo soltanto eventi evento tutt'e quelli quelle quello quella con dei delle degli please want see weekend festival festa fiera giornata programma kids children""".split())
+ solo soltanto eventi evento tutt'e quelli quelle quello quella con dei delle degli please want see weekend festival festa fiera giornata programma kids children grazie mille basta ciao favore thanks""".split())
 # Qui finisce l'elenco, e comincia un'altra cosa: «… e lo scavo dei fossili mi prepari un foglietto»
 _ALTRO_DISCORSO = re.compile(r"\b(?:(?:mi |ci |me lo |mi ci )?(?:prepar|fai|fa[mc]+i|scriv|dimm|dici|organizz|trov|aiut|incastr|mett|sistem|combin|calcol|cerc|stamp|riesc|riusc|and(?:iamo|are)|vediamo|facciamo|programm)\w*|in modo|cosi|perche|pero|ma|se|quando|dove|come|siccome|dato che|visto che|stando|senza (?:che|accavall\w+|sovrappo\w+)|arriv\w+|partiam\w+|ripartiam\w+|"
                            r"(?:ci )?(?:siamo|saremo|stiamo|restiamo)|(?:noi )?(?:dobbiamo|possiamo)|il programma|ho (?:il|la|scaricat|salvat)\w*|e'? (?:nei|nel|sul|un)|so that|can you|could you|please|make|we)\b")
@@ -203,15 +203,16 @@ def voluta(d: _Detto, aa: list[dict]) -> dict:
     t, trovate = d.t, []   # (i, f, quali, parole)
     for parole, i, f, _tempo in _frasi_di_cose(t):
         quali, ignote = _quale(parole, aa)
-        if len(quali) == 1 and not (len(ignote) > 1 and len(ignote) * 2 > len(parole)):
-            trovate.append((i, f, quali[0], parole))
-        elif parole and len(parole) > 1 and all(len(q := _quale([p], aa)[0]) == 1 or p in _GENERICHE or p in _NEUTRE for p in parole) and len({q[0] for p in parole if (q := _quale([p], aa)[0])}) > 1:   # «planetario bolle robot»
+        sole = parole[next((k for k, p in enumerate(parole) if not _ALTRO_DISCORSO.fullmatch(p) and not _PIANO.fullmatch(p)), 0):]
+        if (len(quali) != 1 or ignote) and len(sole) > 1 and all(len(q := _quale([p], aa)[0]) == 1 or p in _GENERICHE or p in _NEUTRE for p in sole) and len({q[0] for p in sole if (q := _quale([p], aa)[0])}) > 1:   # «planetario bolle robot»
             da = i
-            for p in parole:
+            for p in sole:
                 if q := _quale([p], aa)[0]:
                     k = t.find(p, da)
                     trovate.append((k, k + len(p), q[0], [p]))
                     da = k + len(p)
+        elif len(quali) == 1 and not (len(ignote) > 1 and len(ignote) * 2 > len(parole)):
+            trovate.append((i, f, quali[0], parole))
         elif quali:
             trovate.append((i, f, None, parole))
     # «Festival dei robot, e' nei Download»: il nome del file, o del festival, non e' una cosa che vogliono. Contano quelle nella stessa frase di un «vogliono», o in un elenco
@@ -244,6 +245,8 @@ def voluta(d: _Detto, aa: list[dict]) -> dict:
         frase = _NON_PERDERE.sub(lambda m: " " * len(m[0]), t[a:b])
         if _FORSE.search(frase) or _NO.search(frase) or re.search(r"\bo\b(?! meno)", frase[dentro[0][0] - a:dentro[-1][1] - a]):
             return {**fuori, "perche": "una cosa e' forse, o no"}
+        if any("no" in z[3] or re.search(r"\b(?:non|niente|no|not)\s(?:\w+(?:'|\s)\s?){0,2}$", frase[max(0, z[0] - a - 40):z[0] - a]) or re.match(r"\W{0,3}(?:(?:invece|pero|li|le|lo|la) ){0,2}(?:no|non|not)\b", frase[z[1] - a:]) for z in dentro):
+            return {**fuori, "perche": "una cosa no"}   # «i vulcani, non le api», «il planetario no»
         # quello che c'e' in mezzo, e subito prima e dopo: un'altra cosa, che nel programma non si trova?
         if re.match(r"\s?(?:(?:solo|soltanto|solamente|di|il|la|nel|in|only|on)\s){0,3}(?:G\d+\s?(?:[.!?;\n]|$)|[HDP]\d)", t[dentro[-1][1]:b + 1]):
             return {**fuori, "perche": "un giorno o un'ora attaccati a una cosa sola"}   # «i vulcani, e i robot solo il pomeriggio»
@@ -278,8 +281,11 @@ _TUTTO_IL_GIORNO = re.compile(r"\b(?:(?:per )?(?:tutt[oa] (?:il|la) (?:santo )?(
 _LA_PAUSA = re.compile(r"(?:\b(?:fra|tra) (?:un[oa']? ?)(?:\w+ )?e (?:l'altr[oa]|un'altra|un altro|la (?:prossima|successiva)|quell[ao] dopo)\b|\b(?:in|di) mezzo\b|\bper spostar\w+|\bbetween (?:them|each|one and the (?:next|other))\b)")
 _INNOCUE = re.compile(r"\bse (?:non|qualcosa|qualcuna|qualche cosa|una|un[oa]? non)\b[^.!?\n]{0,50}?\b(?:sta|stanno|riusc\w+|entr\w+|va bene|torna\w*|possibile)\b[^.!?\n]{0,40}?\b(?:dimm\w*|dici|dirmi|fammi|avvis\w+|spieg\w+|segnal\w+|scriv\w+)[^.!?\n]*|")
 _INNOCUE_DUE = re.compile(r"\bse c'e'? (?:qualcosa|qualche cosa|altro)[^.!?\n]*|\b(?:qualcosa )?(?:da fare )?prima di (?:andare|partire|muoverci|venire|uscire)\w*|\bin modo (?:che|da) (?:non )?[^.!?,\n]{0,40}?(?:accavall|sovrapp)\w*(?: (?:niente|nulla|mai))?|\b(?:senza|non) (?:che )?(?:si |far[lci]\w* )?(?:accavall|sovrapp)\w*(?: (?:niente|nulla|mai|le cose))?|"
-                      r"\b(?:il )?prima possibile|\bappena (?:puoi|riesci)|\binsieme (?:a|ai|alle|con)\b|\btutt[ie] insieme\b|\bsolo quest[ei]\b|\bun[ao]? (?:sola )?volt[ae](?: sola)?\b|\bsenza (?:correre|fretta)\b|\bcon calma\b|\b(?:e )?niente (?:altro|di piu'?)\b")
-_ODORE = re.compile(r"\b[HDP]\d+\b|\b(?:prima|dopo|ultim[oaie]|per prim[oaie]|almeno|al massimo|non piu'? di|mai|stess[oa] giorn\w+|purche|basta che|preferi\w+|meglio|possibilmente|ripos\w+|stanc\w+|dorm\w+|nanna|pranz\w+|mang\w+|cena\w*|merenda|paus[ae]|di fila|di corsa|a piedi|distan\w+|solo|soltanto|tranne|altern\w+|divis[oaie]|presto|tardi|"
+                      r"\b(?:il )?prima possibile|\bappena (?:puoi|riesci)|\binsieme (?:a|ai|alle|con)\b|\btutt[ie] insieme\b|\bsolo quest[ei]\b|\bun[ao]? (?:sola )?volt[ae](?: sola)?\b|\bsenza (?:correre|fretta)\b|\bcon calma\b|\b(?:e )?niente (?:altro|di piu'?)\b"
+                      r"|\b(?:mi |ci |puoi |potresti ){0,2}(?:fai|fammi|facci|farmi|prepar\w+|organizz\w+) (?:un |il |una |la )?(?:bel |bella )?(?:programm\w+|fogliett\w+|scaletta|piano|tabella|calendario)\b(?! (?:per|di|del|della|dell'|da|con)\b)")
+# «… domenica andiamo via alle quattro vogliono fare» i vulcani e i robot: dettato, senza punti
+_E_VOGLIONO = re.compile(r"(?:\b(?:i |le |gli )?(?:bambin\w|ragazz\w|loro|noi) )?\b(?:ci |gli |mi )?(?:vogl\w+|vorr\w+|interess\w+|piac\w+) (?:(?:fare|vedere|visitare|seguire|provare|assolutamente|per forza|tutt\w|il|lo|la|i|gli|le) ){0,3}$")
+_ODORE = re.compile(r"\b[HDP]\d+\b|\b(?:prima|dopo|ultim[oaie]|per prim[oaie]|almeno|al massimo|non piu'? di|mai|stess[oa] giorn\w+|purche|basta che|preferi\w+|meglio|possibilmente|ripos\w+|stanc\w+|dorm\w+|nanna|pranz\w+|mang\w+|cena\w*|merenda|paus[ae]|di fila|di corsa|a piedi|mezz[ae] giornat[ae]|distan\w+|solo|soltanto|tranne|altern\w+|divis[oaie]|presto|tardi|"
                     r"se (?:non|il|la|i|le|piove|fa|ci)|quando (?:il|la|non|ha|hanno|arriv\w+)|non (?:possono|puo'?|possiamo|riesc\w+|ce la|c'e'?|ci (?:sta|sono|siamo))|deve|devono|dobbiamo|last|first|before|after|only|at least|at most|break|unless|can't|cannot)\b")
 _DI_CASA = re.compile(r"\b(?:portiam\w+|accompagn\w+|scienz\w+|fogliett?\w*|prepar\w+|program\w+|piano|scalett\w+|organizz\w+|gita|visitar\w*|fai|fammi|fare|facciamo|gir[oi]|weekend|word|pdf|desktop)\b")
 _UN_GIORNO_SOLO = re.compile(r"\b(?:in|entro) un(?:a)? (?:sol[oa] )?giorn(?:o|ata)(?: sol[oa])?\b|\b(?:tutt[oe]|nello|lo|in uno|nella) stess[oa] giorn\w+\b|\b(?:the|in one|on the same) day\b")
@@ -298,7 +304,11 @@ def finestre(d: _Detto, zona: tuple[int, int] | None = None) -> dict:
     def via(a: int, b: int) -> None:
         t[a:b] = " " * (b - a)
     if zona:
+        prima = _E_VOGLIONO.search("".join(t[max(0, zona[0] - 120):zona[0]]))
+        zona = (prima.start() + max(0, zona[0] - 120), zona[1]) if prima else zona
         via(*zona)
+        if not re.search(r"\bG\d[^.!?;\n]*$", "".join(t[:zona[0]])):
+            t[zona[0]] = "\n"   # quello che c'e' prima e quello che c'e' dopo sono due discorsi
     for come in (_INNOCUE, _INNOCUE_DUE, _TUTTO_IL_GIORNO):
         for m in come.finditer("".join(t)):
             via(m.start(), m.end())
@@ -401,10 +411,13 @@ def _un_pezzo(d: _Detto, f: dict, testo: str, giorni: list) -> str:
         return ""
     testo = re.sub(r"\b(?:esco|esce|usciamo|finisco|finisce|finiamo|stacco|stacca) (?:dal|di|da) (?:lavor\w+|scuola|ufficio)\b", "arrivo", testo)
     testo = re.sub(r"\b(?:perche'?|visto che|dato che|siccome|because)\b[^,HPD]*(?=,|$)", " ", testo)
+    if re.search(r"\bD\d", testo):
+        return "una durata vicino a un orario"   # «ci mettiamo un'ora ad arrivare, partiamo alle 10»
     for m in re.finditer(r"(?:dalle|dopo le|(?:tra|fra) le|dal?le) H(\d+)\s*(?:,\s*)?(?:alle|e le|fino alle|a) H(\d+)", testo):
         a, b = d.ore[int(m[1])], d.ore[int(m[2])]
         pezzo = _pezzo_intorno(testo, m.start(), m.end())
         pasto = bool(_PASTO.search(pezzo) or _OCCUPATI.search(pezzo))
+        f["quando_mangiano"] = f.get("quando_mangiano") or pasto and not m[0].startswith("dalle")   # «mangiamo tra le 12 e le 14»: in un momento qualunque, non per due ore
         if strana := _strana(pezzo, pasto):
             return f"non so che cosa vuol dire «{strana}» vicino a un orario"
         da = a["n"] if a["certa"] or a["n"] >= 420 else a["n"] + 720
@@ -450,6 +463,8 @@ def _un_pezzo(d: _Detto, f: dict, testo: str, giorni: list) -> str:
                 _stringi(f, giorni, da=n if certa or n >= 720 else _mattina_o_sera(d, n, giorni))
             elif parte and not arriva or fino:
                 if not certa and n < 720:
+                    if n >= 300 and re.search(r"\b(?:part(?:ire|iamo|ono)|usciamo|uscire|muoviamo)\b", intorno):
+                        return "alle nove partono da casa, o dal festival?"
                     if n <= 420 or all(n <= f["finestre"].get(g, TUTTO)[0] for g in giorni) or not any(_fine(v) <= n for v in d.programma["voci"] if v["giorno"] in giorni):
                         n += 720
                     elif n >= 480:
@@ -598,6 +613,8 @@ def _del_file(doc: str, x: dict | None) -> dict | None:
         x = {**x, "voci": [{**v, "stima": 120} for v in x["voci"]]}
     capo = " ".join(r for r in x["resto"][:3] if not re.search(r"(?i)entro|prenot|iscri|aggiornat|fino a", r))
     gg = P.giorni_in(liscio(capo)) or P.giorni_in(re.sub(r"[_.-]", " ", liscio(re.split(r"[\\/]", str(doc))[-1])))
+    if not x["giorni"] and any(len({P.nome_del_giorno(g) for g, _i, _f in P.giorni_in(liscio(r))}) > 1 for r in x["resto"]):
+        return None   # «SABATO 8 E DOMENICA 9», e sotto gli orari: valgono tutti e due i giorni, e qui se ne conterebbe uno
     if not x["giorni"] and len(gg) == 1:
         return {**x, "giorni": [gg[0][0]], "voci": [{**v, "giorno": 0} for v in x["voci"]]}
     return x
@@ -674,6 +691,8 @@ def trova(stato: dict, chiesto, testi: dict) -> dict:
         return {**base, "perche": v["perche"] or f["perche"], "c": None}
     f["nomi"] = _nomi(programma)
     trovata = cerca(aa, sorted(v["quali"]), f)
+    if trovata and trovata["fuori"] and f.get("quando_mangiano"):
+        return {**base, "perche": "quando mangiano di preciso non l'ha detto", "c": None}
     if trovata and trovata["fuori"] and f["forse_altri"]:   # «venerdi' devo andare via alle tre»: e sabato? Se cosi' ci stanno tutte, ci va
         f = {**f, "giorni": f["tutti"], "non_detti": [g for g in f["tutti"] if g not in f["giorni"]]}
         if not (trovata := cerca(aa, sorted(v["quali"]), f)) or trovata["fuori"]:

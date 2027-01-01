@@ -25,6 +25,13 @@ _VUOLE = re.compile(r"\bclassific(?:a|he)\b|\bgraduatori[ae]\b|\bpodio\b|\b(?:ra
 _E_UN_VERBO = re.compile(r"\bclassifica(?:mi|li|le)?\s(?:tutt[ie]\s)?(?:questi|queste|i|le|gli|ogni)\s(?:mie[i]?\s)?(?:file|document|foto|immagin|mail|email|messagg|spes|moviment|fattur|scontrin|client|recension|rispost|test[oi]\b)")
 _DI_SQUADRA = re.compile(r"\b(?:a|per|delle|di|tra le|fra le|tra|fra) (?:squadr|societ|club|team\b|scuol|contrad|nazion|quartier)")
 _CONTI = re.compile(r"\bsomm\w+|\bmedia\b|\bmiglior\w? (?:temp|tentat|prov|risultat|salt|lanc|punteg|di (?:due|tre))|\bscart(?:a|ando|are|ate)\b|\bhandicap|\bcoefficient|\bpenali|\babbuon|\bspareggi|\bbonus\b|\ba parita d\w+ [^.;\n]{0,60}\b(?:vince|davanti|prima|conta|guard|precede|piu)\b|\bdal (?:piu lento|peggior\w|meno|ultimo)\b|\bal contrario\b|\bvince (?:chi|quell\w|il) [^.;\n]{0,40}\b(?:meno|minor|maggior|piu (?:bass|alt|lung|tempo|a lungo|piccol))|\bchi (?:ha|fa|ne ha|ne fa) (?:meno|il minor)")
+# Chi vince qui non e' il piu' veloce, ne' chi ha piu' punti: l'apnea, il golf, «chi ha resistito di piu'», «dal piu' basso». E le classifiche che non vuole: «non mi serve la classifica», «l'ho gia' fatta»
+_AL_ROVESCIO = re.compile(r"\bapnea\b|\bplank\b|\bresist\w+|\bdur(?:a|ano|ato|ata|ati) di (?:piu|meno)\b|\b(?:mini)?golf\b|\bramino\b|\bscala (?:40|quaranta)\b|\bregat\w+|\bfreccette\b|\b(?:dei|delle|i|le|dal|dai) (?:\w+ )?peggior\w|\bvinc\w+ (?:chi|quell\w)\b|\bchi (?:\w+ ){1,3}?(?:di )?meno\b|\bdal(?:la)? (?:\w+ ){0,2}?piu (?:giovan|vecchi|anzian|piccol)\w"
+                          r"|\bdoppi[oa]\b|\b(?:togli|aggiung|somm|moltiplic|dimezz|raddoppi)(?:endo|ando)\b|\b(?:un|mezzo|due|tre|\d{1,3}) (?:punt[oi]|second[oi]) (?:in (?:piu|meno)|di (?:penal|vantaggi|abbuon)\w+|a tutti|a chi)\b")
+_NEI_TEMPI, _NEI_PUNTI = re.compile(r"\bpiu (?:tempo|a lungo|ore|minuti)\b|(?<!\bal )(?<!\bai )(?<!alla )(?<!alle )\bpiu lent\w|\btemp[oi] (?:piu (?:lung|alt)|maggior)\w|\bdal(?: \w+)? piu (?:alt|lung|lent)\w|\bdecrescente\b"), re.compile(r"\bdal(?:la)? (?:\w+ ){0,2}?piu (?:bass|scars|lent)\w|(?<!de)crescente\b|\bpunteggi\w? piu bass\w")
+_NON_LA_VUOLE = re.compile(r"\b(?:non|senza) (?:\w+ ){0,3}?(?:classific|graduatori)\w*|\b(?:classific\w|graduatori\w)[^.;!?\n]{0,30}? (?:l'ho|ce l'ho|c'e|l'abbiamo|e) gia\b|\bgia fatt[ae]\b")
+_UNO_IN_PIU = re.compile(r"\b(?:aggiung|inser|manc|mett\w* anche|c'era anche|ci sono anche|c'e anche)\w{0,6} [^.;!?\n]{0,60}?(?:\d{1,3}[:,.]\d|\d (?:punt|gol|met|sec|vot)|\bha (?:fatto|preso)\b|\b(?:col|con un|con il) (?:temp|punteg))|\b(?:ha|hanno) (?:fatto|preso|segnato|totalizzato) \d")   # «aggiungi anche Gino, che ha fatto 15 punti»: nella tabella non c'e'
+_NOTE = frozenset("note nota stato esito osservazioni osservazione annotazioni risultato status notes remarks arrivo arrivi situazione commenti commento altro".split())
 _TOGLIE = re.compile(r"\bsqualific|\besclu|\bnon (?:cont|mett|consider|va mess|vale)|\btranne\b|\bfuori gara\b|\bpenali|\bsecond[oi] in piu\b|\bbonus\b|\btogli|\bsbagliat|\bcorregg|\bin realta\b|\binvece\b|\bera (?:il|la)?\b|\britirat")
 _TAGLIA = re.compile(r"\b(?:sol[oaie]|soltanto|only) (?:i|le|gli|chi|quelli|quelle|la|dei|delle|degli|per|the)\b|\b(?:tranne|esclus\w+|a parte|senza contare)\b")   # un pezzo della tabella: i posti si rifanno fra quelli
 _PRIMI = re.compile(r"\bprim[ie] (?:tre|due|cinque|dieci|\d+)\b|\bpodio\b|\btop\b")
@@ -47,6 +54,7 @@ _SESSO = frozenset("sesso genere sex gender".split())
 _NASCITA, _ETA = frozenset("nascita nato nata nati annata anno born birth year".split()), frozenset("eta anni age".split())
 _E_POSTO = re.compile(r"(?:posto|posizione|pos|piazzamento|classifica|rank|place|position|arrivo)")
 _A_TAVOLA = re.compile(r"\b(?:auto|macchin\w|garage|tavol\w|fila|file|targa|sedi[ae]|sedut\w|camper|barc\w|turn[oi]|ospit\w|invitat\w|passegger\w|post[oi] letto|parchegg\w+|ormegg\w*|piazzol\w|prenot\w+|palco|platea|cabin\w|armadiett\w|scaffal\w|magazzin\w)\b")
+_COSE = frozenset("canzone brano titolo prodotto articolo tappa film libro piatto ricetta via citta luogo file capitolo esercizio attivita gioco".split())
 _testa = lambda c: set(_parole(c))  # noqa: E731
 _e_posto = lambda c: bool(_E_POSTO.fullmatch(" ".join(_parole(c))))  # noqa: E731
 
@@ -289,7 +297,7 @@ def _posti(persone: list[dict], salta: bool = True) -> list[tuple[int, dict]]:
 def fai(chiesto, testi: dict) -> dict | None:
     """La classifica di quella tabella. None = non la chiede, o qualcosa non e' chiaro."""
     piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
-    if not _VUOLE.search(piano) or _E_UN_VERBO.search(piano):
+    if not _VUOLE.search(piano) or _E_UN_VERBO.search(piano) or _NON_LA_VUOLE.search(piano) or _UNO_IN_PIU.search(piano):
         return None
     tutte = [(str(d), *t) for d, testo in list(testi.items())[-12:] if isinstance(testo, str) and len(testo) <= LETTERE for t in _tabelle(testo, str(d))]
     buone, fasce = [], []
@@ -305,27 +313,33 @@ def fai(chiesto, testi: dict) -> dict | None:
     tt = [_testa(c) for c in testa]
     if any(m[0][:4] not in liscio(testa[iv]) and not (m[0].startswith("somm") and "totale" in tt[iv]) for m in _CONTI.finditer(piano)):   # «per media», e la colonna «Media» c'e'
         return None
+    if _AL_ROVESCIO.search(f"{piano} ; {liscio(re.split(r'[/]', dove)[-1])} ; {liscio(foglio)} ; {liscio(intorno[:20_000])}") or (_NEI_TEMPI if tempi else _NEI_PUNTI).search(piano) or _un_altra_colonna(piano, tt, righe, {*chi, iv}, iv):
+        return None
     if any(t & _ROVINA for t in tt) or _DI_SQUADRA.search(piano) and not tt[chi[0]] & _SQUADRE:
         return None
     nomi = [" ".join(" ".join(r[i] for i in chi).split()) for r in righe]
     if len({frozenset(_parole(n)) for n in nomi if n}) != sum(bool(n) for n in nomi):   # due volte lo stesso: piu' prove da mettere insieme, o due che si chiamano uguale
         return None
     for frase in re.split(r"[.;!?\n]", piano):   # «a Neri toglietegli un secondo», «Conti e' squalificato»: lo sa lui
-        if _TOGLIE.search(frase) and any(n and (set(pp := [p for p in _parole(n) if len(p) > 2]) & set(_parole_lunghe(frase))) for n in nomi):
+        if (_TOGLIE.search(frase) or not _UNA_DOMANDA.search(frase) or re.search(r"\bsenza\b|\bpero\b", frase)) and any(n and ({p for p in _parole(n) if len(p) > 2} & set(_parole_lunghe(frase))) for n in nomi):
             return None
+    if any(_fuori(r[k], True) for r in righe for k in range(len(r)) if k not in (*chi, iv) and tt[k] and not tt[k] & _NOTE):   # «Certificato: assente», «Medaglia: ritirata»: in gara c'era
+        return None
     gruppo = _gruppi(piano, chiesto, testa, righe, fasce[0] if fasce else [], {*chi, iv})
     if gruppo is None:
         return None
     di_chi, ordine_gruppi, come_gruppi = gruppo
+    if not come_gruppi and _solo_alcuni(piano, tt, righe, {*chi, iv}):
+        return None
     scritti, persone, fuori = _come_si_scrive([r[iv] for r in righe], tempi), [], []
     chieste = m[0] if (m := re.search(r"\bcon (?:il |la |i )?(?:post|nom|cognom)[^.;?!\n]{0,120}", piano)) else ""   # «con posto, nome, squadra e tempo»
     altre = [k for k, t in enumerate(tt) if k not in (*chi, iv) and not t & (_CATEGORIE - _SESSO) and any(len(p) > 3 and re.search(rf"\b{p}\b", chieste) for p in t)]
     for i, r in enumerate(righe):
-        if not nomi[i] or re.fullmatch(r"total[ei]|media|somma", liscio(nomi[i])):
+        if not nomi[i] or re.fullmatch(r"(?:total[ei]|media|somma|record|tempo (?:massimo|limite|medio))(?: .{0,40})?", liscio(nomi[i])):
             if valori[i] is not None and not nomi[i]:
                 return None
             continue
-        perche = next((r[k] for k in range(len(r)) if k not in (*chi, iv) and _fuori(r[k], True)), "") or (r[iv] if valori[i] is None and not _vuota(r[iv]) else f"senza {testa[iv].lower()}" if valori[i] is None else "")
+        perche = next((r[k] for k in range(len(r)) if k not in (*chi, iv) and _fuori(r[k], True) and (not tt[k] or tt[k] & _NOTE)), "") or (r[iv] if valori[i] is None and not _vuota(r[iv]) else f"senza {testa[iv].lower()}" if valori[i] is None else "")
         p = {"nome": nomi[i], "valore": scritti[i], "ordine": valori[i] if tempi or valori[i] is None else -valori[i], "gruppo": di_chi[i], "parole": frozenset(_parole(nomi[i])), "riga": i, "altre": {testa[k]: r[k] for k in altre}}
         (fuori if perche else persone).append({**p, "perche": perche.lower()} if perche else p)
     if len(persone) < 3:
@@ -335,6 +349,34 @@ def fai(chiesto, testi: dict) -> dict | None:
          "gruppi": {g: _posti([p for p in persone if p["gruppo"] == g], salta) for g in ordine_gruppi}, "tutti": _posti(persone, salta), "fuori": fuori, "senza": [p for p in persone if come_gruppi and not p["gruppo"]]}
     c["gruppi"] = {g: pp for g, pp in c["gruppi"].items() if pp or any(p["gruppo"] == g for p in fuori)}
     return c
+
+
+def _un_altra_colonna(piano: str, tt: list[set], righe: list[list[str]], usate: set[int], iv: int) -> bool:
+    """«La classifica delle presenze», «in base all'eta'»: i posti si danno con un'altra colonna, o non si sa con quale."""
+    detta = lambda t, prima="": any(re.search(rf"{prima}\b{re.escape(p[:max(3, len(p) - 1)])}\w{{0,2}}\b", piano) for p in t if len(p) > 2 and p not in ("anno", "numero", "data"))  # noqa: E731
+    for k, t in enumerate(tt):
+        if k in usate or not t or t & (_CATEGORIE | _SQUADRE) or sum(numero(r[k]) is not None for r in righe if r[k]) * 2 < len(righe):
+            continue
+        if t & (_NASCITA | _ETA) and _GRUPPI.search(piano):
+            continue
+        if detta(t) and not detta(tt[iv]) or detta(t, r"\b(?:classific\w|graduatori\w|in base|vince|vinto) (?:\w+ ){0,2}?(?:per|di|dei|delle|degli|a|al|alla|alle|agli|ai|all'|nei|negli) ?(?:numero di )?"):
+            return True
+    return False
+
+
+_SOLO_LORO = re.compile(r"\bnat[ioae] (?:nel|dal|prima|dopo|fra|tra|fino|entro)\b|\b(?:under|over|sotto i|sopra i|fino a(?:i|gli)?) ?\d")
+_UN_SESSO = re.compile(r"\b(?:donne|femmine|ragazze|bambine|femminile|maschi|uomini|maschile|women|girls|men|boys)\b")
+
+
+def _solo_alcuni(piano: str, tt: list[set], righe: list[list[str]], usate: set[int]) -> bool:
+    """«La classifica delle donne», «dei nati nel 2014», «di quelli di Bari»: i posti si danno solo fra quelli, e qui si darebbero fra tutti."""
+    if _SOLO_LORO.search(piano) or any(t & _SESSO for t in tt) and _UN_SESSO.search(piano):
+        return True
+    for k in range(len(tt)):
+        diversi = {" ".join(_parole(r[k])) for r in righe} if k not in usate else set()
+        if 2 <= len(diversi) < len(righe) and any(len(x) > 1 and not x.isdigit() and re.search(rf"\b{re.escape(x).replace(chr(92) + ' ', '.{0,2}')}\b", piano) for x in diversi):
+            return True
+    return False
 
 
 _parole_lunghe = lambda t: [p for p in _parole_tutte(t) if len(p) > 2]  # noqa: E731
@@ -445,6 +487,8 @@ def nota(stato: dict, chiesto, testi: dict) -> str:
     fuori = (f"\n(Dall'app, non dall'utente) LA CLASSIFICA l'ha fatta un programma da «{c['dove']}», «{c['colonna']}» ({regola}). Scrivila com'e', senza rifarla a occhio:\n{_scritta(c)}")
     if c["senza"]:
         fuori += f"\nNon stanno in nessuna categoria: {', '.join(p['nome'] for p in c['senza'][:20])}. Non metterceli tu: dillo all'utente."
+    if c["taglia"]:
+        fuori += "\nQui ci sono tutti: se ne vuole solo una parte, tieni quelli e riconta i posti fra loro."
     if c["fuori"]:
         fuori += "\nChi e' senza posto resta in fondo, senza numero, col perche'; nella risposta di' chi sono."
     if re.search(r"\bcolonn|\baccanto\b|\bdi fianco\b|\baffianco\b", liscio(str(chiesto or "")[:6000])):
@@ -569,6 +613,10 @@ def _che_gruppo(c: dict, detto) -> str | None:
     return sue[0] if len(sue) == 1 else None
 
 
+_UN_ALTRA = re.compile(r"\b(?:scors\w|vecchi\w|precedent\w|sbagliat\w|last year|previous)\b")
+_DI_ALCUNI = re.compile(r"\b(?:nat[ioae]|donne|femmin\w+|ragazze|bambine|maschi\w*|uomini|under|over|sotto|sopra|fino|class[ei]|squadr\w|women|men|girls|boys|(?:19|20)\d\d)\b")
+
+
 def _storte(c: dict, blocchi: list[dict]) -> tuple[list[str], set[str]]:
     """(le righe sbagliate, a parole; i gruppi da riguardare)."""
     tutte, male, dove = [p for _n, p in c["tutti"]] + c["fuori"], [], set()
@@ -587,6 +635,8 @@ def _storte(c: dict, blocchi: list[dict]) -> tuple[list[str], set[str]]:
         coi_posti = sum(r["posto"] is not None for r, _p, _g in visti)
         if len(visti) < 2 or all(p["nome"] in fuori for _r, p, _g in visti) or not coi_posti and not (b["testa"] and (di_classifica or del_titolo or any(_e_posto(x) for x in b["testa"]))):
             continue
+        if not del_titolo and (_UN_ALTRA.search(titolo := liscio(b["titolo"])) or _DI_ALCUNI.search(titolo) and [r["posto"] for r, p, _g in visti if p["nome"] not in fuori] == [dict((p["nome"], n) for n, p in _posti([p for _r, p, _g in visti if p["nome"] not in fuori], c["salta"]))[p["nome"]] for _r, p, _g in visti if p["nome"] not in fuori]):
+            continue   # «L'anno scorso», o «Femminile: 1° Ada, 2° Viola»: un'altra classifica, coi posti contati fra loro
         veri = {p["gruppo"] for _r, p, _g in visti}
         soli = next(iter(veri)) if len(veri) == 1 and next(iter(veri)) in c["gruppi"] else None
         for g in dict.fromkeys(x[2] for x in visti):
@@ -620,6 +670,8 @@ def _da_sola(stato: dict, blocchi: list[dict]) -> str:
         testa = b["testa"] or []
         if not any(_e_posto(x) for x in testa) or _A_TAVOLA.search(liscio(" ; ".join([b["titolo"], *testa]))) or any(_testa(x) & _ROVINA for x in testa):
             continue
+        if not re.search(r"classific|graduatori|podio|ranking", liscio(b["titolo"])) and not any(_testa(x) & (_PERSONE | _SQUADRE) and not _testa(x) & _COSE for x in testa) or re.search(r"\b(?:partenz\w|chiamat\w|attesa|scalett\w|apparizion\w|convocat\w)\b", liscio(b["titolo"])):
+            continue   # la scaletta di un concerto, le tappe di un viaggio: quei posti li ha scelti qualcuno
         colonne = [i for i, x in enumerate(testa) if not _e_posto(x) and not _testa(x) & _NO_VALORE and _testa(x) & (_TEMPO | _PUNTI)]
         gruppi: dict[str, list] = {}
         for r in b["righe"]:

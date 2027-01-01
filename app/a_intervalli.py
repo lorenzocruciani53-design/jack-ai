@@ -20,12 +20,18 @@ _DA_A = re.compile(rf"(?<![\w'’])(?:{_COSA}?(?:d(?:a|al|alla|alle|ai|all['’]
                    rf"|{_COSA}?{_N.format('da2')}\s{{0,2}}(?:-|–|—|->|→)\s{{0,2}}{_N.format('a2')})(?![\w/:€]|[.,]\d|\s?(?:euro|mq|metri|giorni|ore|anni)\b)", _I)
 _NUM = re.compile(r"(?<![\w.,/-])(?:[A-Za-z]{2,5}[_-]?)?(\d{1,6})(?![\w/:]|[.,]\d)")
 _FUORI_DOPO = re.compile(r"\b(?:tranne|senza|ecce[tz]*to|esclus[aeio]|salvo|meno|a parte|ma non|non|scart\w+|moss[ae]|sfocat[ae]|mosso|brutt[ae]|butt\w+|cancell\w+|togli\w*|doppi[ae]|except|without|not|blurr\w+|discard\w*|skip\w*|no)\b", _I)
+_CONTRARIO = re.compile(r"\bnon\s(?:(?:la|le|è|e['’]|sono|era|erano|sembra\w*|da|tranne|togliere|scartare|buttare|cancellare)\s){0,3}(?:moss[ae]|sfocat[ae]|brutt[ae]|doppi[ae]|scart\w+|butt\w+|cancell\w+|togli\w*|tranne|elimin\w+)|\banzi\b|\bnot\s(?:blurr\w+|discard\w*|skip\w*)", _I)
 _ANCHE = re.compile(r"\b(?:anche|piu|più|plus|also)\b", _I)
-_RIEMPIE = re.compile(r"(?i)^(?:(?:e|ed|poi|ecco|sono|le|i|la|il|quelle|quelli|che|vanno|va|foto|immagini|file|scatti|numeri?|n\.|di|del|della|dello|dei|delle|per|in|nella|nel|cartella|and|then|the|are|of|photos?|pictures?)(?=\s|$)[\s,]*|['’]\s*|[-–—•*·>\s:,]+)+")
+_RIEMPIE = re.compile(r"(?i)^(?:\d{1,2}[.)]\s+(?=[^\W\d])|(?:e|ed|al|allo|alla|ai|agli|alle|poi|ecco|sono|le|i|la|il|quelle|quelli|che|vanno|va|foto|immagini|file|scatti|numeri?|n\.|di|del|della|dello|dei|delle|per|in|nella|nel|cartella|and|then|the|are|of|photos?|pictures?)(?=\s|$)[\s,]*|['’]\s*|[-–—•*·>\s:,]+)+")
 _CODA = re.compile(r"(?i)(?:[\s,:;–—-]|\b(?:le|i|la|il|foto|immagini|scatti|file|numeri?|sono|va|vanno|e|ed|con|from|photos?)(?=\s*$))+$")
 _PARLA = re.compile(r"(?i)\b(?:foto|immagin[ei]|scatti|file|scansion[ei]|photos?|pictures?|files|scans?)\b")
-_DIVIDE = re.compile(r"(?i)\bcartell[ae]\b|\bdivid\w+|\bsepar\w+|\bsmist\w+|\bmett\w+|\bspost\w+|\bfolders?\b|\bsort\b|\bmove\b")
+_DIVIDE = re.compile(r"(?i)\b(?:fammi|fai|fare|farmi|crea\w{0,4}|vorrei|voglio) (?:una|due|tre|quattro|cinque|le|delle|tante) cartell[ae]\b|\bcartell[ae] (?:per|a) (?:ogni|ciascun\w*|testa)\b|\borganizz\w+|\briordin\w+|\bsistem(?:ami|amele|ale|armi|arle|are|a (?:le|i|la))\b|\bdivid\w+|\bsepar\w+|\bsmist\w+|\bmett\w+|\bspost\w+|\bsort\b|\bmove\b|\bsplit\b")
+# «Non spostare niente, dimmi solo quante sono», «come le divideresti?», «prima di dividerle dimmi…», «le ho gia' divise»: adesso non vuole che si spostino
+_NON_ADESSO = re.compile(r"(?i)\b(?:non|senza|come|prima di|gi[aà]|ho|hai|abbiamo|(?:chiesto|detto) di|don['’]t|not|without|how)(?:\s(?:me|te|ce|mi|ti|ci|le|li|la|lo|gi[aà]|devi|voglio|vorrei|serve|i|to|do|you))*\s{0,3}$")
+_RESTANO_LI = re.compile(r"(?i)\boriginal\w*\b[^.?!\n]{0,30}\b(?:rest|lasci|rimang|tien|star|stann|dove|keep|stay)\w*|\b(?:tien|lasci|keep|leave)\w*\b[^.?!\n]{0,15}\boriginal\w*")
+_SCARTO = re.compile(r"(?i)\b(?:scart\w*|moss[ae]|sfocat\w|buttar\w|buttate|cestin\w*|elimin\w+|cancell\w+|inutil\w|non serv\w+|nessun\w?|prov[ae]|doppi\w?|blurr\w+|discard\w*|trash|delete)\b")   # «scartate: 1-10» non e' una casa
 _SEGNATO = re.compile(r"(?i)\bda (?:che|quale) (?:foto|numero|file|immagine|scatto|n\w*) a (?:che|quale)\b|\b(?:appunt\w+|not[ae]|segnat\w+|scritt\w+|elenc\w+|lista|notes?|list)\b")
+_LASCIALE = re.compile(r"(?i)\b(?:lasci\w+|rest(?:a|ano|ino)|non (?:toccar\w*|spostar\w*|mi servono)|leave|keep)\b")
 _COMANDA = re.compile(r"(?i)\b(?:divid\w+|separ\w+|smist\w+|sort\w*|move|put|spost\w+|mett\w+|sistem\w+|ordin\w+|rinomin\w+|fai|fammi|crea\w*|vorrei|voglio)\b")
 _UN_GIORNO = re.compile(r"(?i)\s{0,2}(?:di\s)?(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)\b")
 _SOLO_COPIA = re.compile(r"(?i)\bcopi(?:a|ale|ali|ami|amele|ameli|arle|arli|are)\b|\bcopy\b")
@@ -38,7 +44,11 @@ _TIPO_DI_VIA = r"(?:via|viale|v\.le|piazza|p\.zza|piazzale|piazzetta|corso|c\.so
 def vuole(chiesto) -> bool:
     """Divide delle foto (o dei file) con dei numeri da-a: detti nella richiesta, o scritti negli appunti."""
     t = str(chiesto or "")[:6000]
-    return bool(_PARLA.search(t) and _DIVIDE.search(t) and (_DA_A.search(t) or _SEGNATO.search(t)))
+    return bool(_PARLA.search(t) and _lo_chiede(_DIVIDE, t) and (_DA_A.search(t) or _SEGNATO.search(t)))
+
+
+def _lo_chiede(che: re.Pattern, t: str) -> bool:
+    return any(not _NON_ADESSO.search(t[max(0, m.start() - 50):m.start()]) for m in che.finditer(t))
 
 
 def _numero(f: str) -> int | None:
@@ -86,6 +96,8 @@ def _ultimo_pezzo(t: str) -> str:
 def _le_altre(poi: str) -> dict | None:
     """Le foto nominate dopo l'intervallo: da lasciare fuori, o in piu'. None = ce n'e' una che non si sa perche' la nomina."""
     senza, anche, forse, prima, modo = [], [], [], [], None
+    if _CONTRARIO.search(poi):   # «la 7 non è mossa», «anzi la 7 tienila»
+        return None
     for pezzo in re.split(r"[,()]|\bma\b|(?=\be (?:la|le|il|i|non|anche|senza)\b)", poi):
         numeri = [int(x) for x in _NUM.findall(pezzo)]
         no, si = _FUORI_DOPO.search(pezzo), _ANCHE.search(pezzo)
@@ -164,7 +176,7 @@ def esempio(chiesto, nomi: list[str]) -> tuple[str, str, int, bool] | None:
 
 def nomi_nuovi(chiesto, piano: dict[str, list[str]]) -> dict[str, str]:
     """{file: nome nuovo}, {} = non vuole cambiare i nomi, o non si capisce come."""
-    if not _RINOMINA.search(str(chiesto or "")[:6000]) or not re.search(r"(?i)\bnumer\w*|\bnumber\w*|(?<!\d)0{0,3}1(?!\d)", str(chiesto)[:6000]):
+    if not _lo_chiede(_RINOMINA, str(chiesto or "")[:6000]) or not re.search(r"(?i)\bnumer\w*|\bnumber\w*|(?<!\d)0{0,3}1(?!\d)", str(chiesto)[:6000]):
         return {}
     e = esempio(chiesto, list(piano))
     come, mezzo, cifre, basso = e or ("corto", " ", 1, False)
@@ -178,7 +190,7 @@ def nota(stato: dict, chiesto, testo: str, cartella: str, file: list[str], testi
     """Sotto l'elenco della cartella: le chiamate pronte, una per ogni gruppo, coi nomi nuovi. "" = non e' il caso."""
     from . import in_ordine   # solo qui: e' lei che tiene il conto dei file gia' spostati
     prima = stato.get("in_ordine") or {}
-    if "\n… altri " in str(testo) or _SOLO_COPIA.search(str(chiesto or "")[:6000]) and not re.search(r"(?i)\bspost|\bmove\b", str(chiesto)[:6000]) or prima.get("cartella") == cartella and prima.get("dove") or not (d := trova(chiesto, file, testi)):
+    if "\n… altri " in str(testo) or _RESTANO_LI.search(str(chiesto or "")[:6000]) or _SOLO_COPIA.search(str(chiesto or "")[:6000]) and not re.search(r"(?i)\bspost|\bmove\b", str(chiesto)[:6000]) or prima.get("cartella") == cartella and prima.get("dove") or not (d := trova(chiesto, file, testi)):
         return ""
     stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {f: c for c, ff in d["piano"].items() for f in ff}, "fermi": d["restano"], "restano": [], "dove": {}, "con_regole": True, "decisa": True, "dubbi": {},
                           "sicuri": [f for ff in d["piano"].values() for f in ff], "provati": [], "nomi": d["nomi"]}
@@ -190,6 +202,11 @@ def nota(stato: dict, chiesto, testo: str, cartella: str, file: list[str], testi
 def trova(chiesto, file: list[str], testi: dict[str, str]) -> dict | None:
     """{"piano", "restano", "nomi", "da": dove l'ha letto}. None = non e' il caso."""
     for da, t in [("la richiesta", str(chiesto or "")[:6000]), *testi.items()]:
-        if (righe := intervalli(t)) and (d := dividi(righe, file)):
+        righe = intervalli(t) or []
+        if any(_SCARTO.search(r["in"]) for r in righe):   # le scartate restano dove sono, se l'ha detto; se no lo decide l'AI
+            if not _LASCIALE.search(str(chiesto or "")[:6000]):
+                continue
+            righe = [r for r in righe if not _SCARTO.search(r["in"])]
+        if righe and (d := dividi(righe, file)):
             return {**d, "nomi": nomi_nuovi(chiesto, d["piano"]), "da": da}
     return None

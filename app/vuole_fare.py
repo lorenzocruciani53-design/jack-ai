@@ -410,6 +410,10 @@ _BASTA_RISPONDERE = re.compile(r"\b(?:mi|ci|me l[aeio]|ce l[aeio]) (?:confronti|
                                r"(?:met\w*|scriv\w*|salv\w*|segn\w*|agiung\w*|cambi\w*|corregg\w*|corregi\w*|agiorn\w*|fa(?:i|m+i|llo|lo|melo)|prepar\w*|cre[ai]\w*|mand\w*|stamp\w*|compil\w*|riempi\w*|tog\w*|spost\w*|rinomin\w*|divid\w*|evidenzi\w*|colora\w*)\b)")
 
 
+# «Mi conti le risposte? … scrivimelo qui che stasera lo leggo»: qui in chat, non nel computer (AI vera, 1/1/2027). «Scrivimelo qui e poi salvalo nei Documenti», «scrivilo qui sotto nel foglio» no
+_SCRITTO_QUI = re.compile(r"\b(?:scriv|met|elenc|riport)\w{1,10} (?:tuto |solo |pure |anche )?(?:qui|qua)\b(?! (?:soto |sopra |dentro )?(?:nel|nela|nelo|nei|nele|sul|sula|in un|al) )(?!.{0,200}\b(?:salv\w*|stamp\w*|mand\w*|cre[ai]\w*|agiung\w*|spost\w*|copi\w*|(?:met|scriv|segn|inser)\w*) )")
+
+
 def cambiare(chiesto) -> str:
     """Come fare(), ma non basta scrivere la risposta: «fammi un riassunto» si accontenta in chat, «fammi un riassunto e salvalo nella cartella Coro» no."""
     if not isinstance(chiesto, str):
@@ -417,7 +421,7 @@ def cambiare(chiesto) -> str:
     da_qualche_parte, frasi = None, list(_frasi(chiesto))
     for f in frasi:
         if quale := _quale(f):
-            if _davanti(quale, f) or _premessa(f, frasi) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)):
+            if _davanti(quale, f) or _premessa(f, frasi) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)) or _SCRIVE.match(quale) and _SCRITTO_QUI.search(_piatta(f)):
                 continue
             if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale) or _LE_DOSI.match(quale) and re.search(r"\b(?:dos[ei]|ingredient[ei])\b", _piatta(f))) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:

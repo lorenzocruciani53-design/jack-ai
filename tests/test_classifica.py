@@ -205,4 +205,20 @@ for nome, pezzo in (("spazi", " "), ("tab", "\t"), ("lettere", "a"), ("cifre", "
     t0 = time.thread_time()
     K.nota({}, "la classifica " + lungo, {DOVE: lungo, "b.csv": lungo}), K.fermo({"classifica": st["classifica"]}, {"che": "foglio", "foglio": "x", "righe": lungo}), K.passa({}, {"testo": lungo}), K.manca({"classifica": st["classifica"]}, lungo)
     ver(time.thread_time() - t0 < 2, f"testi storti: {nome}", round(time.thread_time() - t0, 2))
+# ---- dal ricontrollo dell'1/1/2027
+TRE = "Nome | Presenze | Punti\nRosa Ferri | 7 | 12\nElio Gatti | 3 | 31\nMara Pozzi | 5 | 18"
+TEMPI = "Nome | Sesso | Tempo\nRosa Ferri | F | 3:20\nElio Gatti | M | 2:10\nMara Pozzi | F | 1:05\nUgo Salici | M | 4:00"
+for t in ("la classifica delle presenze", "la classifica senza Gatti", "la classifica, ma Gatti ha fatto 13 punti", "la classifica, aggiungi anche Gino che ha fatto 15 punti", "la classifica dal punteggio più basso al più alto", "fammi la classifica del torneo di golf", "non voglio la classifica, dimmi solo quanti sono", "la classifica l'ho già fatta io, dimmi quanti sono"):
+    ver(una(TRE, t) is None, f"zitto: «{t}»", una(TRE, t))
+for t in ("la classifica della gara di apnea", "la classifica di chi ha resistito di più", "la classifica delle donne", "la classifica di chi è nato nel 2014"):
+    ver(una(TEMPI, t) is None, f"zitto: «{t}»", una(TEMPI, t))
+ver(una(TEMPI, "la classifica dal più veloce al più lento") is not None, "«dal piu' veloce al piu' lento» non e' il contrario")
+ver("Record" not in str(una("Nome | Tempo\nRosa | 12,3\nElio | 12,7\nMara | 13,5\nRecord della gara | 11,5", "la classifica")), "il record della gara non e' uno che ha corso")
+nuova = {"classifica": K.fai("la classifica", {DOVE: TEMPI})}
+BUONA = "1° Mara Pozzi 1:05\n2° Elio Gatti 2:10\n3° Rosa Ferri 3:20\n4° Ugo Salici 4:00\n\n"
+for nome, coda in (("quella dell'anno scorso", "L'anno scorso:\n1° Rosa Ferri\n2° Ugo Salici\n3° Elio Gatti"), ("quella femminile, coi posti contati fra loro", "Classifica femminile:\n1° Mara Pozzi\n2° Rosa Ferri")):
+    ver(not K.manca(dict(nuova), BUONA + coda), f"accanto c'e' un'altra classifica, e va bene: {nome}", K.manca(dict(nuova), BUONA + coda))
+ver(K.manca(dict(nuova), BUONA.replace("1° Mara Pozzi 1:05\n2° Elio Gatti 2:10", "1° Elio Gatti 2:10\n2° Mara Pozzi 1:05")), "due posti scambiati si vedono ancora")
+for titolo, testa in (("Scaletta", "Canzone"), ("Il viaggio", "Tappa")):
+    ver(not K.passa({}, {"titolo": titolo, "tabella": {"intestazioni": ["Posizione", testa, "Tempo"], "righe": [["1", "Alfa", "3:20"], ["2", "Beta", "4:10"], ["3", "Gamma", "2:50"]]}})[2], f"{titolo.lower()}: l'ordine l'ha scelto qualcuno")
 fine()

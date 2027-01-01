@@ -557,7 +557,8 @@ chk("senza un controllo prima, resta", "vanno tolti" in I.da_mostrare(DOPO[:1], 
 for f, resta in (("Il PDF sul desktop contiene 10 pagine (6–9, 14–17 e il glossario 22–23), e ho sbagliato a contare: stampate fronte e retro vengono **5 fogli**, non 4.\n\nSi chiama **esame.pdf**.", "Il PDF sul desktop contiene 10 pagine (6–9, 14–17 e il glossario 22–23). Stampate fronte e retro vengono **5 fogli**.\n\nSi chiama **esame.pdf**."),
                  ("Ho sbagliato i conti: in tutto hai speso 130 euro, non 120. Il mese più caro è stato marzo, con 60 euro.", "In tutto hai speso 130 euro. Il mese più caro è stato marzo, con 60 euro."),
                  ("Nel tema hai sbagliato tre verbi: eccoli qui sotto, con la forma giusta accanto.", None), ("Il fornitore dice «ho sbagliato a contare: sono 5 casse, non 4» e domani ti manda la nota di credito.", None),
-                 ("Ho mandato la mail e ho sbagliato indirizzo: l'ho mandata a Ines, non a Fulvio. Dimmi se la rimando.", None)):
+                 ("Ho mandato la mail e ho sbagliato indirizzo: l'ho mandata a Ines, non a Fulvio. Dimmi se la rimando.", None),
+                 ("Ho sbagliato a cancellare il file: l'ho rimesso nella cartella Conti, e adesso c'è di nuovo tutto.", None), ("Ho sbagliato la cartella: le foto adesso sono in Immagini, e quelle di prima sono ancora lì.", None)):
     chk(f"lo sbaglio che non ha visto: {f[:40]}", I._senza_lo_sbaglio(f) == (resta or f), I._senza_lo_sbaglio(f))
 for pezzo in (" ", "a", "ho sbagliato ", ", e ho sbagliato a ", ", non 4", " non 5", "\n"):
     t0 = time.perf_counter(); I._senza_lo_sbaglio(pezzo * (60_000 // len(pezzo))); s = time.perf_counter() - t0
