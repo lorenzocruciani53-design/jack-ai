@@ -419,6 +419,9 @@ def fatti(messaggio: str) -> list[str]:
     t = re.sub(r"\s+", " ", cifre(testo).translate(str.maketrans("àèéìòù", "aeeiou")))
     if not re.search(r"\d", t) or _RE_PER_MILLE.search(testo) or re.search(r"\d ?(?:mila|milion|miliard)", t):
         return []
+    from . import ore_e_minuti
+    if (tempo := ore_e_minuti.fatti(t)) is not None:   # «1 ora e 45 più 2 ore e 30»: non e' «45 + 2»
+        return tempo
     from . import conti_quotidiani   # sigarette, dosi, sonno, abbonamenti: la domanda e' tutta li', coi suoi numeri contati
     if suo := conti_quotidiani.fatti(t):
         return suo

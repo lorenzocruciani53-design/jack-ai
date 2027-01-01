@@ -174,6 +174,8 @@ _metti("lungo", 1852, "miglia nautiche", "miglia nautiche", "miglia marine", "mi
 _metti("lungo", 0.3048, "piedi", "piedi", "piede", "ft", "feet")
 _metti("lungo", 0.0254, "pollici", "pollici", "pollice", "inch", "inches")
 _metti("lungo", 0.9144, "iarde", "iarde", "iarda", "yard", "yards")
+_metti("potente", 1, "kW", "kw", "kilowatt", "chilowatt")
+_metti("potente", 0.73549875, "cavalli", "cavalli", "cavallo", "cv")
 _metti("pesa", 1, "grammi", "g", "gr", "grammi", "grammo")
 _metti("pesa", 1000, "kg", "kg", "chili", "chilo", "chilogrammi", "chilogrammo")
 _metti("pesa", 100, "etti", "etti", "etto", "hg")

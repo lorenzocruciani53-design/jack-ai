@@ -10014,7 +10014,7 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
     if pronto := pronte.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))):
         if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
             pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
-        if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
+        if vocale and re.search(r"```|[π√²³×]|\n(?:- |\|)", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
             return None
         if vocale:   # «circa 28 grammi», non «circa 28,35»
             pronto = re.sub(r"\bcirca (\d{2,3}),(\d{1,2})\b", lambda m: f"circa {round(float(f'{m[1]}.{m[2]}'))}", pronto.replace("**", ""))
