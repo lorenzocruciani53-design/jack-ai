@@ -15,6 +15,7 @@ from . import elenco_visto, ha_risposto, pc_pagina, per_intero
 from .quale_riga import liscio
 
 _SCRIVE, _CLICCA = {"pc_scrivi_testo": "schermo", "pc_browser_scrivi": "browser"}, {"pc_clicca_elemento": "schermo", "pc_browser_clicca": "browser"}
+_TASTI, _INVIO = {"pc_premi_tasti": "schermo", "pc_browser_tasti": "browser"}, re.compile(r"(?i)^\s*(?:invio|enter|return)\s*$")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON", "FERMO", "Hai ")
 _NIENTE = re.compile(r"(?i)non e' cambiato niente|SENZA EFFETTO|nessun(?:o|a)?\s(?:\w+\s)?(?:trovat|risultat|corrisp)|il programma ha risposto «")
 _CERCA_E_APRE = re.compile(r"(?i)^(?:cerc|trov|filtr|vai$|mostr|vedi|visualizz|apri|dettagl|scheda|modifica(?: scheda)?$|find|search|open|show|view|details|edit$|suche|öffne|chercher|ouvrir|buscar|abrir)")
@@ -28,7 +29,11 @@ def _gesti(stato: dict) -> list[dict]:
     fuori = []
 
     def uno(nome, a, esito):
-        if not isinstance(a, dict) or esito.startswith(_NON_ANDATA) or nome not in _SCRIVE and nome not in _CLICCA:
+        if not isinstance(a, dict) or esito.startswith(_NON_ANDATA):
+            return
+        if nome in _TASTI and _INVIO.match(str(a.get("tasti") or "")):   # cerca con Invio, al posto di «Cerca»
+            fuori.append({"fa": "invio", "dove": _TASTI[nome], "nome": "Invio", "testo": "", "a": a, "niente": bool(_NIENTE.search(esito[:900]))})
+        if nome not in _SCRIVE and nome not in _CLICCA:
             return
         scrive = nome in _SCRIVE
         suo = str(a.get("nome") or "")
@@ -54,7 +59,9 @@ def _gesti(stato: dict) -> list[dict]:
                 continue
             quanti = int(fatti[1]) - (0 if esito.startswith("FATTI") else 1)
             for p in passi[:quanti]:
-                if isinstance(p, dict) and p.get("fai") in ("scrivi", "clicca"):
+                if isinstance(p, dict) and p.get("fai") == "tasti":
+                    uno("pc_browser_tasti" if a.get("dove") == "browser" else "pc_premi_tasti", p, "ok")
+                elif isinstance(p, dict) and p.get("fai") in ("scrivi", "clicca"):
                     uno(("pc_browser_" if a.get("dove") == "browser" else "pc_") + ("scrivi" if p["fai"] == "scrivi" else "clicca") + ("" if a.get("dove") == "browser" else "_testo" if p["fai"] == "scrivi" else "_elemento"), p, "ok")
     return fuori
 
@@ -72,8 +79,14 @@ def fila(stato: dict, nome: str, a: dict) -> dict | None:
         return None
     for i in reversed(prima):
         vecchio, passi, aperta, j = " ".join(gesti[i]["testo"].split()), [], False, i + 1
-        while j < len(gesti) and gesti[j]["fa"] == "clicca" and len(passi) < _MASSIMO:
+        while j < len(gesti) and gesti[j]["fa"] in ("clicca", "invio") and len(passi) < _MASSIMO:
             g, suo = gesti[j], gesti[j]["nome"]
+            if g["fa"] == "invio":
+                if passi or g["niente"]:   # solo subito dopo il codice: e' la ricerca
+                    break
+                passi.append({"fai": "tasti", "tasti": "enter"})
+                j += 1
+                continue
             della_riga = liscio(vecchio) and re.search(rf"(?<!\w){re.escape(liscio(vecchio))}(?!\w)", liscio(suo))
             if g["niente"] or not suo or ha_risposto.finale(suo) or not della_riga and not _CERCA_E_APRE.match(suo):
                 break
@@ -87,7 +100,7 @@ def fila(stato: dict, nome: str, a: dict) -> dict | None:
         elenco = elenco_visto._elenco(stato, nome, a)
         if not any(v[0].startswith(("campo", "area")) and pc_pagina.piano(v[1]) == campo for v in elenco.values()):   # quel campo adesso non c'e': e' ancora nella scheda di prima
             return None
-        primo = {"fai": "scrivi", **{k: a[k] for k in ("nome", "testo", "invio") if a.get(k)}, "sostituisci": True}
+        primo = {"fai": "scrivi", **{k: a[k] for k in ("nome", "testo") if a.get(k)}, **({"invio": True} if a.get("invio") or gesti[i]["a"].get("invio") else {}), "sostituisci": True}
         stato["giro_imparato"] = stato.get("giro_imparato", 0) + 1
         return {"dove": _SCRIVE[nome], "passi": [primo, *passi], **{k: a[k] for k in ("pc", "mano", "spiegazione") if a.get(k)}, "come_prima": vecchio}
     return None
@@ -95,5 +108,5 @@ def fila(stato: dict, nome: str, a: dict) -> dict | None:
 
 def nota(argomenti: dict) -> str:
     """Che cosa ha fatto l'app di seguito."""
-    return (f"\n\n(Dall'app: per «{argomenti['passi'][0]['testo'][:60]}» ho fatto di seguito gli stessi gesti di «{argomenti['come_prima'][:60]}»: {', '.join(f'«{p["nome"][:40]}»' for p in argomenti['passi'][1:])}. "
+    return (f"\n\n(Dall'app: per «{argomenti['passi'][0]['testo'][:60]}» ho fatto di seguito gli stessi gesti di «{argomenti['come_prima'][:60]}»: {', '.join(f'«{(p.get("nome") or "Invio")[:40]}»' for p in argomenti['passi'][1:])}. "
             "Non rifarli: parti da quello che c'e' adesso qui sopra.)")

@@ -41,8 +41,12 @@ class Magazzino:
                 self.campo = str(a["testo"])
             else:
                 self.cercato = str(a["testo"])
+                if a.get("invio"):
+                    self.trovato, self.scelto = self.cercato if self.cercato in self.merce else None, False
             return f"Scritto ({len(str(a['testo']))} caratteri). (CONTROLLO: il campo «{nome}» ora contiene «{a['testo']}».)\n\n{self.pagina()}"
-        if azione != "schermo_clicca_elemento":
+        if azione == "schermo_scrivi_testo" or azione == "schermo_premi_tasti" and not self.aperta:
+            nome = "Cerca"
+        elif azione != "schermo_clicca_elemento":
             return prima
         if nome == "Cerca":
             self.trovato, self.scelto = self.cercato if self.cercato in self.merce else None, False
@@ -94,6 +98,15 @@ ver(any("gli stessi gesti di «CT-118»" in x and "Scheda CT-205" in x for x in 
 ver(len(v) <= 15, "con una domanda per gesto erano venti", len(v))
 ver(sum(1 for g in p.gesti if g[1] == "Salva") == 3, "«Salva» l'app non lo preme mai da sola", p.gesti)
 
+# ---- chi cerca con Invio, nello stesso gesto o subito dopo
+p = Magazzino()
+con_invio = lambda c: [("pc_scrivi_testo", {"testo": c, "nome": "Codice articolo", "sostituisci": True, "invio": True, "spiegazione": "prova"})]
+r, v = jack(p, CHIESTO, GUARDA, con_invio("CT-118"), *giro("CT-118", "41")[2:], con_invio("CT-205"), scrivi("Giacenza", "48"), clicca("Salva"), "Fatto CT-118 e CT-205, manca CT-305.")
+ver(FATTI[:2] == [("CT-118", "41"), ("CT-205", "48")] and any("gli stessi gesti" in x for x in visti(v)), "chi cerca con Invio nello stesso gesto: uguale", (FATTI, p.gesti))
+p = Magazzino()
+r, v = jack(p, CHIESTO, GUARDA, scrivi("Codice articolo", "CT-118"), [("pc_premi_tasti", {"tasti": "enter", "spiegazione": "prova"})], *giro("CT-118", "41")[2:], scrivi("Codice articolo", "CT-205"), scrivi("Giacenza", "48"), clicca("Salva"), "Fatto CT-118 e CT-205, manca CT-305.")
+ver(FATTI[:2] == [("CT-118", "41"), ("CT-205", "48")] and any("«Invio»" in x for x in visti(v)), "e con Invio subito dopo", (FATTI, p.gesti, [x[:300] for x in visti(v)][-3:]))
+
 # ---- il primo giro non salvato: non si sa se andava bene cosi'
 p = Magazzino()
 r, v = jack(p, CHIESTO, GUARDA, *giro("CT-118", "41")[:5], clicca("Annulla"), clicca("Annulla"), scrivi("Codice articolo", "CT-205"), "Non ho finito.")
@@ -137,6 +150,29 @@ ver(p.aperta is None, "una scheda solo guardata si chiude senza storie")
 p = Magazzino()
 r, v = jack(p, CHIESTO, GUARDA, *giro("CT-118", "41")[:5], scrivi("Codice articolo", "CT-205"), clicca("Salva"), "Fatto CT-118.")
 ver(any("non l'hai salvato. Premi «Salva»" in x for x in visti(v)) and FATTI == [("CT-118", "41")], "un campo che qui non c'e': la scheda davanti e' da salvare", [x[:400] for x in visti(v)][-2:])
+
+# ---- lo stesso in un sito: il gestionale che si apre nel browser
+class NelSito(Magazzino):
+    def pagina(self):
+        righe = super().pagina().split("\n")[1:]
+        dove = f"articoli/{self.aperta}" if self.aperta else "articoli"
+        return (f"Browser di Jack, mano 1: «{'Scheda ' + self.aperta if self.aperta else 'Magazzino'} - Verdolini» (https://magazzino.test/{dove}). Usa questi numeri con pc_browser_clicca (mano 1):\n"
+                + "\n".join(r.replace("voce di elenco: ", "link: ") for r in righe))
+
+    def fai(self, azione, a):
+        if azione not in ("browser_scrivi", "browser_clicca"):
+            return self.pagina()
+        detto = super().fai(azione.replace("browser_scrivi", "schermo_scrivi_testo").replace("browser_clicca", "schermo_clicca_elemento"), a)
+        return detto.replace("davanti adesso c'e' un'altra finestra,", "adesso sei su")
+
+
+SCRIVI = lambda campo, testo: [("pc_browser_scrivi", {"testo": testo, "nome": campo, "sostituisci": True, "mano": 1})]
+CLICCA = lambda nome: [("pc_browser_clicca", {"nome": nome, "mano": 1})]
+CHIESTO_SITO = CHIESTO.replace("nel programma del magazzino", "sul sito magazzino.test")
+p = NelSito()
+r, v = jack(p, CHIESTO_SITO, [("pc_browser_apri", {"url": "https://magazzino.test/articoli"})], SCRIVI("Codice articolo", "CT-118"), CLICCA("Cerca"), CLICCA("CT-118"), CLICCA("Apri scheda"), SCRIVI("Giacenza", "41"), CLICCA("Salva"),
+            SCRIVI("Codice articolo", "CT-205"), SCRIVI("Giacenza", "48"), CLICCA("Salva"), "Fatto CT-118 e CT-205, CT-305 manca ancora.")
+ver(FATTI[:2] == [("CT-118", "41"), ("CT-205", "48")] and any("gli stessi gesti di «CT-118»" in x for x in visti(v)), "in un sito e' uguale", (FATTI, p.gesti, [x[:500] for x in visti(v)][-3:]))
 
 # ---- pezzi strani
 for strano in ({}, {"nome": None, "testo": "x"}, {"nome": "Codice", "testo": None}, {"nome": ["a"], "testo": "CT-1"}, {"nome": "Codice", "testo": "x" * 5000}, None, "x"):
