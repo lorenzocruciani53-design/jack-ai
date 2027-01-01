@@ -626,6 +626,14 @@ def _c_entra(n: int, domanda: str) -> bool:
     return serve is None or bool(serve.search(domanda))
 
 
+def dritta(domanda) -> str:
+    """La frase raddrizzata (scritto_di_fretta.py), o "" se andava bene cosi'."""
+    if not isinstance(domanda, str) or _in_lettura and _indice is None:
+        return ""
+    ind = _carica()
+    return scritto_di_fretta.raddrizza(domanda, ind.conosciute, ind.senza_doppie)
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """Come _scelte; se non trova niente di sicuro riprova con la frase raddrizzata: «lantibiotico», «febre», «nn» (1/1/2027)."""
     sicure, forse = _scelte(domanda, history, vocale, vettore)

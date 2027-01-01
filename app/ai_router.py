@@ -3751,7 +3751,7 @@ async def chat_completion(
             sicure, forse = manuale.scelte(consegna, history, vocale, None if vocale or consegna != chiesto else await _se_e_arrivato(significato))
             if lettera and not sicure:
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
-            sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
+            sicure = emergenze.con_la_sua(chiesto, sicure, bool(history), forse)
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
         giusto, nel_testo = lettere.preavviso(lettera_nota, chiesto, adesso_da_lui.date())   # «con un mese di preavviso, tanto basta, no?»: anche nella lettera sono sei mesi
         if lettera and sicure and (nel_testo or premesse.da_per_vero(chiesto)):
