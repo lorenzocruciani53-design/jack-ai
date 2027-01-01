@@ -19,11 +19,16 @@ _NON_TROPPO = re.compile(r"\b(?:non (?:troppo|tanto|cosi|scritt\w (?:troppo|tant
 _UNA_RIGA = re.compile(r"(?im)^[ \t]*[(\[*_-]{0,3}[ \t]*(?:scritt[oaie]|stampat[oaie]|testo|caratteri|carattere)(?: (?:bell[oaie]?|molto|in|a|ben))? (?:caratteri )?grand[ei](?:[ ,]+(?:per|che|così|cosi|in modo)\b[^.\n]{0,60})?[.!)\]*_]{0,4}[ \t]*(?:\n|\Z)")
 _SEGNI = re.compile(r"&(?:lt|gt|amp|quot|apos|nbsp|[rl]arr|ndash|mdash|rsquo|[aeiou](?:grave|acute)|#\d{2,5});", re.I)
 _DEL_CODICE = re.compile(r"\b(?:html|codice|xml|entita|tag)\b")
+# «Una lettera al dottore: mia madre non ci vede bene da un occhio»: e' la cosa da scrivere, non come scriverla
+_SI_PARLA_DEGLI_OCCHI = re.compile(r"\b(?:dottor\w*|medic(?:o|a|i|he)\b|oculist\w*|ottic[oi]|ospedale|visita|ricetta medica|sintom\w*|referto|assicurazion\w*|invalid\w*|inps|denuncia|da (?:un|quell)\W?\s?occhio|dall'occhio|da quando|da (?:ieri|giorni|settimane|mesi)|da (?:vicino|lontano)|di notte)\b")
+_CI_VEDE_POCO = re.compile(r"\b(?:che |perche )?(?:ci ved(?:e|ono|o) (?:poco|male|pochissimo)|non (?:ci )?ved(?:e|ono|o) (?:bene|piu bene))\b")
 SCALA = 1.8
 
 
 def vuole(chiesto) -> bool:
     t = liscio(str(chiesto or "")[:6000])
+    if _SI_PARLA_DEGLI_OCCHI.search(t):
+        t = _CI_VEDE_POCO.sub(" ", t)
     return bool(_GRANDE.search(t)) and not _NON_TROPPO.search(t)
 
 
@@ -50,5 +55,6 @@ def pulito(stato: dict, a: dict) -> tuple[dict, str, str]:
         return _UNA_RIGA.sub("", t) if grande and len(t) < 200_000 else t
     nuovi = {k: _in_ogni_testo(v, fai) if k in ("titolo", "testo", "sezioni", "tabella", "fogli", "contenuto") else v for k, v in a.items()}
     if isinstance(nuovi.get("titolo"), str) and "titolo" in nuovi:   # diventa anche il nome del file: «Borgo Vecchio <-> Fontanella» no
-        nuovi["titolo"] = re.sub(r"\s{0,3}(?:<?[-=]{1,2}>|<[-=]{1,2})\s{0,3}", " - ", nuovi["titolo"]).replace("<", "").replace(">", "")
+        nuovi["titolo"] = re.sub(r"\s{0,3}(?:<?[-=]{1,2}>|<[-=]{1,2})\s{0,3}", " - ", nuovi["titolo"])
+        nuovi["titolo"] = re.sub(r"<(?!\s?[\d=])|(?<![\w%])>(?!\s?[\d=])|(?<=\w)>(?!\s?[\d=])", "", nuovi["titolo"])   # «a < 4 gradi», «> 20%» invece vogliono dire qualcosa: dal nome del file li toglie il PC
     return nuovi, "", ""

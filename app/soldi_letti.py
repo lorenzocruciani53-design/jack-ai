@@ -8,6 +8,7 @@ prezzo vero (70 euro). Un esempio coi numeri un'AI piccola lo copia: al suo post
 Solo regole. Sta sul server."""
 from __future__ import annotations
 
+import contextlib
 import re
 
 from . import conti_giusti, ore_contate, somme
@@ -77,12 +78,32 @@ def dopo_il_conto(stato: dict, chiesto, espressione, esito: str) -> tuple[str, b
             + (veri + " Rifai il conto con quelli che servono." if veri else "Rifai il conto coi numeri veri.")), False
 
 
+# «Dieci euro l'ora», «60 euro a notte», «con l'aumento del dieci per cento»: il prezzo di uno, o la percentuale, l'ha detto lui
+_DI_UNO = re.compile(r"(?i)(\d{1,5}(?:[.,]\d{1,2})?)\s?(?:€|euro|eur)?\s?(?:l['’]\s?ora|all['’]\s?ora|/\s?(?:h|ora|notte|pezzo)\b|(?:a|al|alla|per|ogni|ciascun\w?)\s(?:ora|notte|testa|persona|pezzo|giorno|mese|volta|lezione|km|metro|mq|kg|chilo|ognuno)\b|l['’]un[oa]\b|cad\w*|an hour|per hour|a night|each)")
+_PER_CENTO = re.compile(r"(?i)(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:%|per\s?(?:cento|100)\b|percent\b|prozent\b)")
+
+
+def _conti_chiesti(stato: dict, chiesto) -> set[int]:
+    """I centesimi che vengono dal conto chiesto: «quanto devo dare a ognuno, sono dieci euro l'ora» e 12 ore fanno 120, che non e' scritto da nessuna parte ed e' giusto."""
+    from .mai_detto import _in_cifre
+    detto = _in_cifre(str(chiesto or "")[:6000])
+    uno, cento = [[conti_giusti.numero(x) for x in list(dict.fromkeys(r.findall(detto)))[:6]] for r in (_DI_UNO, _PER_CENTO)]
+    if not uno and not cento:
+        return set()
+    letti = {conti_giusti.numero(m[0]) for t in (detto, *(str(t)[:60_000] for t in stato.get("letti_pc") or [])) for m in list(_CIFRA.finditer(t))[:600]}
+    interi = [n for n in range(2, 13) if re.search(rf"\b{n}\b", detto)] or [1]   # «60 euro a notte, due notti»
+    fuori = {round(u * n * k * 100) for u in uno for n in letti for k in (1, *interi)}
+    return fuori | {round(n * (100 + s * p) / 100 * 100) for p in cento for n in letti for s in (1, -1)} | {round(n * p) for p in cento for n in letti}
+
+
 def verita(stato: dict, risposta: str, chiesto) -> str:
     """La cifra che nessuno ha scritto e' ancora li'."""
     fuori, fonti, detti = [], _fonti(stato, chiesto), [m[1] or m[2] or m[3] for m in list(somme._SOLDI.finditer(risposta[:8000]))[:24]]
     somma, insieme = lambda x: round(conti_giusti.numero(x) * 100), {0}  # noqa: E731
     for x in list(dict.fromkeys(d for d in detti if d and somme._c_era(d, fonti)))[:14]:   # «in tutto 415»: la somma di quelli veri, anche se l'ha fatta a mente
         insieme |= {y + somma(x) for y in insieme}
+    with contextlib.suppress(ValueError, ArithmeticError):
+        insieme |= _conti_chiesti(stato, chiesto)
     for m in list(somme._SOLDI.finditer(risposta[:8000]))[:12]:
         if somme._inventato(stato, str(chiesto or ""), risposta, m) and somma(m[1] or m[2] or m[3]) not in insieme:
             fuori.append(m[1] or m[2] or m[3])

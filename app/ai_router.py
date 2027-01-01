@@ -74,6 +74,7 @@ from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, 
 from . import tocca_a_te  # «non sono un robot», un accesso: la pagina la si passa a lui, e con «fatto» il lavoro va avanti da li'
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
+from . import da_rifare  # il documento rifatto prende il posto del suo
 from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
@@ -6627,6 +6628,10 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
     nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], () if rifatto else messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
+    if not messi.get(nome.lower()) and (era := da_rifare.di_prima(stato, dove_eravamo.documenti(stato), nome, argomenti, tipo)):   # «sì, rifallo»: il suo di prima, se sul PC e' ancora come l'aveva lasciato (1/1/2027)
+        letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [era[0]]}, attesa=20)
+        if letto.get("ok") and letto.get("peso") == era[1]:
+            messi[nome.lower()], rifatto = era[0], True
     if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto) and not copie_inutili.in_due_versioni(stato, tipo, chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
@@ -6651,6 +6656,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
     if not esito.get("ok"):
         return f" Nella cartella del suo computer invece NON c'e': {perche[:300] or 'non riuscito'}. Diglielo, e digli che lo scarica dal pulsante."
     messi[nome.lower()] = str(esito.get("dove") or "")
+    da_rifare.scritto(stato, nome, messi[nome.lower()], len(dati), argomenti)
     da_un_file.segna(stato, "scrivi", True)
     fine_lavoro.messi(stato, "scrivi", {}, esito)
     fine_lavoro.file(stato, {"azione": "scrivi", "file": [str((esito.get("file") or [nome])[0])], "cartella": str(esito.get("in") or "")}, f"{pc['nome']}: {esito.get('testo')}")

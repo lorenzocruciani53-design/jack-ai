@@ -26,6 +26,16 @@ _SENZA = re.compile(r"\b(?:esclus\w*|escl\.?|tranne|eccetto|salvo|except|excludi
 _TUTTI = re.compile(r"\b(?:tutti i giorni|ogni giorno|giornalier\w*|quotidian\w*|daily|every day)\b")
 _FESTA = re.compile(r"\b(?:festiv\w*|holidays?)\b")
 _FERIALE = re.compile(r"\bferial\w*")
+_PREFESTA = re.compile(r"\bprefestiv\w*")
+# «Sabato escluso», «Saturdays excepted»: il giorno sta prima
+_VOCE_GIORNO = rf"(?:{_G}|festiv\w*|prefestiv\w*|holidays?)"
+_SENZA_DOPO = re.compile(rf"(?P<quali>{_VOCE_GIORNO}(?:\s?(?:,|\be\b|\bed\b|\band\b|&)\s?(?:(?:il|la|i|le)\s)?{_VOCE_GIORNO}){{0,4}})\s(?:esclus\w*|eccettuat\w*|excepted|excluded)\b")
+# «Soppressa», e basta. «Non si effettua il sabato», «soppressa in agosto» e' un'altra cosa
+_E_BASTA = re.compile(r"[\s,;:.!()-]*(?:(?:fino a (?:nuov\w+|altr\w+) (?:avviso|ordine|comunicazion\w+)|temporaneamente|definitivamente|al momento|per ora|until further notice)[\s.)]*)?")
+# Il titolo della tabella: «ORARIO FERIALE», «Corse del sabato». Non «dal lunedì 14 settembre»
+_UN_TITOLO = re.compile(r"\b(?:ferial\w*|festiv\w*|prefestiv\w*|lunedi|martedi|mercoledi|giovedi|venerdi|sabat[oi]|domenic\w*)\b(?!\s\d)")
+# Ne ha chiesta una parte: quelle che mancano possono non servirgli
+_UNA_PARTE = re.compile(r"\b(?:mattin\w*|pomeriggi\w*|sera|serata|notte|mezzogiorno|andata|ritorno|tornare|dopo (?:le|l'|mezz\w+|pranzo|cena)|prima (?:delle|dell'|di)|dalle|dalla|verso l|entro l|alle \d|(?:tra|fra) l\w* |prossim\w*|(?:la |il )?prim[ao]|ultim[aoe]|comod\w*|morning|afternoon|evening|after|before|next|first|last)\b")
 _SCUOLA = re.compile(r"\bscol\w*|\bscuol\w*|\bschool")
 _FERMA = re.compile(r"\b(?:soppress\w*|sospes\w*|non (?:si )?(?:effettu\w*|circol\w*|pass\w*)|annullat\w*|cancell\w*|suspended|cancelled|not running)\b")
 _ORA = re.compile(r"(?<![\d.,:])([01]?\d|2[0-4])[.:h]([0-5]\d)(?![\d.,:]\d|\d)")
@@ -47,11 +57,19 @@ def _oggi() -> datetime.date:
 def _giorni(dice: str) -> frozenset[int] | None:
     """I giorni di una riga della legenda. 0 = lunedì … 6 = domenica, 7 = i festivi. None = non si capisce; vuoto = non passa."""
     t = " ".join(liscio(dice).replace("’", "'").split())
-    if _FERMA.search(t):
-        return frozenset()
+    nomina = lambda x: {_NOMI[g] for g in _UN_GIORNO.findall(x)} | ({6, _FESTIVI} if _FESTA.search(x) else set()) | ({5} if _PREFESTA.search(x) else set())  # noqa: E731
+    if (m := _FERMA.search(t)):
+        if (via := nomina(t[m.end():] if nomina(t[m.end():]) else t[:m.start()])) and not re.search(r"\d", t):   # «non si effettua il sabato»: gli altri giorni si'
+            return frozenset(set(range(8)) - via)
+        return frozenset() if not via and _E_BASTA.fullmatch(t[m.end():]) else None
     tolti: set[int] = set()
-    if (m := _SENZA.search(t)):
-        tolti = {_NOMI[g] for g in _UN_GIORNO.findall(m[1])} | ({6, _FESTIVI} if _FESTA.search(m[1]) else set())
+    if (m := _SENZA_DOPO.search(t)):
+        tolti = nomina(m["quali"])
+        t = t[:m.start()] + t[m.end():]
+        if not t.strip(" .,;:-–()"):
+            return frozenset(set(range(8)) - tolti)
+    elif (m := _SENZA.search(t)):
+        tolti = nomina(m[1])
         t = t[:m.start()]
         if not tolti:
             return None
@@ -63,10 +81,12 @@ def _giorni(dice: str) -> frozenset[int] | None:
     if _TUTTI.search(resto):
         buoni |= set(range(8))
     buoni |= {_NOMI[g] for g in _UN_GIORNO.findall(resto)}
-    if _FESTA.search(resto):
-        buoni |= {6, _FESTIVI}
     if _FERIALE.search(resto) and not buoni:
         buoni = set(range(6))
+    if _FESTA.search(resto):
+        buoni |= {6, _FESTIVI}
+    if _PREFESTA.search(resto):
+        buoni = {5} if buoni == set(range(6)) else buoni | {5}   # «feriale prefestivo» e' il sabato
     if _SCUOLA.search(resto) and not buoni:
         return None   # «solo nei giorni di scuola»: il sabato dipende dalla scuola
     return frozenset(buoni - tolti) if buoni or tolti else None
@@ -85,14 +105,29 @@ def _righe(testo: str) -> tuple[str, ...]:
     return tuple(re.sub(r"[ \t\u00a0]+", " ", r).strip() for r in t.replace("\r", "").split("\n") if r.strip())[:4000]
 
 
-def legenda(righe) -> dict[str, tuple[frozenset[int], str]]:
+def _della_voce(dice: str, oggi: datetime.date) -> frozenset[int] | None:
+    """I giorni di una voce, contando il periodo: «solo il sabato, dal 15 giugno al 15 settembre» a gennaio non passa."""
+    vale = _vale_oggi(dice, oggi)
+    if vale is None or not (m := _STAGIONE.search(" ".join(liscio(dice).split()))):
+        return _giorni(dice)
+    senza = " ".join(liscio(dice).split())
+    senza = f"{senza[:m.start()]} {senza[m.end():]}"
+    if (f := _FERMA.search(senza)):   # «sospesa dal 15 giugno al 15 settembre»
+        resto = f"{senza[:f.start()]} {senza[f.end():]}"
+        return (frozenset() if vale else frozenset(range(8))) if _E_BASTA.fullmatch(resto) else None
+    if not vale:
+        return frozenset()
+    return _giorni(senza) if re.search(r"[^\W\d_]{3,}", re.sub(r"\b(?:solo|valid\w*|periodo|effettuat\w*|si effettua|corsa|corse|in vigore|estiv\w*|invernal\w*)\b", " ", senza)) else frozenset(range(8))
+
+
+def legenda(righe, oggi: datetime.date | None = None) -> dict[str, tuple[frozenset[int], str]]:
     """{"F": (giorni, «feriale, dal lunedì al sabato»), "": (…)} = senza lettera."""
     fuori: dict[str, tuple[frozenset[int], str]] = {}
     for r in righe:
         if r.count(" | ") > 3 or len(r) > 1200:
             continue
         for m in _VOCE.finditer(r.replace(" | ", ": ", 1) if re.match(rf"{_CODICE} \| ", r) else r):
-            if (g := _giorni(m["dice"])) is not None:
+            if (g := _della_voce(m["dice"], oggi or _oggi())) is not None:
                 fuori.setdefault("" if " " in m["che"] else m["che"].upper(), (g, " ".join(m["dice"].split()).rstrip(" .,;)")))
         if (a := _ASTERISCO.search(liscio(r))):
             fuori.setdefault(a[1], (frozenset(), a[2]))
@@ -185,12 +220,15 @@ def quale_giorno(chiesto, oggi: datetime.date | None = None) -> list[int]:
 def corse(testo: str, giorno: int, oggi: datetime.date | None = None) -> list[dict]:
     """Per ogni tabella: {"titolo", "da", "a", "si": [(orari, lettera, perche')], "no": […]}. [] = non e' un orario a lettere, o una lettera non si sa."""
     righe = _righe(testo)
-    sanno = legenda(righe)
-    if sum(bool(g) for g, _d in sanno.values()) < 2:
+    sanno = legenda(righe, oggi)
+    if sum(bool(g) or _vale_oggi(d, oggi or _oggi()) is False for g, d in sanno.values()) < 2:
         return []
     fuori = []
     for t in tavole(righe, sanno, oggi):
         si, no = [], []
+        del_titolo = (_giorni(t["titolo"]) if _UN_TITOLO.search(liscio(t["titolo"])) else None) or frozenset(range(8))
+        if giorno not in del_titolo:   # «ORARIO FESTIVO», e lui chiede il sabato
+            continue
         for orari, lettere, scritta in t["corse"]:
             sue = [sanno.get(x) or (frozenset(range(8)), "tutti i giorni") for x in lettere]
             ferma = next((d for g, d in sue if not g), "")
@@ -207,6 +245,7 @@ def _che_giorno(g: int) -> str:
 
 def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
     """Sotto al documento appena letto: le corse di quel giorno, scelte dal codice."""
+    parte = bool(_UNA_PARTE.search(re.sub(r"\bandata (?:e|ed|o|/) ?(?:il |al |di )?ritorno\b", " ", liscio(str(chiesto or "")[:4000]))))
     for dove, testo in (testi or {}).items():
         if not isinstance(testo, str) or len(testo) < 60 or not _ORA.search(testo) or not (giorni := quale_giorno(chiesto)):
             continue
@@ -220,7 +259,8 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
                 pezzi.append(f"{capo}, {_che_giorno(g)}: " + ("; ".join(f"{' – '.join(o)}" + (f" ({s}: {p})" if s else " (senza lettera)") for o, s, p in t["si"]) or "nessuna")
                              + (f". NON ci sono: {', '.join(o[0] + (f' ({s}: {p})' if s else '') for o, s, p in t['no'])}." if t["no"] else "."))
         if pezzi:
-            return ("\n\n[Contato dall'app con la legenda, corsa per corsa. Usa proprio queste, tutte, e non metterci quelle che non ci sono; gli orari della stagione che non vale adesso li ho lasciati fuori.\n- " + "\n- ".join(pezzi) + "]")
+            stato["corse_in_parte"] = parte
+            return ("\n\n[Contato dall'app con la legenda, corsa per corsa. Usa proprio queste, " + ("fra queste scegli quelle che ha chiesto" if parte else "tutte") + ", e non metterci quelle che non ci sono; gli orari della stagione che non vale adesso li ho lasciati fuori.\n- " + "\n- ".join(pezzi) + "]")
     return ""
 
 
@@ -243,6 +283,8 @@ def manca(stato: dict, risposta) -> str:
     altre = {h for x in tutte.values() for t in x for o, _s, _p in t["si"] for c in o for h in _ore(c)}
     no = {h: (o[0], s, p) for x in tutte.values() for t in x for o, s, p in t["no"] if (h := prima(o)) and h not in altre}
     mancano, sbagliate = [o for h, o in buone.items() if h not in scritte], [v for h, v in no.items() if h in scritte]
+    if stato.get("corse_in_parte"):   # «solo l'andata», «sabato mattina»
+        mancano = []
     if dove == "nella risposta" and (len(mancano) * 2 > len(buone) or re.search(r"(?i)\bnon (?:c['’]è|ci sono|pass|vale|valgono)", str(risposta or ""))):   # ne racconta una parte, o dice quali non ci sono
         mancano, sbagliate = [], [] if len(mancano) * 2 > len(buone) else sbagliate if not re.search(r"(?i)\bnon (?:c['’]è|ci sono|pass|vale|valgono)", str(risposta or "")) else []
     if not mancano and not sbagliate:

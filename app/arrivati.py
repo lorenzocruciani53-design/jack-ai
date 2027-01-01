@@ -25,6 +25,16 @@ _FORSE_SCORTA = re.compile(r"\b(?:quantit\w*|q\.? ?ta\b|qta|pezzi|n\.? ?pezzi|qt
 # «Scorta minima», «quantità arrivata», «da ordinare»: li' il numero si scrive com'e'
 _ALTRO = re.compile(r"\b(?:min\w*|max|mass\w*|sicurezza|riordin\w*|ordin\w*|arriv\w*|caric\w*|scaric\w*|consegn\w*|ricevut\w*|vendut\w*|entrat\w*|uscit\w*|moviment\w*|aggiung\w*|da |per |reorder|ordered|received|sold|moved|delivered)")
 _E_UN_CARICO = re.compile(r"\b(?:carico|scarico|moviment\w*|causale|d\.?d\.?t\.?|bolla|arrivo merce|ordine|carrello|goods receipt|stock (?:in|out))\b")
+# «Ha comprato 5 uova e non 3, correggi»: il numero nuovo va al posto di quello vecchio, non si somma
+_CORREGGE = re.compile(r"\b(?:corregg\w+|corretto|sbagliat\w*|errore|invece (?:di|dei|che)|anziche|al posto (?:di|dei)|anzi|non (?:piu )?\d|erano \d+(?:[.,]\d+)? (?:e )?non|sostituisc\w+|wrong|instead of|rather than|fix|falsch|statt|au lieu|en vez|en lugar|em vez)\b")
+# Di chi compra da lui, o di quello che ha consegnato lui: esce
+_LUI_CONSEGNA = re.compile(r"(?<!mi )(?<!ci )(?<!me li )(?<!me le )\b(?:ho|abbiamo|i|we)(?: (?:gia|appena|just))? \Z")
+_ALTRI = re.compile(r"(?<!mi )(?<!ci )\b(?:ha|hanno|has|have)(?: (?:gia|appena|just))? \Z")
+_UN_CLIENTE = re.compile(r"\b(?:client[ei]|signor[aei]?|sig\w{0,3}|turist\w|ospit[ei]|qualcuno|negozio|bar|ristorante|customers?|client[es]s?|kund\w+)\b")
+_UN_ORDINE = re.compile(r"\b(?:ordin[ei]|prenotazion[ei]|richiest[ae]|preventiv[oi]|orders?|bestellung\w*|commandes?|pedidos?|encomendas?) (?:di|da|per|of|for|uber|de|d')\b")
+# «Quantità» e «Pezzi» sono la scorta solo se si parla del magazzino, e non in un elenco di ordini, di vendite o di arrivi
+_MAGAZZINO = re.compile(r"\b(?:giacenz\w*|rimanenz\w*|magazzin\w*|scort[ae]|inventari\w*|dispens\w*|cantin\w*|depositi?o?|disponibil\w*|scaffal\w*|stock|inventory|warehouse|lager\w*|bestand\w*|existencias?|almacen|estoque)\b")
+_UN_REGISTRO = re.compile(r"\b(?:ordin\w*|vendit\w*|vendut\w*|arriv\w*|acquist\w*|comprat\w*|fattur\w*|spes[ae]|boll[ae]|ddt|client\w*|consegn\w*|data|giorn\w*|moviment\w*|orders?|sales|customers?|date|purchases?)\b")
 _FINE = re.compile(r"(?<!\d)[,.](?!\d)|(?<=\d)[,.](?!\d)|[;:!?\n]|\s(?:e|ed|and|und|et|y)\s")
 _MASSIMO = 6000
 
@@ -37,12 +47,24 @@ def _bello(n: float) -> str:
     return f"{n:g}".replace(".", ",")
 
 
+def _che_verso(frase: str, m: re.Match) -> int:
+    """«Mi hanno consegnato 15 casse» entrano, «ho consegnato 15 casse al bar» escono; «un cliente ha comprato 3 lampade» escono. 0 = non si capisce."""
+    davanti = frase[max(0, m.start() - 60):m.start()]
+    if re.match(r"consegnat|delivered|geliefert|livre", m[0]) and _LUI_CONSEGNA.search(davanti):
+        return -1
+    if re.match(r"comprat|acquistat|(?:ri)?pres|bought|gekauft|achete|comprad", m[0]) and _ALTRI.search(davanti):
+        return -1 if _UN_CLIENTE.search(davanti) else 0
+    return 1
+
+
 def mosse(chiesto) -> list[tuple[int, float, set[str]]]:
     """Quello che e' entrato o uscito, con le parole di che cosa: «24 quaderni a righe» → (1, 24, {"quaderni", "righe"})."""
     t = conti_detti.cifre(str(chiesto or "")[:_MASSIMO])
+    if _CORREGGE.search(liscio(t)):
+        return []
     fuori = []
     for frase in re.split(r"(?<!\d)[.](?!\d)|(?<=\d)[.](?=\s|$)|[;!?\n]", liscio(t))[:60]:
-        versi = sorted([(m.start(), m.end(), 1) for m in _PIU.finditer(frase)] + [(m.start(), m.end(), -1) for m in _MENO.finditer(frase)])[:30]
+        versi = sorted([(m.start(), m.end(), _che_verso(frase, m)) for m in _PIU.finditer(frase)] + [(m.start(), m.end(), -1) for m in _MENO.finditer(frase)])[:30]
         if not versi:
             continue
         tagli = [m.end() for m in _FINE.finditer(frase)]
@@ -56,6 +78,8 @@ def mosse(chiesto) -> list[tuple[int, float, set[str]]]:
             prima = [v for v in versi if v[1] <= m.start()]
             verso = min(qui, key=lambda v: abs(v[0] - m.start()))[2] if qui else prima[-1][2] if prima else 0
             if not verso:
+                continue
+            if _UN_ORDINE.search(frase[max(0, m.start() - 30):m.start()]):   # «ho ricevuto un ordine di 10 magliette»: di magliette non n'e' arrivata nessuna
                 continue
             dopo = re.split(r"(?<!\d)[,;:](?!\d)|\s(?:e|ed|and)\s(?=\d)", frase[m.end():m.end() + 90])[0]
             fuori.append((verso, q, {p for p in re.findall(r"[^\W_]{3,}(?:-\d+)?|\d{2,}", dopo)}))
@@ -90,7 +114,7 @@ def campo(stato: dict, nome: str, a: dict, chiesto) -> str:
     suo = liscio(suo)
     if (prima := _intero(dentro)) is None or _ALTRO.search(suo) or not (certo := bool(_SCORTA.search(suo))) and not _FORSE_SCORTA.search(suo):
         return ""
-    if not certo and (prima <= 1 or any(_E_UN_CARICO.search(liscio(str(v[1]))) for v in elenco.values())):   # «Carico merce»: li' la quantita' e' proprio quella arrivata
+    if not certo and (prima <= 1 or not _MAGAZZINO.search(liscio(str(chiesto or "")[:_MASSIMO]) + " " + " ".join(liscio(str(v[1])) for v in elenco.values())) or any(_E_UN_CARICO.search(liscio(str(v[1]))) for v in elenco.values())):   # «Carico merce»: li' la quantita' e' proprio quella arrivata
         return ""
     if (giusto := _giusto(prima, scrive, tutte)) is None or not _una_volta(stato, ("campo", suo, prima, scrive)):
         return ""
@@ -137,10 +161,11 @@ def foglio(stato: dict, a: dict, chiesto, prova: str = "") -> str:
     for suo, colonne, righe in numero_detto.fogli(numero_detto._del_file(stato, a)):
         if a.get("foglio") and liscio(a["foglio"]) != liscio(suo):
             continue
-        sbagliate = []
+        sbagliate, file = [], liscio(re.split(r"[\\/]", str(a.get("file") if isinstance(a.get("file"), str) else (a.get("file") or [""])[0]))[-1])
+        forse = bool(_MAGAZZINO.search(" ".join((liscio(str(chiesto or "")[:_MASSIMO]), file, liscio(suo), *(liscio(c) for c in colonne))))) and not _UN_REGISTRO.search(" ".join((file, liscio(suo), *(liscio(c) for c in colonne))))
         for n, colonna, scrive in _scritte(a, colonne, righe, prova):
             c = next((i for i, x in enumerate(colonne) if liscio(x) == liscio(colonna)), None)
-            if c is None or c >= len(righe[n]) or (prima := _intero(righe[n][c])) is None or _ALTRO.search(liscio(colonna)) or not (_SCORTA.search(liscio(colonna)) or _FORSE_SCORTA.search(liscio(colonna))):
+            if c is None or c >= len(righe[n]) or (prima := _intero(righe[n][c])) is None or _ALTRO.search(liscio(colonna)) or not (_SCORTA.search(liscio(colonna)) or forse and _FORSE_SCORTA.search(liscio(colonna))):
                 continue
             sue = [m for m in tutte if _dice(m[2], righe[n])]
             if (giusto := _giusto(prima, scrive, sue)) is not None and giusto >= 0:

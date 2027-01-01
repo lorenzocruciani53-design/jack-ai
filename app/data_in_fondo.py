@@ -50,6 +50,8 @@ _UNA_LINEA = re.compile(r"(?m)^[ \t]*[-–—_=*~•.]{2,}[ \t]*(?:\n|\Z)")
 
 # «In fondo scrivi modificato il 4 gennaio 2027», «…scrivi che l'assemblea ha dato l'ok il 4 gennaio»: non e' la data del documento, e' una frase sua (il sesto ricontrollo, 1/1/2027)
 _UNA_FRASE = re.compile(r"(?i)\b(?:modificat|cambiat|aggiornat|aggiornament|ultima modifica|revision|rivist|version|redatt|approvat|firmat|letto|valid[oa]|scad)")
+# «Sotto la data metti anche la scadenza 12 marzo 2027», «la consegna il…»: quella e' un'altra data, e «Latina, 2 gennaio» diventava «Latina, 12 marzo» (il settimo ricontrollo, 1/1/2027)
+_UN_ALTRA_DATA = re.compile(r"(?i)\b(?:scadenz\w+|scade|consegn\w+|riunion\w+|appuntament\w+|assemblea|convocazion\w+|entro|termine|inizio|fine lavori|partenz\w+|arriv\w+|pagament\w+|rata|nascita|nat[oa]|evento|festa|gara|visita|deadline|due date|delivery|meeting)\b(?![^.;\n]{0,30}\b(?:mett\w+|scriv\w+|aggiung\w+) (?:la |anche la )?data\b)")
 _UNA_FRASE_SENZA_DATA = re.compile(r"(?i)\b(?:ok|fatt[oa]|quando|visto)\b|\bche\s")
 # «In fondo non mettere la data, la scrivo io a penna», «togli la data», «l'ho già messa io»
 _NON_LA_VUOLE = re.compile(r"(?i)\bnon (?:(?:ci|la|le|mi|ce la|me la) )?(?:mett|serv|scriv|vogl|aggiung|inser|va\b|occorr|cambi|tocc)|\blasci\w*|\b(?:la |ce la |l['’]ho )?(?:scrivo|metto|messa|messo|aggiungo|scritta|aggiunta) (?:gi[aà] |poi |dopo )?io\b|\bl['’]ho gi[aà]\b|"
@@ -121,7 +123,20 @@ def solo_una_data(a: dict, chiesto) -> bool:
     if riga := _colla_firma(a.get("testo"))[0]:
         a = {**a, "testo": riga}
     return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(_sola(a.get("testo"), chiesto)))
-            and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]) and not _una_frase_sua(chiesto))
+            and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]) and not _una_frase_sua(chiesto) and not _un_altra_data(a.get("testo"), chiesto))
+
+
+def _un_altra_data(testo, chiesto) -> bool:
+    """La data che si sta scrivendo l'ha detta come scadenza, consegna o riunione, e non come data del documento."""
+    if not (nuova := _UNA_DATA.search(str(testo or "")[:400])):
+        return False
+    t = str(chiesto or "")[:6000]
+    for d in _UNA_DATA.finditer(t):
+        if _di_che_giorno(d) == _di_che_giorno(nuova):
+            prima = re.split(r"[.;!?\n]\s|,\s(?!\d)", t[max(0, d.start() - 90):d.start()])[-1]
+            if (x := list(_UN_ALTRA_DATA.finditer(prima))) and not re.search(r"(?i)\bdata\b(?! (?:di|della|del) )", prima[x[-1].end():]):
+                return True
+    return False
 
 
 def _come_quella(vecchia: re.Match, nuova: re.Match) -> str:

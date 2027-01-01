@@ -12,7 +12,7 @@ import re
 import time
 from collections import OrderedDict
 
-from . import dopo_la_domanda, estranei, guida_strade, lavoro_pc, pc_pagina
+from . import da_rifare, dopo_la_domanda, estranei, guida_strade, lavoro_pc, pc_pagina
 
 MASSIMO_CHAT, DURA, PASSI = 500, 3 * 3600, 12
 _ULTIME: OrderedDict[tuple, dict] = OrderedDict()
@@ -53,11 +53,13 @@ def segna(stato: dict) -> None:
     passi = [d for d, riuscito, _m in quaderno.passi if riuscito and d.startswith("pc_") and not re.match(r"pc_(?:browser_)?(?:elementi|leggi|guarda|finestre|scorri)", d)]
     pagina = next((m for _n, _a, e in reversed(fatti) if (m := _PAGINA.search(str(e)))), None)
     dove = (pagina[2], pagina[3]) if pagina else stato.get("pagina_della_guida") or ()
-    if not passi and not dove and not stato.get("scaricati") and not stato.get("muri"):
+    if not passi and not dove and not stato.get("scaricati") and not stato.get("muri") and not stato.get("pesi_sul_pc"):
         return
+    suoi = {**documenti(stato), **da_rifare.da_tenere(stato)}
     _ULTIME.pop(chat, None)
     _ULTIME[chat] = {"quando": time.time(), "pc": stato.get("pc_id") or (stato.get("luogo_pc") or {}).get("pc") or "", "chiesto": " ".join(re.sub(r"[«»]", "", estranei.intera(stato) or "").split())[:200],
-                     "passi": passi[-PASSI:], "pagina": dove, "mano": int(pagina[1]) if pagina else 1, "aperto": stato.get("dritto_aperto") or "", "muri": list(dict.fromkeys(stato.get("muri") or ()))[:8], "scaricati": dict(list((stato.get("scaricati") or {}).items())[-4:])}
+                     "passi": passi[-PASSI:], "pagina": dove, "mano": int(pagina[1]) if pagina else 1, "aperto": stato.get("dritto_aperto") or "", "muri": list(dict.fromkeys(stato.get("muri") or ()))[:8], "scaricati": dict(list((stato.get("scaricati") or {}).items())[-4:]),
+                     "documenti": dict(list(suoi.items())[-6:])}
     while len(_ULTIME) > MASSIMO_CHAT:
         _ULTIME.popitem(last=False)
 
@@ -67,6 +69,11 @@ def _prima(stato: dict) -> dict | None:
     if not r or time.time() - r["quando"] > DURA or r["pc"] and (qui := (stato.get("luogo_pc") or {}).get("pc")) and qui != r["pc"]:
         return None
     return r
+
+
+def documenti(stato: dict) -> dict:
+    """I documenti che Jack ha messo sul PC in questa chat, e com'erano (da_rifare.py)."""
+    return dict((_prima(stato) or {}).get("documenti") or {})
 
 
 def fatti_prima(stato: dict) -> list[str]:

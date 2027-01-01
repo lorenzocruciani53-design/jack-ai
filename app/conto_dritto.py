@@ -17,7 +17,13 @@ from .quale_riga import liscio
 # «C4-D4», «[@Arrivo]-[@Partenza]»: due caselle della stessa riga, una meno l'altra
 _MENO = re.compile(r"(?<![A-Za-z!$.:\d])(?P<x>\$?[A-Z]{1,3}\$?\d{1,7}|\[@?\[?[^\[\]\n]{1,60}\]?\])(?P<segno>\s{0,3}-\s{0,3})(?P<y>\$?[A-Z]{1,3}\$?\d{1,7}|\[@?\[?[^\[\]\n]{1,60}\]?\])(?![\d(A-Za-z:])")
 _CASELLA = re.compile(r"\$?([A-Z]{1,3})\$?(\d{1,7})")
-_ANTICIPO = re.compile(r"\b(?:anticip\w*|margin\w*|restan\w*|rimanent\w*|manca\w*|early|ahead|left|remaining)\b")
+# Dove meno di zero e' una risposta: il ritardo di chi ha pagato prima, lo scostamento fra due date
+_ANTICIPO = re.compile(r"\b(?:anticip\w*|margin\w*|restan\w*|rimanent\w*|manca\w*|ritard\w*|scad\w*|scost\w*|scart\w*|differen\w*|previst\w*|previsione|effettiv\w*|pagat\w*|pagament\w*|saldat\w*|incassat\w*|puntual\w*|"
+                       r"early|ahead|left|remaining|late|delay\w*|overdue|due|paid|variance|expected|actual|planned|versp\w*|f[aä]llig\w*|bezahlt|retard\w*|[ée]ch[ée]ance|pay[ée]e?|retras\w*|vencimiento|atras\w*)\b")
+# Le coppie che hanno un verso solo: si arriva e poi si parte
+_PRIMA = re.compile(r"\b(?:arriv\w*|dal|da|inizi\w*|entrat\w*|ingress\w*|check ?in|ritir\w*|consegnat\w*|presa|uscit[ao] dal magazzino|apertur\w*|assunt\w*|assunzione|nascita|nat[oa]|apert[oa]|from|start\w*|begin\w*|arrival|pick ?up|birth|ankunft|von|beginn|anreise|arriv[ée]e|d[ée]but|llegada|inicio|chegada)\b")
+_DOPO = re.compile(r"\b(?:partenz\w*|part[ei]\w*|al|a|fin[ei]\w*|uscit\w*|check ?out|riconsegn\w*|restitu\w*|rientr\w*|reso|chius\w*|cessazione|dimission\w*|oggi|to|until|end\w*|departure|return\w*|drop ?off|abreise|bis|ende|d[ée]part|fin|salida|sa[ií]da|fim)\b")
+_SENZA_VERSO = re.compile(r"\b(?:ASS|ABS|SEGNO|SIGN)\s?\(", re.IGNORECASE)
 _SOMMA = re.compile(r"=\s?(?P<che>SOMMA|SUM|SUBTOTALE|SUBTOTAL|MEDIA|AVERAGE|CONTA\.VALORI|CONTA\.NUMERI|COUNTA?|MASSIMO|MAX|MINIMO|MIN)\s?\(", re.IGNORECASE)
 _SI_CHIAMA = {"media": "Media", "average": "Media", "max": "Massimo", "massimo": "Massimo", "min": "Minimo", "minimo": "Minimo"}
 _E_UN_TOTALE = re.compile(r"(?:riga (?:del |dei )?)?(?:il )?tot(?:ale|ali|\.)?\b|(?:la )?somma\b|(?:la )?media\b|total\b")
@@ -49,6 +55,10 @@ def _girata(dati: bytes, a: dict) -> tuple[str, str, str]:
         (x, rx), (y, ry) = _quale(t, m["x"]), _quale(t, m["y"])
         if x is None or y is None or x == y or rx != ry or x not in t.nomi or y not in t.nomi or not _di_date(f, t, x) or not _di_date(f, t, y):
             continue
+        if re.search(r"[<>=]", re.split(r"[;,]", formula[1:m.start()])[-1] + re.split(r"[;,]", formula[m.end():])[0]):   # «SE(C2-B2>0;…»: in un confronto il verso l'ha scelto apposta
+            continue
+        if not (_PRIMA.search(liscio(str(t.nomi[x]))) and _DOPO.search(liscio(str(t.nomi[y])))) or _ANTICIPO.search(liscio(f"{t.nomi[x]} {t.nomi[y]}")):
+            continue
         coppie = [(p, q) for r in t.dati if (p := _quanto(f, r, x)) is not None and (q := _quanto(f, r, y)) is not None]
         if len(coppie) < 2 or any(p > q for p, q in coppie) or sum(p < q for p, q in coppie) * 2 <= len(coppie):
             continue
@@ -59,7 +69,7 @@ def _girata(dati: bytes, a: dict) -> tuple[str, str, str]:
 async def dritta(a: dict, chiedi) -> tuple[dict, str]:
     """(la chiamata con la formula girata, quello che si dice all'AI). La stessa e "" = andava bene."""
     formula = a.get("valori")
-    if a.get("che") != "colonna" or not isinstance(formula, str) or not formula.lstrip().startswith("=") or len(formula) > 2000 or not _MENO.search(formula) or _ANTICIPO.search(liscio(str(a.get("nome_colonna") or ""))):
+    if a.get("che") != "colonna" or not isinstance(formula, str) or not formula.lstrip().startswith("=") or len(formula) > 2000 or _SENZA_VERSO.search(formula) or not _MENO.search(formula) or _ANTICIPO.search(liscio(str(a.get("nome_colonna") or ""))):
         return a, ""
     dati, _nome = await valori_mancanti._letto(a, chiedi)
     if dati:

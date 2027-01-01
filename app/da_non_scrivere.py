@@ -146,8 +146,9 @@ _UNA_SORPRESA = re.compile(r"\b(?:a |una |di )?sorpres[ae]\b|\b(?:surprise|uberr
 _LO_LEGGONO_TUTTI = re.compile(r"\b(?:bachec\w*|append\w*|affigg\w*|affiss\w*|locandin\w*|manifest\w*|cartell[oi]\b|volantin\w*|avvis[oi]\b|facebook|instagram|sul sito|pubblic\w+|notice ?board|poster|flyer|aushang|affiche\w*|cartel(?:es)?\b|cartaz\w*)")
 # «Pesca a sorpresa, 2 euro a biglietto», «uova di Pasqua con sorpresa»: si vendono, non si tacciono (il quinto ricontrollo, 1/1/2027)
 _SORPRESE_DI_TUTTI = re.compile(r"\b(?:pesca|uov[ao]|sacchett\w|pentolacc\w|bust[ae]|scatol[ae]|pacc(?:o|hi)|calz[ae]|ovett\w|menu|estrazion\w|lotteria|ospit[ei]|premi\w?|regal\w|eggs?|bags?)(?: [a-z]{2,12}){0,2}? (?:a|con|con la|con le|e|di) sorpres[ae]\b|\bsorpres[ae] final[ei]\b|\bsorpres[ae] (?:per|a) (?:tutt[ie]|ognuno|chi)\b")
-_LUI_NON_LO_SA = re.compile(r"\bnon (?:ne |lo )?(?:sa|dite|ditegli|ditele|dire|dirgli|deve)\b")
-_PER_UNO = re.compile(r"\s(?:a|ad|per|for|für|pour|para)\s(?:(?:il|la|lo|mio|mia|nostr[oa])\s){0,2}[A-ZÀ-Ý][a-zà-ÿ]")
+_LUI_NON_LO_SA = re.compile(r"\bnon (?!dite che\b)(?:ne |lo )?(?:sa|dite|ditegli|ditele|dire|dirgli|deve)\b")
+_PER_UNO = re.compile(r"\s(?:a|ad|per|for|für|pour|para)\s(?:(?:il|la|lo|mio|mia|nostr[oa])\s){0,2}(?!(?:Capodanno|Natale|Pasqu|Ferragosto|Carnevale|Halloween|Epifania|Befana|San(?:t[oa'’i]|\s)|Silvestro|Immacolata|Ognissanti|Black|Festa|Saldi|Luned|Marted|Mercoled|Gioved|Venerd|Sabato|Domenica|"
+                      r"Gennaio|Febbraio|Marzo|Aprile|Maggio|Giugno|Luglio|Agosto|Settembre|Ottobre|Novembre|Dicembre|Tutt|Soci|Client|Bambin|Ospiti|Christmas|Easter|New\s|Weihnacht|Silvester|No[ëe]l|Navidad|Reyes|Ano\s|Año\s))[A-ZÀ-Ý][a-zà-ÿ]")
 _LA_FESTA_E_QUELLA = re.compile(r"\b(?:invit\w*|festa a sorpresa|surprise party|uberraschungs\w*|fete surprise|fiesta sorpresa|festa surpresa)\b")
 _NON_LO_SA = re.compile(r"\bacqua in bocca\b|\b(?:non (?:ne )?sa (?:ancora )?(?:niente|nulla)(?! (?:del|dell\w|dei|degli|di)\b)|non (?:lo )?deve (?:sapere|sapere niente|scoprir\w+)|non dit[eo](?:gli|le)? (?:niente|nulla)(?! a chi\b)(?! a \w{2,20} (?:del|dell\w|dei|degli|di)\b)|(?:non|senza) farglielo sapere|mi raccomando (?:il )?(?:silenzio|segreto)(?=\s?(?:[.!)]|$|con\s))|e' un segreto|keep it (?:a )?secret|don'?t tell (?:him|her|them)|(?:he|she) doesn'?t know)\b")
 _INCISO = re.compile(r"\(([^()\n]{3,140})\)")
@@ -261,7 +262,10 @@ def _una_voce(piana: str) -> str:
     """La voce che per adesso non va messa: "" = non e' questo."""
     m = _UNA_VOCE.match(piana)
     resto = piana[m.end():] if m else ""
-    return m["voce"] if m and _PER_ADESSO_NO.search(resto) and (_NON_METTERLO.search(resto) or _NON_SCRIVERLO.search(resto)) else ""
+    if not m or not _PER_ADESSO_NO.search(resto):
+        return ""
+    # «non metterlo in laminato ma in parquet», «non scriverlo a nome del marito»: la voce ci va, e' il come che cambia
+    return m["voce"] if any(_BASTA.match(dopo := resto[x.end():]) and not re.match(r"\W{0,3}(?:ma|pero|bensi|piuttosto|but|sondern|mais|sino)\b", dopo) for r in (_NON_METTERLO, _NON_SCRIVERLO) for x in r.finditer(resto)) else ""
 
 
 def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:

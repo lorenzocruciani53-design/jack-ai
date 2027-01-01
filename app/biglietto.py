@@ -20,7 +20,14 @@ _CARTELLE = re.compile(r"\b(?:cartell\w+|folders?|album|gruppi)\b")
 _N = r"(?:img[ _-]?|dsc[ _-]?|foto |la |le |il |l')?0{0,3}(\d{1,5})"
 _TRATTO = re.compile(rf"\b(?:dall?a?e?'? ?){_N} (?:fino )?(?:all?a?e?'? ?|a ){_N}\b|\b{_N} ?[-–] ?{_N}\b|\bfrom {_N} to {_N}\b")
 _UNO = re.compile(rf"(?<![\d/.:]){_N}(?![\d/:]|\.\d)")
-_TRANNE = re.compile(rf"\b(?:pero|ma|tranne|eccetto|salvo|escluse?|meno|but|except) {_N}(?: e {_N})?( no\b)?|\b{_N} no\b")
+_TRANNE = re.compile(rf"\b(?:pero|ma|tranne|eccetto|salvo|escluse?|meno|but|except) {_N}(?:(?: ?, ?| e | and |, e ){_N}){{0,30}}( no\b)?|\b{_N} no\b")
+# Fra due numeri dello stesso gruppo: «101, 102 e la 105». Un'altra parola e' il nome di un gruppo: sulla riga ce ne sono due
+_FRA_I_NUMERI = re.compile(r"(?:[\s,;:.()/&+–—-]|\b(?:e|ed|o|poi|anche|la|le|il|i|l'|foto|numero|numeri|n|dalla|dal|dall'|alla|al|all'|da|a|img|dsc|jpg|jpeg|png|heic|and|to|from|the|photos?)(?![^\W\d_]))*")
+# «Il mare» e «ancora il mare» sono la stessa cartella solo se lo dice; «il mare» e «il mare di notte» se no sono due
+_ANCORA = re.compile(r"\b(?:ancora|sempre|di nuovo|anche|stess[oaie]|again|still|also|same)\b")
+# «I 18 anni di Lia», «via 7 giorni», «10 foto»: non e' il numero di una foto
+_UNA_QUANTITA = re.compile(r"\b(\d{1,3})(?= (?:ann[io]|compleanno|giorn[io]|mes[ei]|or[ae]|volt[ae]|person[ae]|settiman[ae]|minut[io]|km|chilometr[io]|amic[io]|years?|days?|hours?|jahre?|tage?|ans|jours|anos|dias)\b)")
+_VENUTA_MALE = re.compile(r"\b(?:sfocat\w|moss[ae]|venut\w (?:male|moss\w|sfocat\w)|brutt\w|bui[ae]?|scur\w|rovinat\w|tagliat\w|dopp\w|da (?:buttare|cancellare|togliere)|blurr\w+|duplicat\w*)\b")
 _E_QUELLA = re.compile(r"\b(?:quell[ae]|che|quest[ae]|it|that) (?:e'?|sono|is|era|erano)(?: (?:invece|gia))?\b|\b(?:e'|e) (?:invece )?(?=(?:il|la|l'|i|le|gli) )")
 _VIA = re.compile(r"^(?:[\s,;:.–—-]|(?:e|sono|e'|quell[aeio]|sarebbe(?:ro)?|ancora|sempre|anche|di nuovo|invece|poi|foto|tutte|tutti|del(?:la|lo|l')?|dei|delle|degli|il|lo|la|i|gli|le|l'|un|una|uno|al|alla|no|are|is|the|all|of|again|still)\b(?!'))+", re.IGNORECASE)
 _VUOTE = set("il lo la i gli le un una uno di del della dello dei degli delle da a al alla in nel nella con per e ed o the of a an and with".split())
@@ -48,15 +55,15 @@ def _numeri(pezzo: str) -> list[int]:
 
 def gruppi(testo) -> dict[str, list[int]]:
     """I gruppi di numeri coi loro nomi. {} = non e' un biglietto cosi', o una riga non si capisce."""
-    trovati: list[tuple[str, list[int]]] = []
+    trovati: list[tuple[str, list[int], bool]] = []
     for riga in str(testo or "")[:20_000].split("\n"):
         vera = " ".join(riga.replace("’", "'").split())
-        piana = liscio(vera)
+        piana = _UNA_QUANTITA.sub(lambda m: "x" * len(m[1]), liscio(vera))
         if not _UNO.search(piana) or len(piana) != len(vera):   # le maiuscole si riprendono dalla riga vera: devono stare pari
             if _UNO.search(piana):
                 return {}
             continue
-        if re.search(r"(?<!\d)\d{1,2}[/.:]\d{2}|€|\beuro\b", piana) or len(piana) > 300:
+        if re.search(r"(?<!\d)\d{1,2}[/.:]\d{2}|€|\beuro\b|\b(?:prim[ei]|ultim[ei]|first|last) (?:\w+ )?\d", piana) or len(piana) > 300:   # «le prime 5»: quante, non quale
             return {}
         tolti: list[int] = []
         poi = None
@@ -67,19 +74,30 @@ def gruppi(testo) -> dict[str, list[int]]:
             if (q := _E_QUELLA.search(resto)):
                 poi = _nomi(vera[da + q.end():])
             fine = m.start()
+        posti = sorted([x.span() for x in _TRATTO.finditer(corpo)] + [x.span() for x in _UNO.finditer(_TRATTO.sub(lambda m: " " * len(m[0]), corpo))])
+        if any(not _FRA_I_NUMERI.fullmatch(corpo[a:b]) for (_s, a), (b, _e) in zip(posti, posti[1:], strict=False)):   # «dalla 101 alla 103 il mare, dalla 104 alla 106 la montagna» sulla stessa riga
+            return {}
+        if tolti and re.search(r"\d", piana[m.end():]):   # ne nomina degli altri dopo: non si e' capito tutto
+            return {}
         ultimo = max([x.end() for x in _UNO.finditer(corpo)] + [x.end() for x in _TRATTO.finditer(corpo)])
         primo = min([x.start() for x in _UNO.finditer(corpo)] + [x.start() for x in _TRATTO.finditer(corpo)])
         nome = _nomi(vera[ultimo:fine]) or _nomi(re.sub(r"[:=–—-]\s*$", "", vera[:primo]).strip())
         numeri = [n for n in _numeri(corpo) if n not in tolti]
         if not numeri or not _parole(nome) or len(nome) > 60 or len(nome.split()) > 8 or tolti and poi is not None and not _parole(poi):
             return {}
-        trovati.append((nome, numeri))
-        if poi:
-            trovati.append((poi, tolti))
-    fuori: list[tuple[set, str, list[int]]] = []   # «il battesimo» e «il battesimo di Leo» sono lo stesso
-    for nome, numeri in sorted(trovati, key=lambda x: -len(_parole(x[0]))):
+        trovati.append((nome, numeri, bool(_ANCORA.search(piana))))
+        if poi and not _VENUTA_MALE.search(piana[m.end():]):
+            trovati.append((poi, tolti, True))   # «quella è la festa di nonna Pina»: rimanda a un gruppo detto altrove
+    fuori: list[tuple[set, str, list[int]]] = []   # «il battesimo di Leo» e «ancora il battesimo» sono lo stesso
+    for nome, numeri, ancora in sorted(trovati, key=lambda x: (x[2], -len(_parole(x[0])))):
         sue = _parole(nome)
-        casa = [x for x in fuori if sue <= x[0]]
+        casa = [x for x in fuori if sue == x[0] or ancora and (sue <= x[0] or x[0] <= sue)]
+        if len(casa) == 1 and len(sue) > len(casa[0][0]):   # il nome piu' lungo e' quello che dice di piu'
+            fuori.remove(casa[0])
+            fuori.append(casa := (set(sue), nome, [*casa[0][2], *numeri]))
+            continue
+        if not casa and (any(sue < x[0] or x[0] < sue for x in fuori)):   # «il mare» e «il mare di notte»: uno o due? Lo dice il biglietto all'AI, o lo chiede lei
+            return {}
         if len(casa) == 1:
             casa[0][2].extend(numeri)
         else:
@@ -119,6 +137,7 @@ def nota(stato: dict, intera, testi: dict | None = None, elenco: str = "") -> st
     for f in b["file"]:
         if (n := _numero_di(f)) is not None:
             dove.setdefault(n, []).append(f)
+    b["gruppi"] = {nome: numeri for nome, numeri in b["gruppi"].items() if len(numeri) > 1 or dove.get(numeri[0])}   # «le 12 foto belle», «ci vediamo alle 5»: quella foto non c'e'
     vanno = {nome: [dove[n][0] for n in numeri if len(dove.get(n, ())) == 1] for nome, numeri in b["gruppi"].items()}
     mancano = [n for numeri in b["gruppi"].values() for n in numeri if len(dove.get(n, ())) != 1]
     if sum(map(len, vanno.values())) < 3 or len(mancano) > 3:

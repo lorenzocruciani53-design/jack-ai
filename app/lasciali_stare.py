@@ -9,12 +9,16 @@ import re
 
 from .quale_riga import liscio
 
-_COPIA = re.compile(r"\b(?:copi(?:a|ami|amel[oiae]|amene|al[oiae]|are|arl[oiae]|armel[oiae]|ate|atel[oiae]|amo|e)|ricopi\w{1,6}|duplic\w{1,6}|copy|kopier\w{0,3}|copier?|copia(?:me|melos?)?)\b")
+# Il verbo, non «una copia di sicurezza» e «la copia della carta d'identità»
+_COPIA = re.compile(r"\b(?:copi(?:ami|amel[oiae]|amene|al[oiae]|are|arl[oiae]|armel[oiae]|ate|atel[oiae])|ricopi(?:a|ami|al[oiae]|are)|duplica(?:mi|l[oiae]|re)?|kopier\w{0,3}|copiez?[- ](?:les?|moi)|copia(?:me|melos?))\b"
+                    r"|(?:\A|[,.;:!?]\s?|\b(?:e|poi|mi|e poi|ora|adesso|per favore|and|please|then) )(?:copia|copy|copie) (?=(?:i|il|le|lo|la|gli|l'|tutt\w|quell\w|quest\w|nell\w|sull\w|in|su|solo|solamente|anche|the|them|it|all|these|those|les?|los|las) ?)")
 # ha detto anche di portarli via di li': allora non si sa
-_SPOSTA = re.compile(r"\b(?:spost\w*|muov\w*|trasfer\w*|archivi\w*|riordin\w*|ordin(?:a|ami|ali)\b|svuot\w*|togli\w*|tolt\w*|elimin\w*|cancell\w*|taglia\w*|porta\w* via|move\w*|cut|remove|verschieb\w*|deplac\w*|mueve\w*)")
-_NON_TOCCARE = re.compile(r"\b(?:file|quell[ie]|documenti|foto|cose|roba|cartelle|files|ones)\b[^.;\n]{0,45}\b(?:c(?:i |')?(?:sono|stanno|erano) gia|gia (?:li|presenti|ci sono)|ho gia|ci sono|esistono gia|already (?:there|exist\w*))\b[^.;\n]{0,25}"
+_SPOSTA = re.compile(r"\b(?:spost\w*|lev(?:a|al[oaie]|ami|are|arl[oaie])\b|spari\w*|non lasciar\w*|mett(?:i|il[oaie]|imel[oaie]|ere|erl[oaie])\b|raggrupp\w*|sistem\w*|divid\w*|separ(?:a|al[oaie]|ale|are)\b|smist\w*|organizz\w*|raccogl\w*|muov\w*|trasfer\w*|archivi\w*|riordin\w*|ordin(?:a|ami|ali)\b|svuot\w*|togli\w*|tolt\w*|elimin\w*|cancell\w*|taglia\w*|porta\w* via|move\w*|cut|remove|verschieb\w*|deplac\w*|mueve\w*)")
+# I FILE che ci sono gia': «le opere che ci sono già lasciale stare», «quelli già segnati non toccarli» sono righe dentro al file che va cambiato
+_NON_TOCCARE = re.compile(r"\b(?:file|documenti|foto|cartelle|files|documents|photos)\b[^.;\n]{0,45}\b(?:c(?:i |')?(?:sono|stanno|erano) gia|gia (?:li|presenti|ci sono)|ho gia|ci sono|esistono gia|already (?:there|exist\w*))\b[^.;\n]{0,25}"
                           r"\b(?:lascial[ie]|lascia(?:re|mel[ie])?\b[^.;\n]{0,12}\b(?:stare|cosi|come)|non (?:me )?(?:l[ie] )?(?:tocc\w+|cambi\w+|modific\w+)|non vanno toccat\w|leave|don'?t touch)"
-                          r"|\b(?:non|senza) (?:me )?(?:l[oaie] |ne |mi )?sovrascriv\w+|\bnon (?:toccare|cambiare|modificare) (?:i|gli altri|nessun|quei|quelli|altri) ?(?:file|documenti|che ci sono)?\b|\bwithout overwriting|\bdon'?t overwrite")
+                          r"|\bnon (?:toccare|cambiare|modificare) (?:i|gli altri|nessun|quei|altri) (?:file|documenti)\b")
+_UNA_COPIA = re.compile(r"\b(?:fa(?:i|mmi|mmene|re|cci)|crea(?:mi)?|make) (?:una |due |a |un'altra )?cop(?:ia|ie|y|ies)\b(?:[^.;\n]{0,80}?\b(?:e|and) (?:poi )?(?:metti(?:la|le|mela|mele)?|put (?:it|them))\b)?")
 _CAMBIA = ("cambia_testo", "correggi", "riscrivi", "traduci", "sposta_righe", "rinomina")
 _SI = ("true", "si", "sì", "1")
 
@@ -22,7 +26,11 @@ _SI = ("true", "si", "sì", "1")
 def copia(a: dict, intera) -> tuple[dict, str]:
     """(la chiamata, quello che si dice all'AI)."""
     detto = liscio(str(intera or "")[:8000])
-    if a.get("azione") != "sposta" or not _COPIA.search(detto) or _SPOSTA.search(detto):
+    if a.get("azione") != "sposta":
+        return a, ""
+    senza = _UNA_COPIA.sub(" ", detto)   # «fai una copia e mettila sul desktop»
+    altro = re.search(r"\b(?:foto|immagini|file|documenti|cartell\w|foglio|ricevut\w|fattur\w)\b.*\b(?:foto|immagini|file|documenti|foglio|ricevut\w|fattur\w)\b", detto)   # parla di due cose: la copia puo' essere dell'altra
+    if not (_COPIA.search(detto) or senza != detto and not altro) or _SPOSTA.search(senza):
         return a, ""
     return {**a, "azione": "copia"}, " (L'utente ha chiesto una copia: li ho copiati, e dov'erano ci sono ancora.)"
 
@@ -35,7 +43,7 @@ def _file(a: dict) -> list[str]:
 def _nominato(file: str, detto: str) -> bool:
     nome = liscio(re.split(r"[\\/]", file)[-1])
     corto = re.sub(r"\.[a-z0-9]{1,5}$", "", nome)
-    return bool(nome) and (nome in detto or len(corto) > 3 and bool(re.search(rf"\b{re.escape(corto)}\b", detto)))
+    return bool(nome) and (nome in detto or len(corto) > 3 and bool(re.search(rf"\b{re.escape(corto)}\b", detto)) or any(re.search(rf"\b{re.escape(p[:-1])}\w{{0,3}}\b", detto) for p in re.findall(r"[^\W\d_]{5,}", corto)))
 
 
 def fermo(stato: dict, azione: str, a: dict, intera) -> str:

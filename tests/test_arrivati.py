@@ -83,4 +83,11 @@ ver(ora()[:2] == [24, 40], "contati: si scrive il numero che ha detto", ora())
 prepara()
 r, v = jack("Sono arrivati 24 quaderni a righe, porta a 24 anche la scorta minima in magazzino.xlsx nei documenti", LEGGE, [("pc_foglio", {"file": F, "che": "compila", "righe": [{"Articolo": "Quaderno a righe", "Scorta minima": 24}]})], "Fatto.")
 ver(load_workbook(DOC / "magazzino.xlsx").active["D2"].value == 24, "la scorta minima si scrive com'è")
+# una correzione non e' una somma, e quello che esce non entra (1/1/2027, trovati rileggendo)
+for t in ("la signora Ferri ha comprato 5 uova e non 3, correggi la quantità", "ne sono arrivate 24 non 42, correggi", "Riva alla fine ha acquistato 12 tulipani invece di 10", "ho venduto 3 gomme, non 5: correggi",
+          "sono arrivati 24 anzi 26 quaderni", "ho ricevuto un ordine di 10 magliette", "mia sorella ha comprato 12 uova"):
+    ver(not A.mosse(t), "non si somma: " + t[:60], A.mosse(t))
+for t, v in (("Ho consegnato 15 bottiglie al bar Sport, aggiorna le giacenze", -1), ("Un cliente ha comprato 3 lampade", -1), ("abbiamo consegnato 4 sedie", -1), ("il corriere mi ha consegnato 15 bottiglie", 1), ("ho comprato 12 uova", 1),
+             ("mi hanno consegnato 6 casse", 1), ("sono arrivate 6 casse", 1)):
+    ver([x[0] for x in A.mosse(t)] == [v], f"{'entra' if v > 0 else 'esce'}: " + t[:60], A.mosse(t))
 fine()

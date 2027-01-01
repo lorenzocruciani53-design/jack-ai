@@ -17,9 +17,18 @@ from .quale_riga import liscio
 _DATA = re.compile(r"(?<!\d)(?:(\d{1,2})[/.-](\d{1,2})(?:[/.-](?:\d{4}|\d{2}))?|(\d{4})-(\d{1,2})-(\d{1,2}))(?!\d)")
 _ORA = re.compile(r"(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)")
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+_MESI_FUORI = ("january|february|march|april|may|june|july|august|september|october|november|december|januar|februar|marz|mai|juni|juli|oktober|dezember|janvier|fevrier|mars|avril|juin|juillet|aout|septembre|octobre|novembre|decembre|"
+               "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|janeiro|fevereiro|marco|maio|junho|julho|setembro|outubro|novembro|dezembro")
 # «Parte domani», «fino a venerdì», «una settimana dopo»: la data la conta l'AI, e l'ha detta l'utente a parole.
 _A_PAROLE = re.compile(r"\b(?:oggi|ieri|domani|dopodomani|stasera|stanotte|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|fine mese|settiman[ae]|giorni dopo|giorni prima|nott[ei] (?:dopo|prima)|mese (?:dopo|prossimo|scorso)|natale|capodanno|epifania|pasqua|ferragosto"
-                       r"|today|tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|heute|morgen|gestern|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|demain|hier|hoy|manana|ayer|hoje|amanha|ontem)\b")
+                       r"|today|tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|heute|morgen|gestern|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|demain|hier|hoy|manana|ayer|hoje|amanha|ontem"
+                       # «Il primo febbraio», «si ferma 3 notti», «a fine gennaio», «uguale alla Verdi», «mezzogiorno», «le 3 del pomeriggio» (il settimo ricontrollo, 1/1/2027)
+                       rf"|prim[oa] (?:giorno |di |del )?(?:{'|'.join(_MESI)}|mese|settimana)|ultim[oa] (?:giorno|di|del)|(?:fine|meta|inizio|end of|mid|ende|mitte|anfang) (?:di |del |der )?(?:mese|anno|month|{'|'.join(_MESI)}|{_MESI_FUORI})"
+                       r"|\d{1,3} ?(?:giorn[io]|nott[ei]|settiman[ae]|mes[ei]|or[ae]|minut[io]|days?|nights?|weeks?|months?|hours?|tage?n?|nachte?|wochen?|jours?|nuits?|dias?|noches?)"
+                       r"|mezzogiorno|mezzanotte|mezzodi|\d e mezz[ao]|\d e un quarto|\d meno un quarto|del pomeriggio|di sera|della sera|del mattino|di mattina|noon|midnight|\d ?[ap]\.?m|uguale a\w*|come quell\w|stess[oa] (?:data|giorno|ora|periodo)|insieme a\w*|same (?:day|date|time)(?: as)?"
+                       rf"|(?:\d{{1,2}}(?:st|nd|rd|th|\.)?|[a-z]{{3,12}}ten|first|second|third) (?:of |de |d')?(?:{_MESI_FUORI})|(?:{_MESI_FUORI}) \d{{1,2}}(?:st|nd|rd|th)?)\b")
+# «Segna anche l'ora»: «ora segna…» vuol dire adesso
+_LE_ORE = re.compile(r"(?:\bl'|all'|un'|\bche )ora\b|\b(?:ore|orari[oi]?)\b")
 _MANCA = r"(?:manc\w+|vuot\w+|non c['’]?\s?(?:è|e')|senza|non (?:risulta|è (?:indicat|scritt|segnat|riportat)\w|ha (?:la|una|l['’])|trovo|so\b)|missing|empty|fehlt|leer|manque|vide|falta|vac[ií]\w)"
 
 
@@ -99,7 +108,8 @@ async def prima(stato: dict, a: dict, chiedi, intera: str) -> str:
     valore = str(a.get("valore") if a.get("valore") is not None else "")
     if a.get("che") != "scrivi" or valore.lstrip().startswith("=") or len(valore) > 40 or not (_DATA.search(valore) or _ORA.search(valore)) or a.get("tutte"):
         return ""
-    intera = str(intera or "")
+    from .mai_detto import _in_cifre
+    intera = _in_cifre(str(intera or "")[:60_000])   # «va via il tredici», «si ferma tre notti»
     if _c_e(valore, intera) or _A_PAROLE.search(liscio(intera)):
         return ""
     dati, _nome = await valori_mancanti._letto(a, chiedi)
@@ -109,7 +119,11 @@ async def prima(stato: dict, a: dict, chiedi, intera: str) -> str:
             colonna, chi = await argini.in_corsia("documenti", _inventata, dati, a)
     if not colonna or set(liscio(colonna).split()) & set(re.findall(r"[a-z]{4,}", liscio(intera))):   # «metti tu le scadenze»: quella colonna l'ha chiesta lui
         return ""
+    if re.search(r"\bor[ae]\b", liscio(colonna)) and _LE_ORE.search(liscio(intera)):
+        return ""
     suoi = [p for p in re.findall(r"[a-z]{3,}", liscio(chi))]
+    if suoi and all(re.search(rf"\b{p}\b", liscio(intera)) for p in suoi):   # quella riga l'ha nominata lui, ed e' li' che vuole scrivere
+        return ""
     nome = re.split(r"[\\/]", str((a.get("file") or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower()
     for quale, testo in (stato.get("documenti_letti") or {}).items():   # «Parto il 14. Anna»
         if nome not in str(quale).lower() and suoi and any(re.search(rf"\b{p}\b", liscio(str(testo)[:60_000])) for p in suoi) and _c_e(valore, str(testo)):
@@ -131,6 +145,9 @@ def _buchi(dati: bytes, a: dict) -> list[tuple[str, str, str, str]]:
         if not isinstance(formula, str) or not " ".join(f.si_legge(r, c).split()):   # il conto sa gia' che cosa fare se manca
             continue
         for x in dict.fromkeys(_numero(m[1]) for m in re.finditer(r"(?<![A-Za-z!$.])\$?([A-Z]{1,3})\$?(\d{1,7})(?![\d(A-Za-z])", formula) if int(m[2]) == r):
+            sua = rf"\$?{_lettera(x)}\$?{r}(?!\d)"   # «=IF(C2="","no","sì")»: la casella vuota la guarda gia' lei
+            if re.search(rf'(?i){sua}\s?(?:=|<>)\s?""|""\s?(?:=|<>)\s?{sua}|\b(?:ISBLANK|LEN|COUNTA?|COUNTBLANK|ISNUMBER|IFERROR|N)\(\s?{sua}', formula):
+                continue
             if x != c and x in t.nomi and _vuota(f, r, x) and di_date.setdefault(x, _di_date(f, t, x)):
                 fuori.append((f"{_lettera(c)}{r}", _chi(f, t, r), str(t.nomi[x]), f'=IF({_lettera(x)}{r}="","",{formula.lstrip("=")})'))
                 break

@@ -149,7 +149,7 @@ def prova(chiesto, *scritti, dati=("noleggi.csv",)):
     msgs = [{"role": "user", "content": chiesto}]
     for i, (nome, p) in enumerate(scritti):
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": f"k{i}", "type": "function", "function": {"name": nome, "arguments": '{"percorso": "%s"}' % p}}]}, {"role": "tool", "tool_call_id": f"k{i}", "content": "Modificato."}]
-    return bool(prova_sui_dati.dopo({"messages": msgs, "chiesto": chiesto, "user_message": chiesto}, {"salvati": list(dati)}, f"python {scritti[-1][1]}" if scritti else ""))
+    return "questa prova ha scritto" in prova_sui_dati.dopo({"messages": msgs, "chiesto": chiesto, "user_message": chiesto}, {"salvati": list(dati)}, f"python {scritti[-1][1]}" if scritti else "")
 
 
 M, S = ("modifica_file", "noleggio.py"), ("scrivi_file", "nuovo.py")
@@ -197,6 +197,14 @@ for t in ("mi lanci x.py? a me dà errore", "puoi eseguire x.py?", "fai partire 
 for t in ("Nel programma x.py mi manca il comando per quando la roba torna", "il comando rientro di x.py si blocca, correggilo", "aggiungi a x.py una funzione per segnare chi ha pagato", "vorrei che il programma mi chiedesse la data prima di salvare", "lo script x.py dà errore quando il codice non c'è: sistemalo",
           "metti nel programma il pulsante per cancellare un noleggio", "x.py non funziona, aggiustalo e provalo", "add a return command to x.py"):
     ver(prova(t) == ["noleggi.csv"], f"era una prova: {t}", prova(t))
+# Il settimo ricontrollo (1/1/2027): la iscriveva e poi la toglieva, e la risposta diceva tutte e due le cose
+for t in ("Il programma x.py non salva il telefono dei soci, sistemalo e poi iscrivi Anna Neri, telefono 333", "correggi x.py e poi inserisci la vendita di oggi, 40 euro", "sistema il programma, poi chiudi il noleggio di Ugo", "aggiusta x.py e fai il reso di SC02", "x.py si blocca: correggilo e archivia i soci del 2024",
+          "correggi il programma e puliscimi i doppioni", "fix x.py and then import the new members", "sistema x.py e carica gli ordini di ieri"):
+    ver(not prova(t), f"lo vuole davvero: {t}", prova(t))
+for t in ("Nel programma x.py il telefono non viene salvato. Sistemalo.", "Lo script x.py non stampa il totale. Correggilo per favore", "Il comando rientro di x.py è sbagliato. Cambialo tu", "Il programma x.py si blocca quando inserisco un socio, correggilo", "il programma x.py mi dà errore quando chiudo un noleggio"):
+    ver(prova(t) == ["noleggi.csv"], f"era una prova: {t}", prova(t))
+ver("se era solo una prova, rimetti tu" in prova_sui_dati.dopo({"messages": [{"role": "user", "content": (_q := "sistema x.py e poi iscrivi Anna Neri")}, {"role": "assistant", "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "modifica_file", "arguments": '{"percorso": "x.py"}'}}]},
+                                                                                    {"role": "tool", "tool_call_id": "c0", "content": "Modificato x.py"}], "chiesto": _q, "user_message": _q}, {"salvati": ["soci.csv"]}, "python x.py"), "se ha chiesto tutte e due le cose lo decide l'AI, e lo sa")
 ver(not prova("Nel programma app.js aggiungi un grafico delle vendite con Chart.js", "package.json", "npm install chart.js", nome="app.js"), "un'installazione resta")
 ver(not prova("aggiungi il comando per le ore a x.py", "requirements.txt", "python x.py"), "quello che serve al programma resta")
 ver(not prova("Nel programma dei clienti (x.py) vorrei anche il telefono di ogni cliente", "clienti.csv", "python migra.py"), "un altro script che prepara i dati non è una prova")

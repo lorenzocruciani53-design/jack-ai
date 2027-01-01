@@ -3654,10 +3654,10 @@ def _formula_detta(v) -> bool:
 # ---- le formule di un file che nasce adesso (documenti._excel, 25/12/2026): «=B2+*3», «=SOMMA(B2:B5» o «=== Totale ===» scritte come formule, ed Excel all'apertura diceva «contenuto illeggibile»
 class _Nascente:
     """Un foglio che ancora non c'e': i nomi delle colonne, e fin dove arrivano i dati. Basta per mettere le caselle al posto dei nomi."""
-    oggetto, c1, totali = None, 1, {}
+    oggetto, c1, totali, giorni = None, 1, {}, {}
 
     def __init__(self, nomi, ultima: int, testa: int = 1, corto: bool = False):
-        self.testa, self.prima = testa, testa + 1
+        self.testa, self.cima, self.prima = testa, testa, testa + 1
         self.nomi = {i: re.sub(r"(?<=[aeiouAEIOU])['’](?!\w)", "", str(n or "").strip()) for i, n in enumerate(nomi, 1)}
         self.c2, self.fine, self.ultima, self.dati = max(1, len(self.nomi)), ultima, ultima, range(self.prima, ultima + 1)
         if not corto:   # «Prezzo unitario (€)» nella formula e' «Prezzo unitario»; «Prezzo (netto)» e «Prezzo (lordo)» restano quelli interi

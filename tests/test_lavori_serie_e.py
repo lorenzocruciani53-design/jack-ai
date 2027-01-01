@@ -83,7 +83,7 @@ ver("C4-D4" in str(load_workbook(DOC / "ospiti dicembre.xlsx").active["F4"].valu
 # ---- 2. le ferie
 FERIE = "apri il foglio ferie gennaio nei documenti e mettimi in ferie bruno quello del magazzino dal diciotto al ventidue anzi no dal diciannove al ventidue che il diciotto facciamo l'inventario"
 for detto, aspetta in ((FERIE, [(18, 22), (19, 22)]), ("Bruno in ferie dal 19 al 22 gennaio", [(19, 22)]), ("ferie da lunedì 4 a venerdì 8", [(4, 8)]), ("dal 19/1 al 22/1", []), ("dalle 9 alle 12", []), ("passa dal 10 al 22%", []), ("porta il prezzo da 10 a 22 euro", []), ("dal 22 al 19", []),
-                       ("holiday from the 19th to the 22nd", [(19, 22)]), ("in ferie dall'11 al 15", [(11, 15)]), ("dall’8 all’11", [(8, 11)]), ("Ferien vom 19. bis 22. Januar", [])):
+                       ("holiday from the 19th to the 22nd", [(19, 22)]), ("in ferie dall'11 al 15", [(11, 15)]), ("dall’8 all’11", [(8, 11)]), ("Ferien vom 19. bis 22. Januar", [(19, 22)])):
     ver(T.tratti(detto) == aspetta, f"il tratto: {detto[:50]}", T.tratti(detto))
 GENTE = [("Anna Greco", "Ufficio", {19: "M", 20: "M"}), ("Bruno Costa", "Ufficio", {7: "F", 8: "F"}), ("Bruno Sala", "Magazzino", {4: "F", 5: "F", 13: "P"}), ("Carla Fonti", "Magazzino", {20: "F", 21: "F", 22: "F"}), ("Elio Riva", "Magazzino", {7: "F", 8: "F"})]
 G = "Documenti/ferie gennaio.xlsx"
@@ -135,14 +135,17 @@ ver({19, 20, 21, 22} <= set(segni()), "chi li scrive uno per uno arriva allo ste
 # ---- 3. copia, non sposta
 LAVORO = ("Ho copiato sul desktop la chiavetta, la cartella si chiama Chiavetta. Guarda che cosa c'è lì dentro che nella cartella Lavoro dei Documenti non ho, e copiamelo al suo posto. "
           "I file che ci sono già lasciali stare: se ce n'è qualcuno che è diverso non me lo sovrascrivere, dimmi solo quali sono.")
-for detto, si in ((LAVORO, True), ("copiami le foto nella cartella Mare", True), ("fai una copia e mettila sul desktop", True), ("copy these files to the folder Work", True), ("sposta le foto nella cartella Mare", False), ("copia le foto in Mare e poi cancella quelle vecchie", False),
+for detto, si in ((LAVORO, True), ("copiami le foto nella cartella Mare", True), ("fai una copia e mettila sul desktop", True), ("metti tutte le foto del desktop nella cartella Natale e poi fammi una copia di sicurezza del foglio spese", False), ("metti la copia della carta d'identità nella cartella Documenti personali", False),
+                  ("raggruppa le ricevute in una cartella e fai due copie del foglio", False), ("copia le foto sulla chiavetta e poi levale dal desktop", False), ("copia le foto in Mare e falle sparire dal desktop", False), ("le foto nuove copiale nella cartella Mare", True), ("copia le foto nella cartella Mare", True), ("copy these files to the folder Work", True), ("sposta le foto nella cartella Mare", False), ("copia le foto in Mare e poi cancella quelle vecchie", False),
                   ("metti in ordine i download", False), ("mettile nella cartella Mare", False), ("la fotocopia del documento va in Archivio", False)):
     ver((L.copia({"azione": "sposta", "file": ["x"]}, detto)[0]["azione"] == "copia") == si, f"{'copia' if si else 'come ha detto lei'}: {detto[:45]}")
 ver(L.copia({"azione": "rinomina"}, LAVORO)[0]["azione"] == "rinomina", "un rinomina resta un rinomina")
 for detto, azione, a, si in ((LAVORO, "scrivi", {"file": ["Documenti/Lavoro/listino 2027.csv"], "in_fondo": True}, True), (LAVORO, "cambia_testo", {"file": ["Documenti/Lavoro/listino 2027.csv"]}, True), (LAVORO, "foglio", {"file": "listino.xlsx", "che": "scrivi"}, True),
                              (LAVORO, "foglio", {"file": "listino.xlsx", "che": "guarda"}, False), (LAVORO, "scrivi", {"file": ["Desktop/elenco dei diversi.txt"]}, False), (LAVORO, "copia", {"file": ["a.txt"]}, False),
                              ("Aggiorna clienti.xlsx, gli altri file che ci sono già lasciali stare", "foglio", {"file": "Documenti/clienti.xlsx", "che": "scrivi"}, False), ("Aggiungi Rossi in fondo alla lista", "scrivi", {"file": ["lista.txt"], "in_fondo": True}, False),
-                             ("Cambia il prezzo, le altre righe lasciale stare", "cambia_testo", {"file": ["listino.txt"]}, False), ("Metti il totale nel foglio, quelli che ci sono già non li toccare", "foglio", {"file": "spese.xlsx", "che": "scrivi"}, True)):
+                             ("Cambia il prezzo, le altre righe lasciale stare", "cambia_testo", {"file": ["listino.txt"]}, False), ("Metti il totale nel foglio, quelli che ci sono già non li toccare", "foglio", {"file": "spese.xlsx", "che": "scrivi"}, False),
+                             ("aggiungi Dora Riva agli iscritti del corso, senza sovrascrivere quelli che ci sono", "foglio", {"file": "iscrizioni yoga.xlsx", "che": "aggiungi"}, False), ("nel foglio delle quote segna che Conti ha pagato, e quelli già segnati non toccarli", "foglio", {"file": "quote 2027.xlsx", "che": "scrivi"}, False),
+                             ("copiami le foto nuove, i file che ci sono già lasciali stare", "foglio", {"file": "listino 2027.csv", "che": "aggiungi"}, True)):
     ver(bool(L.fermo({}, azione, a, detto)) == si, f"{'fermo' if si else 'passa'}: {azione} {a['file']}, {detto[:30]}", L.fermo({}, azione, a, detto))
 s = {}
 L.fermo(s, "scrivi", {"file": ["listino.csv"], "in_fondo": True}, LAVORO)

@@ -43,6 +43,9 @@ _E_SPENTO = re.compile(r"\b(?:[eè]|e['’]|risulta|sembra|resta|is|seems|ist|es
 _NON_E = re.compile(r"\b(?:pc|computer|portatile)\b[^.!?\n]{0,40}\bnon (?:[eè]|risulta|sembra) (?:pi[uù] |ancora |ora |adesso |al momento )?(?:collegat|raggiungibil|acces|conness)\w*|\b(?:appena|quando|non appena) (?:il |lo |la )?(?:tuo )?[\w-]{2,30} (?:si (?:ricollega|riaccende|riconnette)|torna (?:acceso|collegato|online))", _I)
 _COSA_E = re.compile(r"\b(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
 _ALTRO = re.compile(r"\b(?:schermo|monitor|wi-?fi|bluetooth|stampante|scanner|telefono|router|tastiera|mouse|cuffie|audio|microfono|webcam|risparmio|disco|chiavetta)\b", _I)
+# «Se il computer è spento la copia non parte», «il portatile di Anna è spento»: e' una spiegazione, o un altro computer
+_CASOMAI = re.compile(r"\b(?:se|quando|finch[eé]|qualora|nel caso(?: in cui)?|ogni volta che|a meno che|anche|mentre|if|when|while|unless|wenn|falls|si|quand|lorsque|cuando|quando)\s(?:\w+['’]?\s?){0,3}(?:pc|computer|portatile|notebook|laptop|ordinateur|ordenador|computador)\b", _I)
+_DI_UN_ALTRO = re.compile(r"\b(?:[Pp][Cc]|[Cc]omputer|[Pp]ortatile|[Nn]otebook|[Ll]aptop)\s(?:(?:d(?:i|el(?:l[ao]|l['’])?|ei|egli|elle)|in|al(?:l[ao]|l['’])?|nel(?:l[ao]|l['’])?)\s?[^\W\d_]|n?\.?\s?\d|[A-Z]{1,6}-?\d)")
 NOTA_SPENTO = ("Hai scritto che il PC dell'utente e' spento o scollegato: non e' vero. L'ultimo gesto li' sopra e' riuscito adesso. Se manca ancora qualcosa falla tu, subito, coi tuoi strumenti; se e' gia' tutto fatto rispondi "
                "dicendo che cosa hai fatto, senza parlare di PC spento.")
 
@@ -57,6 +60,9 @@ def _spento(stato: dict, risposta) -> str:
         return ""
     for m in _FRASI.finditer(risposta[:8000]):
         frase = m[0].strip()
+        senza = re.sub(r"«[^»\n]{0,300}»|\"[^\"\n]{0,300}\"|“[^”\n]{0,300}”", " ", frase)
+        if _CASOMAI.search(senza) or _DI_UN_ALTRO.search(senza) or not (_E_SPENTO.search(senza) or _NON_E.search(senza)):
+            continue
         if 0 < len(frase) < 700 and not _ALTRO.search(frase) and (_COSA_E.search(frase) or any(n in frase.lower() for n in nomi)) and (_E_SPENTO.search(frase) or _NON_E.search(frase)):
             return frase
     return ""

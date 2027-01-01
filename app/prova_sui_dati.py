@@ -20,17 +20,25 @@ _UN_PROGRAMMA = re.compile(r"\b(?:programm(?:a|i|ino)|script|comand[oi]|funzion[
                            r"[\w-]{1,40}\.(?:py|js|mjs|rb|php|go|sh|bat|cmd|ps1))\b", _I)
 # «Mi manca il comando per…», «vorrei una funzione che…», «il comando rientro si blocca»: il lavoro e' sul programma
 _CAMBIA_IL_PROGRAMMA = re.compile(rf"\b(?:manca(?:no|va)?|serv(?:e|irebbe|ono)|vorrei|voglio|aggiung\w*|mett\w*|cre[ai]\w*|fa(?:i|mmi|cci)|scriv\w*|implement\w*|correg\w*|sistem\w*|aggiust\w*|ripar\w*|modific\w*|cambi\w*|miglior\w*|add|fix|implement|change|write|need)\b(?:[^.;!?\n]|\.(?=\w)){{0,70}}?{_UN_PROGRAMMA.pattern}|"
-                                  rf"{_UN_PROGRAMMA.pattern}(?:[^.;!?\n]|\.(?=\w)){{0,60}}?\b(?:si (?:blocca|pianta|ferma|chiude|rompe|impalla|inceppa)|non (?:funziona|va|parte|fa|mette|salva|stampa|conta|calcola)|d[aà] (?:un )?errore|sbaglia|crasha|[eè] (?:rotto|sbagliato|lento)|correggi\w*|sistema\w*|aggiusta\w*|mi manca|crashes|fails|is broken|does(?:n['’]t| not) work)", _I)
+                                  rf"{_UN_PROGRAMMA.pattern}(?:[^.;!?\n]|\.(?=\w)){{0,60}}?\b(?:si (?:blocca|pianta|ferma|chiude|rompe|impalla|inceppa)|non (?:funziona|va|parte|fa|mette|salva|stampa|conta|calcola|viene|vengono|si|ricorda|tiene|chiede|trova|legge|scrive|mostra)|d[aà] (?:un )?errore|sbaglia|crasha|[eè] (?:rotto|sbagliato|lento)|correggi\w*|sistema\w*|aggiusta\w*|mi manca|crashes|fails|is broken|does(?:n['’]t| not) work)", _I)
 # «…usando noleggio.py», «segnalo col programma del noleggio»: il programma e' il mezzo, e il dato lo vuole cambiato davvero
 _COL_PROGRAMMA = re.compile(rf"\b(?:col|coi|con (?:il|lo|la|l['’])|con|usa\w*|tramite|attraverso|using|with|use)\b\s{{0,3}}(?:il |lo |la |l['’] ?|i |the )?(?:\w{{1,20}} ){{0,2}}?(?:programm(?:a|ino)|script|gestionale|comando|program|[\w-]{{1,40}}\.(?:py|js|mjs|rb|php|go|sh|bat|cmd|ps1))\b", _I)
-_IN_CIMA = r"(?:^|[.;:,!?\n]\s{0,3}|\b(?:e|poi|quindi|and|then|ma)\s{1,3})(?:per favore\s{1,3}|poi\s{1,3}|quindi\s{1,3}|then\s{1,3}|please\s{1,3}|anche\s{1,3}|mi\s{1,3}){0,2}"
+_IN_CIMA = r"(?:^|[.;:,!?\n]\s{0,3}|\b(?:e|poi|quindi|and|then|ma)\s{1,3})(?:per favore\s{1,3}|dopo\s{1,3}|infine\s{1,3}|alla fine\s{1,3}|poi\s{1,3}|quindi\s{1,3}|then\s{1,3}|please\s{1,3}|anche\s{1,3}|mi\s{1,3}){0,2}"
 # «…e poi lancialo sui miei dati», «rifai il riepilogo», «segna che è rientrato»: il risultato lo vuole davvero. «Provalo» no: e' una prova
 _LO_VUOLE_DAVVERO = re.compile(rf"{_IN_CIMA}(?:lanc(?:i|ia|ial[oaie])|esegu(?:i|il[oaie])|avvi(?:a|al[oaie])|fal[lo]o? (?:partire|girare|rientrare|uscire)|fa(?:i|mmi) (?:partire|girare|rientrare|uscire)|usal[oa]|applical[oaie]?|rifa(?:i|ll[oaie]|mmi)|"
                                r"rigenera\w{0,3}|ricrea\w{0,3}|ricalcola\w{0,3}|aggiorna\w{0,3}|converti\w{0,3}|importa\w{0,3}|registra\w{0,3}|segna(?:l[oaie]|mi|melo|mela)?|riordina\w{0,3}|sistemami i dati|run|execute|launch it|apply it|regenerate|update)\b|"
                                r"\b(?:puoi|potresti|riesci a|mi|me l[oa]|can you|could you)\s{1,3}(?:lanci|esegui|avvii|segni|registri|lanciar\w*|eseguir\w*|avviar\w*|segnar\w*|registrar\w*|run|execute)\b", _I)
 # «Cancella quelli del 2024», «togli quelli doppi», «aumenta i prezzi»: un ordine, ed e' sul programma solo se dopo ne nomina un pezzo
 _UN_ORDINE = re.compile(rf"{_IN_CIMA}(?:cancell(?:a|al[oaie])|elimin(?:a|al[oaie])|aument(?:a|al[oaie])|abbass(?:a|al[oaie])|togli(?:l[oaie])?|lev(?:a|al[oaie])|metti(?:l[oaie])?|aggiung(?:i|il[oaie])|sistem(?:a|al[oaie])|cambi(?:a|al[oaie])|corregg(?:i|il[oaie])|spost(?:a|al[oaie])|"
-                        r"svuot(?:a|al[oaie])|azzer(?:a|al[oaie])|rinomin(?:a|al[oaie])|delete|remove|increase|change|add|set)\b", _I)
+                        r"svuot(?:a|al[oaie])|azzer(?:a|al[oaie])|rinomin(?:a|al[oaie])|delete|remove|increase|change|add|set|"
+                        # «…sistemalo e poi iscrivi Anna Neri»: la iscriveva e poi la toglieva (il settimo ricontrollo, 1/1/2027)
+                        r"iscriv(?:i|il[oaie]|imi)|inserisc(?:i|il[oaie]|imi)|caric(?:a|al[oaie]|ami)|scaric(?:a|al[oaie]|ami)|chiud(?:i|il[oaie])|archivi(?:a|al[oaie])|unisc(?:i|il[oaie])|fond(?:i|il[oaie])|pulisc(?:i|il[oaie]|imi)|prenot(?:a|al[oaie]|ami)|vend(?:i|il[oaie])|"
+                        r"applica|restituisc(?:i|il[oaie])|annull(?:a|al[oaie])|conferm(?:a|al[oaie])|pag(?:a|al[oaie])|incass(?:a|al[oaie])|riemp(?:i|il[oaie])|compil(?:a|al[oaie])|divid(?:i|il[oaie])|assegn(?:a|al[oaie])|scriv(?:i|il[oaie]|ici)|scal(?:a|al[oaie])|"
+                        r"fa(?:i|mmi|gli|lle) (?:il|la|un|una|l['’]) ?(?:reso|rientro|iscrizion\w|ordin\w|vendit\w|prenotazion\w|pagament\w|scaric\w|caric\w|uscit\w|entrat\w|prestit\w)|import|mark|load|close|archive|merge|clean|insert|register|enter)\b", _I)
+# «Archiviali», «uniscili», «puliscimi il file»: si dice dei dati, non del programma, e non e' «un comando che…»
+_DEI_DATI = re.compile(r"\b(?:iscriv|inserisc|caric|scaric|chiud|archivi|unisc|fond|pulisc|prenot|vend|restituisc|annull|pag|incass|assegn|scal)(?:i|a)?(?:l[oaie]|mi)\b", _I)
+# «Correggilo per favore», «sistemalo tu»: dopo non c'e' niente
+_CORTESIE = re.compile(r"\b(?:per (?:favore|piacere|cortesia)|perfavore|grazie|please|pls|subito|adesso|ora|tu|te|anche|pure|bene|se (?:puoi|riesci)|mi raccomando|thanks?|thank you)\b", _I)
 _PEZZO_DEL_PROGRAMMA = re.compile(rf"{_UN_PROGRAMMA.pattern}|\b(?:totale|titolo|intestazione|messaggio|stampa|scritta|calcolo|formula|somma|grafico|schermata|finestra|tasto|campo|filtro|ricerca|riga (?:di codice|\d+)|parte|possibilit[aà]|modo|cosa che|che (?:si|mi|quando|se|controll|avvis|stamp|chied))\b", _I)
 _PROVA = re.compile(r"\b(?:prova|provalo|provala|testa|testalo|test)\b", _I)
 # «npm install», «pip freeze >»: quello che serve al programma non e' un dato dell'utente, e non si annulla
@@ -52,9 +60,13 @@ def _vuole_il_dato(chiesto: str) -> bool:
             return True
     for m in _UN_ORDINE.finditer(chiesto):
         dopo, prima = _FINE.split(chiesto[m.end():m.end() + 90])[0].split(", ")[0], _FINE.split(chiesto[max(0, m.start() - 160):m.start() + 1])[-1]
+        if _DEI_DATI.search(m[0]):
+            return True
         if _CHE_FA.search(prima):
             continue
-        di_prima = bool(re.search(r"l[oaie]\W*$", m[0], _I)) and not re.search(r"\w", re.split(r",|(?:^|\s)(?:e|poi|and|then)\s", dopo)[0])   # «…non mette il totale in fondo: aggiungilo»: la cosa e' detta prima
+        di_prima = bool(re.search(r"l[oaie]\W*$", m[0], _I)) and not re.search(r"\w", re.split(r",|(?:^|\s)(?:e|poi|and|then)\s", _CORTESIE.sub(" ", dopo))[0])   # «…non mette il totale in fondo: aggiungilo»: la cosa e' detta prima
+        if di_prima and not re.search(r"\w", prima):   # «Nel programma il telefono non viene salvato. Sistemalo.»: e' la frase prima
+            prima = next((x for x in reversed(_FINE.split(chiesto[max(0, m.start() - 300):m.start()])) if re.search(r"\w", x)), prima)
         if not _PEZZO_DEL_PROGRAMMA.search(prima if di_prima else dopo):
             return True
     return False
@@ -74,7 +86,7 @@ def _solo_un_risultato(stato: dict, dato: str) -> bool:
     return False
 
 
-def _e_una_prova(stato: dict, dati: list[str], comando: str = "") -> list[str]:
+def _e_una_prova(stato: dict, dati: list[str], comando: str = "", anche_se_li_vuole: bool = False) -> list[str]:
     """Quali di questi dati un comando ha cambiato solo per provare. Solo se e' chiaro: il lavoro chiesto e' un pezzo del programma, il comando lancia quel programma, e niente dice che quei dati devono cambiare. «Segna che SC02 è
     rientrato», con il programma corretto per strada, tornava indietro, e la risposta diceva di si' (il sesto ricontrollo, 1/1/2027)."""
     chiesto = " ".join(str(file_di_code._detto(stato) or "")[:6000].split(" "))
@@ -85,7 +97,7 @@ def _e_una_prova(stato: dict, dati: list[str], comando: str = "") -> list[str]:
             cambiati.add(file_di_code._corto(p))
     if not cambiati or not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", comando.lower()) for n in cambiati):
         return []   # uno script scritto da Jack per cambiare i dati, o un'installazione: e' proprio il lavoro
-    if not _CAMBIA_IL_PROGRAMMA.search(chiesto) or _vuole_il_dato(chiesto):
+    if not _CAMBIA_IL_PROGRAMMA.search(chiesto) or not anche_se_li_vuole and _vuole_il_dato(chiesto):
         return []
     da_cambiare = {file_di_code._corto(n) for n in file_di_code.da_cambiare(chiesto)}
     return [d for d in dati if file_di_code._corto(d) not in da_cambiare and not _DEL_PROGRAMMA.search(d) and not _solo_un_risultato(stato, d)]
@@ -94,8 +106,14 @@ def _e_una_prova(stato: dict, dati: list[str], comando: str = "") -> list[str]:
 def dopo(stato: dict, esito: dict, comando: str = "") -> str:
     """Dopo un comando: se ha scritto nei dati per prova, si segna, e all'AI si dice che ci pensa Jack."""
     dati = [d for d in esito.get("salvati") or [] if isinstance(d, str)] if isinstance(esito, dict) else []
-    if not dati or not (prova := _e_una_prova(stato, dati, comando)):
+    if not dati:
         return ""
+    if not (prova := _e_una_prova(stato, dati, comando)):
+        suoi = [d for d in dati if not _DEL_PROGRAMMA.search(d)]
+        if not suoi or stato.get("dati_toccati") or not _e_una_prova(stato, suoi, comando, anche_se_li_vuole=True):
+            return ""
+        stato["dati_toccati"] = True   # ha chiesto il programma e anche un dato: quale dei due fosse questo comando lo sa l'AI
+        return f"\n\n[Nota dell'app: questo comando ha scritto nei dati veri dell'utente ({_elenco(suoi)}). Se è quello che ha chiesto va bene così; se era solo una prova, rimetti tu com'era quel dato prima di rispondere, e dillo.]"
     segnati = stato.setdefault(CHIAVE, [])
     if (aperte := _APERTE.get()) is not None and not any(s is stato for s in aperte):
         aperte.append(stato)

@@ -343,10 +343,19 @@ def _vuole_cambiare(chiesto: str) -> bool:
 _POI_DICE = r"(?: ?\((?=\w)|[\s,(–-]{1,4}(?:quell[oa] (?:li |la )?)?(?:di|del|dello|della|dell'|dei|degli|delle|al|allo|alla|all'|in|nel|nella|a|da|il|la|lo|l'|che (?:sta|lavora|abita|vive|fa|e'|viene)(?: (?:in|a|al|alla|nel|nella|il|la|di|del|della))?|from|of|the|in the|from the) ?)((?:[\w']+ ?){1,3})"
 
 
+_LO_METTE = re.compile(r"\b(?:spost|mett|segn|assegn|pass|cambi|port|aggiung|iscriv|mand|invi|da(?:i|gli|lle)?\b|fiss|prenot|inser|scriv|registr|promuov|trasfer|togl|lev|move|put|set|assign|add|mark)\w*\b[^.;\n]{0,45}$")
+_DICE_QUALE = re.compile(r" ?\(|\s?,|[\s,(–-]{1,4}(?:quell[oa]\b|di\b|del\b|dello\b|della\b|dell'|dei\b|degli\b|delle\b|che\b|from\b|of\b)")
+
+
 def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto: str) -> frozenset | None:
     """Chi e', da quello che l'utente ha detto subito dopo il nome e che sta scritto solo nella riga di uno di loro. None = non si sa (1/1/2027: «Bruno quello del magazzino», e chiedeva quale dei due Bruno)."""
     piano = " ".join(liscio(tutto[:6000]).split())
-    dette = set().union(*(_parole(m[1]) for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b{_POI_DICE}", piano)), set()) - _COMUNI - nome
+    dette = set()
+    for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b(?P<come>{_POI_DICE})", piano):
+        if _LO_METTE.search(piano[max(0, m.start() - 70):m.start()]) and not _DICE_QUALE.match(m["come"]):   # «sposta Conti al giovedì»: e' dove deve andare, non quale dei due
+            continue
+        dette |= _parole(m[2])
+    dette = dette - _COMUNI - nome
     dette = {p for p in dette if len(p) >= 4 and not p.isdigit()}
     if not dette:
         return None

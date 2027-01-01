@@ -45,7 +45,7 @@ _USO = re.compile(
     r"\b(?:öffne|schließe|drucke|fenster|bildschirm|ordner|klicke|buche|auf meinem (?:pc|computer|rechner))\b|\b(?:abra|feche|imprima|janela|tela|ecrã|pasta|reserve|clique|no meu (?:pc|computador))\b", _I)
 # «Metti le icone più piccole», «fai le scritte più grandi che non ci vedo»: lo schermo, se non parla di un sito o di un foglio
 _PIU_GRANDI = re.compile(r"\b(?:mett\w+|fa(?:i|mmi|re)|vorrei|voglio|ingrandi\w+|rimpiccioli\w+)\b[^.\n]{0,30}\b(?:icone|scritte|caratteri)\b[^.\n]{0,15}\b(?:grand|piccol)[ie]\b", _I)
-_DI_UN_ALTRA_COSA = re.compile(r"\b(?:sit[oi]|pagin[ae]|app|men[uù]|gioco|titol[oi]|logo|volantin\w+|locandin\w+|document\w+|word|excel|fogli\w*|letter\w+|invit\w+|cartell\w+|biglietto|slide|presentazion\w+|pulsant\w+|qui|risposte|chat)\b", _I)
+_DI_UN_ALTRA_COSA = re.compile(r"\b(?:sit[oi]|pagin[ae]|app|men[uù]|gioco|titol[oi]|logo|volantin\w+|locandin\w+|document\w+|word|excel|fogli\w*|letter\w+|invit\w+|cartell\w+|biglietto|slide|presentazion\w+|pulsant\w+|qui|risposte|chat|magliett\w|felp\w|cappellin\w|ricett\w|disegn\w|tort[ae]|cartell[oi]|etichett\w|stampa|ricam\w|insegn\w|poster|striscion\w|tazz\w|adesiv\w|foto|immagin\w|video|copertin\w|tatuagg\w|muro|vetrin\w|curriculum|menù)\b", _I)
 # Qui si scrivono file o codice: restano gli strumenti di sempre.
 _CODICE = re.compile(
     r"\b(?:codice|codic[ei] sorgente|script|html|css|javascript|typescript|python|java|php|sql|c\+\+|c#|react|vue|node|npm|pip|git|github|commit|branch|merge|pull request|deploy|localhost|api|bug|debug|"
