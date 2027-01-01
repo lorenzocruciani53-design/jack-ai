@@ -160,6 +160,11 @@ from app import a_caso, film_in_chat  # noqa: F401
 chk("nessun altro usa lo stesso cassetto", 'stato["programmi"]' not in (RADICE / "app/abilita.py").read_text(encoding="utf-8") and "programmi" not in s, [k for k in s])
 chk("numeri da dividere con un criterio: non è un sorteggio", not a_caso.risposta("dividi questi numeri in 2 gruppi con la somma più vicina: 37, 82, 15, 64") and not a_caso.risposta("dividi in 2 gruppi: 37, 82, 15, 64"))
 chk("le persone sì", "Gruppo 1" in a_caso.risposta("dividi in 2 gruppi: Ada, Bruno, Carla, Dario"))
+for frase in ("in quanti modi diversi posso fare 3 euro con le monete?", "quanti venerdì 13 ci sono dal 2027 al 2040?", "mi ha lasciato un messaggio cifrato spostando le lettere: «sh jophcl»", "dividi questi numeri in due gruppi con la somma più vicina possibile: 3, 9, 12",
+              "fammi i turni di 5 persone per un mese senza che nessuno faccia due notti di fila", "qual è la somma delle cifre di 2 alla 300?", "qual è il millesimo numero primo?", "deciframi questo: uryyb"):
+    chk(f"spinta: «{frase[:50]}»", A.NOME in A.spinta(frase))
+for frase in ("in che modo posso risparmiare?", "che turni fa la farmacia stasera?", "come si dice grazie in russo?", "calendario partite Juventus", "quanto fa 15% di 230?", "strada più breve per Lecce", "ho perso il codice fiscale", "la nonna ha riempito il form con il codice segreto", "google lens per decifrare il codice sul cartello", "uno è un numero primo", "x" * 7000):
+    chk(f"niente spinta: «{frase[:40]}»", not A.spinta(frase))
 from app import istruzioni
 base = next(v for v in vars(istruzioni).values() if isinstance(v, str) and "costruirti da solo" in v)
 chk("le istruzioni della chat lo sanno e non dicono il contrario, quelle di Jack Code non lo nominano", A.NOME in base and "non esegui codice" not in base and A.NOME not in ai_router._prompt_per_code(base), ai_router._prompt_per_code(base)[:0])

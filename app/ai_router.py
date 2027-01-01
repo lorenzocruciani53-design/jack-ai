@@ -4260,6 +4260,8 @@ async def chat_completion(
         stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
     if sa_costruire and isinstance(messages[-1]["content"], str) and not conv_protetta and not temporanee.ADESSO.get():
         messages[-1]["content"] += abilita.nota(await asyncio.to_thread(abilita.vicine, username, chiesto))
+    if sa_costruire and isinstance(messages[-1]["content"], str):
+        messages[-1]["content"] += abilita.spinta(chiesto)
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota

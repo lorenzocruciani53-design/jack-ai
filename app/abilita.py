@@ -112,6 +112,26 @@ def nota(trovate: list[dict]) -> str:
     return f"\n\n[Nota dell'app: hai già queste abilità, provate. Se una è quella che serve, chiama {NOME} col suo nome e i dati nuovi, senza codice. Se non c'entrano, ignorale senza dirlo.\n{righe}]"
 
 
+# Richieste in cui a mente si sbaglia, o ci si mette un minuto, e un programma ci mette un attimo (misurato con un'AI vera l'1/1/2027: conti fatti a mano
+# in 50-100 secondi, un messaggio cifrato «decifrato» con una frase inventata). Poche e sicure: le altre le sceglie l'AI.
+_DA_PROGRAMMA = re.compile(
+    r"(?i)\bin quanti modi\b|\bquanti modi (?:diversi|possibili|ci sono)\b|\bquante combinazioni\b|\btutte le (?:combinazioni|permutazioni)\b|\bin quanti (?:dei |di questi )?(?:[\d.]+ )?casi\b|"
+    r"\b(?:messaggio|testo|scritta|frase) (?:cifrat|criptat|in codice)|\b(?:decifra|decripta)(?:mi|re)?\b[^.!?]{0,40}[:«\"]|\bcifrario\b|"
+    r"\bsomma (?:delle|di tutte le) cifre\b|\b(?:quant[ie]|trova(?:mi)?|somma dei|primi \d+|\w+esimo) (?:sono i )?numer[oi] prim[oi]\b|\bvenerd[iì]'? (?:13|17)\b.{0,40}\b(?:dal|fra|tra|da)\b|\bquanti venerd[iì]'? (?:13|17)\b|"
+    r"\b(?:dividi|divider\w+|ripartisci|separa)\b.{0,120}\bsomm[ae]\b.{0,40}\b(?:vicin|ugual|stess|simil)|"
+    r"\b(?:strada|percorso|giro|km) (?:più|piu'?) (?:breve|cort[oa])\b.{0,200}\d|\bfacendo meno strada\b|\bsimula(?:mi|lo|la)?\b.{0,60}\b(?:volte|lanci|tiri|estrazioni|partite)\b|"
+    r"\b(?:guadagn\w+|valore|profitto) (?:il )?massimo\b.{0,120}\b(?:quali|cosa) (?:carico|prendo|scelgo|metto)|\b(?:quali|cosa) (?:carico|prendo|scelgo|metto)\b.{0,120}\bmassim|"
+    r"\b(?:turni|calendario|girone|torneo)\b.{0,120}\b(?:senza che|nessuno|ognuno|equ[oi]|all'italiana|si incontr\w+)\b")
+
+
+def spinta(chiesto) -> str:
+    """La nota per queste richieste: si fa col programma, non a mente."""
+    if not isinstance(chiesto, str) or len(chiesto) > 6000 or not _DA_PROGRAMMA.search(chiesto):
+        return ""
+    return (f"\n\n[Nota dell'app: questa richiesta si risolve con un programma, non a mente e non con la calcolatrice. Chiama subito {NOME}: scrivi il codice e una prova che controlli il risultato, "
+            "poi rispondi con quello che è uscito. Se dopo il programma manca ancora qualcosa, richiamalo.]")
+
+
 def _forma(dati) -> str:
     """Come sono fatti i dati, senza i dati: «persone: elenco di testi, ore: numero»."""
     def una(v) -> str:
