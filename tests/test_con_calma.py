@@ -43,6 +43,9 @@ r, _ = prova(GIUSTA, "Sei in zona C. L'umido passa lunedì 4 e giovedì 7: fuori
 ver(r.startswith("Sei in zona C."), "gli stessi giorni possono stare accanto alla cosa sbagliata: vale sempre quella ragionata", r)
 r, _ = prova(ISTINTO + "\n\n---\n\n```suggerimenti\n- Mettilo nel calendario\n```", GIUSTA)
 ver("Il secco quella settimana non passa" in r and "```suggerimenti\n- Mettilo nel calendario\n```" in r and "---" not in r, "le proposte in fondo restano", r)
+r, sentite = prova(GIUSTA.replace("7 passa", "7, e anche venerdì 8, passa") + "\n\n---\n\n```scelta\nVuoi che ti prepari un promemoria?\n- Sì\n- No, va bene così\n```", GIUSTA)
+ver(len(sentite) == 1 and "venerdì 8" not in r and "```scelta\nVuoi che ti prepari un promemoria?" in r, "anche con una proposta a pulsanti in fondo", r)
+ver(not prova("Le vie dei Glicini sono due.\n\n```scelta\nQuale è la tua?\n- Numeri pari\n- Vicolo\n```", GIUSTA)[1], "se chiede davvero non si ripensa")
 for storta in ("NON BASTA", "", None, "<think>boh", "Non ho trovato il documento.", "Quale via?"):
     ver(prova(ISTINTO, storta)[0].startswith("Abiti in zona C. Lunedì 4 passa il secco"), f"se non risponde bene resta la prima: {storta!r}")
 ver(not prova("Il foglio parla della raccolta dei rifiuti del comune di Borgo Vecchio, zona per zona.", GIUSTA, chiede="Che cos'è il file rifiuti.txt che ho nei Documenti?")[1], "«che cos'è questo file» non ha un caso suo da cercare")

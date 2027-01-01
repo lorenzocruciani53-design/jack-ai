@@ -34,8 +34,19 @@ def _documenti(stato: dict) -> dict[str, str]:
     return {str(d): str(t) for d, t in (stato.get("documenti_letti") or {}).items() if str(t).strip()}
 
 
+# Quello che l'AI mette in fondo, coi pulsanti: le proposte per il passo dopo, o «Vuoi che ti prepari un promemoria?»
+_IN_FONDO = re.compile(r"\n\s*(?:---\s*\n\s*)?((?:```(?:suggerimenti|scelta)\n[^`]{1,900}```\s*){1,3})\Z")
+
+
+def _senza_pulsanti(t: str) -> str:
+    return _IN_FONDO.sub("", t).strip()
+
+
 def serve(stato: dict, risposta) -> bool:
-    if stato.get("con_calma") or not isinstance(risposta, str) or len(risposta.strip()) < 40 or stato.get("modo") == "piano" or azioni_pc.domanda_vera(risposta) or controllo_finale.ammette(risposta) or "```scelta" in risposta:
+    if stato.get("con_calma") or not isinstance(risposta, str) or stato.get("modo") == "piano":
+        return False
+    prima = _senza_pulsanti(risposta)
+    if len(prima) < (40 if "```scelta" not in risposta else 110) or azioni_pc.domanda_vera(prima) or controllo_finale.ammette(prima) or "```scelta" in prima:   # una domanda coi pulsanti, e quasi niente prima: chiede davvero
         return False
     chiesto = str(estranei.chiesto(stato) or "")
     piano = liscio(chiesto[:6000])
@@ -61,8 +72,8 @@ def scelta(prima: str, calma) -> str:
     t = re.sub(r"(?s)<think>.*?(?:</think>|\Z)", "", str(calma or "")).strip()
     if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) or t.count("```") % 2:
         return prima
-    dopo = re.search(r"\n\s*(?:---\s*\n\s*)?```suggerimenti\n[^`]{1,600}```\s*\Z", prima)   # le proposte per il passo dopo, che stavano in fondo alla prima
-    return t + "\n\n" + dopo[0].strip().lstrip("-").strip() if dopo and "```suggerimenti" not in t else t
+    dopo = _IN_FONDO.search(prima)   # i pulsanti in fondo alla prima restano
+    return t + "\n\n" + dopo[1].strip() if dopo and "```" not in t else t
 
 
 async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
