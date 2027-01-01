@@ -37,6 +37,9 @@ def _quale_conviene(t: str) -> list[str]:
     return []
 
 
+quale_conviene = _quale_conviene   # conti_comuni la chiama solo se non ha gia' risposto coi suoi prezzi
+
+
 def _centesimi(v: float) -> str:
     return f"{scritto(round(v * 100, 1))} centesimi" if v < 1 else _euro(v)
 
@@ -243,7 +246,7 @@ def _il_triplo_dell_altro(t: str) -> list[str]:
     return [f"{m[1]} × {scritto(k)} = {scritto(int(m[1]) * k)}; insieme {scritto(int(m[1]) * (1 + k))}"]
 
 
-_REGOLE = (_quale_conviene, _quanto_resto, _quanti_ne_prendo, _abbonamento_o_biglietti, _noleggio, _a_testa_misto, _mensilita, _somma_di_ore, _esco_alle, _finisce_entro, _cottura, _quanti_vengono, _stampo, _diluito, _dose_per_litro,
+_REGOLE = (_quanto_resto, _quanti_ne_prendo, _abbonamento_o_biglietti, _noleggio, _a_testa_misto, _mensilita, _somma_di_ore, _esco_alle, _finisce_entro, _cottura, _quanti_vengono, _stampo, _diluito, _dose_per_litro,
            _giri_di_recinto, _cornice, _pannelli, _gradini, _il_triplo_dell_altro)
 
 

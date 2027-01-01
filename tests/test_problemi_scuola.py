@@ -1,0 +1,18 @@
+"""I problemi di scuola e di logica (app/problemi_scuola.py), coi casi in cui bisogna tacere (1/1/2027)."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from app import conti_comuni, problemi_scuola
+male = 0
+for q, c in {"in una scatola ci sono 12 cioccolatini, ne mangio un terzo e poi 3, quanti ne restano?": "= 5", "ho 60 euro, spendo metà e poi un terzo di quello che resta, quanto ho?": "= 20", "ha 15 figurine, ne perde 4 e ne vince 7, quante ne ha?": "= 18", "ho 60 euro, spendo metà e poi un terzo, quanto ho?": "",
+             "un treno parte alle 9 a 80 km/h e un altro alle 10 a 120 km/h stessa direzione, quando lo raggiunge?": "alle 12:00", "due treni a 300 km si vengono incontro a 70 e 80 km/h, quando si incontrano?": "2 ore", "un rubinetto riempie la vasca in 20 minuti e un altro in 30, insieme?": "12 minuti",
+             "ada ha 10 anni e la mamma 38, tra quanti anni la mamma avrà il doppio?": "tra 18 anni", "ada ha 25 anni e la mamma 45, quando la mamma avrà il doppio?": "5 anni fa", "la somma di due numeri è 30 e la differenza 6, quali sono?": "18, l'altro 12", "la somma di tre numeri consecutivi è 72, quali sono?": "23 + 24 + 25",
+             "la somma di due numeri consecutivi è 40": "non esistono", "un numero aumentato del 20% dà 60, qual è?": "= 50", "il doppio di un numero più 5 fa 21": "numero è 8", "la metà di un numero meno 3 fa 7": "numero è 20", "se il 15% di un numero è 45 qual è il numero": "= 300",
+             "ho speso il 40% di 250 euro, quanto mi resta?": "ne restano 150", "in un cortile ci sono galline e conigli, 20 teste e 56 zampe, quanti conigli?": "8 conigli", "in un parcheggio ci sono 12 tra moto e auto, 40 ruote, quante auto?": "8 auto", "in quanti modi posso mettere 5 libri in fila": "120 modi",
+             "quante strette di mano se siamo in 8": "= 28", "che probabilità di fare 6 con un dado": "1/6", "che probabilità di fare almeno un 6 con due dadi": "", "probabilità di fare 7 con due dadi": "1/6", "probabilità due volte testa di fila": "1/4", "quante partite in un torneo all'italiana con 6 squadre": "= 15 partite",
+             "quante partite con 16 squadre a eliminazione diretta": "15 partite", "somma dei numeri da 1 a 100": "5.050", "quanti numeri primi ci sono tra 1 e 100": "25 numeri primi", "quanti multipli di 7 tra 1 e 100": "14 multipli", "quante volte compare la cifra 9 da 1 a 100": "20 volte", "l'orologio segna le 3:15, che angolo fanno le lancette?": "7,5 gradi",
+             "cerchio raggio 5 area": "78,54", "una scala di 5 metri appoggiata a 3 metri dal muro, a che altezza arriva?": "= 4 metri", "quadrato di perimetro 36 area": "area 81", "rettangolo area 48 base 8 perimetro": "= 28", "mappa 1:25000, 4 km quanti cm": "16 cm",
+             "ho 3 figli e 2 cani, quanto spendo di veterinario?": "", "abbiamo 4 mele e compro 3 pere da 2 euro, quanto spendo?": "", "un treno parte alle 9 e arriva alle 11, quanto dura?": "", "qual è la probabilità di pioggia domani?": "", "quante partite gioca l'Italia": "", "dopo cinque teste di fila che probabilità ho di fare testa?": "", "Ho 3 mele, ne mangio 2 e poi ne compro il doppio di quelle che mi sono rimaste. Quante mele ho adesso?": "", "ho 3 mele, ne mangio una e ne compro 5, quante ne ho": "= 7", "ho 9000 euro da parte e spendo 1250 al mese, quanto reggo?": "", "ho 2 telefoni, uno lo vendo a 100, quanto chiedo per l'altro?": ""}.items():
+    r = " ".join(problemi_scuola.fatti(conti_comuni._liscia(q)))
+    if (c not in r) if c else r:
+        male += 1; print("FAIL", q, "=>", r)
+print("FAIL" if male else "tutto ok"); sys.exit(bool(male))

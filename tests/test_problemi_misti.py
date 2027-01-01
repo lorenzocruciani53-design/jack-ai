@@ -11,7 +11,7 @@ for q, c in {"ho 2 figli, uno ha 4 anni e l'altro il triplo, quanti anni ha il g
              "ho 500 g di farina e la ricetta ne vuole 180 per 12 biscotti, quanti biscotti vengono?": "33 biscotti", "la ricetta è per uno stampo da 24 cm, io ho 28, di quanto aumento?": "1,4", "diluisco 1 a 5 con 2 litri d'acqua, quanto detersivo?": "400 ml", "candeggina 20 ml per litro, secchio da 8 litri": "160 ml",
              "quanti metri di filo per recintare 20x35 con 3 giri": "330 metri", "un quadro 60x80, cornice larga 5 cm, misura esterna?": "70 × 90", "tetto 8x12, pannelli da 1,7x1, quanti ce ne stanno?": "56", "scala: altezza 2,80 gradini da 17 cm, quanti?": "16 gradini",
              "Con lo stampo da 28 cm le dosi vanno moltiplicate per circa 1,36": "", "ho 10 euro e 3 amici, quanto resto qui?": "", "la teglia è 20x30, io ho 24 cm": "", "compro 3 kg di mele a 2,20 e 2 pani, pago con 10 euro, quanto resto?": ""}.items():
-    r = " ".join(problemi_misti.fatti(conti_comuni._liscia(q)))
+    r = " ".join(problemi_misti.fatti(t := conti_comuni._liscia(q)) or problemi_misti.quale_conviene(t))
     if (c not in r) if c else r:
         male += 1; print("FAIL", q, "=>", r)
 print("FAIL" if male else "tutto ok"); sys.exit(bool(male))

@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_svelti
+from . import conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -905,11 +905,11 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     if note := _lavoro(t):
         return note
     note = [*_prestiti(t, vecchie), *_risparmi(t), *_tfr(t), *_rete(t), *_corpo_e_cucina(t, vecchie), *_corrente(t), *_un_po_alla_volta(t), *_solo_conti(t, vecchie)]
-    return list(dict.fromkeys(note or _prezzi(t)))[:4]
+    return list(dict.fromkeys(note or _prezzi(t) or problemi_misti.quale_conviene(t)))[:4]
 
 
 def _solo_conti(t: str, vecchie: list[str]) -> list[str]:
-    if note := conti_pratici.fatti(t) or problemi.fatti(t) or problemi_brevi.fatti(t) or problemi_svelti.fatti(t) or problemi_misti.fatti(t):
+    if note := conti_pratici.fatti(t) or problemi.fatti(t) or problemi_brevi.fatti(t) or problemi_svelti.fatti(t) or problemi_misti.fatti(t) or problemi_scuola.fatti(t):
         return note
     return [*_voti(t), *_strada(t, vecchie), *_percentuali(t), *_superfici(t), *_pittura(t), *_insieme(t), *_misure(t)]
 
