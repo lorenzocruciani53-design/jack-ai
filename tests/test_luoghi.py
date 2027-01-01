@@ -32,6 +32,12 @@ for q in ("qual è la capitale del Sudafrica?", "qual è la capitale di Israele?
     chk(f"tace: {q}", not L.risposta(q), L.risposta(q))
 chk("ogni capitale torna al suo paese", all(L.risposta(f"capitale {L._di(s[0])}").endswith((f"**{s[1]}**.", "all'Aia.")) for s in d["stati"].values() if s[1]))
 chk("ogni sigla torna alla sua provincia", all(f"**{s}**" in L.risposta(f"sigla della provincia di {n}") and n in L.risposta(f"che provincia è {s}") for s, (n, _r) in d["sigle"].items()))
+# I comuni (ISTAT): in che provincia e' un posto
+for q, dentro in (("in che provincia è Norcia", "**Perugia** (PG), in Umbria"), ("provincia di Assisi", "**Perugia**"), ("Livo in che provincia è?", "Ce ne sono due"), ("in che regione si trova Amalfi?", "**Campania**, in provincia di Salerno"), ("provincia di Reggio Calabria", "(**RC**)"), ("cortina d'ampezzo in che provincia si trova", "**Belluno**")):
+    chk(q, dentro in L.risposta(q), L.risposta(q))
+for q in ("in che provincia è casa mia", "provincia di Alghero", "provincia", "in che provincia conviene aprire", "provincia di Cortina"):
+    chk(f"tace: {q}", not L.risposta(q), L.risposta(q))
+chk("quasi ottomila comuni, e ogni sigla ha la sua provincia", 7800 < sum(len(v) for v in L._comuni().values()) < 8000 and all(s in L._dati()["sigle"] for v in L._comuni().values() for _n, s in v))
 t0 = time.perf_counter()
 for brutto in ("capitale di " + "a " * 38, "prefisso " * 9, "di che paese è " * 5, "a-' " * 22):
     L.risposta(brutto)

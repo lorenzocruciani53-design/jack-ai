@@ -178,6 +178,65 @@ def _avanti_e_indietro(t: str) -> str:
     return f"**{scritto(round(fine, 2))}**: prima {scritto(round(mezzo, 2))}, poi il {scritto(q)}% si calcola su questo e non su {scritto(a)}."
 
 
+_LIRE = 1936.27
+
+
+def _lire(t: str) -> str:
+    """Il cambio fisso del 2002. Quanto comprava allora e' un'altra domanda: la lascia all'AI chi dice «oggi»."""
+    if g := re.fullmatch(r"(?i)(?:a )?quant[ie] (euro|lire) (?:sono|fanno|erano|corrispondono|valgono) (.{3,30})", t):   # «quanti euro sono 100.000 lire»
+        t = f"{g[2]} in {g[1]}"
+    m = re.fullmatch(rf"(?i)(?:(?:converti(?:mi)?|cambia|quant[oie] (?:sono|fanno|erano|è|vale|valgono|valevano|fa)) )?(?:(?:€ ?)?{_N}(?: (milion[ei]|mila))?(?: di)? (lire|euro)|€ ?{_N})(?: (?:in|quant[ie]) (lire|euro)(?: (?:sono|erano|fanno))?)?", t)
+    if not m or "lire" not in t.lower() or m[3] and m[5] and m[3].lower() == m[5].lower():
+        return ""
+    v = _num(m[1] or m[4]) * (1_000_000 if (m[2] or "").lower().startswith("milion") else 1000 if m[2] else 1)
+    if (m[3] or "euro").lower() == "lire":
+        return f"{scritto(v)} lire sono **{_soldi(v / _LIRE)}**, al cambio fisso di 1.936,27 lire per un euro." if v >= 10 else ""
+    return f"{scritto(v)} € sono **{scritto(round(v * _LIRE))} lire**, al cambio fisso di 1.936,27 lire per un euro."
+
+
+def _percento_due(t: str) -> str:
+    fine = r"(?: quanto (?:fa|è|viene))?"
+    if m := re.fullmatch(rf"(?i)(?:quanto (?:fa|è|viene) )?(?:aggiung(?:i|ere|imi) (?:il |un )?{_N} ?%(?: in più)? a {_N}{_E}|{_N}{_E} (?:più|piu|\+) (?:il |un )?{_N} ?%|(?:il )?{_N} ?% in più (?:di|su|rispetto a) {_N}{_E}|aument(?:a|are|o|ami) {_N}{_E} del {_N} ?%){fine}", t):
+        a, p = (_num(m[2]), _num(m[1])) if m[1] else (_num(m[3]), _num(m[4])) if m[3] else (_num(m[6]), _num(m[5])) if m[5] else (_num(m[7]), _num(m[8]))
+        su = 1
+    elif m := re.fullmatch(rf"(?i)(?:quanto (?:fa|è|viene) )?(?:(?:togli(?:ere|mi)?|leva|sottrai) (?:il |un )?{_N} ?% (?:a|da) {_N}{_E}|{_N}{_E} (?:meno|-) (?:il |un )?{_N} ?%|(?:il )?{_N} ?% in meno (?:di|su|rispetto a) {_N}{_E}|(?:diminuisci|riduci|scala) {_N}{_E} del {_N} ?%){fine}", t):
+        a, p = (_num(m[2]), _num(m[1])) if m[1] else (_num(m[3]), _num(m[4])) if m[3] else (_num(m[6]), _num(m[5])) if m[5] else (_num(m[7]), _num(m[8]))
+        su = -1
+    elif m := re.fullmatch(rf"(?i)(?:(?:il )?{_N} ?% di (?:quale|che) (?:numero|cifra)(?: (?:è|fa|sono))? {_N}|{_N} è (?:il )?{_N} ?% di (?:quale|che|quanto)(?: (?:numero|cifra))?)", t):
+        p, parte = (_num(m[1]), _num(m[2])) if m[1] else (_num(m[4]), _num(m[3]))
+        return f"Di **{scritto(round(parte * 100 / p, 2))}**: {scritto(parte)} diviso {scritto(p)}, per 100." if p else ""
+    else:
+        return ""
+    if su < 0 and p > 100:
+        return ""
+    quanto = round(a * p / 100, 4)
+    soldi = re.search(r"€|euro", t, re.I)
+    s = _soldi if soldi else lambda x: scritto(round(x, 2))
+    return f"**{s(a + su * quanto)}**: il {scritto(p)}% di {s(a)} è {s(quanto)}."
+
+
+def _potenze(t: str) -> str:
+    alla = {"seconda": 2, "terza": 3, "quarta": 4, "quinta": 5, "sesta": 6, "settima": 7, "ottava": 8, "nona": 9, "decima": 10}
+    inizio = r"(?:(?:quanto (?:fa|è)|calcola(?:mi)?|dimmi) )?"
+    if m := re.fullmatch(rf"(?i){inizio}(-?)(\d{{1,6}}(?:,\d{{1,3}})?) ?(?:\^|\*\*|(?:elevato )?(?:alla|a) (?:potenza (?:di )?)?) ?(?:(\d{{1,3}})|({'|'.join(alla)}))|{inizio}(-?)(\d{{1,6}}(?:,\d{{1,3}})?) (?:al (quadrato|cubo)|elevato al (quadrato|cubo))", t):
+        if re.search(r"(?i)\d a \d", t):   # «3 a 2» e' un risultato
+            return ""
+        base = (m[2] or m[6]).replace(",", ".")
+        e = int(m[3]) if m[3] else alla[m[4].lower()] if m[4] else 2 if (m[7] or m[8]).lower() == "quadrato" else 3
+        from decimal import Decimal
+        if e > 128 or len(base) * e > 130 or m[1] or m[5]:   # il meno davanti: dentro o fuori dalla potenza?
+            return ""
+        v = f"{Decimal(base) ** e:f}"
+        intero, _, resto = v.partition(".")
+        return f"**{int(intero):,}".replace(",", ".") + (f",{resto.rstrip('0')}" if resto.rstrip("0") else "") + "**."
+    if re.fullmatch(rf"(?i){inizio}-?[\d.,]{{1,12}} ?(?:/|:|diviso(?: per)?|÷) ?0", t):
+        return "**Non si può**: nessun numero moltiplicato per 0 dà quel risultato."
+    if m := re.fullmatch(rf"(?i){inizio}(?:la )?radice(?: quadrata)? di (?:-|meno ?)(\d{{1,9}})", t):
+        r = int(m[1]) ** .5
+        return f"Fra i numeri reali **non esiste**: nessun numero al quadrato è negativo. Con i numeri complessi è {'circa ' if r != int(r) else ''}{scritto(round(r, 2)) if r != 1 else ''}i."
+    return ""
+
+
 _ANIMALI = ("Topo", "Bue", "Tigre", "Coniglio", "Drago", "Serpente", "Cavallo", "Capra", "Scimmia", "Gallo", "Cane", "Maiale")
 
 
@@ -190,12 +249,12 @@ def _cinese(t: str) -> str:
 
 
 def risposta(testo) -> str:
-    if not isinstance(testo, str) or not 6 <= len(testo) <= 120 or not re.search(r"\d|dieci|cent|mille|maraton", testo):
+    if not isinstance(testo, str) or not 3 <= len(testo) <= 120 or not re.search(r"\d|dieci|cent|mille|maraton", testo):
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
     try:
         for frase in dict.fromkeys((t, cifre(t))):
-            if detto := _iva(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase) or _medie(frase) or _triangoli(frase) or _passi(frase) or _avanti_e_indietro(frase) or _cinese(frase):
+            if detto := _iva(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase) or _medie(frase) or _triangoli(frase) or _passi(frase) or _avanti_e_indietro(frase) or _cinese(frase) or _lire(frase) or _percento_due(frase) or _potenze(frase):
                 return detto
     except (ValueError, OverflowError, StopIteration, ZeroDivisionError):
         pass

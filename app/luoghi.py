@@ -92,8 +92,38 @@ def _provincia(t: str) -> str:
     return ""
 
 
+@lru_cache(maxsize=1)
+def _comuni() -> dict[str, list[tuple[str, str]]]:
+    """Ogni comune con la sua provincia (ISTAT); cinque nomi stanno in due province."""
+    fuori: dict[str, list[tuple[str, str]]] = {}
+    for sigla, nomi in json.loads((pathlib.Path(__file__).parent / "comuni_province.json").read_text(encoding="utf-8")).items():
+        if len(sigla) == 2:
+            for n in nomi.split("|"):
+                fuori.setdefault(n.lower(), []).append((n, sigla))
+    return fuori
+
+
+def _comune(t: str) -> str:
+    dove = r"(?:è|si trova|sta|e')"
+    m = re.fullmatch(rf"(?i)(?:(?:in|di|a|sotto) (?:che|quale) (provincia|regione) {dove}|(?:qual è la |la )?(provincia)(?: {dove})?) (?:di |del |della |dell'|il comune di |la città di )*{_NOME}|{_NOME} (?:{dove} )?(?:in|di|sotto|a) (?:che|quale) (provincia|regione)(?: {dove})?|{_NOME} (provincia)", t)
+    if not m:
+        return ""
+    nome, cosa = (m[3] or m[4] or m[6]).strip().lower(), (m[1] or m[2] or m[5] or m[7]).lower()
+    trovati, sigle = _comuni().get({"reggio calabria": "reggio di calabria", "reggio emilia": "reggio nell'emilia"}.get(nome, nome), []), _dati()["sigle"]
+    if not trovati or any(sigle[s][1] == "Sardegna" and sigle[s][0].lower() != nome for _n, s in trovati):   # le province sarde stanno cambiando: le fonti non vanno d'accordo
+        return ""
+    if len(trovati) > 1:
+        return f"Ce ne sono due: {trovati[0][0]} in provincia di " + " e una in provincia di ".join(f"**{sigle[s][0]}** ({sigle[s][1]})" for _n, s in trovati) + "."
+    n, s = trovati[0]
+    if sigle[s][0].lower() == nome:
+        return f"{n} è capoluogo della provincia che porta il suo nome (**{s}**), {_nella(sigle[s][1])} {sigle[s][1]}."
+    if cosa == "regione":
+        return f"{n} è {_nella(sigle[s][1])} **{sigle[s][1]}**, in provincia di {sigle[s][0]}."
+    return f"{n} è in provincia di **{sigle[s][0]}** ({s}), {_nella(sigle[s][1])} {sigle[s][1]}."
+
+
 def risposta(testo) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 90:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
-    return _capitale(t) or _prefisso(t) or _provincia(t)
+    return _capitale(t) or _prefisso(t) or _provincia(t) or _comune(t)
