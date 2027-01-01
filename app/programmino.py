@@ -21,6 +21,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from sys import getsizeof
 from zoneinfo import ZoneInfo
 
+from . import fila_giusta
+
 PASSI, TEMPO, SPAZIO, GRANDE, FONDO = 4_000_000, 2.5, 120_000_000, 60_000, 24
 _INTERO = 1 << 200
 
@@ -239,7 +241,7 @@ class _Giro:
     def __init__(self, nomi: dict, passi: int, punto: bool):
         self.passi, self.prossimo, self.fine, self.spazio, self.punto = passi, passi, time.thread_time() + TEMPO, SPAZIO, punto
         self.fondo, self.profonde, self.mondo, self.come = 0, 0, dict(nomi), {}
-        self.persi, self.ultimo = {}, ""
+        self.persi, self.ultimo, self.file = {}, "", []
         fogli = nomi.get("fogli")
         self.celle = {id(v) for righe in (fogli.values() if isinstance(fogli, dict) else ()) if isinstance(righe, list) for r in righe if isinstance(r, dict) for v in r.values() if isinstance(v, str)}
         self.sue = {n[2:]: getattr(self, n) for n in dir(type(self)) if n.startswith("f_")}
@@ -545,6 +547,27 @@ class _Giro:
 
     def f_soldi(self, x, lingua="it"):
         return self._letto(soldi(x, lingua), x)
+
+    def f_metti_in_fila(self, nomi, non_vicini=(), chi=None, primo=None, ultimo=None, prima=(), posti=None, distanza=1, in_tondo=False, vicini=()):
+        """L'ordine che rispetta le regole lo cerca fila_giusta.py; quello che non si e' potuto evitare resta scritto."""
+        self._costa(nomi, list(non_vicini or ()), dict(chi or {}), list(prima or ()), dict(posti or {}))
+        self._paga(20_000)
+        try:
+            fila, restano, certo = fila_giusta.in_fila(self._fila(nomi), non_vicini, chi, primo, ultimo, prima, posti, distanza, in_tondo, vicini)
+        except fila_giusta.Impossibile as exc:
+            raise Fermo(f"metti_in_fila: {exc}") from exc
+        self.file.append({"ordine": fila, "vicini": restano, "certo": certo})
+        return list(fila)
+
+    def f_turni(self, posti, persone, quanti=1, non_puo=None, massimo=None, riposo=0, fissi=None):
+        self._costa(list(posti or ()), list(persone or ()), dict(non_puo or {}), dict(fissi or {}))
+        self._paga(20_000)
+        try:
+            fatti = fila_giusta.turni(self._fila(posti), self._fila(persone), quanti, non_puo, massimo, riposo, fissi)
+        except fila_giusta.Impossibile as exc:
+            raise Fermo(f"turni: {exc}") from exc
+        self.file.append({"turni": fatti})
+        return {k: list(v) for k, v in fatti.items()}
 
     def f_sesso(self, x):
         return sesso(x)
@@ -1193,7 +1216,7 @@ def _controlla(albero) -> None:
                     raise Fermo(f"«{x[:60]}» non si puo' usare qui")
 
 
-def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, persi: list | None = None) -> dict:
+def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, persi: list | None = None, file: list | None = None) -> dict:
     """I nomi che ci sono alla fine. Fermo = non si puo', col perche'. «punto»: nei dati «1.125» e' uno virgola uno (numero()). In «persi» finiscono i testi con una cifra che numero(), ore(), durata() e data() non hanno letto."""
     if len(codice) > 12_000:
         raise Fermo("il programma e' troppo lungo")
@@ -1207,6 +1230,8 @@ def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, per
         giro.corpo(albero.body, giro.mondo)
         if persi is not None:
             persi += [x for x, n in giro.persi.items() if n > 0]
+        if file is not None:   # gli ordini e i turni trovati, con quello che non si e' potuto evitare
+            file += giro.file
         return {k: v for k, v in giro.mondo.items() if not k.startswith("__") and not isinstance(v, (_Funzione, _Classe, _Metodo, type)) and not callable(v)}
     except (_Ritorna, _Esce, _Continua):
         raise Fermo("«return», «break» o «continue» fuori posto") from None
