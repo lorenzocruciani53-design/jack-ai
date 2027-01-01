@@ -238,6 +238,10 @@ def leggi_significati(f: Path) -> dict[bytes, tuple[float, array]]:
     return fuori
 
 
+def _piatta(testo: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", _senza_accenti(testo)))
+
+
 class _Indice:
     """Le voci di tutti gli argomenti, pronte da cercare. Si legge una volta sola, alla prima domanda."""
 
@@ -246,6 +250,7 @@ class _Indice:
         self.chiavi: list[list[frozenset]] = []   # di ogni voce: il nome e ogni modo di chiederla
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
+        self.tali_e_quali: dict[str, set[int]] = {}
         self.detti: set[str] = set()   # i modi di dire scritti e basta
         self.vuole: dict[int, frozenset] = {}   # voci che escono solo se la domanda ha almeno una di queste parole
         for f in sorted(cartella.glob("*.json")):
@@ -262,7 +267,11 @@ class _Indice:
                 if v.get("detto"):
                     self.detti.update(_senza_accenti(x).strip(" ?!.") for x in (v["nome"], *v["chiede"]))
                 self.significati.append(significati.get(impronta(v)))
-                self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *v.pop("anche", ())) if (k := frozenset(parole(t))))))
+                anche = v.pop("anche", ())
+                self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *anche) if (k := frozenset(parole(t))))))
+                for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
+                    if len(t.split()) > 2 and len(frozenset(parole(t))) == 1:
+                        self.tali_e_quali.setdefault(_piatta(t), set()).add(len(self.voci) - 1)
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
         self.dove: dict[str, list[int]] = {}
         conta: Counter = Counter()
@@ -496,13 +505,15 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
 
 
 def _la_stessa(domanda: str) -> list[dict]:
-    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola: e' quella. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
+    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola, o in due gemelle: sono quelle. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
     ind, sue = _carica(), frozenset(parole(domanda))
-    n = next(iter(quali)) if len(quali := ind.uguali.get(sue, set())) == 1 else -1
-    if n < 0 or not _c_entra(n, domanda) or n in ind.vuole and not ind.vuole[n] & sue:
+    quali = ind.uguali.get(sue, ()) if len(sue) > 1 else ind.tali_e_quali.get(_piatta(domanda), ()) if sue and len(domanda) <= 200 else ()
+    if not 0 < len(quali) <= QUANTE:
         return []
-    v = ind.voci[n][1]
-    return [v] if v.get("fino", "9999") >= date.today().isoformat() and (not v.get("detto") or _un_detto(domanda)) else []
+    oggi, e_un_detto = date.today().isoformat(), _un_detto(domanda)
+    buone = [v for n in sorted(quali) if _c_entra(n, domanda) and not (n in ind.vuole and not ind.vuole[n] & sue)
+             and (v := ind.voci[n][1]).get("fino", "9999") >= oggi and (not v.get("detto") or e_un_detto)]
+    return buone if len(buone) == len(quali) or len(quali) == 1 else []
 
 
 def _senza_nomi(domanda: str) -> str:
