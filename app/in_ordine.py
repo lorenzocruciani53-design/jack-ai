@@ -136,6 +136,8 @@ _STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|
 _NEL = r"(?:nei|nel|nell[ao]|nelle|negli|sul|sull[ao]|dentro|in|on|inside)\s(?:(?:i|il|la|my|the|miei|mio|mia)\s)?"
 _DOVE_SONO = re.compile(rf"(?i)^\W{{0,6}}(?:(?:(?:adesso|ora|per ora|now)\s)?(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|ci sono|l['’]ho|l[aei] ho|l[aeio] trovi|it['’]?s|it is|they are|they['’]re)\s(?:tutt\w\s)?"
                         rf"(?:{_NEL}(?:[\w'’-]++\s?){{1,3}}?(?:,\s?(?:(?:nella|la|dentro la|in)\s)?(?:cartella|folder)\s[\w'’-]++(?:\s[\w'’-]++)?){{0,2}})?,?|{_NEL}(?:cartella\s)?[\w'’-]++,)\s*$")   # e «Nei Documenti, in Clienti, …»
+# «I temi sono nella cartella Temi, nei Download»: dove stanno, non dove vanno. La versione vecchia da spostare in «Temi/Vecchi» veniva rifiutata: «va in Temi» (1/1/2027)
+_STANNO_LI = re.compile(r"(?i)^\W{0,6}(?:[\w'’-]{1,30}\s){1,7}(?:(?:ce )?l[ei] (?:ho|tengo|trovi)|sono|stanno|si trova(?:no)?)(?:\stutt\w)?\s*$")
 # «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
 _CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
 
@@ -232,7 +234,7 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
             prima = che
         if not _parole(che) and not i:   # «Nella cartella Cantieri mettimi le foto in Foto»: Cantieri e' quella da dividere, e non e' una parola da cercare nei nomi (26/12/2026)
             fine = m.end()
-        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che) or _DOVE_SONO.search(che):
+        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che) or _DOVE_SONO.search(che) or _STANNO_LI.search(che) and not _SI_MUOVE.search(che):
             continue
         if fine and che == testo[fine:m.start()]:   # segue la cartella di prima, senza un punto in mezzo
             che = cose_insieme.senza_la_coda(che)
