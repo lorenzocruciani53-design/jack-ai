@@ -131,4 +131,11 @@ for pezzo in (" ", "1 ", "dalla 1 alla ", "a", "- ", " e ", "via ", "dalla 1 all
     prima = time.thread_time()
     x.vuole(t), x.intervalli(t), x.trova(t, F60, {"n": t}), x.nomi_nuovi(t, due)
     ver(time.thread_time() - prima < .5, f"in poco tempo: {pezzo!r}", round(time.thread_time() - prima, 2))
+# ---- chi detta: «dalla uno alla venti» (1/1/2027)
+CASE = [f"IMG_{i:04}.JPG" for i in range(1, 36)]
+DETTATA = "Dividi le foto: via Mameli dalla uno alla venti e via Roma dalla ventuno alla trentacinque, la sette è mossa"
+d = x.trova(DETTATA, CASE, {})
+ver(x.vuole(DETTATA) and d == x.trova("Dividi le foto: via Mameli dalla 1 alla 20 e via Roma dalla 21 alla 35, la 7 è mossa", CASE, {}) and d is not None and [len(v) for v in d["piano"].values()] == [19, 15], "i numeri detti a voce valgono come le cifre", d)
+for detto, dopo in (("via Venti Settembre dalla uno alla nove, tranne la tre", "via Venti Settembre dalla 1 alla 9, tranne la 3"), ("dal dieci al quindici", "dal 10 al 15"), ("vado dal nonno alla festa, la sei è sua", "vado dal nonno alla festa, la sei è sua"), ("le tre case: 1-10 cucina", "le tre case: 1-10 cucina")):
+    ver(x.in_cifre(detto) == dopo, f"a voce: {detto}", x.in_cifre(detto))
 fine()

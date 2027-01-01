@@ -41,9 +41,36 @@ _FOTO = frozenset("jpg jpeg png heic heif tif tiff gif webp raw cr2 cr3 nef arw 
 _TIPO_DI_VIA = r"(?:via|viale|v\.le|piazza|p\.zza|piazzale|piazzetta|corso|c\.so|largo|vicolo|strada|contrada|localit[aà]|loc\.|lungomare|salita|borgo|street|road|avenue)"
 
 
+# Chi detta: «dalla uno alla venti», «dal ventuno al trentacinque». Solo li', e per quelle da lasciare fuori: «via Venti Settembre» resta com'e' (1/1/2027)
+_DA_A_VOCE = re.compile(r"(?i)\b(d(?:a|al|alla)\s(?:(?:foto|numero)\s)?)([a-zù]{3,24}|\d{1,6})(\s(?:fino\s)?(?:a|al|alla)\s(?:(?:foto|numero)\s)?)([a-zù]{3,24}|\d{1,6})\b")
+_UNA_A_VOCE = re.compile(r"(?i)(\b(?:la|le|il|tranne|senza|anche|e|o)\s|,\s?)([a-zù]{3,24})(?=\s?(?:[,.;)]|$)|\s(?:e|è|sono|non|era|erano|moss[ae]|sfocat[ae]|brutt[ae]|doppi[ae]|no|da)\b)")
+
+
+def _valore(p: str) -> int | None:
+    if p.isdigit():
+        return int(p)
+    from .conti_detti import _parola   # solo qui: serve di rado
+    n = 1 if p.lower() in ("uno", "una") else _parola(p.lower())
+    return int(n) if n is not None and n == int(n) and 0 < n <= 9999 else None
+
+
+def in_cifre(testo) -> str:
+    """«dalla uno alla venti, la sette è mossa» -> «dalla 1 alla 20, la 7 è mossa»."""
+    t, visti = str(testo or "")[:12_000], []
+
+    def gira(m: re.Match) -> str:
+        da, a = _valore(m[2]), _valore(m[4])
+        if da is None or a is None or m[2].isdigit() and m[4].isdigit():
+            return m[0]
+        visti.append(m[0])
+        return f"{m[1]}{da}{m[3]}{a}"
+    t = _DA_A_VOCE.sub(gira, t)
+    return _UNA_A_VOCE.sub(lambda m: m[0] if m[2].lower() in ("uno", "una", "sei") and m[1].strip().lower() not in ("la", "il", "tranne", "senza") or (n := _valore(m[2])) is None else f"{m[1]}{n}", t) if visti else t
+
+
 def vuole(chiesto) -> bool:
     """Divide delle foto (o dei file) con dei numeri da-a: detti nella richiesta, o scritti negli appunti."""
-    t = str(chiesto or "")[:6000]
+    t = in_cifre(str(chiesto or "")[:6000])
     return bool(_PARLA.search(t) and _lo_chiede(_DIVIDE, t) and (_DA_A.search(t) or _SEGNATO.search(t)))
 
 
@@ -66,7 +93,7 @@ def appunti(file: list[str]) -> list[str]:
 def intervalli(testo) -> list[dict] | None:
     """[{"in": "via Mameli 8", "da": 9988, "a": 9993, "senza": [..], "anche": [..]}]. [] = non ce ne sono; None = ce ne sono, e uno non si capisce."""
     fuori: list[dict] = []
-    for riga in re.split(r"[\n;]+|(?<=[^\d\s.])\.(?=\s|$)", str(testo or "")[:12_000]):
+    for riga in re.split(r"[\n;]+|(?<=[^\d\s.])\.(?=\s|$)", in_cifre(testo)):
         trovati = [m for m in _DA_A.finditer(riga) if not _UN_GIORNO.match(riga, m.end())]
         if not trovati:
             continue
@@ -140,6 +167,8 @@ def dividi(righe: list[dict], file: list[str]) -> dict | None:
     if len(righe) < 2 or not numeri:
         return None
     piano, presi = {}, set()
+    dentro = lambda n, r: r["da"] <= n <= r["a"] if r["da"] <= r["a"] else n >= r["da"] or n <= r["a"]  # noqa: E731
+    altrove = {n for r in righe for n in r["senza"] if not dentro(n, r)}   # «…e via Roma dalla 21 alla 35, la 7 è mossa»: la 7 e' di via Mameli (1/1/2027)
     for r in righe:
         da, a = r["da"], r["a"]
         suoi = sorted(n for n in numeri if da <= n <= a) if da <= a else sorted(n for n in numeri if n >= da) + sorted(n for n in numeri if n <= a)
@@ -147,7 +176,7 @@ def dividi(righe: list[dict], file: list[str]) -> dict | None:
             return None
         if da not in suoi or a not in suoi:   # gli estremi ci devono essere, se no i numeri sono di un'altra cosa
             return None
-        suoi = [n for n in suoi if n not in r["senza"]] + [n for n in r["anche"] if n in numeri and n not in suoi]
+        suoi = [n for n in suoi if n not in r["senza"] and n not in altrove] + [n for n in r["anche"] if n in numeri and n not in suoi]
         if any(n not in numeri for n in r["anche"]) or presi & set(suoi) or not suoi or any(liscio(c) == liscio(r["in"]) for c in piano):
             return None
         presi |= set(suoi)
