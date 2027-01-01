@@ -9974,6 +9974,8 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
     if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto) or conti_piccoli.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()) or date_piccole.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))):
+        if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
+            pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
         if vocale and re.search(r"```|[π√²³×]|\n- ", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
             return None
         pronto = pronto.replace("**", "") if vocale else pronto
