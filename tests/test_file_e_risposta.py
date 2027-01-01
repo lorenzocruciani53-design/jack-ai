@@ -22,6 +22,29 @@ for nome, a in (("una tabella", TABELLA), ("un elenco", ELENCO)):
     ver("Sarti, nel file 1.650 euro e nella risposta 2.040" in n and "Alberti" not in n, f"{nome}: dice qual è la riga diversa", n)
     ver(F.manca(creato(a), DETTA.replace("2.040", "1.650")) == "", f"{nome}: uguali, niente da dire")
 ver(F.manca(creato(TABELLA, "Errore: non si puo'"), DETTA) == "", "il file non è nato: se ne occupano altri")
+
+# ---- due cifre diverse, giuste tutte e due (ricontrollo dell'1/1/2027)
+testo = lambda t: {"titolo": "Foglio", "sezioni": [{"testo": t}]}  # noqa: E731
+MESE = {"titolo": "Abbonamenti", "righe": [["Nome", "Al mese"], ["Filmoteca Base", "12,99 €"], ["Palestra", "35 €"]]}
+LISTINO = {"titolo": "Listino", "righe": [["Voce", "Prezzo nuovo"], ["Tenda grande", "33 €"], ["Sedia rossa", "13,20 €"]]}
+SARTI = testo("- Sarti: 1.650 euro\n- Nuova Tinta: 1.969 euro")
+for nome, a, r in (("all'anno", MESE, "- Filmoteca Base: 155,88 € all'anno\n- Palestra: 420 € all'anno"), ("all'anno, detto sopra", MESE, "In un anno spendi:\n- Filmoteca Base: 155,88 €\n- Palestra: 420 €"), ("all'anno, nella colonna", MESE, "| Nome | All'anno |\n|---|---|\n| Filmoteca Base | 155,88 € |\n| Palestra | 420 € |"),
+                   ("a testa", testo("- Pullman: 900 euro\n- Museo: 300 euro"), "- Pullman: 30 euro a testa\n- Museo: 10 euro per persona"), ("quanto risparmi", SARTI, "- Sarti: risparmi 319 euro\n- Nuova Tinta: 319 euro in più"), ("la colonna del risparmio", SARTI, "| Ditta | Risparmio |\n|---|---|\n| Sarti | 319 euro |"),
+                   ("quanto manca", testo("- Ada Verdolini: 200 euro\n- Bruno Neri: 200 euro"), "- Ada Verdolini: deve ancora 50 euro\n- Bruno Neri: ha pagato tutto"), ("prima e dopo", LISTINO, "- Tenda grande: prima 30 €\n- Sedia rossa: era 12 €"), ("prima, detto sopra", LISTINO, "I prezzi di prima:\n- Tenda grande: 30 €\n- Sedia rossa: 12 €"),
+                   ("circa", testo("- Sarti: 1.649,90 euro"), "- Sarti: circa 1.700 euro"), ("arrotondato", testo("- Sarti: 1.649,90 euro"), "- Sarti: 1.650 euro"), ("senza iva", SARTI, "- Sarti: 1.352,46 euro senza IVA"), ("l'acconto", SARTI, "- Sarti: 500 euro di acconto"),
+                   ("il file dice l'acconto", testo("- Sarti: acconto 500 euro"), "- Sarti: 1.650 euro"), ("dentro a una lettera", testo("Gentile Ada, la quota della gita di Pasqua in montagna con gli amici di Sarti e Nuova Tinta è 50 euro.\nA presto"), "- Nuova Tinta: 1.969 euro")):
+    ver(F.manca(creato(a), r) == "", f"non è uno sbaglio: {nome}", F.manca(creato(a), r))
+for nome, a, r in (("al mese in tutti e due", MESE, "- Filmoteca Base: 12,99 € al mese\n- Palestra: 53 € al mese"), ("la stessa colonna", MESE, "| Nome | Al mese |\n|---|---|\n| Palestra | 53 € |"), ("il prezzo nuovo", LISTINO, "Ho aumentato del 10%. Adesso costano:\n- Tenda grande: 36 €"), ("un euro di differenza", SARTI, "- Sarti: 1.651 euro"),
+                   ("coi soffitti", SARTI, "- Sarti: 2.040 euro, soffitti e IVA compresi"), ("il risparmio in tutti e due", testo("- Sarti: risparmi 319 euro"), "- Sarti: risparmi 419 euro")):
+    ver(F.manca(creato(a), r) != "", f"questo sì: {nome}")
+for pezzo in (" ", "\t", "a", "1", "1.", "- ", "| ", "al mese ", "in piu ", "1 € "):
+    t0 = time.thread_time()
+    F._OGNI_QUANTO.search((pezzo * 60_000)[:60_000])
+    F._UN_ALTRA_COSA.search((pezzo * 60_000)[:60_000] + "§")
+    F.manca(creato(SARTI), "- Sarti: 2 euro " + pezzo * 20_000)
+    F.manca(creato(testo("- Sarti: 2 euro " + pezzo * 30_000)), "- Sarti: 3 euro")
+    ver(time.thread_time() - t0 < 1.5, f"sessantamila volte {pezzo!r}", round(time.thread_time() - t0, 2))
+
 ver(F.manca(creato(TABELLA), "Ecco il foglio: il più economico è Alberti con 1.920 euro.") == "", "senza elenco non si confronta")
 ver(F.manca(creato(TABELLA), "- Sarti: 1.650 euro più 390 euro di soffitti") == "", "due cifre nella stessa riga: non si sa quale")
 ver(F.manca(creato({"sezioni": "{storto"}), DETTA) == "" and F.manca({"messages": [None, {"role": "assistant", "tool_calls": [{}]}]}, DETTA) == "" and F.manca({}, None) == "", "cose storte")
@@ -46,4 +69,9 @@ T = {"a/alberti.pdf": "RINO ALBERTI\nTotale: 1.920 euro, IVA compresa.\nDurata d
 for nome, st, q, t, si in (("sì", {}, Q, T, True), ("già fatti", {"contati_testi": {}}, Q, T, False), ("nessun file da fare", {}, "Quanto costa Alberti in tutto?", T, False), ("solo leggere", {}, "Leggimi i preventivi", T, False),
                            ("un documento solo", {}, Q, {"a/alberti.pdf": T["a/alberti.pdf"]}, False), ("senza soldi", {}, Q, {"a.pdf": "ciao", "b.pdf": "6 giorni"}, False), ("fogli Excel", {}, Q, {"a.xlsx": T["a/sarti.pdf"], "b.xlsx": T["a/alberti.pdf"]}, False)):
     ver(C.per_un_file(st, q, t) == si, f"i conti prima del file: {nome}")
+DOMANDA = " Voglio sapere quanto costa ognuno in tutto, IVA compresa, e quanti giorni ci mette"
+for chiede in ("Mi prepari un riepilogo?", "Mi crei una tabella?", "Puoi farmi un PDF?", "Prepariamo un foglio.", "Mi generi un Excel?", "Puoi prepararmi un documento?", "Mi compili una tabella?", "Mi serve un foglio da stampare.", "Mi fai un confronto?", "Fammi uno schema."):
+    ver(C.per_un_file({}, chiede + DOMANDA, T), f"vuole un file: {chiede}")
+for chiede in ("Leggimi i preventivi.", "Apri il PDF di Sarti.", "Che cosa c'è nel documento?"):
+    ver(not C.per_un_file({}, chiede + DOMANDA.replace("Voglio sapere", "Dimmi"), T), f"non vuole un file: {chiede}")
 fine()

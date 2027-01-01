@@ -4,7 +4,9 @@ Provando Jack con un'AI vera: cinque etichette scritte bene, e due scadenze su c
 - nota():  le date pronte, sotto al documento appena letto. La durata l'ha detta l'utente, o sta scritta nel documento (anche riga per riga); dove manca l'anno vale quello scritto nel titolo o nel nome del file, se no l'ultima volta che e' passato quel giorno;
 - fermo(): nel documento che sta per scrivere, accanto a quella cosa, c'e' un'altra scadenza. Una volta sola;
 - manca(): lo stesso nella risposta. Una volta sola.
-«Le conserve 12 mesi, le marmellate 18»: a ognuna la sua, se si sa di tutte. Una riga con due date, una cosa con due durate, un nome che torna due volte, una durata che non si sa di chi e': non si dice niente. Solo regole, sta sul server."""
+«Le conserve 12 mesi, le marmellate 18»: a ognuna la sua, se si sa di tutte. Una riga con due date, una cosa con due durate, un nome che torna due volte, una durata che non si sa di chi e': non si dice niente.
+Nemmeno quando la data che vuole e' un'altra («la disdetta 30 giorni prima della scadenza», «60 giorni fine mese»), quando nel foglio c'e' gia' l'arrivo (il titolo «Da consumare entro», una data che deve ancora venire), o quando la data e' di
+un'altra cosa («sei mesi dopo l'apertura», e nel foglio c'e' quando l'ha comprata). Solo regole, sta sul server."""
 from __future__ import annotations
 
 import datetime
@@ -38,6 +40,16 @@ _E_UN_TITOLO = re.compile(r"^[^.;:!?]{3,60}$")
 _PASSATO = re.compile(r"\b(?:fatt[oaie]|ho|abbiamo|ultim\w+|da quando|preparat\w|comprat\w|acquist\w+|installat\w|cambiat\w|apert\w|scors\w|confezionat\w|invasat\w|imbottigliat\w|ricevut\w|consegnat\w|messo|messa|montat\w|congelat\w|raccolt\w)\b")
 _ARRIVO = re.compile(r"\b(?:entro|scad\w*|consum\w+|fino|valid\w*|vale|preferibilmente|garanzi\w+|rinnov\w*|prossim\w*|best before|revision\w*|controllo|rifar\w*|tagliand\w*|richiamo|dura|durano|sostitu\w*|ricaric\w*|termine|fine)\b")
 _MESE_ANNO = re.compile(rf"(?<![\d/.,-])(?:(?P<m>0?[1-9]|1[0-2])\s?[/.-]\s?(?P<a>20\d\d|[2-5]\d)|(?<!\d )(?P<n>{_MESE})\b\.?\s(?:del\s)?(?P<b>20\d\d))(?![\d/-]|[.,]\d)")
+# la data che vuole non e' quella che si conta qui: la disdetta va mandata prima, la fattura si paga a fine mese
+_DISDETTA = re.compile(r"\b(?:disdett\w|disdir\w*|preavvis\w*|prima (?:della|delle|dell'|del|dei|che|di)\s?(?:(?:la|le|il|i|su[ao]|loro) ){0,2}(?:scad\w*|termin\w*|fin[ei]\w*|rinnov\w*))")
+_FINE_MESE = re.compile(r"(?<!entro )(?<!entro la )\bfin[ei] (?:del |di |dello stesso )?(?:mese|trimestre|semestre|anno)\b|\b(?:ultimo|primo) (?:giorno )?(?:utile|lavorativo|feriale|del mese|di ogni mese)\b|\bgiorn[oi] (?:lavorativ|ferial|util)[io]\b|\bf\.m\b|\bd\.?f\.?f\.?m\b|\b(?:giorni|gg\.?) fm\b")
+_AVVISO = re.compile(r"\b(?:avvis\w+|promemoria|ricord\w+|anticip\w+|(?:giorn[oi]|settiman[ae]|mes[ei]) prima)\b")
+_ALTRA_DATA = re.compile(r"\b(?:disdett\w|disdir\w*|preavvis\w*|avvis\w+|promemoria|ricord\w+|anticip\w+|per sicurezza|meglio|prenot\w+|appuntament\w+|prima)\b")
+# «DATE DI SCADENZA», e sotto le date: sono gia' l'arrivo
+_TITOLO_FINE = re.compile(r"\b(?:scad\w*|consumar\w*|entro|rinnov[oi]|prossim\w*|fino a\w*|termin[ei])\b")
+_COMINCIA = re.compile(r"\b(?:consegn\w+|arriv\w+|inizi\w+|cominci\w+|part(?:e|enza|ire|ono)|install\w+|montagg\w+|firm\w+|decorr\w+|attiv\w+|dal(?:la|l')?)(?!\w)")
+_EVENTI = {n: re.compile(rf"\b(?:{r})") for n, r in {"acquisto": r"compr\w+|acquist\w+|pres[oaie]\b", "apertura": r"apert\w+|apr(?:o|i|e|iamo|ono|ire|irl[aeio])\b", "consegna": r"consegn\w+|arriv\w+|ricev\w+|ritir\w+", "firma": r"firm\w+|stipul\w+", "iscrizione": r"iscri\w+",
+                                                                "fatta": r"fatt[oaie]\b|faccio\b|prepar\w+|produ\w+|prodott\w|confezion\w+|invas\w+|imbottigli\w+", "ordine": r"ordinat\w|ordine\b", "prestito": r"prestit\w+|prestat\w"}.items()}
 _VUOTE = frozenset("il lo la i gli le l un una uno di del dello della dei degli delle d e ed con da in per a al alla su".split())
 MASSIMO, QUANTE = 200_000, 60
 
@@ -75,6 +87,15 @@ def durate(testo) -> dict[tuple[int, str], str]:
                 continue
             fuori.setdefault(q, " ".join(m[0].split())[:80])
     return fuori
+
+
+def _eventi(testo: str) -> set[str]:
+    return {n for n, r in _EVENTI.items() if r.search(testo)}
+
+
+def _da_che(testo) -> set[str]:
+    """Da che cosa si conta: «6 mesi dopo l'apertura» → apertura."""
+    return {e for m in _DA.finditer(_piano(testo)[:MASSIMO]) for e in _eventi(m["da"])}
 
 
 _QUALUNQUE = re.compile(rf"(?<![\w.,/]){_DURA}(?!\w)(?!\s(?:fa|prima)\b)")
@@ -191,7 +212,7 @@ def _cose(testo: str, nome_file: str, detto: str, oggi: datetime.date) -> list[d
     righe = str(testo or "")[:MASSIMO].splitlines()[:4000]
     nei_nomi = {int(x) for x in _UN_ANNO.findall(re.split(r"[\\/]", liscio(nome_file))[-1])} or {int(x) for x in _UN_ANNO.findall(detto)}
     anno, titolo, titolo_intero = (nei_nomi.pop() if len(nei_nomi) == 1 else None), "", ""
-    fuori, testata, pezzo, sezione = [], [], None, ""
+    fuori, testata, pezzo, sezione, finisce, da_che = [], [], None, "", False, _da_che(detto)
     for grezza in righe:
         nuda = re.sub(r"[*_`]", "", grezza)
         piana = liscio(nuda)
@@ -206,6 +227,8 @@ def _cose(testo: str, nome_file: str, detto: str, oggi: datetime.date) -> list[d
                 anno = anni.pop()
             if celle and not testata:
                 testata = [_riga(c) for c in celle]
+            if len(piana.split()) <= 8 and not celle and not _QUALUNQUE.search(piana) and (_TITOLO_FINE.search(piana) or _eventi(piana)):
+                finisce = not _eventi(piana)   # «Da consumare entro:» vale finche' un altro titolo non dice «fatte», «comprate»
             if not titolo and len(piana.split()) <= 6 and not celle and _E_UN_TITOLO.match(piana.strip(" #:")) and not _QUALUNQUE.search(piana):
                 sezione = piana
             if not titolo:
@@ -225,7 +248,10 @@ def _cose(testo: str, nome_file: str, detto: str, oggi: datetime.date) -> list[d
                 continue
             scelto = next((c for i, c in enumerate(celle) if i != k and re.search(r"[^\W\d_]{2}", c)), "")
             nome, intero = _nome(liscio(scelto)), scelto
-        else:
+        davanti = f"{colonna} {piana[:m.start()]}"
+        if finisce and not _eventi(davanti) and not _COMINCIA.search(davanti):
+            continue
+        if not celle:
             prima = piana[:m.start()]
             fetta = re.split(r"[,:;(|–—]|\s-\s", _TESTA.sub("", prima), maxsplit=1)[0]
             nome = _nome(fetta)
@@ -236,12 +262,14 @@ def _cose(testo: str, nome_file: str, detto: str, oggi: datetime.date) -> list[d
             if not nome or nome == titolo:
                 nome, intero = titolo, titolo_intero
         da = _giorno(m, anno, oggi, bool(_PASSATO.search(detto) or _PASSATO.search(piana) or _PASSATO.search(colonna)))
-        pezzo = {"cosa": " ".join(intero.split()), "nome": nome, "da": da, "righe": [piana], "sezione": sezione}
+        if da and da > oggi and not _COMINCIA.search(davanti) and (_ARRIVO.search(davanti) or not _COMINCIA.search(" ".join(da_che))):   # il rinnovo del 4 luglio che viene: e' gia' l'arrivo, e allora in questo foglio le date sono cosi'
+            return []
+        pezzo = {"cosa": " ".join(intero.split()), "nome": nome, "da": da, "righe": [piana], "sezione": sezione, "eventi": _eventi(davanti if davanti.strip(" -•*") else piana)}
         fuori.append(pezzo)
     conta: dict[str, int] = {}
     for x in fuori:
         conta[x["nome"]] = conta.get(x["nome"], 0) + 1
-    return [{"cosa": x["cosa"], "nome": x["nome"], "da": x["da"], "durate": durate("\n".join(x["righe"])), "riga": x["righe"][0], "sezione": x["sezione"], "righe": "\n".join(x["righe"])} for x in fuori if x["nome"] and x["da"] and conta[x["nome"]] == 1]
+    return [{"cosa": x["cosa"], "nome": x["nome"], "da": x["da"], "durate": durate("\n".join(x["righe"])), "riga": x["righe"][0], "sezione": x["sezione"], "righe": "\n".join(x["righe"]), "eventi": x["eventi"]} for x in fuori if x["nome"] and x["da"] and conta[x["nome"]] == 1]
 
 
 def _bella(d: datetime.date) -> str:
@@ -258,11 +286,13 @@ def _detta(q: tuple[int, str]) -> str:
 def nota(stato: dict, chiesto, testi: dict, oggi: datetime.date | None = None) -> str:
     """Sotto al documento. "" = non chiede fino a quando durano, o non si capisce."""
     oggi, detto = oggi or datetime.date.today(), _riga(str(chiesto or "")[:20_000])
-    if not _CHIEDE.search(detto):
+    if not _CHIEDE.search(detto) or _DISDETTA.search(detto) or _FINE_MESE.search(detto):
         return ""
     sue, fuori, dette = durate(detto), [], _tutte(detto)
     piu = len({q for q, _a, _b in dette} | set(sue)) > 1   # «le conserve 12 mesi, le marmellate 18»: a ognuna la sua, o niente
     for dove, testo in testi.items():
+        if _FINE_MESE.search(piano := _piano(str(testo or "")[:MASSIMO])):
+            continue
         cose = _cose(testo, str(dove), detto, oggi)
         quali, ognuna = sue, _a_ognuna(detto, dette, cose) if piu else {}
         if piu and not ognuna:
@@ -278,8 +308,10 @@ def nota(stato: dict, chiesto, testi: dict, oggi: datetime.date | None = None) -
                 cose = _solo_di(generali, nel_testo, cose)
         if dette and not piu:
             cose = _solo_di(detto, dette, cose)
-        righe = []
+        righe, da_che = [], _da_che(detto) or (_da_che(generali) if not sue and not piu else set())
         for c in cose:
+            if da_che and c["eventi"] and not da_che & c["eventi"]:   # sei mesi dall'apertura, e qui c'e' quando l'ha comprata
+                continue
             altre = {q for q, _a, _b in _tutte(c["riga"])}
             if c["durate"] and {q for q, _a, _b in _tutte(c["righe"])} - set(c["durate"]) or not c["durate"] and any(q is None or q[1] == "mesi" and q not in {*quali, ognuna.get(c["nome"])} for q in altre):
                 continue
@@ -293,6 +325,8 @@ def nota(stato: dict, chiesto, testi: dict, oggi: datetime.date | None = None) -
             prima, nuove = stato.get("date_contate") or [], {r["nome"]: r["fine"] for r in righe}
             opposte = {r["nome"] for r in prima if nuove.get(r["nome"], r["fine"]) != r["fine"]}   # due documenti, due date per la stessa cosa: quale vale non si sa
             stato["date_contate"] = [r for r in [*(x for x in prima if x["nome"] not in nuove), *righe] if r["nome"] not in opposte]
+            if _AVVISO.search(detto) or _DISDETTA.search(piano):   # ci andra' anche un'altra data, accanto a queste: le mie si dicono, le sue non si giudicano
+                stato["date_contate_e_altre"] = True
             quanto = {r["quanto"] for r in righe}
             fuori.append(f"(«{re.split(r'[\\/]', str(dove))[-1]}»" + (f", {quanto.copy().pop()} dopo" if len(quanto) == 1 else "") + ")\n" + "\n".join(
                 f"- {r['cosa']}: dal {_bella(r['da'])}" + (f", {r['quanto']} dopo" if len(quanto) > 1 else "") + f", arriva al {_bella(r['fine'])} ({r['fine']:%m/%Y})" for r in righe))
@@ -340,7 +374,7 @@ def _storta(c: dict, piana: str, testata: str = "") -> str:
     date = [x for x in _scadenze(piana) if (x[0], x[1]) != (c["da"].year, c["da"].month)]
     buone = {c["fine"], *([c["fine"] + datetime.timedelta(1)] if c["fine"].day != c["da"].day else [])}
     giusta = lambda x: any((x[0], x[1]) == (b.year, b.month) and (x[2] is None or abs(x[2] - b.day) <= 1) for b in buone)  # noqa: E731
-    if not date or any(giusta(x) for x in date):
+    if not date or any(giusta(x) for x in date) or _ALTRA_DATA.search(piana):
         return ""
     for x in date:
         if (x[0], x[1]) > (c["da"].year, c["da"].month) and (_ARRIVO.search(re.split(r"[\n;|]", piana[max(0, x[4] - 60):x[4]])[-1]) or _ARRIVO.search(testata)):
@@ -444,7 +478,7 @@ def _dette(no: list[tuple[dict, str]]) -> str:
 def fermo(stato: dict, a) -> str:
     """Il documento che sta per scrivere ha una scadenza diversa da quella contata. Una volta sola: se lo rimanda uguale, parte."""
     contate = stato.get("date_contate")
-    if not contate or stato.get("date_contate_fermo") or not isinstance(a, dict) or not (no := storte({k: a[k] for k in ("testo", "sezioni", "tabella", "tabelle", "fogli", "righe", "punti", "contenuto") if a.get(k)}, contate)):
+    if not contate or stato.get("date_contate_fermo") or stato.get("date_contate_e_altre") or not isinstance(a, dict) or not (no := storte({k: a[k] for k in ("testo", "sezioni", "tabella", "tabelle", "fogli", "righe", "punti", "contenuto") if a.get(k)}, contate)):
         return ""
     stato["date_contate_fermo"] = True
     return f"NON CREATO: le date le ha contate un programma, e queste non tornano. {_dette(no)}. Rifai la stessa chiamata con le date giuste, e il resto uguale."
@@ -453,7 +487,7 @@ def fermo(stato: dict, a) -> str:
 def manca(stato: dict, risposta) -> str:
     """Lo stesso, in quello che sta per rispondere. Una volta sola."""
     contate = stato.get("date_contate")
-    if not contate or stato.get("date_contate_detto") or not isinstance(risposta, str) or not (no := storte(re.sub(r"(?s)```.*?```", " ", risposta[:MASSIMO]), contate)):
+    if not contate or stato.get("date_contate_detto") or stato.get("date_contate_e_altre") or not isinstance(risposta, str) or not (no := storte(re.sub(r"(?s)```.*?```", " ", risposta[:MASSIMO]), contate)):
         return ""
     stato["date_contate_detto"] = True
     return f"le date le ha contate un programma, e queste non tornano. {_dette(no)}. Se le hai scritte cosi' anche nel documento correggile anche li', e ridai la risposta per intero con quelle giuste"

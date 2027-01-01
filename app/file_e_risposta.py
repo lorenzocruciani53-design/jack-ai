@@ -2,7 +2,8 @@
 
 Provando Jack con un'AI vera: il file l'aveva creato coi prezzi presi com'erano, poi aveva rifatto il conto, e quello giusto l'ha detto solo in chat. L'utente il foglio lo fa vedere a un altro, e li' il prezzo e' sbagliato.
 Qui si guarda l'ultimo file creato in questa richiesta: per ogni riga della risposta con un nome e una sola cifra di soldi, la riga del file con quel nome deve avere la stessa cifra. Se ne ha un'altra, e quella della risposta
-nel file non c'e' da nessuna parte, si chiede di rifare il file. Una volta sola. Solo regole, sta sul server."""
+nel file non c'e' da nessuna parte, si chiede di rifare il file. Una volta sola. Due cifre diverse possono essere giuste tutte e due («35 al mese» e «420 all'anno», «900 euro» e «30 a testa», «prima 30», «risparmi 319», «circa 1.650»):
+se una delle due righe dice una cosa cosi' e l'altra no, non si confrontano. Solo regole, sta sul server."""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,12 @@ from .quale_riga import liscio
 _SOLDI = re.compile(r"(?<![\w.,])(?:€\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:,\d{1,2})?)|(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:,\d{1,2})?)\s?(?:€|euro\b))(?!\d)", re.I)
 _RIGA = re.compile(r"\s{0,6}(?:\||[-•*–]\s|\d{1,2}[.)]\s)")
 _CORTE = frozenset("il lo la i gli le di del della dei un una e con per totale prezzo costo ditta impresa studio signor signora".split())
+
+# ogni quanto, o per chi: puo' dirlo anche la riga sopra all'elenco, o il titolo della colonna
+_OGNI_QUANTO = re.compile(r"\b(?:all'anno|l'anno|in un anno|ogni anno|annu\w+|al mese|ogni mese|mensil\w*|in un mese|a settimana|settimanal\w*|al giorno|giornalier\w|all'ora|orari[oa]|a notte|a testa|ciascun\w|ognun\w|(?:a|per) persona|cadaun\w|l'un[oa]|al (?:kg|chilo|metro|mq|litro|pezzo)|unitari\w|a year|per year|yearly|a month|per month|monthly|each|per person)\b")
+# la cifra non e' il prezzo di quella cosa: e' una differenza, quello di prima, quello che manca, una cifra tonda
+_UN_ALTRA_COSA = re.compile(r"\b(?:risparm\w+|differenz\w+|in (?:piu|meno)|di (?:piu|meno)|aument\w+|rincar\w+|ribass\w+|scont\w+|ridott\w|vecchi\w|prima|er[ao]|erano|costava\w*|pagav\w+|scors\w|precedent\w|ancora|rest[aio]\w{0,4}|rimane\w*|rimangono|manc\w+|dev[eio]\w{0,3}|devono|dovr\w+|avanz\w+|circa|quasi|intorno|sui|poco|meta|"
+                            r"doppio|accont\w+|anticip\w+|caparra|cauzion\w+|rat[ae]|pagat\w|versat\w|dat[oaie]|senza|esclus\w|netto|lordo|imponibile|guadagn\w+|incass\w+|da (?:pagare|dare|avere|versare)|fino a|massim\w|minim\w|medi[ao]|budget|limite|piu iva|about|around|almost|save\w*|saving\w*|more|less|was|before|left|remaining|deposit|without|excluding)\b|~|≈|\+ ?iva|%")
 
 
 def _soldi(t: str) -> list[float]:
@@ -77,6 +84,13 @@ def _nome(riga: str) -> list[str]:
     return parole if 1 <= len(parole) <= 5 and any(len(p) > 3 for p in parole) else []
 
 
+_DIFFERENZE = re.compile(r"\b(?:risparm\w+|differenz\w+|scont\w+|aument\w+|rest[ao]\w{0,2}|manc\w+|acconti?|anticip[oi]|prezz[oi] (?:vecchi\w?|di prima)|prima (?:costava\w*|era\w*|del)|savings?|before)\b")
+
+
+def _quali(r: str, regola) -> set[str]:
+    return {" ".join(m[0].split()) for m in regola.finditer(liscio(r).replace("’", "'"))}
+
+
 def manca(stato: dict, risposta) -> str:
     if stato.get("file_e_risposta") or not isinstance(risposta, str) or not (f := l_ultimo(stato)):
         return ""
@@ -84,13 +98,25 @@ def manca(stato: dict, risposta) -> str:
     tutti = {x for r in righe for x in _soldi(r)}
     if not tutti:
         return ""
-    liscie, diversi = [(set(re.findall(r"[^\W\d_]{2,}", liscio(r))), _soldi(r)) for r in righe], []
+    # il nome sta davanti alla cifra, e non in mezzo a una lettera: «la gita di Pasqua con Sarti e Nuova Tinta costa 50 euro» non e' il prezzo di Nuova Tinta
+    liscie, diversi = [(set(p), s, r) for r in righe if (s := _soldi(r)) and len(p := re.findall(r"[^\W\d_]{2,}", liscio(r[:_SOLDI.search(r).start()]))) <= 10], []
+    nel_file, sopra, testata = {x for r in righe for x in _quali(r, _OGNI_QUANTO)}, "", ""
     for r in risposta[:20_000].split("\n"):
-        if not _RIGA.match(r) or len(detti := set(_soldi(r))) != 1 or not (nome := _nome(r)) or (detto := next(iter(detti))) in tutti:
+        if not _RIGA.match(r):
+            sopra, testata = (re.split(r"[.!?;]\s", r.strip()[-300:])[-1] if r.strip() else sopra), ""   # «Ho aumentato del 10%. Adesso costano:»: conta l'ultima frase
             continue
-        sue = [s for p, s in liscie if set(nome) <= p and s]
-        if len(sue) == 1 and len(set(sue[0])) == 1:
-            diversi.append((" ".join(nome).title(), sue[0][0], detto))
+        if r.lstrip()[:1] == "|" and not testata:
+            testata = r
+        if len(detti := set(_soldi(r))) != 1 or not (nome := _nome(r)) or (detto := next(iter(detti))) in tutti:
+            continue
+        sue = [(s, f) for p, s, f in liscie if set(nome) <= p]
+        if len(sue) != 1 or len(set(sue[0][0])) != 1:
+            continue
+        sua, riga_del_file = sue[0][0][0], sue[0][1]
+        ogni = _quali(f"{sopra}\n{testata}\n{r}", _OGNI_QUANTO)
+        if ogni - nel_file or _quali(riga_del_file, _OGNI_QUANTO) - ogni or _quali(r, _UN_ALTRA_COSA) ^ _quali(riga_del_file, _UN_ALTRA_COSA) or _quali(f"{testata}\n{sopra}", _DIFFERENZE) or abs(detto - sua) < 1:
+            continue
+        diversi.append((" ".join(nome).title(), sua, detto))
     if not diversi or len(diversi) > 12:
         return ""
     stato["file_e_risposta"] = True
