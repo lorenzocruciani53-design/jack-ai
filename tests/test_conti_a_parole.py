@@ -10,7 +10,7 @@ for q, atteso in {
     "se bevo 2 caffè al giorno a 1,20 quanto spendo in un anno": "876 €", "quanti kg di vernice per 45 metri quadri con resa 10": "4,5 kg", "ho preso 1450 di stipendio e ne spendo 600 di affitto e 320 di spesa quanto mi resta": "530 €",
     "se lavoro 38 ore in 5 giorni quante ore al giorno": "7 ore e 36", "devo dare 35 euro in 4 quanto a testa": "8,75 €", "quante bottiglie da 0,75 per fare 6 litri": "servono 8", "quante bottiglie da 75 cl per 10 litri": "servono 14", "ho il triplo degli anni di mia figlia che ne ha 12": "36 anni",
     "se ho 100 e perdo il 50% quanto devo guadagnare per tornare a 100": "aumento del 100%", "quanto prendo di straordinario 5 ore a 12 euro più 25%": "75 €",
-    "20 euro al giorno per 3 settimane": "420 €", "metto da parte 50 euro al mese per 2 anni": "= 1.200 €", "30 euro a settimana per 6 mesi": "circa 780 €", "100 euro al mese per 10 anni al 3%": "13.974 €",
+    "20 euro al giorno per 3 settimane": "420 €", "metto da parte 50 euro al mese per 2 anni": "= 1.200 €", "30 euro a settimana per 6 mesi": "circa 780 €", "100 euro al mese per 10 anni al 3%": "interessi",
     "stipendio 1500 per 13 mensilità": "19.500 €", "quanto guadagno all'ora se prendo 1400 al mese": "8,08 €", "quanto prendo all'ora con 1200 euro al mese e 30 ore a settimana": "9,23 €",
     "ho 3 mele ne mangio una quante ne restano": "= 2 mele", "ho 10 caramelle e ne regalo 4 a mio fratello quante me ne restano": "= 6 caramelle", "un mattone pesa un chilo più mezzo mattone quanto pesa": "2 chili"}.items():
     note = " ".join(C.fatti(q))

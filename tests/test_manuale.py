@@ -132,8 +132,9 @@ with contextlib.redirect_stdout(io.StringIO()) as detto:
     tutte, una = riga.controlla([]), riga.controlla(["uffici"])
 ok(tutte == 0 and "voci scadute" in detto.getvalue() and una == 1 and "«fino» e' gia' passato" in detto.getvalue(), "una voce scaduta non fa cadere le prove di tutti, ma chi la scrive lo sa")
 m._carica()
-for f in ("cos'è l'ISEE", "che cos'è il TFR?"):
+for f in ("che cos'è il TFR?",):
     ok(any("ISEE" in v["nome"] or "TFR" in v["nome"] for _, v in m.scelte(f)[1]), f"«{f}»: ne parlano in tante, sceglie l'AI svelta")
+ok("ISEE: che cos'è e a cosa serve" in str(m.scelte("cos'è l'ISEE")[0][:1]), "«cos'è l'ISEE» trova la spiegazione, non gli errori dell'ISEE")
 for f in ("quanto dura il periodo di prova", "ogni quanto si cambia il filtro della cappa", "come si toglie una macchia di vino rosso"):
     ok(m.scelte(f, None, True)[0] != [], f"«{f}» invece la trova, anche a voce")
 # «Qual è» e «10» non sono parole da cercare: l'ortografia si dice in chiaro, un numero da solo non porta una scheda. E i nomi non dicono di che cosa parla (24/12/2026).

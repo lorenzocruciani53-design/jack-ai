@@ -176,9 +176,8 @@ def _al_mese_con_interessi(t: str) -> list[str]:
     p = _un_solo(rf"\b(?:al|del|con (?:un|il)(?: rendimento| interesse)?(?: del| al)?) {_N} ?(?:%|per cento|percento)", t)
     if not m or not p or _numeri(t) != 3 or not int(m[2]) or not 0 < _num(p[1]) <= 15 or re.search(r"\b(?:rat[ae]|mutuo|prestito|presto|finanziament\w*|debito|tass[ae]|inflazione|stipendio|aument\w*|sconto)\b", t):
         return []
-    r, n = _num(p[1]) / 1200, int(m[2]) * 12
-    messi, diventa = _num(m[1]) * n, _num(m[1]) * ((1 + r) ** n - 1) / r
-    return [f"versati {_euro(_num(m[1]))} × {n} mesi = {_euro(messi)}; col {scritto(_num(p[1]))}% l'anno fisso diventano circa {_euro(round(diventa))}, quindi circa {_euro(round(diventa) - messi)} di interessi, prima di tasse e spese (un rendimento fisso così non è garantito)"]
+    from .conti_comuni import _mettendo_via   # la formula sta gia' li', e li' si importa questo file
+    return _mettendo_via(t, _num(m[1]))
 
 
 def _mensilita(t: str) -> list[str]:
