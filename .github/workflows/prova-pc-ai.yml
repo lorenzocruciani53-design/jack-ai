@@ -1,0 +1,53 @@
+name: Prova sul PC con un'AI vera (temporanea)
+on:
+  push:
+    branches: [prova-pc-ai2]
+concurrency:
+  group: prova-pc-ai2
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  jack:
+    name: ${{ matrix.nome }}
+    runs-on: windows-11-arm
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nome: tb1, lavori: "cornici-preventivo bar-differenza"}
+          - {nome: tb2, lavori: "regata-errore mercatino-elenchi"}
+          - {nome: tb3, lavori: "rifugio-online vivaio-cerca"}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - shell: bash
+        run: |
+          grep -vE '^ *(--hash|#)' requirements.txt | sed -E 's/ *\\$//; s/^bcrypt==.*/bcrypt>=5/' > pezzi.txt
+          test "$(wc -l < pezzi.txt)" -gt 15
+          python -m pip install --quiet -r pezzi.txt
+          python -m pip install --quiet mss==10.2.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1 cryptography 2>&1 | tail -3
+      - shell: bash
+        env:
+          LAVORO: ${{ matrix.nome }}
+          LAVORI: ${{ matrix.lavori }}
+          RADICE: ${{ github.workspace }}
+          AIUTI: ${{ github.workspace }}/scripts/pc_finti
+          TZ: Europe/Rome
+          TOKEN: ${{ github.token }}
+        run: |
+          python -X utf8 -u prova_pc/avvia.py 2>&1 | tee avvio.txt; mkdir -p uscita; cp avvio.txt uscita/
+      - shell: bash
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          python -X utf8 prova_pc/chiudi.py
+          cd chiusa && git init -q -b esiti && git add -A
+          git -c user.name=pc-finti -c user.email=pc-finti@users.noreply.github.com commit --allow-empty -qm "Esiti [skip ci] [skip render]"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" esiti:prova-pc-e-${{ matrix.nome }}
