@@ -75,4 +75,23 @@ r, volte = jack("Le lettere arrivate me le segni in registro, l'Excel nei Docume
 w = openpyxl.load_workbook(DOC / "registro.xlsx").active
 ver([(w.cell(i, 1).value, w.cell(i, 3).value) for i in range(4, w.max_row + 1)] == [(208, "Acquedotto della Valle"), (209, "Carla Fonti"), (210, "Cartoleria Bruni"), (211, "Comitato dei genitori")], "il registro giusto", [[c.value for c in q] for q in w.iter_rows()])
 ver("NON SCRITTO ANCORA" in str(volte) and "e' la n. 208" in str(volte), "gliel'ha detto", str(volte)[-900:])
+# ---- il numero davanti al nome dei file
+LETTERE = {"Download/posta/s_0137.pdf": "COMUNE\n ARRIVATO IL 14 DIC. 2026\nACQUEDOTTO DELLA VALLE\nOggetto: bolletta dell'acqua della palestra", "Download/posta/s_0139.pdf": "ARRIVATO IL 18 DIC. 2026\nCARTOLERIA BRUNI\nOggetto: fattura n. 41",
+           "Download/posta/s_0141.pdf": "ARRIVATO IL 16 DIC. 2026\nCarla Fonti\nOggetto: buca in via dei Mulini"}
+def dopo():
+    s = {"documenti_letti": {**st()["documenti_letti"], **LETTERE}}
+    ver(N.fermo(s, aggiungi(GIUSTE[:2]), CHIEDE) == "", "le righe giuste si ricordano")
+    return s
+rinomina = lambda *nn: {"azione": "rinomina", "file": list(LETTERE), "nomi": [f"{n}_{f.split('/')[-1]}" for n, f in zip(nn, LETTERE)]}  # noqa: E731
+s = dopo()
+no = N.nomi(s, rinomina(209, 210, 211))
+ver("«s_0137.pdf» e' la n. 208, non la 209" in no and '["208_s_0137.pdf", "210_s_0139.pdf", "209_s_0141.pdf"]' in no, "ognuno il suo numero", no)
+ver(N.nomi(s, rinomina(209, 210, 211)) == "", "una volta sola")
+ver(N.nomi(dopo(), rinomina(208, 210, 209)) == "", "i nomi giusti passano")
+ver(N.nomi(dopo(), {**rinomina(1, 2, 3)}) == "", "numeri che non sono del registro")
+ver(N.nomi({"documenti_letti": dict(LETTERE)}, rinomina(209, 210, 211)) == "" and N.nomi(st(), rinomina(209, 210, 211)) == "", "senza registro, o senza aver letto le lettere")
+ver(N.nomi(dopo(), {"azione": "rinomina", "file": ["a.pdf"], "nomi": ["{n} a.pdf"]}) == "" and N.nomi(dopo(), {"azione": "sposta", "file": ["a.pdf"]}) == "", "altri nomi")
+ver('"n. 208 - s_0137.pdf"' in N.nomi(dopo(), {"azione": "rinomina", "file": list(LETTERE)[:1], "nomi": ["n. 211 - s_0137.pdf"]}), "anche con qualcosa davanti")
+DUE = {"documenti_letti": {**st(LETTO + "\n209 | 2026-12-15 | Acquedotto della Valle | Bolletta dell'acqua della palestra | Ragioneria")["documenti_letti"], **LETTERE}}
+ver(N.nomi(DUE, rinomina(207, 207, 207)) == "", "due righe uguali: non si sa quale")
 fine()

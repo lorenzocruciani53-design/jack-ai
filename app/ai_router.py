@@ -6843,6 +6843,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu += altro
             if no:
                 return no
+        if azione == "rinomina" and not pronto and (no := numeri_di_registro.nomi(stato, a)):   # il numero di protocollo davanti al PDF sbagliato (2/1/2027)
+            return no
         if azione == "rinomina" and (v := numeri_in_ordine.serve(a, estranei.intera(stato))):   # i numeri in ordine di data: si leggono tutti, e poi li mette il codice (25/12/2026)
             elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40) if (li := numeri_in_ordine.dove(stato, a)) else {}
             a, altro, no = await _numerati(stato, pc, a, v, str(elenco.get("testo") or ""), li)

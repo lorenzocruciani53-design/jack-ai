@@ -79,6 +79,16 @@ r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": ["Documen
 w = openpyxl.load_workbook(DOC / "posti teatro.xlsx")["Piantina"]
 ver([w.cell(6, c).value for c in (9, 10, 11)] == ["Pasini", "Pasini", None] and w.cell(7, 3).value == "Bonfanti", "Pasini resta al suo posto", [w.cell(6, c).value for c in range(1, 15)])
 ver("NON SCRITTO ANCORA" in str(volte) and "7 (c'e' «Pasini»)" in str(volte) and "D (dal 2 al 6)" in str(volte), "dice chi c'è, e dove ci stanno", str(volte)[-1500:])
+DIVISI = [{"Fila": "C", **{str(k): "Bonfanti" for k in range(9, 13)}}, {"Fila": "D", "2": "Bonfanti"}]
+letto = lambda: {"documenti_letti": {"Documenti/posti teatro.xlsx": t}}  # noqa: E731
+sparsi = lambda rr, testo=CHIEDE: casella_di_altri.posti_presi(letto(), {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": rr}, testo)  # noqa: E731
+no = sparsi(DIVISI)
+ver("4 posti nella riga «C», 1 posto nella riga «D»" in no and "D (dal 2 al 6)" in no and "C (" not in no, "quattro di qua e uno di là: cinque vicini ci sono", no)
+ver(sparsi(DIVISI[:1]) and "5 posti vuoti" in sparsi(DIVISI[:1]), "quattro soli, e sono in cinque")
+ver("E (dal 1 al 6, dal 7 al 12)" in sparsi([{"Fila": "E", **{str(k): "Bonfanti" for k in (5, 6, 7, 8, 9)}}]), "col corridoio in mezzo non sono vicini")
+ver(sparsi([GIUSTI]) == "" and sparsi([{"Fila": "E", **{str(k): "Bonfanti" for k in range(7, 12)}}]) == "", "cinque vicini: va bene")
+ver(sparsi(DIVISI, "metti Bonfanti in C dal 9 al 12 e in D al 2") == "", "se vicini non l'ha detto")
+ver(sparsi([{"Fila": "E", **{str(k): "Gita" for k in range(3, 13)}}, {"Fila": "F", "1": "Gita", "2": "Gita", "3": "Gita"}], "la gita sono in 13, tutti vicini") == "", "tredici vicini non ci sono: si divide")
 L_ = {"documenti_letti": {"Documenti/posti teatro.xlsx": t}}
 chiama = lambda q, **k: {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": [q], **k}  # noqa: E731
 st = {"documenti_letti": dict(L_["documenti_letti"])}
