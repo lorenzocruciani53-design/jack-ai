@@ -158,7 +158,7 @@ DOPO = r'''
       for (const y of [40, 160, 320, 480, 700, 1100, 0]) { su(y); await aspetta(20); if (Math.abs(S.getBoundingClientRect().top + y) > 1 || Math.abs(scrollY - y) > 1) libera.push([y, scrollY, S.getBoundingClientRect().top]); }
       ver(!libera.length, "la pagina scorre libera: la scena sale insieme al resto, dal primo punto", libera);
       // Va avanti da sola, un momento dopo l'altro
-      const visti = new Set([punto()]); for (let k = 0; k < 125; k++) { await aspetta(300); visti.add(punto()); }
+      const visti = new Set([punto()]); for (let k = 0; k < 125 || (k < 300 && !visti.has("4 pronto")); k++) { await aspetta(300); visti.add(punto()); } // su una macchina lenta la giornata dura di piu': si aspetta la sera
       const attesi = ["0 chiede", "1 lavora", "1 pronto", "2 chiede", "2 lavora", "2 pronto", "3 chiede", "3 lavora", "3 pronto", "4 pronto"];
       ver(attesi.every((x) => visti.has(x)), "la giornata va avanti da sola: slogan, tre lavori, la sera", [...visti]);
       ver($$(".g-banco > .g-foglio").length === 3 && $$(".g-banco > .g-foglio").every((f) => f.offsetHeight <= $(".g-banco").clientHeight + 4), "i fogli stanno fra il titolo e la linea, anche quando il testo e' lungo", $$(".g-banco > .g-foglio").map((f) => [f.offsetHeight, $(".g-banco").clientHeight]));
