@@ -23,6 +23,7 @@
   let timerNascosta = null;
   let seguita = null; // la risposta che questa pagina sta mostrando in diretta
   let recenti = []; // pezzi arrivati prima di cominciare a seguire (mentre si chiedeva l'istantanea)
+  let sfuggita = null; // un inizio, o una fine, arrivati mentre si chiedeva al server se in questa chat Jack sta rispondendo
   // Piu' chat aperte insieme (finestre.js): la connessione e' una sola, della pagina che contiene i riquadri, e gli eventi li
   // passa lei. Dove il collegamento e' quello vecchio (HTTP/1.1: Jack in locale, certe reti di uffici) il browser ne tiene al
   // massimo sei per volta: una a testa le occupava quasi tutte.
@@ -143,7 +144,26 @@
   function suInizio(e) {
     recenti = recenti.filter((x) => x.c !== e.c);
     elencoPresto();
+    if (siStaChiedendo(e)) { sfuggita = e; return; }
     if (e.c !== conversazioneAttivaId || seguita?.conv === e.c || inviandoOra || chatSeguita === e.c) return;
+    comincia(e);
+  }
+
+  // Chat appena aperta, e dal telefono parte una domanda: il server aveva gia' detto «qui non sta rispondendo», e l'inizio arrivava mentre la pagina
+  // aspettava quel no. Si perdeva, e la risposta compariva solo al pezzo dopo (una prova rossa ogni tanto, 2/1/2027).
+  function siStaChiedendo(e) {
+    return e.c === conversazioneAttivaId && chatSeguita === e.c && !inviandoOra && (seguita?.conv !== e.c || seguita.finita);
+  }
+
+  function riprendi(conv) {
+    const e = sfuggita;
+    sfuggita = null;
+    if (!e || e.c !== conv || conv !== conversazioneAttivaId || inviandoOra || chatSeguita === conv) return;
+    if (e.t === "fine") aggiornaSeCambiata(conv);
+    else comincia(e);
+  }
+
+  function comincia(e) {
     window.JackLimite.togliRigaInAttesa();
     if (Number.isInteger(e.da)) {
       // Un messaggio riscritto dall'altro dispositivo: da li' in poi la chat riparte.
@@ -155,7 +175,7 @@
   }
 
   function suPezzo(e) {
-    if (seguita && seguita.conv === e.c) {
+    if (seguita && seguita.conv === e.c && sfuggita?.c !== e.c) {
       if (seguita.riallinea) seguita.inCoda.push(e);
       else applica(seguita, e);
       return;
@@ -179,6 +199,7 @@
     elencoPresto();
     // Il titolo di una chat nuova si scrive dopo la risposta: arriva da solo nell'elenco.
     if (!conversazioni.find((c) => c.id === e.c)?.title) { elencoPresto(3000); setTimeout(() => elencoPresto(0), 9000); }
+    if (siStaChiedendo(e)) { sfuggita = e; return; }
     if (seguita?.conv === e.c) return finisci(seguita);
     // Cambiata senza che la si seguisse (Stop salvato dopo, risposta finita mentre la pagina era altrove).
     if (e.c === conversazioneAttivaId && !inviandoOra && chatSeguita !== e.c) aggiornaSeCambiata(e.c);
@@ -331,6 +352,8 @@
       riparti(h, stato.parziale || "");
     }
     seguita = h;
+    if (sfuggita?.c === conv && sfuggita.t === "fine") finisci(h); // finita mentre il server diceva «sta rispondendo»
+    sfuggita = null;
     // Pezzi arrivati mentre si chiedeva a che punto era la risposta: si tengono quelli che mancano.
     const prima = recenti.filter((x) => x.c === conv);
     recenti = recenti.filter((x) => x.c !== conv);
@@ -353,7 +376,7 @@
     };
   }
 
-  window.Diretta = { segui, mossa, figli, collegata: () => collegata };
+  window.Diretta = { segui, riprendi, mossa, figli, collegata: () => collegata };
   if (madre) {
     const io = { finestra: window, arriva: tuttiQui };
     giaCollegata = true;

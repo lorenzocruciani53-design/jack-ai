@@ -1832,6 +1832,7 @@ async function seguiRispostaInCorso(convId, invio, statoNoto, ripresa) {
     dalVivo?.chiudi();
     if (!riga?._definitiva) riga?.remove();
     if (!lasciata && chatSeguita === convId) chatSeguita = null;
+    window.Diretta?.riprendi(convId); // intanto ne era cominciata, o finita, un'altra
     svuotaCodaMessaggi();
   }
 }

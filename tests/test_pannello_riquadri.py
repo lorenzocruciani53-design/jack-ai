@@ -237,6 +237,9 @@ async def main():
             chk(f"cambiando chat li' dentro il numero cambia («{voluto}»)", await s.finche(conto + f" === '{voluto}'"), await s.valuta(conto))
 
         # ---- Una risposta chiesta dal telefono: la connessione e' della pagina principale, e al riquadro gli avvisi li passa lei
+        # (la pagina chiede ancora al server se qui Jack sta rispondendo, e la risposta tarda: l'inizio arrivato intanto non si perde)
+        await s.valuta("{ const w = f(); const v = w.fetch; w.__fetch = v; w.fetch = async (u, ...a) => { const r = await v.call(w, u, ...a); if (String(u).includes('/api/chat/in-corso')) await new Promise((ok) => setTimeout(ok, 1500)); return r; }; } 1")
+        await s.valuta(f"f().apriConversazione({json.dumps(con)}).then(() => 1)")
         in_corso = web_comune._IN_CORSO.setdefault(U, {})
         in_corso[con] = time.time()
         storage.salva_messaggio(con, "user", "aggiungi il menu")
@@ -245,6 +248,7 @@ async def main():
         in_chat = "f().document.getElementById('messaggi').textContent"
         chk("il riquadro la vede arrivare", await s.finche(in_chat + ".includes('Ci sto lavorando')"), await s.valuta(in_chat))
         diretta.pezzo(U, con, "testo", " da un po'")
+        await s.valuta("f().fetch = f().__fetch; 1")
         chk("un pezzo dopo l'altro", await s.finche(in_chat + ".includes('lavorando da un po')"), await s.valuta(in_chat))
         pc_strumenti.esegui("scrivi", {"cartella": str(CASA / "due"), "chat": con, "titolo": "con", "percorso": "menu.py", "contenuto": "print(3)\n"})
         diretta.pezzo(U, con, "file-pc", json.dumps({"azione": "scrivi_file", "percorso": "menu.py", "nuovo": True}))
