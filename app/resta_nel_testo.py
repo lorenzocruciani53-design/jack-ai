@@ -160,6 +160,19 @@ def la_riga_intera(a: dict, errore, chiesto) -> dict | None:
     return {**a, "cerca": m[1]}
 
 
+def una_per_una(a: dict) -> list[dict]:
+    """Piu' parole da cambiare in una chiamata sola: {"cerca": ["{{nome}}", "{{corso}}"], "testo": ["Ferri", "yoga"]}. Prima si cercava la lista com'era scritta, e «non c'e' scritto» (2/1/2027). [] = e' una sola, o le due liste non vanno d'accordo."""
+    cerca, testo = a.get("cerca"), a.get("testo")
+    if isinstance(cerca, list) and len(cerca) == 1 and not isinstance(testo, list):
+        return [{**a, "cerca": cerca[0]}] if isinstance(cerca[0], str) and cerca[0].strip() else []
+    if not isinstance(cerca, list) or not 0 < len(cerca) <= 30 or not all(isinstance(x, str) and x.strip() for x in cerca):
+        return []
+    togli = str(a.get("togli")).lower() in ("true", "1", "si", "sì", "yes") and not testo
+    if not togli and (not isinstance(testo, list) or len(testo) != len(cerca) or not all(isinstance(x, (str, int, float)) for x in testo)):
+        return []
+    return [{**a, "cerca": c, **({} if togli else {"testo": str(t)})} for c, t in zip(cerca, cerca if togli else testo)]
+
+
 def togli_e_basta(a: dict) -> dict:
     """«togli»: true e in «testo» «rimuovi questa riga», o la stessa riga con una casella vuota: la riga va tolta, non riscritta (1/1/2027: nella tabella restava «15:00 |  | Piazza»)."""
     testo = a.get("testo")

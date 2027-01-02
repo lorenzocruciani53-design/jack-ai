@@ -6671,6 +6671,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     stato["legge_foto"] = not _troppo_vecchio(pc, 22)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
+    if azione == "cambia_testo" and not pronto and (una_per_una := resta_nel_testo.una_per_una(argomenti)):   # «cerca»: [tre cose], «testo»: [le tre nuove]: una dopo l'altra, e si dice com'e' andata ognuna (2/1/2027)
+        return "\n".join([f"{i}. {await _esegui_file(stato, nome, x)}" for i, x in enumerate(una_per_una, 1)])
     a = resta_nel_testo.togli_e_basta(a)   # «togli» e in «testo» «rimuovi questa riga» (1/1/2027)
     if not pronto and (suo := riga_del_foglio.compila(stato, a)):   # «Sella | nera | (vuota)» cambiata in «Sella | nera | 78», in un Excel: e' una casella da riempire (2/1/2027)
         a, azione = suo, "foglio"

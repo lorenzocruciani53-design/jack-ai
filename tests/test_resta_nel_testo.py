@@ -126,4 +126,17 @@ for detto in ("togli il servizio audio", "il servizio audio non lo vogliono più
 ver(R.la_riga_intera({**VIA, "cerca": "280,00 €"}, ERR, "togli il prezzo dell'audio") is None, "una casella in mezzo alla riga no")
 ver(R.la_riga_intera(VIA, ERR, "il servizio audio lo fa Ugo") is None, "se non ha chiesto di togliere no")
 ver(R.la_riga_intera({**VIA, "togli": None}, ERR, "togli il servizio audio") is None and R.la_riga_intera(VIA, "Errore: il PC e' spento", "togli il servizio audio") is None and R.la_riga_intera({}, None, None) is None, "un altro errore no, e non cade")
+
+# più parole in una chiamata sola (2/1/2027)
+for a, n in (({"cerca": ["{{nome}}", "{{corso}}"], "testo": ["Ferri", "yoga"]}, 2), ({"cerca": ["a", "b"], "togli": True}, 2), ({"cerca": ["a"], "testo": "b"}, 1), ({"cerca": ["a", "b"], "testo": ["x"]}, 0), ({"cerca": ["a", "b"], "testo": "x"}, 0),
+             ({"cerca": "a", "testo": "b"}, 0), ({"cerca": ["a", ""], "testo": ["x", "y"]}, 0), ({"cerca": ["a", None], "testo": ["x", "y"]}, 0), ({"cerca": []}, 0), ({}, 0), ({"cerca": ["x"] * 31, "testo": ["y"] * 31}, 0)):
+    ver(len(R.una_per_una(a)) == n, f"una per una: {str(a)[:60]}", R.una_per_una(a))
+pulita()
+d = docx.Document()
+for t in ("Gentile {{nome}},", "il corso di {{corso}} comincia il {{giorno}}."):
+    d.add_paragraph(t)
+d.save(DOC / "lettera.docx")
+r, v = jack("Nella lettera nei Documenti metti Ferri al posto di {{nome}}, yoga al posto di {{corso}} e 7 gennaio al posto di {{giorno}}", [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/lettera.docx"})],
+            [("pc_file_cambia", {"azione": "cambia_testo", "file": ["Documenti/lettera.docx"], "cerca": ["{{nome}}", "{{corso}}", "{{giorno}}"], "testo": ["Ferri", "yoga", "7 gennaio"]})], "Fatto.")
+ver([p.text for p in docx.Document(DOC / "lettera.docx").paragraphs] == ["Gentile Ferri,", "il corso di yoga comincia il 7 gennaio."], "tutte e tre nella lettera", ([p.text for p in docx.Document(DOC / "lettera.docx").paragraphs], [m["content"][:500] for m in v[-1] if m.get("role") == "tool"]))
 fine()
