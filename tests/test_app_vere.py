@@ -42,7 +42,7 @@ def usa(corpo: str, js: str, prova: str, css: str = "") -> dict:
     cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-app-"))
     try:
         (cartella / "p.html").write_text(pagina[:testa] + coda + pagina[testa:], encoding="utf-8")
-        r = subprocess.run([BROWSER, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions", f"--user-data-dir={cartella / 'profilo'}", "--window-size=500,900",
+        r = subprocess.run([BROWSER, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions", f"--user-data-dir={cartella / 'profilo'}", "--window-size=500,900",
                             "--virtual-time-budget=6000", "--dump-dom", (cartella / "p.html").as_uri()], capture_output=True, timeout=60)
         m = re.search(r'<pre id="esito">(.*?)</pre>', r.stdout.decode("utf-8", "replace"), re.S)
         return json.loads(html.unescape(m[1])) if m else {"rotto": "nessun esito"}

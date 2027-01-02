@@ -101,7 +101,7 @@ ACCESI = []
 
 
 def _senza_finestra(comando, *a, **k):
-    ACCESI.append(subprocess.Popen([comando[0], "--headless=new", "--disable-gpu", "--mute-audio", *(["--no-sandbox"] if sys.platform == "linux" else []), *comando[1:]], *a, **k))
+    ACCESI.append(subprocess.Popen([comando[0], "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--mute-audio", *(["--no-sandbox"] if sys.platform == "linux" else []), *comando[1:]], *a, **k))
     return ACCESI[-1]
 
 

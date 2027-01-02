@@ -134,7 +134,7 @@ def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = (), te
                 'for (const e of window.__errori) __esiti.push("ERRORE-PAGINA " + e);\n'
                 'const p = document.createElement("pre"); p.id = "esito-prove"; p.textContent = __esiti.join("\\n"); document.body.append(p);\n})();</script>')
         (cartella / "p.html").write_text(prima + "\n".join(rimandati) + fine + corpo + dopo, encoding="utf-8")
-        r = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+        r = subprocess.run([browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                             "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio",
                             "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
                             "--window-size=" + ("500,900" if telefono else "1280,900"), *(TELEFONO if telefono else COMPUTER),

@@ -41,7 +41,7 @@ if not eseguibile:
 sito = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
 threading.Thread(target=sito.serve_forever, daemon=True).start()
 profilo = pathlib.Path(tempfile.mkdtemp(prefix="jack_rete_"))
-chrome = subprocess.Popen([eseguibile, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
+chrome = subprocess.Popen([eseguibile, "--headless=new", "--force-prefers-no-reduced-motion", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     fine = time.time() + 20

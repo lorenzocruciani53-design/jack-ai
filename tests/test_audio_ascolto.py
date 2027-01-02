@@ -862,7 +862,7 @@ async def prova_vera(browser, cartella):
     import httpx
     import websockets
     porta = porta_libera()
-    proc = subprocess.Popen([browser, "--headless=new", f"--remote-debugging-port={porta}", f"--user-data-dir={cartella / 'profilo-vero'}",
+    proc = subprocess.Popen([browser, "--headless=new", "--force-prefers-no-reduced-motion", f"--remote-debugging-port={porta}", f"--user-data-dir={cartella / 'profilo-vero'}",
                              "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
                              "--disable-default-apps", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream",
                              "--host-resolver-rules=MAP * ~NOTFOUND", "--window-size=1000,700", "about:blank"],
@@ -917,7 +917,7 @@ if not browser:
 cartella = _pl.Path(tempfile.mkdtemp(prefix="jack-prova-ascolto-"))
 try:
     (cartella / "finti.html").write_text(pagina((FINTI, "finti.js"), (ASCOLTO, "ascolto.js"), (SCENARI, "scenari.js")), encoding="utf-8")
-    comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+    comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
                f"--user-data-dir={cartella / 'profilo'}", "--window-size=1000,700", "--virtual-time-budget=400000", "--dump-dom",
                (cartella / "finti.html").as_uri()]

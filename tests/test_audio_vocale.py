@@ -464,7 +464,7 @@ else:
     cartella = _pl.Path(tempfile.mkdtemp(prefix="jack-prova-vocale-"))
     try:
         chk("pagina di prova preparata da static/chat.html", prepara(cartella))
-        comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+        comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                    "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio",
                    "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
                    "--window-size=1280,900", "--virtual-time-budget=120000", "--dump-dom", (cartella / "pagina.html").as_uri()]

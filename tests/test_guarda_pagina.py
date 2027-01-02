@@ -104,7 +104,7 @@ async def prove():
     ver("percento / 100" in (casa / "conti.py").read_text(), "e corregge subito, senza andare a leggere")
 
 profilo = pathlib.Path(tempfile.mkdtemp(prefix="jack_guarda_"))
-chrome = subprocess.Popen([eseguibile, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
+chrome = subprocess.Popen([eseguibile, "--headless=new", "--force-prefers-no-reduced-motion", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     fine = time.time() + 20
