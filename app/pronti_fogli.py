@@ -424,7 +424,7 @@ def che_cosa(a: dict) -> str:
     for che, come in _DETTE:
         if detta and detta != "foglio" and re.search(come, detta):
             return che
-    if not detta and a.get("valori") and not a.get("nome_colonna") and (a.get("nomi") or a.get("tipo") or a.get("grafico")):   # {"grafico":"colonne","valori":["Consumo (kWh)"],"nomi":"Giorno"}, senza «che»: due AI su due (2/1/2027)
+    if not detta and a.get("valori") and not a.get("nome_colonna") and (a.get("nomi") or a.get("grafico") or re.search(r"(?i)grafic|colonn|barr|line|tort|aree?\b|istogramm|chart|bar|pie|dispers", str(a.get("tipo") or ""))):   # {"grafico":"colonne","valori":["Consumo (kWh)"],"nomi":"Giorno"}, senza «che»: due AI su due (2/1/2027)
         return "grafico"
     if a.get("nome_colonna"):
         return "colonna"
