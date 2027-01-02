@@ -538,6 +538,30 @@ def promessa(stato: dict, chiamate, vista: bool = False, righe: bool = False) ->
         stato["manca_di_sicuro"] = pronte(chiamate) if isinstance(chiamate, str) else list(chiamate)
 
 
+# «Dimmelo solo, l'Excel non toccarlo», «la classifica non aggiornarla, la scrivo io dopo» (2/1/2027: l'app scriveva lo stesso). «Non toccare le ricette» parla d'altro.
+_NON_SCRIVERE = re.compile(r"\b(?:non|senza|don'?t|do not|without)\s(?:(?:me|te|ci|mi|lo|la|li|le|devi|voglio che|serve che|c'e' bisogno (?:di|che)|importa|ancora|adesso|ora|per ora)\s){0,3}"
+                           r"(?:tocc|scriv|aggiorn|compil|modific|cambi|riemp|complet|sistem|salv|touch|writ|updat|chang)(?:\w{0,4}(?:l[oaie]|ci)\b|\w{0,4}\s(?:(?:niente|nulla|anything|it)\b|"
+                           r"(?:il\s|lo\s|la\s|l'|nel\s|nella\s|nell'|sul\s|sulla\s|sull'|the\s|my\s)(?:mi[oa]\s|tu[oa]\s)?(?:fogli|excel|tabell|classific|list|elenc|file|document|sheet|table)))"
+                           r"|\bnon\s(?:(?:me|ce|mi)\s)?l[oaie]\s(?:tocc|scriv|aggiorn|compil|modific|cambi|riemp)(?:are|ere|ire)\b"
+                           r"|\b(?:ce |me )?l[oaie]\s(?:scriv|faccio|faro|compil|aggiorn|mett|riemp|segn|sistem)\w{0,4}\s(?:poi\s|dopo\s)?(?:io|noi)\b|\b(?:dimmelo|dimmela|dimmi)\s(?:e basta|soltanto|solo|solamente)\b|\bsolo (?:dimm|guard)\w{1,4}\b", re.IGNORECASE)
+
+
+def non_vuole_che_scriva(chiesto) -> bool:
+    """Ha detto di non scrivere nel suo foglio: le caselle gia' pronte non si scrivono da sole."""
+    return bool(_NON_SCRIVERE.search(" ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").split())))
+
+
+def rifatta(stato: dict, chi: str, chiamate: list) -> None:
+    """Un conto rifatto con un documento in piu' (le schede lette dopo le ricette, 2/1/2027): le chiamate pronte di prima, fatte a meta', vanno via e restano queste."""
+    prima = stato.setdefault("pronte_di", {}).get(chi) or []
+    for dove in ("date_pronte", "da_fare_lei"):
+        if isinstance(stato.get(dove), list):
+            stato[dove] = [c for c in stato[dove] if not any(tuple(c) == tuple(p) for p in prima)]
+    stato["pronte_di"][chi] = list(chiamate)
+    if chiamate:
+        promessa(stato, chiamate)
+
+
 def a_posto(stato: dict, nome: str, file) -> None:
     """Quel foglio e' stato riletto adesso: le chiamate promesse prima, su di lui, non valgono piu'. Quelle che servono ancora si promettono di nuovo."""
     corto = lambda f: re.split(r"[\\/]", str(f if isinstance(f, str) else next(iter(f or []), "") if isinstance(f, (list, tuple)) else ""))[-1].lower()  # noqa: E731

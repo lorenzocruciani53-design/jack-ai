@@ -24,9 +24,9 @@ _PASTE = (r"(?:spaghett|vermicell|bucatin|tagliolin|tagliatell|tonnarell|strozza
 _SENZA_GRANO = r"(?:riso|mais|ceci|lenticchi[ae]|legumi|piselli|quinoa|teff|sorgo|amaranto|miglio|manioca|tapioca|soia|patate|castagn[ae]|cocco|mandorl[ae]|nocciol[ae]|noci|pistacchi[oi]?|carrub[ae]|guar|lupini|canapa|konjac|zucca|grano saraceno)"
 _ANCHE_GRANO = r"(?! di (?:mais|patate|castagn[ae]|ceci|soia|mandorl[ae]|nocciol[ae]|cocco|legumi|lenticchie|quinoa|piselli|zucca)\b)"   # il pane di mais quasi sempre ha anche la farina: «forse»
 _LATTICINI = (r"latte|lattosio|burro|panna|formagg\w+|mozzarell\w+|parmigiano|parmesan|reggiano|grana(?: padano)?|pecorino|ricott\w+|mascarpone|yogh?o?urt|besciamella|b[eé]chamel|gorgonzola|stracchino|stracciatella|fontina|provol\w+|scamorz\w+|caprin[oi]|feta|emmenth?al\w*|gruy[eè]re|groviera|brie|camembert|roquefort|robiol\w|crescenza|certosa|"
-              r"taleggio|asiago|montasio|edam|gouda|cheddar|halloumi|caciott\w|caciocavallo|cacioricotta|cacio|burrat\w|fior ?di ?latte|sottilett\w|squacquerone|squaquerone|casatella|giuncata|primo ?sale|quark|skyr|latticello|kefir|caseina|siero di latte|ghi|ghee|cr[eèé]me fra[iî]che|panna cotta|dulce de leche|cheesecake|tiramis[uù]|tzatziki|"
-              r"gelato|crema pastic(?:c?i?e|ce)ra|philadelphia|milk|butter|cream|cheese|whey|buttermilk|custard")
-_LATTICINI_FORSE = r"pesto|cioccolat\w+|biscott[oi]|pasta (?:sfoglia|frolla|bris[eé]e)|brioche|croissants?|margarina|pur[eèé]|prosciutto cotto|wurstel|dado|pan ?carr[eèé]|caramello|mou|toffee|crepes|crespelle|bign[eè]|profiterol\w*"
+              r"taleggio|asiago|montasio|edam|gouda|cheddar|halloumi|caciott\w|caciocavallo|cacioricotta|cacio|burrat\w|fior ?di ?latte|sottilett\w|squacquerone|squaquerone|casatella|giuncata|primo ?sale|quark|skyr|latticello|kefir|caseina|siero di latte|ghi|ghee|cr[eèé]me fra[iî]che|panna cotta|dulce de leche|cheesecake|tiramis[uù]|tzatziki|nutella|cappuccin[oi]|caff[eè] ?latte|caffell?atte|salsa (?:olandese|bernese)|hollandaise|crema (?:inglese|catalana|chantilly)|cr[eèé]me (?:br[uû]l[eé]e|caramel)|polenta (?:concia|uncia)|"
+              r"gelat[oi]|crema pastic(?:c?i?e|ce)ra|philadelphia|milk|butter|cream|cheese|whey|buttermilk|custard")
+_LATTICINI_FORSE = r"crem[ae] (?:spalmabil[ei]|(?:di |al |alla |alle |ai |all['’])?(?:nocciol\w|gianduia|gianduja|pistacch\w+|mandorl\w|cacao|cioccolat\w|whisky|limone|caff[eè]|vaniglia))|(?:crema|salsa) gianduia|gianduia|gianduja|gianduiott[oi]|quiche|souffl[eèé]|gratin\w{0,4}|budin[oi]|semifredd[oi]|pancakes?|waffles?|muffins?|pesto|cioccolat\w+|biscott[oi]|pasta (?:sfoglia|frolla|bris[eé]e)|brioche|croissants?|margarina|pur[eèé]|prosciutto cotto|wurstel|dado|pan ?carr[eèé]|caramello|mou|toffee|cr[eê]pes?|crespelle|bign[eè]|profiterol\w*"
 _COPPA = r"(?<!\bla )(?<!della )(?<!alla )coppa"   # il salume; «riempite la coppa» e' da guardare, e «in una coppa» non lo e' mai (_NON_PER)
 
 # gruppo: (come lo dice chi ne parla, le parole che lo sono, quelle che di solito ne contengono)
@@ -46,7 +46,7 @@ _GRUPPI = {
                 r"piadin[ae]|crackers?|fr[ei]sell[ei]|taralli|tarallucci|brioche|cornetti?|croissants?|vol[- ]au[- ]vent|birra|lievito madre|flour|bread|wheat|barley|rye|breadcrumbs|couscous",
                 r"salsa di soia|dado|polpett\w+|impanat\w+|panat\w+|pastella|tempura|cotolett\w+|crocchett\w+|suppl[iì]|arancin[ei]|pane|panini?|biscott[oi]|pizz[ae]|focacci[ae]|gnocch\w{1,5}|farfalle(?! di (?:zucchero|cioccolat|ostia|carta|pasta di zucchero))|in crosta|crosta (?:di pane|croccante)|crostat[ae]|crespelle|cr[eê]pes?|tortill\w+|pancakes?|waffles?|muffins?|plum ?cakes?|ciambell\w+|strudel|bign[eè]|profiterol\w*|cannoli|bab[aà]|krapfen|cheesecake|tiramis[uù]|"
                 r"cereali|soba|amido|malto|avena|wurstel|salsicci\w+|soy sauce|lievito(?! di birra| madre)"),
-    "pesce": (r"pesce|fish", r"pesce|pesci|tonno|tonnat[oaie]|salmone|acciug\w+|alici|alice(?= (?:sott|sala|marin|fresc))|merluzzo|baccal[aà]|stoccafisso|branzino|orat[ae]|sgombr[oi]|sardin[ae]|sarde|trot[ae]|platessa|sogliol[ae]|nasello|pesce spada|spigol[ae]|cernia|trigli[ae]|dentice|cefalo|ricciola|sarago|halibut|pangasio|persico|palombo|anguill[ae]|capitone|aring[ah]\w?|rana pescatrice|coda di rospo|"
+    "pesce": (r"pesce|fish", r"pesce|pesci|tonno|tonnat[oaie]|salmone|acciug\w+|alici|alice(?= (?:sott|sala|marin|fresc))|merluzzo|baccal[aà]|stoccafisso|branzino|orat[ae]|sgombr[oi]|sardin[ae]|sarde|trot[ae]|platessa|sogliol[ae]|nasello|pesce spada|spigol[ae]|cernia|trigli[ae]|dentice|cefalo|ricciola|sarago|halibut|pangasio|persico|palombo|anguill[ae]|capitone|gallinell[ae](?! (?:d['’]acqua|ruspant|da cortile|novell))|scorfan[oi]|romb[oi]|ombrin[ae]|lampug[ah]e?|palamit[ae]|muggin[ei]|storione|aring[ah]\w?|rana pescatrice|coda di rospo|"
               r"bottarga|caviale|colatura|cacciucco|bagna c[aà]u?da|sushi|sashimi|surimi|nam pla|fish|tuna|salmon|anchov\w+|cod|haddock|trout|herrings?|mackerel|sardines?|sea ?bass|swordfish", r"frutti di mare|(?:insalata|misto|zuppa|fritto|antipasto) (?:di )?(?:mare|misto)|(?:alla )?pescatora|paranza|paella|brodetto|puttanesca|caesar|worcester\w*"),
     "crostacei": (r"crostace[oi]|gamber\w+|shellfish|shrimps?|prawns?", r"gamber\w+|scamp[oi]|aragost\w+|granchi\w?|gran[cs]eol\w|canocchi[ae]|astic[ei]|mazzancoll\w+|crostace[oi]|cicale di mare|surimi|bisque|shrimps?|prawns?|lobster|crab|langoustines?|crayfish", r"frutti di mare|misto mare|(?:insalata|fritto|antipasto) (?:di )?(?:mare|misto)|(?:alla )?pescatora|zuppa di pesce|cacciucco|paella|scoglio"),
     "molluschi": (r"mollusch[oi]|cozz[ae]|vongol[ae]|frutti di mare", r"cozz[ae]|vongol[ae]|calamar\w+|polp[oi]|polip[oi]|polipett[oi]|seppi[ae]\w?|seppiolin[ae]|totan[oi]|ostric\w+|capp?esant[ae]|conchiglie di san \w+|moscardin[oi]|tellin[ae]|cannolicch[io]{1,2}|fasolari|mollusch[oi]|lumach[ei]|frutti di mare|mussels?|clams?|scallops?|oysters?|squid|octopus", r"nero di seppia|misto mare|(?:insalata|fritto|antipasto) (?:di )?(?:mare|misto)|(?:alla )?pescatora|zuppa di pesce|cacciucco|paella|scoglio"),
@@ -79,6 +79,14 @@ _NIENTE = re.compile("|".join((
     r"\b(?:gluten|lactose|dairy|nut|egg|milk)[- ]free\b", r"\b(?:de)?lattosat[oaie]\b",
     r"\bnoc[ei](?: (?:abbondante|generosa|piccola|grossa|bella|scarsa|piccole|abbondanti))? (?:moscat[ae]|(?:di|d['’]) ?(?:vitello|manzo|bue|maiale|prosciutto|burro|margarina|strutto|lardo|sugna|panna|cocco|cola|capesant\w|tonno|spalla))\b", r"\bnoce? del(?:la)? (?:prosciutto|coscia)\b", r"\bnutmeg\b|\bcoconuts?\b|\bdoughnuts?\b|\bbutternut\b",
     r"\b(?:burro|margarina|strutto)\s?[:,(]?\s?(?:una|due|1|2)\s(?:piccol[ae] |bella )?noc[ei]\b(?! di)", r"\b(?:delle dimensioni|grand[ei]|gross[ae]|pezz[oi]) (?:come |quanto |di |d['’])?(?:di )?una (?:noce|nocciola|mandorla)\b", r"\ba mandorla\b|\b(?:color[ei]?|burro) nocciola\b")), _I)
+_CIBO_DENTRO = re.compile(r"\b(?:burro|margarina|strutto|lardo|sugna|panna|vitello|manzo|bue|maiale|prosciutto|tonno|capesant\w)\b", _I)
+
+
+def _di_che_e(m) -> str:
+    """«Una noce di burro» non ha noci, ma il burro si': per chi e' allergico al latte passava per buona (2/1/2027)."""
+    return f" {x[0]} " if (x := _CIBO_DENTRO.search(m[0])) else " "
+
+
 # le verdure e il resto di cui si fanno polpette, bistecche e ragu' senza carne
 _DI_VERDURA = (r"(?:soia|seitan|tofu|tempeh|legumi|cec[ei]|lenticchi[ae]|fagiol\w+|fav[ae]|pisell[oi]|verdur[ae]|ortaggi|melanzan[ae]|zucchin[ae]|zucca|spinac[io]|biet\w+|patat[ae]|carot[ae]|cavol\w+|broccol[oi]|verza|carciof[oi]|fungh[io]|fungo|porcin[oi]|barbabietol[ae]|rap[ae]|asparag[io]|porr[oi]|cipoll[ae]|peperon[ei]|pomodor[oi]|sedano rapa|cicori[ae]|ortich[ae]|"
                r"pan[ei]|ris[oi]|quinoa|miglio|avena|farro|orzo|bulgur|polenta|mais|cous ?cous|semolino|ricott[ae]|formaggi?o?|mozzarell[ae]|provola|uov[ao]|noc[ei]|nocciole|mandorle|tonno|pesce|merluzzo|salmone|baccal[aà]|alici|acciughe|sarde|gamber\w+|sepp[ie]\w?|polpo)")
@@ -87,7 +95,11 @@ _SENZA_CARNE = rf"\b{_PIATTI}(?:\s(?!con\b|e\b|di\b|al\w*\b|carne\b)[^\W\d_]{{3,
 _UN_VASO = (r"\b(?:in|nella|dalla|sulla|ogni|ciascuna|per|una|a|stessa|grande)\s(?:(?:una|ogni|ciascuna|grande|ampia|piccola|bella|stessa|la)\s){0,2}coppa\b(?!\s(?:di (?:parma|testa|maiale|suino)|piacentin\w|stagionat\w|affettat\w|a fett\w|nostran\w))|"
             r"\bcoppa\s(?:(?:di|da|con|del|della)\s)?(?:gelat\w+|frutta|macedonia|champagne|spumante|panna|martini|vetro|cristallo|fragol\w+|crema|yogh?urt|vino|cocktail)\b")
 # «latte di riso» per chi non puo' bere latte, «farina di mais» per il celiaco: solo per quel gruppo
-_DI_LATTE = r"\b(?:latte|burro|panna|yogh?urt|formaggio|ricotta|gelato|crema|cream|milk|butter|cheese)\s+(?:(?:di|alla|al|d['’])\s*)?(?:soia|riso|avena|cocco|mandorl\w|nocciol\w|canapa|cacao|arachid\w|karit\w|vegetal\w|vegan\w|anacard\w)\b|\b(?:soy|rice|oat|almond|coconut|peanut|cocoa)\s+(?:milk|butter|cream)\b|\bcream of tartar\b|\bbutter (?:beans?|lettuce)\b"
+# «di» e' quello di cui e' fatto, «alla» e' il gusto: il gelato alla nocciola e lo yogurt al cocco il latte ce l'hanno (2/1/2027: passavano per buoni a chi non lo puo' avere). Il gelato di nocciola e' sempre un gusto
+_DI_PIANTA = r"(?:soia|riso|avena|cocco|mandorl\w|nocciol\w|noci|canapa|cacao|arachid\w|karit\w|anacard\w|pistacch\w|macadamia|farro|orzo|miglio|quinoa|pisell\w|castagn\w|sesamo)"
+_DI_LATTE = (rf"\b(?!burro nocciola\b)(?:(?:latte|burro|panna|yogh?urt|formaggio|ricotta)\s+(?:di\s+|d['’]\s*){_DI_PIANTA}|latte\s+(?:soia|riso|avena|cocco|mandorl\w)|burro\s+(?:cacao|arachid\w|karit\w)|(?:panna|yogh?urt|formaggio|gelato|cappuccino|caff[eè] ?latte)\s+(?:(?:alla|di|con latte di)\s+)?soia|(?:gelato|crema)\s+di\s+(?:soia|riso|avena)|crema\s+di\s+(?:cocco|arachid\w)|"
+             r"(?:latte|burro|panna|yogh?urt|formaggio|ricotta|gelato|crema|cream|milk|butter|cheese)\s+(?:vegetal\w|vegan\w)|(?:gelato|yogh?urt|crema)\s+(?:al|alla|alle|allo|ai|di)\s+[^\W\d_]{3,14}\s+(?:vegetal\w|vegan\w))\b|"
+             r"\b(?:soy|rice|oat|almond|coconut|peanut|cocoa)\s+(?:milk|butter|cream)\b|\bcream of tartar\b|\bbutter (?:beans?|lettuce)\b")
 _NON_PER = {
     "latte": _DI_LATTE, "lattosio": _DI_LATTE,
     "glutine": rf"\b(?:farin[ae]|flour|amido|fecola|semola|pasta|{_PASTE})\s+(?:(?:integrale|bianca|fine|fresca|secca)\s+)?(?:di\s+|d['’]\s?|100 ?% (?:di )?(?:farina di )?){_SENZA_GRANO}\b|\b(?:pane|biscotti|pizza|crackers?|gnocchi|cous ?cous|focacci[ae]|grissini)\s+di\s+riso\b|\bcous ?cous di (?:{_SENZA_GRANO}|cavolfiore|verdure)\b|\bgrano saraceno\b|"
@@ -174,7 +186,7 @@ def _pulita(t: str) -> tuple[str, list[tuple[str, str]]]:
             code.append((prima, t[coda:fine]))
         pezzi.append(t[da:m.start()])
         da = fine
-    return _NIENTE.sub(" ", " ".join([*pezzi, t[da:]])), code
+    return _NIENTE.sub(_di_che_e, " ".join([*pezzi, t[da:]])), code
 
 
 def _a_pezzi(riga: str) -> list[str]:

@@ -1,0 +1,114 @@
+"""«Il numero va avanti come faccio sempre» (app/numero_prossimo.py, 2/1/2027): dopo la 18/2025 c'e' la 1/2026, e con un'AI vera la fattura del 4 gennaio 2027 era la 17/2026."""
+import datetime
+import json
+import time
+
+from casa_finta import DOC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import docx
+
+from app import numero_prossimo as N
+
+OGGI = datetime.date(2027, 1, 2)
+CHIEDE = "Mi prepari la fattura per i lavori di dicembre? In Word, uguale a quelle di prima, che sono nei Documenti nella cartella fatture: mettila lì anche lei. La data è lunedì 4 gennaio 2027, e il numero va avanti come faccio sempre."
+
+
+def f(n, data, che="Fattura"):
+    return f"{che} n. {n}\nData: {data}\nDa: Livia Conti, traduttrice\nA: Edizioni Il Melograno\nTotale: euro 56,00"
+
+
+def stato(*nomi, letta=False):
+    s = {"letti_pc": ["PC1: Documenti/fatture (C:\\Users\\x\\Documents\\fatture): 0 cartelle, %d file.\n" % len(nomi) + "\n".join(f"- {n} — 2,8 KB, 02/01/2027 04:32" for n in nomi)] if nomi else []}
+    if letta:
+        s["messages"] = [{"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "pc_file_leggi", "arguments": json.dumps({"azione": "leggi", "cartella": "Documenti/fatture"})}}]}]
+    return s
+
+
+def tocca(testi, chiesto=CHIEDE, s=None):
+    s = s if s is not None else stato(*[k.split("/")[-1] for k in testi])
+    n = N.nota(s, chiesto, {f"Documenti/fatture/{k}": t for k, t in testi.items()}, OGGI)
+    return n.split("tocca alla n. ")[1].split(":")[0] if n else ""
+
+
+MIE = {"fattura 1-2026.docx": f("1/2026", "9 gennaio 2026"), "fattura 16-2026.docx": f("16/2026", "4 dicembre 2026"), "fattura 18-2025.docx": f("18/2025", "12 dicembre 2025")}
+ver(tocca(MIE) == "1/2027", "anno nuovo, e le sue ripartono da 1", tocca(MIE))
+ver(tocca(MIE, CHIEDE.replace("lunedì 4 gennaio 2027", "30 dicembre 2026")) == "17/2026", "con la data di dicembre va avanti")
+ver(tocca(MIE, CHIEDE.replace("La data è lunedì 4 gennaio 2027, e il", "Il")) == "1/2027", "senza data vale oggi")
+ver(tocca({"a.docx": f("1/2026", "9 gennaio 2026"), "b.docx": f("16/2026", "4 dicembre 2026")}) == "1/2027", "un anno solo, con l'anno nel numero")
+ver("digli che sei ripartito da 1" in N.nota(stato("a.docx"), CHIEDE, {"Documenti/fatture/a.docx": f("16/2026", "4 dicembre 2026")}, OGGI), "e glielo dice, perché non è sicuro")
+ver(tocca({"a.docx": f("118", "9 dicembre 2025"), "b.docx": f("119", "4 gennaio 2026"), "c.docx": f("131", "4 dicembre 2026")}) == "132", "numeri che non ripartono mai", tocca({"a.docx": f("118", "9 dicembre 2025"), "b.docx": f("119", "4 gennaio 2026"), "c.docx": f("131", "4 dicembre 2026")}))
+ver(tocca({"a.docx": f("18", "9 dicembre 2025"), "b.docx": f("1", "4 gennaio 2026"), "c.docx": f("16", "4 dicembre 2026")}) == "1", "senza l'anno nel numero, ma ripartono")
+ver(tocca({"c.docx": f("16", "4 dicembre 2026")}) == "", "un anno solo, senza l'anno nel numero: non si sa")
+ver(tocca({"c.docx": f("16", "4 dicembre 2026")}, CHIEDE.replace("4 gennaio 2027", "20 dicembre 2026")) == "17", "lo stesso anno: la prossima")
+for scritto, dopo in (("2026-016", "2026-017"), ("016/2026", "017/2026"), ("16/26", "17/26"), ("2026/16", "2026/17"), ("16-2026", "17-2026")):
+    ver(tocca({"c.docx": f(scritto, "4 dicembre 2026")}, CHIEDE.replace("4 gennaio 2027", "20 dicembre 2026")) == dopo, f"{scritto} → {dopo}", tocca({"c.docx": f(scritto, "4 dicembre 2026")}, CHIEDE.replace("4 gennaio 2027", "20 dicembre 2026")))
+ver(tocca({"r.docx": f("7/2026", "4 dicembre 2026", "RICEVUTA")}, "Mi fai la ricevuta per Ugo Verdolini, 50 euro, data 29 dicembre 2026? Come quella che c'è nei Documenti") == "8/2026", "una ricevuta")
+ver(tocca({"r.docx": "FATTURA\nNumero: 7/2026\nData: 4/12/2026\nA: Ugo"}, CHIEDE.replace("4 gennaio 2027", "20 dicembre 2026")) == "8/2026", "il numero sulla riga sotto")
+ver(tocca({**MIE, "pro.docx": f("99", "4 dicembre 2026", "Fattura proforma"), "nc.docx": f("44/2026", "4 dicembre 2026", "Nota di credito")}) == "1/2027", "proforma e note di credito hanno numeri loro")
+
+# ---- quelle che non ha letto: il numero nel nome del file
+UNA = {"fattura 3-2026.docx": f("3/2026", "9 febbraio 2026")}
+DIC = CHIEDE.replace("4 gennaio 2027", "20 dicembre 2026")
+ver(tocca(UNA, DIC, stato("fattura 1-2026.docx", "fattura 3-2026.docx", "fattura 16-2026.docx")) == "17/2026", "ne ha letta una, ma nella cartella c'è la 16")
+ver(tocca(UNA, DIC, stato()) == "", "la cartella non l'ha guardata: zitto")
+ver(tocca(UNA, DIC, stato("fattura 3-2026.docx", "fattura Verdolini.docx")) == "", "un nome senza numero: zitto")
+ver(tocca(UNA, DIC, stato(letta=True)) == "4/2026", "ha letto la cartella intera")
+ver(tocca(UNA, DIC, stato("fattura 3-2026.docx", "bozza fattura 8-2026.docx", "elenco clienti.xlsx")) == "4/2026", "le bozze e gli altri file non contano")
+
+# ---- quando deve tacere
+for q in ("Mi prepari la fattura numero 20 per Ugo? Come quelle nei Documenti", "Mi prepari la fattura per Ugo? L'ultima che ho fatto è la 22", "Quanto ho fatturato nel 2026? Le fatture sono nei Documenti", "Correggi la fattura di dicembre: il totale è sbagliato", "Mi fai un riassunto in Word di tutto quello che ho venduto?",
+          "Mi prepari la fattura per Ugo? Il numero lo metto io", "Rifai la fattura 16 con il totale giusto"):
+    ver(tocca(MIE, q) == "", f"zitto: {q}", tocca(MIE, q))
+ver(tocca({"a.docx": "Gentile cliente, come da preventivo 12 del mese scorso le mando i documenti."}) == "", "una lettera che nomina un preventivo")
+ver(tocca({"a.docx": f("16/2026", "4 dicembre 2026"), "b.docx": f("2026-031", "5 dicembre 2026")}) == "", "due modi di numerare: due serie, e non si sa quale")
+ver(tocca({"a.docx": f("16/2028", "4 dicembre 2028")}) == "", "date nel futuro")
+
+for riga, n in (("Livia Conti - Fattura n. 16/2026", 16), ("FATTURA N° 16/2026 del 4/12/2026", 16), ("Oggetto: fattura n. 16/2026", None), ("Le mando la fattura n. 16/2026", None), ("Fattura 16/2026", 16), ("# Fattura n. 16/2026", 16), ("Fattura di 16 euro", None), ("Ricevuta di pagamento n. 5", 5), ("Preventivo 1.250,00 euro", None), ("Fattura 4/12/2026", None)):
+    x = N._in_cima(riga + "\nData: 4 dicembre 2026")
+    ver((x or {}).get("n") == n, f"{riga}: {n}", x)
+
+# ---- il documento creato col numero sbagliato
+def crea(n, data="4 gennaio 2027", titolo="Fattura n. "):
+    return {"formato": "word", "titolo": f"{titolo}{n}", "sezioni": [{"titolo": "", "testo": f"Data: {data}\nDa: Livia Conti"}]}
+
+
+def pronto():
+    s = stato(*MIE)
+    N.nota(s, CHIEDE, {f"Documenti/fatture/{k}": t for k, t in MIE.items()}, OGGI)
+    return s
+
+
+s = pronto()
+no = N.fermo(s, crea("17/2026"))
+ver(no.startswith("NON CREATO ANCORA") and "n. 1/2027" in no, "la 17/2026 a gennaio no", no)
+ver(N.fermo(s, crea("17/2026")) == "", "la seconda volta passa")
+ver(N.fermo(pronto(), crea("1/2027")) == "", "quello giusto passa")
+s = pronto()
+ver([N.fermo(s, crea(x)) for x in ("1/2027", "1/2027", "2/2027", "3/2027")] == [""] * 4, "più d'una, di seguito, e una rifatta")
+ver(N.fermo(pronto(), crea("17/2026", "29 dicembre 2026")) == "", "con la data di dicembre la 17 è giusta")
+ver("che c'e' gia'" in N.fermo(pronto(), crea("16/2026", "29 dicembre 2026")), "una che c'è già")
+ver(N.fermo(pronto(), {"formato": "word", "titolo": "Lettera al cliente", "sezioni": [{"testo": "Le mando la fattura n. 16/2026 di dicembre."}]}) == "", "una lettera non è una fattura", N.fermo(pronto(), {"formato": "word", "titolo": "Lettera al cliente", "sezioni": [{"testo": "Le mando la fattura n. 16/2026 di dicembre."}]}))
+ver(N.fermo({}, crea("17/2026")) == "" and N.fermo(pronto(), {"titolo": None, "sezioni": "x", "fogli": [1, {"righe": 3}]}) == "", "dati storti")
+
+# ---- una richiesta intera
+pulita()
+(DOC / "fatture").mkdir(parents=True, exist_ok=True)
+for k, t in MIE.items():
+    d = docx.Document()
+    for r in t.split("\n"):
+        d.add_paragraph(r)
+    d.save(DOC / "fatture" / k)
+fa = lambda n: ("crea_file", {**crea(n), "cartella": "Documenti/fatture"})  # noqa: E731
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/fatture"})], [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/fatture", "file": list(MIE)})], [fa("17/2026")], [fa("1/2027")], "Ho fatto la fattura n. 1/2027 e l'ho messa nella cartella fatture.")
+ver("tocca alla n. 1/2027" in str(volte) and "NON CREATO ANCORA" in str(volte), "l'AI sa il numero, e quello sbagliato si ferma", str(volte)[-1500:])
+nuove = [p.name for p in (DOC / "fatture").iterdir() if p.name not in MIE]
+ver(len(nuove) == 1 and "1-2027" in nuove[0].replace("_", "-").replace(" ", "-") or len(nuove) == 1 and "1/2027" in docx.Document(DOC / "fatture" / nuove[0]).paragraphs[0].text, "una fattura sola, la 1/2027", nuove)
+
+t0 = time.time()
+for p in ("fattura n. ", "fattura ", "1/2026 ", "fattura\n", "9", "preventivo 12 del ", "a", "in data ", "il numero "):
+    lungo = p * 40_000
+    N.nota(stato("a.docx"), lungo, {"a.docx": lungo, "b.docx": f("1/2026", lungo)}, OGGI)
+    N.nota(stato("a.docx"), CHIEDE, {"Documenti/fatture/a.docx": lungo}, OGGI)
+    N.fermo(pronto(), crea(lungo, lungo))
+ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+fine()
