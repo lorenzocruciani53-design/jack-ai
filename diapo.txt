@@ -1,0 +1,12 @@
+['_RIGHE_IN_UN_FOGLIO', '_excel', 'crea']
+
+libre 0
+diapo-1.png
+diapo-2.png
+diapo-3.png
+diapo-4.png
+diapo-5.png
+diapo-6.png
+diapo-7.png
+diapo-8.png
+FINITO
