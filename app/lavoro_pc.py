@@ -572,6 +572,8 @@ def _dove_salva(chiesto: str, m: re.Match) -> str:
         return ""
     if re.search(r"(?<!\w)(?:l['’]?)?(?:ho|hai|ha|abbiamo|avete|hanno|avev[oai]|i|i['’]ve|we)\s{1,3}(?:gi[aà]\s{1,3}|appena\s{1,3}|just\s{1,3})?\Z", chiesto[:m.start()], _I) and not _FA_O_METTE.search(m["in_mezzo"]):
         return ""   # «ho scaricato le vendite, vendite.csv nei Download»: li' c'e' gia' (1/1/2027)
+    if re.search(r"(?<!\w)(?:sono|[eè]['’]?|er(?:a|ano)|vengono|stan?no)\s{1,3}(?:(?:gi[aà]|tutt[ei]|stat[oaie])\s{1,3}){0,2}\Z", chiesto[:m.start()], _I) and re.match(r"\w{2,14}(?:at|ess)[oaie]\b", chiesto[m.start():], _I) and not _FA_O_METTE.search(m["in_mezzo"]):
+        return ""   # «le mail me le sono salvate nei Download»: il foglio lo voleva nei Documenti (2/1/2027)
     salva = [v for v in _VERBI_SALVA.finditer(chiesto, m.start(), m.start("prep"))]
     if salva:
         return "" if _NON_LI.search(chiesto[:salva[-1].start()]) else dove

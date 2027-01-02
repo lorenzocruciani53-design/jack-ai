@@ -243,8 +243,8 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import bibliografia_in_ordine, dare_del_lei, scritto_dall_app, segni_scritti  # noqa: E402
-from . import allergia, codici_in_comune, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import bibliografia_in_ordine, dare_del_lei, fila_b, scritto_dall_app, segni_scritti  # noqa: E402
+from . import allergia, codici_in_comune, lasciale_fuori, letto_due_volte, telefono_mai_letto, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -6215,7 +6215,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or orari_scelti.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or lasciale_fuori.fermo(stato, a, estranei.intera(stato)) or telefono_mai_letto.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or orari_scelti.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6429,7 +6429,7 @@ async def _gia_rifatti(stato: dict, testi: dict[str, str]) -> str:
         return ""
     chiesto, prendi = estranei.intera(stato), lambda d: _il_file_intero(stato, pc, d)
     chiedi = lambda m: _una_riga(m, _solo_riservate(stato), dare_del_lei.TEMPO, dare_del_lei.GETTONI, campo=scelta_ai.RILEGGE, pensa=dare_del_lei.PENSA)  # noqa: E731
-    return await bibliografia_in_ordine.nota(stato, chiesto, testi, prendi) + await dare_del_lei.nota(stato, chiesto, testi, prendi, chiedi)
+    return await bibliografia_in_ordine.nota(stato, chiesto, testi, prendi) + await fila_b.nota(stato, chiesto, testi, prendi) + await dare_del_lei.nota(stato, chiesto, testi, prendi, chiedi)
 
 
 async def _senza_l_articolo(stato: dict, pc: dict, a: dict) -> str:
@@ -6663,7 +6663,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if not pronto and senza_nomi.sua(stato, azione, a):   # la copia dove il ragazzo non si riconosce (1/1/2027)
         return await _scrivi_senza_nomi(stato, pc, a)
-    for m in (bibliografia_in_ordine, dare_del_lei):   # la bibliografia coi corsivi, la lettera passata al lei (1/1/2027)
+    for m in (bibliografia_in_ordine, dare_del_lei, fila_b):   # la bibliografia coi corsivi, la lettera passata al lei (1/1/2027), la fila B della verifica (2/1/2027)
         if not pronto and m.sua(stato, azione, a):
             return await m.fai(stato, a, lambda d: _il_file_intero(stato, pc, d), _esegui_file)
     if not pronto and articoli_in_fila.sua(stato, azione, a):   # lo statuto senza l'articolo 5, gia' rinumerato (1/1/2027)
@@ -7789,6 +7789,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         return pronti
     stessi_codici = await argini.in_corsia("documenti", codici_in_comune.nota, stato, estranei.intera(stato), testi)   # quali stanno in tutti e due gli elenchi (1/1/2027)
     stessi_codici += await argini.in_corsia("documenti", codici_giusti.nota_dei_testi, estranei.intera(stato), testi)   # «quali codici fiscali non tornano?» (2/1/2027)
+    stessi_codici += letto_due_volte.nota(stato, testi)   # la stessa camminata salvata due volte (2/1/2027)
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle

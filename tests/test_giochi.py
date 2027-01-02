@@ -82,7 +82,7 @@ for g in range(150):
 chk("150 partite finite, vinte e perse", vinte > 3 and perse > 60 and vinte + perse == 150, (vinte, perse))
 r = G.risposta("impiccato", [])
 parola = G._PAROLE[G._segreto("impiccato", re.search(r"partita (\d{4})", r)[1], len(G._PAROLE))]
-chk("la parola non si vede, e a dirla giusta si vince", parola not in r and dopo(r, parola).startswith("Esatto"), r)
+chk("la parola non si vede, e a dirla giusta si vince", parola not in r.replace("una lettera,", "") and dopo(r, parola).startswith("Esatto"), (parola, r))   # la parola da trovare puo' essere proprio «lettera» (2/1/2027)
 chk("le parole sono scritte bene: minuscole, senza accenti, senza doppioni", all(re.fullmatch(r"[a-z]{4,14}", p) for p in G._PAROLE) and len(set(G._PAROLE)) == len(G._PAROLE) > 200, [p for p, n in Counter(G._PAROLE).items() if n > 1 or not re.fullmatch(r"[a-z]{4,14}", p)])
 chk("una lettera gia' detta non costa", "ne restano 6" in dopo(dopo(r, next(x for x in "qwxyk" if x not in parola)), next(x for x in "qwxyk" if x not in parola)))
 
