@@ -1,0 +1,56 @@
+name: Pubblica gli aggiornamenti firmati
+
+# Le firme di Jack.exe, Jack.app e Jack per Linux, fatte sul PC di Lorenzo (scripts/firma_aggiornamenti.py), arrivano sul ramo
+# «aggiornamenti-firmati». Qui si controlla che siano di Jack e proprio dei pacchetti pubblicati adesso, e si mettono
+# accanto: da quel momento chi ha Jack installato si aggiorna da solo. La chiave non passa mai da GitHub.
+on:
+  push:
+    branches: [aggiornamenti-firmati]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+
+      # La chiave pubblica e' quella che i Jack installati hanno dentro (desktop/jack_windows.py, CHIAVE_AGGIORNAMENTI).
+      - name: Ogni firma e' di Jack, e del pacchetto pubblicato adesso
+        run: |
+          printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEACjwVpI0neuKPVYscwdFv6RTodTo4yizDZ/aG1zIubvc=' '-----END PUBLIC KEY-----' > jack.pem
+          controlla() {
+            if [ ! -f "$2.firma" ]; then return 0; fi
+            grep -Eqx '[0-9a-f]{40}' "$3"
+            gh release download "$1" --pattern "$2" --clobber
+            printf 'jack-aggiornamento|%s|%s' "$(cat "$3")" "$(sha256sum "$2" | cut -d' ' -f1)" > frase
+            base64 -d "$2.firma" > firma.bin
+            openssl pkeyutl -verify -pubin -inkey jack.pem -rawin -in frase -sigfile firma.bin
+            echo "$2: firma di Jack, versione $(cat "$3")"
+          }
+          controlla jack-windows Jack.exe versione.txt
+          controlla jack-mac Jack-Mac-Apple.zip versione-Apple.txt
+          controlla jack-mac Jack-Mac-Intel.zip versione-Intel.txt
+          controlla jack-linux Jack-Linux.AppImage versione-Jack-Linux.AppImage.txt
+          controlla jack-linux Jack-Linux-ARM.AppImage versione-Jack-Linux-ARM.AppImage.txt
+
+      # La versione per Windows va per ultima: e' quella che dice ai PC «c'e' un Jack nuovo». I Mac e i Linux ce l'hanno gia'.
+      - name: Le firme accanto ai pacchetti
+        run: |
+          for firma in Jack-Mac-*.zip.firma; do
+            if [ -f "$firma" ]; then gh release upload jack-mac "$firma" --clobber; fi
+          done
+          for firma in Jack-Linux*.AppImage.firma; do
+            if [ -f "$firma" ]; then gh release upload jack-linux "$firma" --clobber; fi
+          done
+          if [ -f Jack.exe.firma ]; then
+            gh release upload jack-windows Jack.exe.firma --clobber
+            gh release upload jack-windows versione.txt --clobber
+          fi
