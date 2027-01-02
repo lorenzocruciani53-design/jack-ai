@@ -249,7 +249,7 @@ else:
     try:
         shutil.copy(RADICE / "static" / "markdown.js", cartella / "markdown.js")
         (cartella / "pagina.html").write_text(PAGINA % json.dumps(CASI, ensure_ascii=False).replace("</", "<\\/"), encoding="utf-8")
-        comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+        comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                    "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
                    "--virtual-time-budget=20000", "--dump-dom", (cartella / "pagina.html").as_uri()]
         try:

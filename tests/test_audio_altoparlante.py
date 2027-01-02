@@ -407,7 +407,7 @@ else:
     proc = None
     try:
         indirizzo = f"http://127.0.0.1:{server.server_address[1]}/prova.html"
-        comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+        comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                    "--disable-sync", "--disable-background-networking", "--disable-component-update", "--disable-default-apps",
                    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
                    "--mute-audio", "--autoplay-policy=no-user-gesture-required",

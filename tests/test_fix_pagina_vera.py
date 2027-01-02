@@ -494,7 +494,7 @@ def apri(browser: str, cartella: pathlib.Path, numero, pagina: pathlib.Path, cod
     """Apre la paginetta senza finestra, senza rete (nessun nome di sito si risolve) e con un profilo usa e getta."""
     if time.monotonic() > SCADENZA:  # un browser che si pianta non deve far durare la prova all'infinito
         return None, "tempo finito"
-    comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+    comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
                f"--user-data-dir={cartella / f'profilo-{numero}'}", "--window-size=1280,900", f"--virtual-time-budget={tempo}", "--dump-dom",
                pagina.as_uri() + "?" + coda]

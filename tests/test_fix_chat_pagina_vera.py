@@ -1220,7 +1220,7 @@ def prepara(cartella):
 
 def apri(browser, cartella, prova, coda):
     """Apre la pagina senza finestra, senza rete (nessun nome di sito si risolve) e con un profilo usa e getta."""
-    comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+    comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
                f"--user-data-dir={cartella / 'profilo'}", "--window-size=1280,900", "--virtual-time-budget=240000", "--dump-dom",
                (cartella / "pagina.html").as_uri() + "?prova=" + prova + coda]

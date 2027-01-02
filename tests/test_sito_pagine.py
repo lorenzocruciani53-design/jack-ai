@@ -264,7 +264,7 @@ else:
             t = t.replace("</head>", "<style>*, *::before, *::after { transition: none !important; animation: none !important; }</style></head>", 1)
             t = re.sub(r"<head[^>]*>", lambda m: m[0] + '<meta charset="utf-8"><script src="prima.js"></script>', t, count=1)
             (cartella / f"{prova}.html").write_text(t.replace("</body>", '<script src="dopo.js"></script></body>'), encoding="utf-8")
-            comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+            comando = [browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                        "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
                        f"--user-data-dir={cartella / 'profilo'}", f"--window-size={misura}", f"--user-agent={dispositivo}", "--virtual-time-budget=30000", "--dump-dom",
                        (cartella / f"{prova}.html").as_uri() + "?" + urlencode({"prova": prova, "chi": chi})]

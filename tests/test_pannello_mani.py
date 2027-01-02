@@ -1227,7 +1227,7 @@ servito = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
 servito.handle_error = lambda *a: None   # il browser che si chiude con una richiesta a meta'
 threading.Thread(target=servito.serve_forever, daemon=True).start()
 sito, profilo = f"http://127.0.0.1:{servito.server_port}", pathlib.Path(tempfile.mkdtemp(prefix="jack_mani_browser_"))
-chrome = subprocess.Popen([eseguibile, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
+chrome = subprocess.Popen([eseguibile, "--headless=new", "--force-prefers-no-reduced-motion", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     fine = time.time() + 30

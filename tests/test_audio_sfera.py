@@ -439,7 +439,7 @@ else:
     cartella = _pl.Path(tempfile.mkdtemp(prefix="jack-prova-sfera-"))
     profilo = cartella / "profilo"
     (cartella / "pagina.html").write_text(PAGINA.replace("__SORGENTE__", SORGENTE.replace("</script", "<\\/script")), encoding="utf-8")
-    processo = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+    processo = subprocess.Popen([browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                                  "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio",
                                  "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                                  "--disable-backgrounding-occluded-windows", "--host-resolver-rules=MAP * ~NOTFOUND",

@@ -100,7 +100,7 @@ if browser and c_e_la_rete():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(prefix="jack-abilita-", ignore_cleanup_errors=True) as profilo:
-        aperto = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
+        aperto = subprocess.Popen([browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
                                    "--disable-default-apps", f"--user-data-dir={profilo}", f"http://127.0.0.1:{server.server_port}/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         finito.wait(90)
         aperto.kill()

@@ -100,7 +100,7 @@ def nella_pagina(frase: str, si: str, no: str) -> dict | None:
         p = p.replace(k, v)
     try:
         (cartella / "p.html").write_text(p, encoding="utf-8")
-        r = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
+        r = subprocess.run([browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
                             "--lang=en-US", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}", "--window-size=1280,900", "--virtual-time-budget=4000", "--dump-dom",
                             (cartella / "p.html").as_uri()], capture_output=True, timeout=90)
         trovato = re.search(r'<pre id="esito-prove">(.*?)</pre>', r.stdout.decode("utf-8", "replace"), re.S)

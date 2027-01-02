@@ -37,7 +37,7 @@ def apri(corpo: str) -> dict | None:
     cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-pulizia-"))
     try:
         (cartella / "p.html").write_text(corpo, encoding="utf-8")
-        r = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+        r = subprocess.run([browser, "--headless=new", "--force-prefers-no-reduced-motion", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                             "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio",
                             "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
                             "--virtual-time-budget=90000", "--dump-dom", (cartella / "p.html").as_uri()], capture_output=True, timeout=100)

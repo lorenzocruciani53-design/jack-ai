@@ -171,7 +171,7 @@ else:
         pagina = t.replace('="/static/', f'="{(RADICE / "static").as_uri()}/').replace("</head>", '<meta charset="utf-8"><script src="prova.js"></script></head>', 1)
         (cartella / "p.html").write_text(pagina, encoding="utf-8")
         for misura in ("1280,900", "520,900"):
-            base = [browser(), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=it-IT", "--accept-lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
+            base = [browser(), "--headless=new", "--force-prefers-no-reduced-motion", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=it-IT", "--accept-lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
                     f"--user-data-dir={cartella / 'profilo'}", f"--window-size={misura}", "--virtual-time-budget=20000"]
             if os.environ.get("JACK_FOTO"):
                 subprocess.run([*base, f"--screenshot={os.environ['JACK_FOTO']}/assist-{misura.split(',')[0]}.png", (cartella / "p.html").as_uri() + "?assistenza=1"], capture_output=True, timeout=120)

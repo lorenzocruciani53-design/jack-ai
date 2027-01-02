@@ -133,7 +133,9 @@ DOPO = r'''
     let disegnato = false; new ResizeObserver(() => { disegnato = true; }).observe($(".g-arco"));
     for (let k = 0, x = 0; k < 20000 && !disegnato; k++) { for (let i = 0; i < 2e5; i++) x += i % 7; window.__x = x; await new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); }); }
     await aspetta(60); const salita = $(".g-sole").getAnimations().find((x) => x.effect.getKeyframes()[0]?.transform);
-    await aspetta(2140);
+    // Lo slogan resta 2,9 secondi: si guarda piu' volte, perche' su una macchina lenta un solo sguardo arrivava a scena gia' avanti
+    const slogan = () => radice.classList.contains("viva") && $(".g-orologio time").textContent === "10:30" && $("h1").classList.contains("g-ora") && siVede($("h1 .g-tu")) && siVede($("h1 .g-jack")) && S.dataset.fase === "0";
+    let aperta = false; for (let k = 0; k < 20; k++) { await aspetta(107); aperta = aperta || slogan(); }
     ver([...document.fonts].some((f) => f.status === "loaded"), "il carattere e' quello del sito", [...document.fonts].map((f) => f.family + " " + f.status));
     ver(radice.scrollWidth <= innerWidth, "niente esce di lato", [radice.scrollWidth, innerWidth]);
     ver($$(".g-carta > * > *").length > 9 && $$(".g-carta > * > *").every((e) => e.matches(window.__pezzi)), "ogni pezzo dell'anteprima ha il suo nome negli stili", $$(".g-carta > * > *").filter((e) => !e.matches(window.__pezzi)).map((e) => e.outerHTML.slice(0, 60)));
@@ -147,7 +149,7 @@ DOPO = r'''
       const primo = $(".g-fisso .bottone.primo.solo-nuovi").getBoundingClientRect(), ore = $(".g-ore").getBoundingClientRect();
       ver(innerWidth > 700 && innerWidth <= 900 && innerHeight < 720 && primo.bottom < innerHeight && ore.bottom <= innerHeight, "il pulsante e le ore si vedono senza scorrere", [innerWidth, innerHeight, primo.bottom, ore.bottom]);
     } else if (prova === "computer" || prova === "telefono") {
-      ver(radice.classList.contains("viva") && $(".g-orologio time").textContent === "10:30" && $("h1").classList.contains("g-ora") && siVede($("h1 .g-tu")) && siVede($("h1 .g-jack")) && S.dataset.fase === "0", "si apre con lo slogan, all'ora di chi guarda", [punto(), $(".g-orologio time").textContent]);
+      ver((aperta || slogan()), "si apre con lo slogan, all'ora di chi guarda", [punto(), $(".g-orologio time").textContent]);
       const nota = prova === "telefono" ? S.getBoundingClientRect().bottom - $(".g-ore").getBoundingClientRect().bottom : 0; // sul telefono la nota piccola resta appena sotto
       ver(S.offsetHeight - nota <= innerHeight && S.offsetHeight >= innerHeight - 1 && nota < 70, "la scena sta tutta in una schermata", [S.offsetHeight, innerHeight, nota]);
       const primo = $(".g-fisso .bottone.primo.solo-nuovi").getBoundingClientRect(), ore = $(".g-ore").getBoundingClientRect();
