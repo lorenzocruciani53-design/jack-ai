@@ -17,6 +17,7 @@ import operator
 import re
 import time
 import types
+import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 from sys import getsizeof
 from zoneinfo import ZoneInfo
@@ -184,6 +185,11 @@ def soldi(x, lingua="it") -> str | None:
 
 _FEMMINA = re.compile(r"(?:f|fem|femmin[ae]|femminile|donna|sig\.? ?r?a\.?|signor(?:a|ina)|dott\.? ?ssa|dottoressa|prof\.? ?ssa|professoressa|female|woman|mrs\.?|ms\.?|miss|w|weiblich|frau|femme|mme|mlle|mujer|sra\.?|feminino)", re.I)
 _MASCHIO = re.compile(r"(?:m|masch?i?o?|maschile|uomo|sig\.?r?|signor|signore|dott\.?|dottor|dottore|prof\.?|professore|male|man|mr\.?|männlich|herr|homme|hombre|sr\.?|masculino)", re.I)
+
+
+def _il_nome(x: str) -> str:
+    piano = "".join(c for c in unicodedata.normalize("NFD", x[:2000].casefold()) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[^\W_]+", piano)) or " ".join(x[:2000].split())
 
 
 def sesso(x) -> str | None:
@@ -631,6 +637,14 @@ class _Giro:
 
     def f_sesso(self, x):
         return sesso(x)
+
+    def f_uguale(self, a, b):
+        """«VOLPE» e «Volpe», «Nicolò» e «nicolo'»: lo stesso nome, scritto in due modi (2/1/2027)."""
+        if not (isinstance(a, str) and isinstance(b, str)):
+            self._costa(a, b)
+            return a == b
+        self._paga((len(a) + len(b)) // 20 + 2)
+        return _il_nome(a) == _il_nome(b)
 
     def f_oggi(self, *_x):
         return oggi()
@@ -1336,7 +1350,9 @@ def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, per
     try:
         albero = _albero(codice)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
-        raise Fermo(f"non si legge: {type(exc).__name__} alla riga {getattr(exc, 'lineno', '?')}") from None
+        n = getattr(exc, "lineno", None) or 0
+        righe = codice.splitlines()
+        raise Fermo(f"non si legge: {type(exc).__name__} alla riga {n or '?'}" + (f", {str(getattr(exc, 'msg', ''))[:120]}: {righe[n - 1].strip()[:200]}" if 0 < n <= len(righe) else "")) from None
     _controlla(albero)
     giro = _Giro(nomi, passi, punto)
     try:

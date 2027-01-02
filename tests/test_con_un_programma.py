@@ -1,0 +1,177 @@
+"""L'attrezzo generale: quello che va contato, scelto o diviso lo trova un programma scritto dall'AI, due volte, e va nel file senza ricopiarlo (con_un_programma.py, 2/1/2027)."""
+import asyncio
+import datetime
+import json
+
+from casa_finta import CASA, DOC, RIGA, R, fine, jack, pulita, ver
+
+from app import con_un_programma as G
+from app import programmino
+
+OGGI = "Oggi e' sabato 2 gennaio 2027."
+D = datetime.date
+
+# ---- le forme dei risultati
+ver(G.che_cosa("NIENTE") == "" and G.che_cosa("**NIENTE**\n") == "", "«niente da contare» chiude subito")
+ver(G.che_cosa("MANCA l'elenco dei soci").startswith("MANCA"), "manca un documento: si aspetta che venga letto")
+c = G.che_cosa('nome_corto | che forma ha | che cosa dice\n1. Mancano | elenco (numeri): 3, 5, 8 | i numeri che mancano: 3, 5, 8\nvoti | tabella ("Nome", "Totale") | i voti di tutti; Ada 41\nparti | uno per ognuno | le battute di ciascuno\nforse non serve altro')
+ver(list(c) == ["mancano", "voti", "parti"], "una riga per risultato, e il resto non conta", c)
+ver("3, 5" not in str(c) and "41" not in str(c), "i risultati a mente della domanda corta non passano ai programmi", c)
+ver('"Nome", "Totale"' in c["voti"], "le colonne si'", c)
+ver(G.che_cosa("Ecco: bisogna contare le cose.") == {}, "un discorso non e' un elenco di risultati")
+
+# ---- il programma
+dd = G.dati({"Documenti/album.docx": "Le mie figurine\n" + "\n".join(f"pagina {i}: " + " ".join(str(n) for n in range(i * 10, i * 10 + 10) if n % 7) for i in range(1, 6)) + "\n\nCONTI GIA' FATTI da Jack: 12", "Documenti/soci.xlsx": "[Foglio: Soci]\nNome | Quota\nAda | 12\nUgo | 30"})
+ver(list(dd["fogli"]) == ["soci.xlsx"] and "CONTI GIA'" not in dd["documenti"]["album.docx"], "i documenti come li vede il programma: i fogli in righe, e senza le aggiunte di Jack", dd)
+BUONO = 'import re\n' * 0 + '''ci = [int(x) for r in documenti["album.docx"].split("\\n") if r.startswith("pagina") for x in r.split(":")[1].split()]
+risultati = {"mancano": [n for n in range(10, 60) if n not in ci]}
+assert len(ci) + len(risultati["mancano"]) == 50, "non tornano"
+'''
+f = G.fai(BUONO, dd, "mi mancano dalla 10 alla 59")
+ver(f["risultati"]["mancano"] == [14, 21, 28, 35, 42, 49, 56], "il programma legge il documento vero", f)
+f = G.fai(BUONO + 'assert len(risultati["mancano"]) == 9, "devono essere 9"\n', dd, "quali mancano?")
+ver(len(f["risultati"]["mancano"]) == 7, "un controllo con un numero fatto a mente non ferma un programma giusto", f)
+for prog, perche in ((BUONO + 'assert len(risultati["mancano"]) == 0, "zero"\n', "un controllo vero ferma"), ("x = 1\n", "senza «risultati» non va"),
+                     ('risultati = {"parti": {n: "TUTTI: la luna, la luna, anche noi vogliamo la luna stasera nel bosco!" for n in ("Ada", "Ugo", "Ivo")}}\n', "a tutti la stessa cosa: non ha trovato le parti di ognuno"),
+                     ("import os\nrisultati = {'a': os.name}\n", "fuori dal recinto non si esce")):
+    try:
+        G.fai(prog, dd)
+        ver(False, perche)
+    except programmino.Fermo:
+        ver(True, perche)
+ver(programmino.esegui('a = uguale("VOLPE", "Volpe")\nb = uguale("Nicolò", "nicolo\'")\nc = uguale("Ada", "Ugo")\nd = uguale(3, 3)\n', {}) | {} == {"a": True, "b": True, "c": False, "d": True}, "lo stesso nome scritto in due modi")
+
+# ---- due programmi, scritti ognuno per conto suo
+uno = lambda a, b, dd=dd: list(G.in_comune({"risultati": {"x": a}}, {"risultati": {"x": b}}, dd)) == ["x"]  # noqa: E731
+for a, b in (([3, 11, 18], [18, 3, 11]), (15.98, 16.0), ("Ada Pace", "ada pace"), ([{"Nome": "Ada", "Totale": 41}, {"Nome": "Ugo", "Totale": 30}], [{"totale": 30.0, "nome": "UGO"}, {"totale": 41, "nome": "Ada", "Note": "prima"}]),
+             ({"Ada": "sì", "Ugo": "no"}, {"ADA": True, "ugo": False}), (D(2026, 12, 5), "05/12/2026"), ("1.250,50 euro", 1250.5)):
+    ver(uno(a, b), f"sono la stessa cosa: {a!r} e {b!r}")
+for a, b in (([3, 11, 18], [3, 11]), (16, 16.4), (41, 42), ("Ada Pace", "Ugo Pace"), ([{"Nome": "Ada", "Totale": 41}], [{"Nome": "Ada", "Totale": 40}]), ({"Ada": "sì"}, {"Ada": "no"}), (True, False), ("Scheda 1", "Scheda 2"), ([], [])):
+    ver(not uno(a, b), f"non sono la stessa cosa: {a!r} e {b!r}")
+righe = G.dati({"copione.docx": "VOLPE: Signore e signori, oggi vendo la luna!\nORSO: Nel secchio? Ma ci sta tutta?\nVOLPE: Ci sta, ci sta, e' una luna pieghevole."})
+ver(uno("SCENA 1\nPrima: niente\nVOLPE: Signore e signori, oggi vendo la luna!", "scena prima\nVOLPE: Signore e signori, oggi vendo la luna!", righe), "due testi con le stesse righe del copione, e i titoli scritti a modo loro")
+ver(not uno("VOLPE: Signore e signori, oggi vendo la luna!\nVOLPE: Ci sta, ci sta, e' una luna pieghevole.", "VOLPE: Signore e signori, oggi vendo la luna!\n" + "-" * 30, righe), "a uno manca una battuta: non vanno d'accordo")
+
+
+def ai(*programmi, che="mancano | elenco (numeri) | le figurine che mancano"):
+    """L'AI finta: la domanda corta, poi un programma per volta."""
+    coda, viste = list(programmi), []
+
+    async def chiedi(m, calore=0, gettoni=0, pensa=0):
+        viste.append(m)
+        return che if gettoni == 500 else "```python\n" + coda.pop(0) + "\n```" if coda else None
+    return chiedi, viste
+
+
+SBAGLIATO = BUONO.replace("range(10, 60)", "range(10, 55)").replace("== 50", "<= 50")
+TESTI = {"Documenti/album.docx": dd["documenti"]["album.docx"]}
+
+
+def gira(*programmi, **k):
+    stato = {}
+    chiedi, viste = ai(*programmi, **k)
+    detto, chiamate = asyncio.run(G.pronta(stato, "mi fai l'elenco delle figurine che mi mancano, dalla 10 alla 59?", dict(TESTI), OGGI, chiedi))
+    return stato.get("programma") or {}, detto, viste
+
+
+c, detto, viste = gira(BUONO, BUONO.replace("ci =", "ci  ="))
+ver(c.get("risultati") == {"mancano": [14, 21, 28, 35, 42, 49, 56]} and "{{mancano}}" in detto and "14, 21, 28" in detto and len(viste) == 3, "due programmi d'accordo: il risultato si dice", detto)
+c, detto, viste = gira(BUONO, SBAGLIATO, BUONO)
+ver(c.get("risultati") == {"mancano": [14, 21, 28, 35, 42, 49, 56]} and len(viste) == 4, "due programmi diversi: decide il terzo", detto)
+c, detto, viste = gira(BUONO, SBAGLIATO, BUONO.replace("range(10, 60)", "range(10, 30)").replace("== 50", "<= 50"))
+ver(not detto and not c.get("risultati"), "tre programmi, tre risultati: non si dice niente", detto)
+c, detto, viste = gira(che="NIENTE")
+ver(not detto and len(viste) == 1, "niente da contare: una domanda corta, e basta")
+c, detto, viste = gira("risultati = {", BUONO, BUONO, BUONO)
+ver(c.get("risultati") and any("si e' fermato" in str(m) or "non si legge" in str(m) for m in viste), "un programma che non si legge si riscrive, sapendo perche'")
+
+# le battute di TUTTI, che non finivano a nessuno in nessuno dei due programmi
+COPIONE = {"Documenti/copione.txt": "\n".join(f"{chi}: battuta numero {n} di questa bella recita" for n, chi in enumerate(("VOLPE", "ORSO", "VOLPE", "TUTTI", "ORSO", "VOLPE", "ORSO", "TUTTI", "VOLPE", "ORSO")))}
+SENZA = """parti = {}
+for r in documenti["copione.txt"].split("\\n"):
+    chi = r.split(":")[0]
+    if chi in ("VOLPE", "ORSO"):
+        parti[chi] = parti.get(chi, "") + r + "\\n"
+risultati = {"parti": parti}
+"""
+CON = SENZA.replace("""    if chi in ("VOLPE", "ORSO"):
+        parti[chi] = parti.get(chi, "") + r + "\\n"
+""", """    for uno in (["VOLPE", "ORSO"] if chi == "TUTTI" else [chi]):
+        parti[uno] = parti.get(uno, "") + r + "\\n"
+""")
+for programmi, tutti in (((SENZA, SENZA, CON, CON), True), ((SENZA, SENZA, SENZA, SENZA), False)):
+    stato = {}
+    chiedi, viste = ai(*programmi, che="parti | uno per ognuno | le battute di ciascuno")
+    asyncio.run(G.pronta(stato, "mi fai un foglio per ogni bambino con le sue battute?", dict(COPIONE), OGGI, chiedi))
+    parti = (stato["programma"].get("risultati") or {}).get("parti") or {}
+    ver(len(parti) == 2 and all(("TUTTI" in x) is tutti for x in parti.values()) and any("non sono finite a nessuno" in str(m) for m in viste), "le righe rimaste a nessuno: glielo si dice una volta, " + ("e le mette" if tutti else "e se insiste va bene cosi'"), parti)
+
+# di sorteggi giusti ce n'e' tanti: i due programmi ne trovano due diversi, e decide un controllore scritto a parte
+FAM = {"Documenti/famiglia.txt": "Ugo\nAda\nIvo\nBea\nZoe", "Documenti/anno scorso.txt": "Ugo: Ada\nAda: Ivo\nIvo: Bea\nBea: Zoe\nZoe: Ugo"}
+GIRO = """nomi = documenti["famiglia.txt"].split("\\n")
+risultati = {"regali": [{"Chi": n, "A chi": nomi[(i + PASSO) % len(nomi)]} for i, n in enumerate(nomi)]}
+"""
+CONTROLLA = """prima = {r.split(": ")[0]: r.split(": ")[1] for r in documenti["anno scorso.txt"].split("\\n")}
+assert all(r["Chi"] != r["A chi"] for r in proposta), "qualcuno fa il regalo a se stesso"
+assert all(prima[r["Chi"]] != r["A chi"] for r in proposta), "come l'anno scorso"
+assert len({r["A chi"] for r in proposta}) == len(prima), "uno ne riceve due"
+risultati = {"va_bene": True}
+"""
+DICE_SI = "assert len(proposta) > 0, 'vuota'\nassert True, 'boh'\nrisultati = {'va_bene': True}\n"
+for che_cosa, programmi, giusto in (("due sorteggi diversi e buoni: vale il primo che supera il controllo", ("2", "3", CONTROLLA), 2), ("il primo e' come l'anno scorso: vale l'altro", ("1", "3", CONTROLLA), 3),
+                                    ("un controllore che dice sempre di si' non conta", ("2", "3", DICE_SI, DICE_SI, "4"), None)):
+    stato = {}
+    chiedi, viste = ai(*(GIRO.replace("PASSO", x) if len(x) == 1 else x for x in programmi), che='regali | disposizione ("Chi", "A chi") | a chi fa il regalo ognuno')
+    asyncio.run(G.pronta(stato, "mi fai il sorteggio dei regali? nessuno a se stesso e nessuno come l'anno scorso", dict(FAM), OGGI, chiedi))
+    fatti = (stato["programma"].get("risultati") or {}).get("regali")
+    nomi = FAM["Documenti/famiglia.txt"].split("\n")
+    ver(fatti == (None if giusto is None else [{"Chi": n, "A chi": nomi[(i + giusto) % 5]} for i, n in enumerate(nomi)]), che_cosa, (fatti, len(viste)))
+
+# ---- i risultati nei file
+panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
+pp = G.dati(panda)
+tab = [dict(r) for r in pp["fogli"]["benzina.xlsx"]["Benzina"]]
+tab[2]["Km con un litro"] = 25.0
+tab.append({"Data": D(2026, 12, 17), "Km": 49470, "Litri": 25, "Pieno": "sì", "Km con un litro": None})
+st = {}
+detto, chiamate = G.nota(st, {"risultati": {"tabella": tab, "media": 20.7, "mancano": [3, 11, 18, 26, 27], "parti": {"Amina": "SCENA 1\nVOLPE: ciao", "Elio": "ORSO: boh"}}, "note": [], "dubbi": ["peggio"]}, pp, {"benzina.xlsx": "Documenti/benzina.xlsx"})
+ver([a["che"] for _n, a in chiamate] == ["aggiungi", "compila"] and all(a["file"] == "Documenti/benzina.xlsx" for _n, a in chiamate), "e' il suo foglio: la riga nuova e la casella da riempire, gia' pronte", chiamate)
+m = G.metti(st, *chiamate[0])
+ver(m["righe"] == [{"Data": "17/12/2026", "Km": 49470, "Litri": 25, "Pieno": "sì"}], "si aggiunge solo la riga nuova", m)
+m = G.metti(st, *chiamate[1])
+ver(m["righe"] == [{"Data": "05/11/2026", "Km con un litro": 25}], "si riempie solo la casella che manca", m)
+m = G.metti(st, "crea_file", {"formato": "excel", "fogli": [{"nome": "a", "righe": "{{tabella}}"}, {"nome": "b", "righe": [["Data", "Km", "Litri", "Pieno", "Km con un litro"], ["{{tabella}}"]]}]})
+ver(len(m["fogli"][0]["righe"]) == 5 and m["fogli"][1]["righe"] == m["fogli"][0]["righe"], "una tabella intera, con la testata una volta sola", m)
+m = G.metti(st, "crea_file", {"formato": "word", "sezioni": [{"titolo": "Amina", "testo": "Oratorio\n{{parti.Amina}}\nfine"}, {"testo": "Mi mancano: {{ mancano }}."}]})
+ver(m["sezioni"][0]["testo"] == "Oratorio\nSCENA 1\nVOLPE: ciao\nfine" and m["sezioni"][1]["testo"] == "Mi mancano: 3, 11, 18, 26, 27.", "dentro a un testo: la parte di uno, e un elenco in fila", m)
+ver(G.metti(st, "crea_file", {"righe": [{"Numero": "{{mancano}}"}]})["righe"][1] == {"Numero": 11}, "un elenco sotto al nome della colonna")
+ver(G.metti(st, "pc_foglio", {"che": "scrivi", "valore": "{{media}}"})["valore"] == 20.7, "un numero resta un numero")
+mio = {"testo": "Gentile {{nome_cliente}}, {{data}}"}
+ver(G.metti(st, "crea_file", mio) == mio and not G.rimasta(st, mio), "le doppie graffe di un modello dell'utente restano sue")
+ver(G.rimasta(st, {"testo": "{{peggio}}"}).startswith("NON SCRITTO ANCORA") and G.rimasta(st, {"testo": "{{parti.Ugo}}"}), "un nome che non c'e' non finisce nel file")
+ver("27" in G.fermo(st, {"testo": "Mancano 3, 11, 18 e 26"}), "l'elenco rifatto a mente, con una voce in meno: si dice quale")
+ver(not G.fermo(st, {"testo": "Mancano 3, 11, 18 e 26"}), "una volta sola")
+ver(not G.fermo({"programma": {"risultati": {"mancano": [3, 11, 18, 26, 27]}}}, {"testo": "Cara Ines, ci vediamo alle 11 del 3."}), "un altro testo, che per caso ha due di quei numeri, non si tocca")
+ver(G.metti({}, "crea_file", mio) is mio and not G.rimasta({}, mio) and not G.fermo({}, mio), "senza risultati non cambia niente")
+
+# ---- quando parte
+SERVE = {"Documenti/album.docx": TESTI["Documenti/album.docx"]}
+ver(G.serve({}, "mi dici quali figurine mi mancano?", SERVE), "c'e' da contare")
+ver(not G.serve({"modo": "piano"}, "mi dici quali figurine mi mancano?", SERVE), "in Pianificazione no")
+ver(not G.serve({}, "mi dici quali figurine mi mancano?", {"a.txt": "Ciao Ines"}), "non c'e' da dove contare")
+ver(not G.serve({"programma": {"volte": 1, "visti": list(SERVE)}}, "mi dici quali figurine mi mancano?", SERVE), "sugli stessi documenti una volta sola")
+ver(not G.serve({"programma": {"volte": 3}}, "mi dici quali figurine mi mancano?", SERVE), "tre domande corte al massimo")
+
+# ---- in Jack, dall'inizio alla fine
+pulita()
+DOC.mkdir(parents=True, exist_ok=True)
+(DOC / "album.txt").write_text(TESTI["Documenti/album.docx"], encoding="utf-8")
+coda = [BUONO.replace("album.docx", "album.txt")] * 2
+RIGA[0] = lambda messages, *a, **k: ("mancano | elenco (numeri) | le figurine che mancano" if "Decidi che risultati" in str(messages[0]) else f"```python\n{coda.pop(0)}\n```" if "programmini" in str(messages[0]) and coda else None)
+r, volte = jack("le figurine che ho sono in album, nei Documenti. L'album va dalla 10 alla 59: fammi un file mancano.txt lì accanto con quelle che mi mancano",
+                [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/album.txt"})], [("pc_file_cambia", {"azione": "scrivi", "file": "Documenti/mancano.txt", "testo": "Mi mancano: {{mancano}}"})], "Te ne mancano 7: le ho scritte in mancano.txt.")
+RIGA[0] = None
+scritto = (DOC / "mancano.txt").read_text(encoding="utf-8") if (DOC / "mancano.txt").exists() else ""
+ver("14, 21, 28, 35, 42, 49, 56" in scritto, "Jack legge, il computer conta, e nel file ci sono i numeri veri", scritto or str(volte)[-1500:])
+ver("TROVATI da Jack sui documenti" in str(volte), "l'AI che risponde li ha visti")
+fine()

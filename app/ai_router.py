@@ -244,7 +244,7 @@ from . import documento_detto  # i documenti di cui parla si leggono subito, anc
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
 from . import bibliografia_in_ordine, dare_del_lei, fila_b, scritto_dall_app, segni_scritti  # noqa: E402
-from . import allergia, codici_in_comune, lasciale_fuori, letto_due_volte, telefono_mai_letto, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import con_un_programma, allergia, codici_in_comune, lasciale_fuori, letto_due_volte, telefono_mai_letto, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -7889,6 +7889,16 @@ async def _la_spesa_minima(stato: dict, testi: dict[str, str]) -> str:
 
 
 async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
+    """Prima chi sa gia' fare quel lavoro; se nessuno lo sa fare, un programma scritto apposta (2/1/2027)."""
+    detto = await _i_conti_dei_moduli(stato, testi)
+    letti = stato.setdefault("testi_per_il_file", {})
+    for d, t in testi.items():
+        if len(letti) < 60 and sum(map(len, letti.values())) < 6_000_000:
+            letti[d] = str(t or "")[:2_000_000]
+    return detto + await _con_un_programma(stato, letti, bool(detto.strip()))
+
+
+async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
     """Quello che ha chiesto di contare, gia' contato da un programma: le somme per gruppo, i messaggi di una chat, un numero per ogni riga, il file nel formato di un altro (1/1/2027)."""
     if pronta := await argini.in_corsia("documenti", tonalita.nota, stato, estranei.intera(stato), testi):   # «me la abbassi di un tono?»: gli accordi sopra alle parole (2/1/2027)
         return pronta
@@ -7968,6 +7978,25 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
     return fuori + await _file_preparato(stato, letti)
+
+
+async def _con_un_programma(stato: dict, letti: dict[str, str], gia: bool) -> str:
+    """Quello che va contato, scelto o diviso e che nessuno qui sopra sa gia' fare: lo trova un programma scritto dall'AI, sui documenti interi (con_un_programma.py, 2/1/2027)."""
+    c, chiesto = stato.setdefault("programma", {}), estranei.intera(stato)
+    if gia:
+        c["altri"] = True
+    if c.get("altri") or not con_un_programma.serve(stato, chiesto, letti):
+        return ""
+    try:
+        _passo(stato, _STATO_STRUMENTI["calcola"])
+        detto, chiamate = await con_un_programma.pronta(stato, chiesto, dict(letti), oggi_per_jack(), lambda m, calore=0, gettoni=0, pensa=0: _una_riga(
+            m, _solo_riservate(stato), con_un_programma.TEMPO, gettoni or con_un_programma.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=pensa or con_un_programma.PENSA), lambda f, *x: argini.in_corsia("documenti", f, *x))
+        if chiamate and not al_posto_suo.non_vuole_che_scriva(chiesto) and not cambi_a_regole.solo_saperlo(chiesto):
+            al_posto_suo.promessa(stato, chiamate)
+        return detto
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[con un programma] saltato: {type(exc).__name__}")
+        return ""
 
 
 async def _contati_per_il_file(stato: dict, testi: dict[str, str]) -> str:
@@ -10887,7 +10916,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif dice := strumento_giusto.invece(nome, argomenti, stato.get("tools") or []):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dice})
         return
-    argomenti = nomi_copiati.rimetti(stato, nome, chi_firma.sua(stato, nome, argomenti))
+    argomenti = con_un_programma.metti(stato, nome, nomi_copiati.rimetti(stato, nome, chi_firma.sua(stato, nome, argomenti)))
+    if nome in stato["nomi_attivi"] and (no := con_un_programma.rimasta(stato, argomenti) or (con_un_programma.fermo(stato, argomenti) if nome in con_un_programma.SCRIVONO else "")):   # «{{mancano}}» rimasto cosi', o l'elenco rifatto a mente (2/1/2027)
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
+        return
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
