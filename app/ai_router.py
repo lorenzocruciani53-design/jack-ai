@@ -27,7 +27,8 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, play_store, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, una_casella_alla_volta, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import battute_mancanti, bozze, gia_scritto_li, senza_titolo, nome_al_rovescio, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import foto_dritta  # da che parte va girata una foto: lo dice lui, o la guarda un'AI che vede
+from . import anno_delle_righe, battute_mancanti, bozze, gia_scritto_li, senza_titolo, nome_al_rovescio, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -5424,7 +5425,7 @@ async def _prosegui(stato: dict) -> dict:
         posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not ripete and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
                  _arrivata_vuota(stato, msg) or _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
-                 or foto_sul_posto.manca(stato, msg.get("content")) or spese_mediche.manca(stato, msg.get("content"), estranei.intera(stato)) or revisioni_pronte.manca(stato, msg.get("content")) or ((tolto_davvero.manca(stato, msg.get("content")) or corretto_davvero.manca(stato, msg.get("content"))) if not troppe else "")   # «✓ tolta la baby sitter», e c'era ancora; «ho corretto l'Excel», e non l'aveva toccato (2/1/2027)
+                 or foto_sul_posto.manca(stato, msg.get("content")) or spese_mediche.manca(stato, msg.get("content"), estranei.intera(stato)) or revisioni_pronte.manca(stato, msg.get("content")) or ((tolto_davvero.manca(stato, msg.get("content")) or corretto_davvero.manca(stato, msg.get("content")) or con_un_programma.resta(stato, msg.get("content"))) if not troppe else "")   # «✓ tolta la baby sitter», e c'era ancora; «ho corretto l'Excel», e non l'aveva toccato (2/1/2027)
                  or mai_cominciato.spiega(stato, msg.get("content")) or pagina_del_dato.manca(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or sito_ufficiale.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or cerco_ancora.si_offre(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content")) or come_lo_voleva.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or (not troppe and await _secondo_sguardo(stato, msg.get("content"))) or "" if usa_tools else "")
@@ -6111,7 +6112,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
         argomenti, riempite = vuoto_ma_c_era.nel_foglio(stato, argomenti)   # il telefono che nell'altro elenco c'era (1/1/2027)
-        if no := conti_a_programma.una_per_ognuno(stato, argomenti, estranei.intera(stato)) or gia_scritto_li.fermo(stato, argomenti, estranei.intera(stato)):
+        if no := conti_a_programma.una_per_ognuno(stato, argomenti, estranei.intera(stato)) or gia_scritto_li.fermo(stato, argomenti, estranei.intera(stato)) or anno_delle_righe.fermo(stato, argomenti, estranei.intera(stato)) or numeri_di_registro.riga_di_un_altro(stato, argomenti, estranei.intera(stato)):
             return no
         argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi", "confronta") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
@@ -6272,7 +6273,10 @@ def _azione_dei_file(detta: str, a: dict) -> str:
     """«comprimere», «spostare», «cartella»: si capisce quale voleva."""
     if not detta and not any(a.get(k) for k in ("testo", "in", "nomi", "dati", "sostituisci", "pagine")):   # {"file": "rifugi.txt"} e basta: lo vuole leggere (25/12/2026)
         return "cerca" if a.get("cerca") and not a.get("file") else "leggi" if a.get("file") else "elenca" if a.get("cartella") else detta
-    if re.match(r"(?:separa|split|estrai_pag|togli_pag|elimina_pag|gira|ruota|rotate|raddrizza)", detta):
+    if re.match(r"(?:separa|split|estrai_pag|togli_pag|elimina_pag|gira|ruota|rotate|raddrizza)", detta) or detta in ("dividi", "converti") and a.get("gira"):
+        if foto_dritta.sono_foto(a):   # una foto non ha pagine: la gira «converti», in una copia (2/1/2027)
+            a["gira"] = a.get("gira") or "90"
+            return "converti"
         return "dividi"
     if re.fullmatch(r"(?:modifica|cambia|sostituisci|aggiorna|edit|replace|change|update|modify)(?:_(?:il_)?(?:testo|text|parol[ae]|file|contenuto|riga|content|word))?", detta) and detta not in _FILE_AZIONI:
         return "cambia_testo" if a.get("cerca") else "scrivi" if a.get("testo") else detta   # «modifica_testo» (25/12/2026)
@@ -6744,6 +6748,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione in ("traduci", "correggi", "riscrivi"):
         return await _rifai_documento(stato, pc, azione, a, argomenti)
+    if azione == "converti" and a.get("gira"):   # «si vede girata di lato, me la raddrizzi?» (2/1/2027)
+        if vecchio := _troppo_vecchio(pc, foto_dritta.DA_VERSIONE):
+            return "NON FATTO: la foto non l'ho girata. " + vecchio
+        a, verso = await foto_dritta.verso(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40), _guarda_foto) if not pronto else (a, "")
+        in_piu += verso
     if azione in ("elenca", "leggi") and foto_sul_posto.vuole(estranei.intera(stato)):   # «dentro ogni foto c'e' scritto il punto dove l'ho scattata» (2/1/2027)
         a["punti"] = True
     if pronto:   # un documento che l'app ha gia' fatto: qui gli si trova solo il posto, coi permessi di sempre
@@ -9057,6 +9066,14 @@ async def _descrivi_foto(urls: list[str], richiesta_utente: str, colori_veri: st
 
 
 ATTESA_OCCHI = 40   # secondi per capire una foto dello schermo: di piu' e' tempo perso, le scritte ci sono gia'
+
+
+async def _guarda_foto(domanda: str, urls: list[str]) -> str:
+    """Una domanda corta su una foto, a un'AI che la vede. "" = nessuna risponde adesso."""
+    try:
+        return provider_ai.testo_risposta(await _chiama_muta([{"role": "user", "content": [{"type": "text", "text": domanda}, *({"type": "image_url", "image_url": {"url": u}} for u in urls)]}], MODELLO_VISIONE, None)).strip()
+    except AIRouterError:
+        return ""
 
 
 async def leggi_nelle_foto(urls: list[str]) -> str:
@@ -11551,6 +11568,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         pc_foto = _pc_scelto(stato, argomenti.get("pc"))
         argomenti, con_foto, no = await foto_nei_documenti.prepara(stato, argomenti, "presentazione", pc_foto, lambda x: collegamento_pc.chiedi(username, pc_foto["id"], "file_pc", x, attesa=90))
         if no:
+            stato.pop("diapositive_foto", None)   # una foto che non c'e' non si rimette
             return risposta(no)
         tolto += con_foto
         try:

@@ -11,12 +11,15 @@ import re
 
 from .quale_riga import liscio
 
-_TABELLA = re.compile(r"\b(?:tabell\w+|una riga per (?:ogni|ognuno|ciascun)\w*|un fatto per riga)\b")
+_TABELLA = re.compile(r"\b(?:(?:una|in|come) (?:(?:bella|semplice|piccola|unica|sola) )?tabell\w+|una riga per (?:ogni|ognuno|ciascun)\w*|un fatto per riga)\b")
+_NIENTE_TABELLE = re.compile(r"\b(?:nient\w*|senza|non|no|evita\w*|invece di|al posto di)\s(?:\w+\s){0,3}?tabell")
+_ALTRO_ORDINE = re.compile(r"\b(?:alfabetic\w+|decrescent\w+|recent[ei]|dall[ae] (?:piu'?|meno) (?!vecchi)|dal (?:piu'?|meno) (?!vecchi)|ultim[ei] in cima|(?:per|di) (?:importo|prezzo|importanza|nome|persona|cliente|luogo|costo)|piu'? (?:car|grav|important|lung)\w+)\b")
 _IN_FILA = re.compile(r"\b(?:in fila|in ordine (?:di (?:tempo|data)|cronologico)|cronologi\w+|dal (?:primo|piu' vecchio) all'ultimo|dal primo al piu' recente|in ordine di quando)\b")
 _AL_CONTRARIO = re.compile(r"\b(?:dall'ultimo al|dal piu' (?:recente|nuovo)|al contrario|ordine inverso)\b")
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 _GIORNO = r"(?:(?:lun|mar|mercol|gio|giov|ven|vener)ed[iì]\s|sabato\s|domenica\s)?(?:(?P<g>\d{1,2})[/.-](?P<m>\d{1,2})[/.-](?P<a>20\d\d)|(?P<g2>\d{1,2})°?\s(?P<m2>" + "|".join(_MESI) + r")\s(?P<a2>20\d\d))"
-_RIGA = re.compile(rf"^[ \t]{{0,4}}(?:[-*•–]\s{{1,3}}|\d{{1,3}}[.)]\s{{1,3}})?[*_]{{0,2}}(?P<quando>{_GIORNO})[*_]{{0,2}}\s{{0,2}}[:,–—-][*_]{{0,2}}\s{{0,3}}(?P<che>\S[^\n]{{2,600}})$", re.I)
+_UNA_DATA = r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}°?\s(?:" + "|".join(_MESI) + ")"   # «14/09/2026 - 16/09/2026: fiera» e' un periodo
+_RIGA = re.compile(rf"^[ \t]{{0,4}}(?:[-*•–]\s{{1,3}}|\d{{1,3}}[.)]\s{{1,3}})?[*_]{{0,2}}(?P<quando>{_GIORNO})[*_]{{0,2}}\s{{0,2}}[:,–—-][*_]{{0,2}}\s{{0,3}}(?!{_UNA_DATA})(?P<che>\S[^\n]{{2,600}})$", re.I)
 _SOLO_GIORNO = re.compile(rf"\A\W{{0,4}}{_GIORNO}(?:[,\s]{{1,3}}(?:ore |alle )?\d{{1,2}}[:.]\d\d)?\W{{0,4}}\Z", re.I)
 
 
@@ -44,16 +47,16 @@ def _e_una_tabella(t) -> bool:
 def a_posto(a, chiesto) -> tuple[dict, str]:
     """(la chiamata, che cosa si e' fatto)."""
     c = _piano(str(chiesto or "")[:6000])
-    if not isinstance(a, dict) or not _TABELLA.search(c):
+    if not isinstance(a, dict) or not _TABELLA.search(c) or _NIENTE_TABELLE.search(c):
         return a, ""
-    in_fila, sezioni = bool(_IN_FILA.search(c)) and not _AL_CONTRARIO.search(c), a.get("sezioni") if isinstance(a.get("sezioni"), list) else []
+    in_fila, sezioni = bool(_IN_FILA.search(c)) and not _AL_CONTRARIO.search(c) and not _ALTRO_ORDINE.search(c), a.get("sezioni") if isinstance(a.get("sezioni"), list) else []
     if _e_una_tabella(a.get("tabella")):
         testa, *righe = a["tabella"]
         if not in_fila or len(righe) < 3 or not all(isinstance(r, list) and r for r in righe):
             return a, ""
         nuove = _in_ordine(righe, lambda r: _data(m) if (m := _SOLO_GIORNO.match(str(r[0]))) else None)
         return ({**a, "tabella": [testa, *nuove]}, " Ho messo le righe in ordine di giorno.") if nuove != righe else (a, "")
-    if any(isinstance(s, dict) and (s.get("tabella") or " | " in str(s.get("testo") or "") or re.search(r"(?m)^\s*\|", str(s.get("testo") or ""))) for s in sezioni):
+    if a.get("tabella") or any(isinstance(s, dict) and (s.get("tabella") or s.get("righe") or " | " in str(s.get("testo") or "") or re.search(r"(?m)^\s*\|", str(s.get("testo") or ""))) for s in sezioni):
         return a, ""
     for i, s in enumerate(sezioni):
         if not isinstance(s, dict) or not isinstance(s.get("testo"), str) or len(s["testo"]) > 40_000:
@@ -68,7 +71,7 @@ def a_posto(a, chiesto) -> tuple[dict, str]:
         if any(isinstance(x, dict) and str(x.get("testo") or "").strip() for x in sezioni[i + 1:]):
             return a, ""
         sopra = "\n".join(righe[:trovate[0][0]]).strip()
-        return {**a, "sezioni": [*sezioni[:i], {**s, "testo": sopra}, *sezioni[i + 1:]], "tabella": [["Giorno", "Che cosa è successo"], *voci]}, " Ho messo i fatti in una tabella, uno per riga, come voleva lui."
+        return {**a, "sezioni": [*sezioni[:i], {**s, "testo": sopra}, *sezioni[i + 1:]], "tabella": [["Giorno", "Che cosa è successo" if re.search(r"\bcos'?a? (?:e'|era|sia) (?:success|accadut|capitat)", c) else "Che cosa"], *voci]}, " Ho messo i fatti in una tabella, uno per riga, come voleva lui."
     return a, ""
 
 

@@ -168,10 +168,10 @@ def senza_scuse(testo: str) -> str:
     return resto if len(re.sub(r"\W", "", resto)) > 5 else testo
 
 
-_AL_RILETTORE = re.compile(r"(?i)\W{0,4}(?:quello|ciò|tutto quello|il resto) che hai (?:già )?(?:scritto|fatto|messo|detto|segnalato)\b")
+_AL_RILETTORE = re.compile(r"(?i)\W{0,4}(?:quello|ciò|tutto quello|il resto) che hai (?:già )?(?:scritto|fatto|messo|detto|segnalato)\b[^.!?\n]{0,60}\b(?:in ordine|va bene(?: così)?|(?:è|e') (?:già )?(?:giusto|corretto|a posto))(?: (?:di|per) \w{3,15})?\W{0,4}\Z")
 # «Devo ricalcolare tutto da capo con i numeri veri.», «Ora controllo ogni voce della fattura contro il preventivo.»: pensava a voce alta, e sotto c'era la risposta (AI vera, 2/1/2027)
-_PENSA_A_VOCE = re.compile(r"(?i)(?:\A|(?<=\n\n))[ \t*_]{0,6}(?:(?:ok|bene|allora|quindi),?\s)?(?:(?:ora|adesso|prima)\s)?(?:devo\s(?:ri)?(?:calcol|controll|verific|guard|legg|cont|somm|confront|far)\w{1,5}|(?<=ora\s)(?:ri)?(?:controllo|calcolo|verifico|confronto|guardo|leggo|conto|sommo)|(?<=adesso\s)(?:ri)?(?:controllo|calcolo|verifico|confronto|guardo|leggo|conto|sommo))"
-                           r"\s(?:tutt[oaie]|ogni|il|lo|la|i|gli|le|un[ao]?|di nuovo|da capo|con|meglio|bene|se|quant\w|qual\w|che)\b[^.!?\n]{0,110}[.:!…]{1,3}[ \t*_]{0,6}\n\n+(?=\S)")
+_PENSA_A_VOCE = re.compile(r"(?i)(?:\A|(?<=\n\n))[ \t*_]{0,6}(?P<che>(?:(?:ok|bene|allora|quindi),?\s)?(?:(?:ora|adesso|prima)\s)?(?:devo\s(?:ri)?(?:calcol|controll|verific|confront)\w{1,5}|devo\sri(?:cont|somm)\w{1,5}|(?<=ora\s)(?:ri)?(?:controllo|calcolo|verifico|confronto)|(?<=adesso\s)(?:ri)?(?:controllo|calcolo|verifico|confronto))"
+                           r"\s(?=[^.!?\n]{0,110}(?:\btutt[oaie]\b|\bogni\b|di nuovo|da capo))[^.!?\n]{1,120})[.:!…]{1,3}[ \t*_]{0,6}\n\n+(?=\S)")
 _HA_RAGIONE = re.compile(r"(?i)(?:(?<=[.!?…]\s)|(?<=\n)|\A)(?P<via>\s{0,3}(?:il|questo|quel)\s+controllo\s+(?:automatico\s+)?(?:di\s+jack\s+)?(?:aveva|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+[^.:,!?\n]{1,40})?\s?[:.,!]\s{0,3})(?P<poi>\w?)")
 _DEL_CONTROLLO = re.compile(r"(?i)\bcontroll[oi]\b")   # del controllo parla lui
 _SI_RIPRENDE = re.compile(r"(?i)\A[^\n]{0,260}?[.!?…]\s{0,3}(?:(?:no|anzi|aspetta|ops|oops)\s?[,.:!]\s{0,3})?(?:(?:scusa(?:mi|te|temi)?|perdonami|pardon)\s?[,.:!]\s{0,3}(?:ho\s+(?:letto|scritto|detto|capito)\s+male|ho\s+sbagliato(?:\s+\w+){0,2}|"
@@ -205,8 +205,9 @@ def _senza_ripensamenti(messages, testo: str, chiesto: str) -> str:
         testo = m["poi"].upper() + testo[m.end():]
     if not re.search(r"(?i)sbagliat", chiesto) and not _UN_TESTO_SUO.search(chiesto[:1000]) and _dopo_un_controllo(messages):   # «Caro Ugo, ho sbagliato: dovevo avvisarti» e' la lettera che voleva
         testo = _senza_lo_sbaglio(testo)
-    if not _UN_TESTO_SUO.search(chiesto[:1000]) and _lettere(nudo := _PENSA_A_VOCE.sub("", testo)) > 40:
-        testo = nudo
+    if (m := _PENSA_A_VOCE.search(testo)) and not _UN_TESTO_SUO.search(chiesto[:1000]) and _dopo_un_controllo(messages) and _lettere(testo[:m.start()] + testo[m.end():]) > 40 and not re.search(r"\?[*_ ]{0,4}(?:\n|\Z)", testo[m.end():][:300]) \
+            and not any(isinstance(x, dict) and x.get("role") in ("tool", "user") and m["che"].strip() in str(x.get("content") or "") for x in messages or ()):   # «Devo fare il pane per domenica» e' la prima riga del suo diario
+        testo = testo[:m.start()] + testo[m.end():]
     return testo if _DEL_CONTROLLO.search(chiesto) else _HA_RAGIONE.sub(lambda m: re.match(r"\s*", m["via"])[0] + m["poi"].upper(), testo)
 
 

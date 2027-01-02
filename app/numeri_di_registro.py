@@ -11,7 +11,7 @@ import datetime
 import json
 import re
 
-from . import conti_a_programma, dentro_i_documenti, pronti_fogli
+from . import conti_a_programma, dentro_i_documenti, di_chi_e, pronti_fogli
 from .quale_riga import liscio
 
 _ALTRO_ORDINE = re.compile(r"\b(?:in ordine (?:alfabetic\w|d[i']\s?(?!arriv|data|tempo|timbr|consegn|ricev)\w+)|nell'ordine (?:in cui|che)|cosi' come (?:te )?l\w* (?:ho|dico)|dal(?:la)? piu' (?:recent|nuov|car|grand)\w+|by (?:name|amount))")
@@ -163,6 +163,23 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
             + " Se l'utente le vuole proprio come le hai scritte, rifai la stessa chiamata.")
 
 
+def riga_di_un_altro(stato: dict, a: dict, chiesto) -> str:
+    """Il registro e' giusto, e lui «corregge» la n. 209, che e' di Carla, colla data della lettera dell'acquedotto: una casella per volta la riga diventava di un altro (protocollo, 2/1/2027). Una volta per riga."""
+    valore = str(a.get("valore") or "").strip()
+    if a.get("che") != "scrivi" or not valore or not isinstance(a.get("colonna"), str) or (quale := _intero(a.get("quale"))) is None or quale in (detti := stato.get("righe_di_un_altro") or []):
+        return ""
+    righe = _tabella(stato, {**a, "righe": [{a["colonna"]: valore}]}) or []
+    numero = _in_fila(righe) if len(righe) > 2 else ""
+    sua = next((r for r in righe if numero and _intero(r.get(numero)) == quale), None) or next((r for n, r in reversed(stato.get("registro_righe") or []) if n == quale), None)
+    if not sua or not (colonna := next((c for c in sua if _n(c) == _n(a["colonna"])), "")):
+        return ""
+    nuova = " | ".join(str(v) for v in {**sua, colonna: valore}.values() if v not in (None, ""))
+    if not (trovati := [x for x in di_chi_e.di_un_altro(stato, nuova, str(chiesto or "")) if x[1] in valore]):
+        return ""
+    stato["righe_di_un_altro"] = [*detti, quale]
+    return f"NON SCRITTO: la n. {quale} e' di un altro documento. {di_chi_e._detto(trovati)}. La riga com'e' adesso va bene: lasciala cosi', e se «{valore}» serve da qualche parte e' nella riga del documento dove sta scritto. Se l'utente ha chiesto proprio questo cambio, rifai la stessa chiamata."
+
+
 _DAVANTI = re.compile(r"(\D{0,14}?)0{0,5}(\d{1,7})(?!\d)")
 
 
@@ -185,12 +202,14 @@ def nomi(stato: dict, a: dict) -> str:
     if a.get("azione") != "rinomina" or len(detti := stato.get("nomi_registro_detti") or []) >= 3 or not isinstance(file, list) or not isinstance(nuovi, list) or len(file) != len(nuovi) or not 0 < len(file) <= 100 or not all(isinstance(x, str) for x in (*file, *nuovi)):
         return ""
     letti = {re.split(r"[\\/]", d)[-1].lower(): str(t) for d, t in (stato.get("documenti_letti") or {}).items()}
-    righe = list(stato.get("registro_righe") or [])
+    righe, com_e = [], lambda r: tuple(_n(v) for v in r.values() if _giorno(v) is None)  # noqa: E731
     for d, t in letti.items():
         if d.endswith((".xlsx", ".xlsm", ".xls", ".ods", ".csv")):
             for rr in conti_a_programma.tabelle(t).values():
                 if len(rr) > 2 and (c := _in_fila(rr)):
                     righe += [(_intero(r[c]), {k: v for k, v in r.items() if k != c}) for r in rr[-400:] if _intero(r[c]) is not None]
+    nel_foglio = {com_e(r) for _n_, r in righe}
+    righe += {com_e(r): (n, r) for n, r in stato.get("registro_righe") or [] if com_e(r) not in nel_foglio}.values()   # la stessa riga provata prima con un altro numero, e rifiutata: vale l'ultima, e prima ancora quella che sta nel foglio (protocollo, 2/1/2027)
     if len(righe) < 3:
         return ""
     ci_sono, giusti, sbagliati = {n for n, _r in righe}, [], []

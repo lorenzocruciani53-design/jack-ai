@@ -15,12 +15,21 @@ from .quale_riga import liscio
 _TESTATA = re.compile(r"\AMAIL SALVATA\n(?P<testa>(?:[^\n]{1,400}\n){2,8})\n?(?P<corpo>.{0,6000})", re.S)
 _CAMPO = re.compile(r"(?m)^(Da|A|Data|Oggetto): ([^\n]{0,300})$")
 _PROMO = re.compile(r"\b(?:offert[ae]\b(?! (?:per il|n\.|numero|di lavoro|economica))|scont[oi]\b|saldi\b|promozion\w+|promo\b|black friday|newsletter|coupon|codice sconto|buono sconto|sottocosto|(?:\d{1,2} ?%|per cento) (?:in meno|di sconto))")
-_A_TUTTI = re.compile(r"\b(?:gentil[ei]|car[oaie]|egregi[oa]?) client[ei]\b|\b(?:disiscriv\w+|annulla(?:re)? l'iscrizione|cancellati dalla lista|non vuoi piu' ricevere|visualizza nel browser|ricevi questa mail perche)\b|\btutti i (?:nostri )?(?:client|divan|prodott|model|negoz)\w+")
+_A_TUTTI = re.compile(r"\b(?:disiscriv\w+|annulla(?:re)? l'iscrizione|cancellati dalla lista|non vuoi piu' ricevere|visualizza nel browser|ricevi questa mail perche)\b|\btutti i (?:nostri )?(?:client|divan|prodott|model|negoz)\w+")
 _SUO = re.compile(r"\b(?:(?:il |la |del |della |sul |suo |tuo |vostro |n\. ?)?(?:ordine|contratto|fattura|preventivo|pratica|reclamo|bonifico) (?:n\.?|numero|del \d|\d)|(?:suo|sua|tuo|tua|vostro|vostra) (?:ordine|contratto|fattura|preventivo|pratica|reclamo|segnalazione|appuntamento|consegna))\b")
+_PARLA_DI_LUI = re.compile(r"\b(?:consegn\w+|ritard\w+|slitt\w+|cancellat[oaie] il|cancellazion\w+|rimbors\w+|disdett\w+|termin[aei]\w*|scad\w+|contratt\w+|abbonament\w+|guast\w+|sospes\w+|variazion\w+|annullat\w+|volo|scusar\w+|ci scusiamo|disagi\w*|le offriamo|ti offriamo|vi offriamo|ordine|fattura|riparazion\w+|sostituzion\w+)\b")
 _DEI_FATTI = re.compile(r"\b(?:stori[ae]|cronologia|cronistoria|i fatti|dei fatti|ogni fatto|(?:che )?cos'?a? e' success\w|com'e' andata|ricostru\w+|in fila|dal primo all'ultimo|linea del tempo|reclamo|diffida|memoria|denuncia|esposto|riassunt\w+ (?:della|dei) (?:vicenda|faccenda|fatti))\b")
 _ALTRO_CHE_FATTI = re.compile(r"\b(?:offert[ae]|scont[oi]|pubblicit\w+|promozion\w+|newsletter|ogni mail|tutte le mail|elenco delle mail|quante mail)\b")
-_NON_VALE_PIU = re.compile(r"\b(?:(?:l'ho|l[eia] ho|li abbiamo|le abbiamo|l'abbiamo|ho|abbiamo) (?:poi |gia' )?(?:ritrovat|risolt|trovat)\w (?:io|noi|da sol\w|a casa|in (?:macchina|borsa|casa)|nell\w+|sotto|dentro|tutto)?|non (?:mi |ci |vi )?(?:serve|servono|occorre|interessa) piu'|come non detto|"
-                           r"lasci\w{1,3} (?:pure )?(?:stare|perdere)|ho cambiato idea|ci ho ripensato|scus\w{2,5} (?:il|per il) disturbo|(?:annull|disdic)\w+ (?:tutto|la richiesta|la prenotazione|l'ordine|l'appuntamento)|non vengo piu'|non veniamo piu'|tutto risolto|falso allarme)\b")
+_NON_VALE_PIU = re.compile(r"\b(?:(?:l'ho|l[eia] ho|li abbiamo|le abbiamo|l'abbiamo|ho|abbiamo) (?:poi |gia' )?(?:ritrovat|risolt|trovat)\w (?:io|noi|da sol\w|a casa|in (?:macchina|borsa|casa)|nell\w+|sotto|dentro|tutto)|(?:l'ho|l[eia] ho|li abbiamo|le abbiamo|l'abbiamo) (?:poi |gia' )?ritrovat\w|non (?:mi |ci |vi )?(?:serve|servono|occorre|interessa) piu'|come non detto|"
+                           r"lasci\w{1,3} (?:pure )?(?:stare|perdere)|ho cambiato idea|ci ho ripensato|(?:annull|disdic)\w+ (?:tutto|la richiesta|la prenotazione|l'ordine|l'appuntamento)|non vengo piu'|non veniamo piu'|tutto risolto|falso allarme)\b")
+
+
+_NON_DEL_TUTTO = re.compile(r"\?|\b(?:ma|pero'|invece|tranne|eccetto|manca\w*|ancora)\b")   # «la cuffia l'ho trovata, ma le chiavi no»
+
+
+def _ripensa(frase: str) -> bool:
+    f = _piano(frase)
+    return any(not re.search(r"\bnon (?:\w+ ){0,2}$", f[:m.start()]) for m in _NON_VALE_PIU.finditer(f))
 
 
 def _piano(t) -> str:
@@ -53,7 +62,7 @@ def pubblicita(testi: dict) -> list[str]:
             continue
         oggetto, corpo = _piano(x["oggetto"]), _piano(x["corpo"])
         suoi = [p for p in re.findall(r"[a-z]{3,}", _piano(re.sub(r"<[^>]*>", "", x["a"])))]
-        if oggetto.startswith(("re:", "r:", "fwd:", "i:")) or any(re.search(rf"\b{p}\b", corpo) for p in suoi) or _SUO.search(f"{oggetto} {corpo}"):
+        if oggetto.startswith(("re:", "r:", "fwd:", "i:")) or any(re.search(rf"\b{p}\b", corpo) for p in suoi) or _SUO.search(f"{oggetto} {corpo}") or _PARLA_DI_LUI.search(f"{oggetto} {corpo}"):
             continue
         if _PROMO.search(oggetto) and (_A_TUTTI.search(corpo) or _PROMO.search(corpo)) or _PROMO.search(corpo) and _A_TUTTI.search(corpo):
             fuori.append(_corto(d))
@@ -72,7 +81,7 @@ def ci_ripensa(testi: dict) -> list[tuple[str, str, list[str], str]]:
         _q, file, x = sue[-1]
         senza_re = lambda o: re.sub(r"\A(?:(?:re|r|fwd|i)\s?:\s?)+", "", _piano(o))  # noqa: E731
         prima = [f for q, f, y in sue[:-1] if q < x["quando"] and senza_re(y["oggetto"]) == senza_re(x["oggetto"])]
-        frase = next((f.strip() for f in re.split(r"(?<=[.!?])\s+|\n+", x["corpo"]) if _NON_VALE_PIU.search(_piano(f))), "")
+        frase = next((f.strip() for f in re.split(r"(?<=[.!?])\s+|\n+", x["corpo"]) if _ripensa(f)), "") if not _NON_DEL_TUTTO.search(_piano(x["corpo"])) else ""
         if prima and frase:
             fuori.append((re.sub(r"\s*<[^>]*>", "", x["da"]), file, prima, frase[:200]))
     return fuori

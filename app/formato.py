@@ -1115,7 +1115,7 @@ def _senza_doppioni(m) -> str:
     viste, tenute = set(), []
     for r in m[2].split("\n")[:-1]:
         v = re.match(r"\s*(?:[-*•]|\d[.)])\s+(.+)", r)
-        if v and (k := re.sub(r"\W+", " ", v[1].lower()).strip()) in viste:
+        if v and (k := " ".join(v[1].lower().split()).rstrip(" .")) in viste:
             continue
         if v:
             viste.add(k)

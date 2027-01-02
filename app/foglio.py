@@ -4404,31 +4404,66 @@ def _voci(righe) -> list[dict]:
     return fuori
 
 
+_E_UNA_SIGLA = re.compile(r"(?i)^(?:n|n\.|nr\.?|n°|numero|num\.?|id|cod\.?|codice|matricola|targa|progressivo|articolo|rif\.?|riferimento)\b")
+_NON_DICE_CHI = re.compile(r"(?i)\b(?:import\w|prezz\w|quot\w|euro|cost\w|total\w|saldo|accont\w|quantit\w+|pezzi|litri|km|kg|ore|ora|orario|et[aà]|anni|tel\w*|cell\w*|note?|stato|pagat\w|presen\w+)\b|€")
+
+
 def _con_la_chiave_davanti(t: _Tabella, voci: list[dict], colonne: dict[str, int]) -> list[dict]:
     """La riga si cerca con la prima colonna nominata, e un'AI le scrive in ordine sparso: {"Di chi è": "Greta Villa", "Telefono": "…", "Numero": "3"}. Tre oggetti su dieci restavano senza nome (2/1/2027).
-    - In ogni voce una prima diversa: vale la colonna che ne trova di piu', se ne trova piu' di meta', ognuna la sua.
-    - Sempre la stessa, ma non trova: vale un'altra solo se le trova tutte, e se in quelle righe il posto della prima e' ancora vuoto. Se c'e' un altro nome, chi si cercava non c'e' e basta."""
-    if len(voci) > 2000 or any("quale" in voce for voce in voci):
+    Vale un'altra colonna solo se dice di chi e' la riga (valori tutti diversi, e non un prezzo), se li' c'e' proprio quello, e se un'altra colonna cosi' non la smentisce: «Bassi Rita, 60» non e' la riga di Conti Ugo.
+    - In ogni voce una prima diversa: quella che ne trova di piu', se ne trova piu' di meta'. Chi non c'e' resta «non trovato».
+    - Sempre la stessa, ma non trova: solo se le trova tutte, e in quelle righe il posto della prima e' ancora vuoto."""
+    if not 0 < len(voci) <= 2000 or any("quale" in voce for voce in voci):
         return voci
     prime = collections.Counter(next(iter(voce)) for voce in voci)
+    sparse, prima, viste = len(prime) > 1, next(iter(voci[0])), {}
 
-    def sue(vv: list[dict]) -> list[int | None]:
-        return [righe[0] if len(righe) == 1 else None for righe, _altrove in _righe_delle_voci(t, vv, colonne)[0]]
+    def colonna(n: str) -> _Valori:
+        if n not in viste:
+            viste[n] = _Valori(t, colonne[n])
+        return viste[n]
+
+    def uguali(n: str, v) -> list[int]:
+        detto = " ".join((_generale(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else "" if v is None else str(v)).split())
+        return colonna(n).righe(detto, solo_uguali=True) if detto else []
+
+    if not sparse and all(uguali(prima, voce[prima]) for voce in voci):
+        return voci
+    nomi = sorted({n for voce in voci[:200] for n in voce if n in colonne}, key=lambda n: (-prime[n], colonne[n]))[:12]
+
+    def dice_chi(n: str) -> str:
+        """"" = non dice di chi e' la riga; «data»: trova, ma se e' un'altra non smentisce; «si»."""
+        testi = {k: rr for k, rr in colonna(n).testi.items() if k}
+        if len(testi) < 2 or any(len(rr) > 1 for rr in testi.values()) or _NON_DICE_CHI.search(n):
+            return ""
+        numeri = colonna(n).numeri
+        if sum(map(len, numeri.values())) * 2 <= len(testi):
+            return "si"
+        if all(_data_o_niente(k) for k in list(testi)[:20]):
+            return "data"
+        return "si" if _E_UNA_SIGLA.search(n) or all(type(x) is int or float(x).is_integer() for x in numeri) and max(numeri) - min(numeri) == len(numeri) - 1 and min(numeri) in (0, 1) else ""
+    come = {n: dice_chi(n) for n in nomi}
+
+    def righe(chiavi: list[str]) -> list[int | None]:
+        fuori = []
+        for voce, n in zip(voci, chiavi):
+            r = rr[0] if come.get(n) and n in voce and len(rr := uguali(n, voce[n])) == 1 else None
+            if r is not None and any(c == "si" and altra != n and altra in voce and str(voce[altra] if voce[altra] is not None else "").strip() and t.foglio.piena(t.foglio.celle.get(r, {}).get(colonne[altra], _VUOTA)) and r not in uguali(altra, voce[altra])
+                                     for altra, c in come.items()):
+                r = None
+            fuori.append(r)
+        return fuori
 
     quante = lambda rr: len({r for r in rr if r is not None})  # noqa: E731
-    ora, sparse = quante(sue(voci)), len(prime) > 1
-    if ora == len(voci) and not sparse:
+    meglio, scelta = quante(righe([next(iter(voce)) for voce in voci])) - 1 if sparse else 0, None   # in ordine sparso, a pari merito vale una colonna sola per tutte
+    for n in [n for n in nomi if come[n] and (sparse or n != prima)][:4]:
+        q = quante(rr := righe([n] * len(voci)))
+        if q <= meglio or sparse and q * 2 <= len(voci) or not sparse and (q < len(voci) or any(t.foglio.piena(t.foglio.celle.get(r, {}).get(colonne[prima], _VUOTA)) for r in rr)):
+            continue
+        meglio, scelta = q, n
+    if not scelta or not sparse and any(rr for rr, _altrove in _righe_delle_voci(t, voci[:200], colonne)[0]):   # «Ferri Ana»: scritta un po' diversa, ma c'e'
         return voci
-    meglio, scelte = ora - sparse, voci   # in ordine sparso, a pari merito vale una colonna sola per tutte
-    for n in sorted({n for voce in voci for n in voce}, key=lambda n: (-prime[n], colonne[n]))[:20]:
-        altre = [{n: voce[n], **voce} if str(voce.get(n) if voce.get(n) is not None else "").strip() else voce for voce in voci]
-        rr = sue(altre)
-        if (q := quante(rr)) <= meglio or sparse and q * 2 <= len(voci):
-            continue
-        if not sparse and (q < len(voci) or any(t.foglio.piena(t.foglio.celle.get(r, {}).get(colonne[next(iter(voce))], _VUOTA)) for r, voce in zip(rr, voci))):
-            continue
-        meglio, scelte = q, altre
-    return scelte
+    return [{scelta: voce[scelta], **voce} if str(voce.get(scelta) if voce.get(scelta) is not None else "").strip() else voce for voce in voci]
 
 
 def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) -> tuple[list[tuple[list[int], str]], tuple[int, ...]]:
@@ -4520,7 +4555,7 @@ class _Valori:
                 if type(v := f.leggi_valore(k)) in (int, float):
                     self.numeri[v].append(r)
 
-    def righe(self, detto: str) -> list[int]:
+    def righe(self, detto: str, solo_uguali: bool = False) -> list[int]:
         """Prima proprio quello. Se non c'e' e non e' un codice, anche dentro ad altre parole: «Bini» in «Bini Sara». «A101» invece non e' «A101-B»."""
         liscio = cambia_parole._liscio(detto)
         qui = self.testi.get(liscio)
@@ -4530,7 +4565,7 @@ class _Valori:
             qui = self.numeri.get(conti.in_numero(g, self.f.libro.dal_1904))
         if not qui and (n := _numero_detto(detto)):
             qui = self.numeri.get(n[0])
-        if qui or any(x.isdigit() for x in detto):
+        if qui or solo_uguali or any(x.isdigit() for x in detto):
             return sorted(qui or ())
         p = _Parole(detto)
         voti = {}

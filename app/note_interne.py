@@ -10,10 +10,9 @@ from . import da_non_scrivere, estranei
 from .quale_riga import liscio
 
 _PER_TUTTI = re.compile(r"\b(?:avvis[oi]|cartell[oi](?!ne)|locandin[ae]|volantin[oi]|manifest[oi]|invit[oi]|bacheca|comunicat[oi]|flyer|poster|notice|leaflet|invitation)\b")
-_CHI = (r"(?:(?:l'|la |il |lo |gli |le |i |chi |chi si occupa (?:dell'|della |del |di ))?(?:allestiment\w|organizzat\w+|organizzazione|organizza|prepara\b|preparazione|staff|allestisce|monta\b|montaggio|gestisce|gestione|segreteria|direttivo|interno|l'uso interno|uso interno)"
-        r"|te\b|noi\b|me\b)")
-_TITOLO = re.compile(rf"\W{{0,6}}(?:(?:not[ae]|appunt[oi]|promemoria|memo|da ricordare|cose da ricordare|avvertenze|informazioni|indicazioni)\s(?:(?:di servizio|utili|pratiche|extra|private)\s)?(?:per|a)\s{_CHI}|(?:not[ae]|appunt[oi]|informazioni|promemoria) (?:intern[aeio]|organizzativ[aeio]|di servizio|priv[ao]t[aeio])"
-                     r"|(?:internal|organi[sz]er'?s?) notes?|notes? for (?:the )?(?:organi[sz]ers?|staff|set-?up))\b[^.!?\n]{0,40}\Z")
+_CHI = r"(?:(?:lo )?staff|(?:l'|gli )?(?:allestiment\w|organizzator\w+|organizzazione)|chi (?:organizza|allestisce|si occupa (?:dell'allestimento|dell'organizzazione)))"   # «per la preparazione», «per chi prepara i dolci» sono di chi legge (revisore, 2/1/2027)
+_TITOLO = re.compile(rf"\W{{0,6}}(?:(?:not[ae]|appunt[oi]|promemoria|memo|cose da ricordare|informazioni|indicazioni)\s(?:(?:di servizio|extra|private)\s)?per\s{_CHI}|(?:not[ae]|appunt[oi]|informazioni|promemoria) (?:intern[aeio]|organizzativ[aeio]|di servizio)|not[ae] per te"
+                     r"|(?:internal|organi[sz]er'?s?) notes?|notes? for (?:the )?(?:organi[sz]ers?|staff|set-?up))\Z")
 _IN_UN_TESTO = re.compile(r"\s{0,3}(?:#{1,6}\s|\*\*|[A-ZÀ-Þ])")
 
 
@@ -25,6 +24,10 @@ def _nel_testo(testo: str) -> tuple[str, list[str]]:
     """Un testo solo, coi titoli dentro: via dal titolo «Note per chi organizza» fino al titolo dopo, o alla riga vuota."""
     righe, tenute, via, dentro = testo.split("\n"), [], [], False
     for r in righe:
+        if (m := re.match(r"\s{0,3}(?:[-*•]\s)?[*_]{0,2}([^:\n]{4,60}):[*_]{0,2}\s{0,3}\S", r)) and _e_per_chi_organizza(m[1]):   # «Note per l'allestimento: la palestra e' occupata», tutto in una riga
+            via.append(r.strip(" #*"))
+            dentro = False
+            continue
         if _IN_UN_TESTO.match(r) and len(r) < 90 and _e_per_chi_organizza(r):
             dentro = True
             via.append(r.strip(" #*:"))

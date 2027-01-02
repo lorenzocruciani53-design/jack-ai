@@ -269,10 +269,11 @@ def converti(a: dict) -> dict:
     formato, detti = _formato(a, nome), file_pc._elenco_di(a.get("nomi"))
     lato = int(a["lato"]) if str(a.get("lato") or "").strip().isdigit() else 0
     lato = max(16, min(20_000, lato)) if lato else 0
+    versi = _versi(a, len(quali))
     if formato == "pdf":   # quello lo fa gia' la stampa, su fogli A4
         from . import stampa
         return stampa.stampa({**a, "stampante": "pdf", "in": str(a.get("in") or quali[0].parent)})
-    if not formato and not lato:
+    if not formato and not lato and versi is None:
         raise Errore(f"Di' in che «formato»: {', '.join(FORMATI)}, pdf.")
     if len(detti) == 1 and (len(quali) > 1 or "{n}" in detti[0]):   # «Sardegna {n}»: uno per tutti, numerati
         modello = detti[0] if "{n}" in detti[0] else detti[0] + " {n}"
@@ -281,29 +282,63 @@ def converti(a: dict) -> dict:
     if nomi and len(nomi) != len(quali):
         raise Errore(f"I nomi nuovi sono {len(nomi)} e le foto {len(quali)}.")
     cartella = file_pc.cartella(dove, creare=True) if dove else None
-    giri, gia, presi = [], [], set()
+    giri, gia, presi, girate = [], [], set(), {}
     for i, p in enumerate(quali):
         suo = _ANCHE.get(p.suffix[1:].lower(), p.suffix[1:].lower())
         verso = formato or (suo if suo in FORMATI else "jpg")
-        if verso == suo and not lato:
+        if giro := versi is not None and (versi[i] or _storta_solo_per_alcuni(p)):   # «si vede di lato»: o va girata davvero, o c'e' scritto dentro come tenerla e il suo programma non lo legge (2/1/2027)
+            girate[p] = versi[i]
+        if verso == suo and not lato and not giro:
             gia.append(p.name)
             continue
         base = re.sub(r"(?i)\.(?:" + "|".join(x[1:] for x in sorted(IMMAGINI)) + r")$", "", nomi[i]) if nomi else p.stem
         if verso == suo and not nomi and cartella in (None, p.parent):
-            base += f" {lato}px"   # accanto a quella grande: dal nome si capisce qual e'
+            base += " dritta" if giro else f" {lato}px"   # accanto a quella grande: dal nome si capisce qual e'
         q = file_pc._libero((cartella or p.parent) / (file_pc._nome_buono(base) + FORMATI[verso][1]), presi)
         presi.add(q)
         giri.append((p, verso, q))
-    gia_detto = f"{file_pc._elenco(gia, 5)}: {'e' if len(gia) == 1 else 'sono'} gia' in {formato.upper()}." if gia else ""
+    gia_detto = f"{file_pc._elenco(gia, 5)}: {'e' if len(gia) == 1 else 'sono'} gia' {'dritt' + ('a' if len(gia) == 1 else 'e') if versi is not None else 'in ' + formato.upper()}." if gia else ""
     if not giri:
-        return {"testo": gia_detto + " Niente da convertire.", "quanti": 0, "file": gia, "in": file_pc.bella(quali[0].parent), "no": 0}
+        return {"testo": gia_detto + (" Niente da girare." if versi is not None else " Niente da convertire."), "quanti": 0, "file": gia, "in": file_pc.bella(quali[0].parent), "no": 0}
     li = giri[0][2].parent
     if a.get("prova"):
-        return file_pc._anteprima(f"Convertire in {formato.upper()}" if formato else "Rimpicciolire", [p for p, _v, _q in giri], li, not li.is_dir())
-    return _tutte(giri, lato, li, formato, gia_detto)
+        return file_pc._anteprima("Raddrizzare" if girate else f"Convertire in {formato.upper()}" if formato else "Rimpicciolire", [p for p, _v, _q in giri], li, not li.is_dir())
+    return _tutte(giri, lato, li, formato, gia_detto, girate)
 
 
-def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str, gia_detto: str) -> dict:
+def _versi(a: dict, quante: int) -> list[int] | None:
+    """Di quanto girare ogni foto, in senso orario: «gira» e' uno per tutte, o uno per ognuna nello stesso ordine. None = non l'ha chiesto."""
+    from . import pagine_pdf
+    if a.get("gira") in (None, "", []):
+        return None
+    detti = a["gira"] if isinstance(a["gira"], list) else re.split(r"[;,]\s*", str(a["gira"]))
+    versi = [pagine_pdf._giro(x) for x in detti]
+    if len(versi) not in (1, quante):
+        raise Errore(f"I versi in «gira» sono {len(versi)} e le foto {quante}.")
+    return versi * quante if len(versi) == 1 else versi
+
+
+def _storta_solo_per_alcuni(p: Path) -> bool:
+    """I punti sono messi di lato, e c'e' scritto dentro di girarla per farla vedere: chi non lo legge la vede storta."""
+    from PIL import Image
+    try:
+        with Image.open(p) as im:
+            return im.getexif().get(0x0112, 1) not in (0, 1)
+    except Exception:  # noqa: BLE001 - non si apre: lo dira' chi la converte
+        return False
+
+
+def _girata(im, gradi: int):
+    from PIL import Image
+    come = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}.get(gradi)
+    if come is None:
+        return im
+    nuova = im.transpose(come)
+    nuova.info.update(im.info)
+    return nuova
+
+
+def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str, gia_detto: str, girate: dict[Path, int] | None = None) -> dict:
     nuove, fine, fatte, no = file_pc._crea(li), time.monotonic() + TEMPO, [], []
 
     def una(giro):
@@ -312,6 +347,8 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
             return "tempo"
         try:
             im = _apri(p, Path(cassetto))
+            if p in (girate or {}):
+                return _salva(_girata(im, girate[p]), verso, q, lato)
             if lato and max(im.size) <= lato and verso == _ANCHE.get(p.suffix[1:].lower(), p.suffix[1:].lower()):   # gia' piu' piccola di cosi': rifarla la peggiora soltanto
                 q = mani_file.copia(p, q)[0]
                 return q, f"{im.width}x{im.height}, {file_pc._peso(q.stat().st_size)}, era gia' cosi'"
@@ -330,11 +367,11 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
     if not fatte:
         file_pc._togli_vuote(nuove)
         raise Errore("Non convertit" + ("a. " if len(giri) == 1 else "e. ") + " ".join(no[:5]))
-    file_pc._segna({"che": "copia", "coppie": [("", str(q)) for _p, q, _e in fatte], "nuove": [str(x) for x in nuove], "detto": f"{len(fatte)} foto convertite in {file_pc.bella(li)}"})
+    file_pc._segna({"che": "copia", "coppie": [("", str(q)) for _p, q, _e in fatte], "nuove": [str(x) for x in nuove], "detto": f"{len(fatte)} foto {'raddrizzate' if girate else 'convertite'} in {file_pc.bella(li)}"})
     resta = [p.name for (p, _v, _q), e in zip(giri, esiti, strict=True) if e == "tempo"]
     grandi, piccole = sum(p.stat().st_size for p, _q, _e in fatte), sum(q.stat().st_size for _p, q, _e in fatte)
     detto = (f"«{fatte[0][1].name}» ({fatte[0][2]})" if len(fatte) == 1 else f"{file_pc._elenco([q.name for _p, q, _e in fatte])}. In tutto {file_pc._peso(piccole)}, prima {file_pc._peso(grandi)}")
-    testo = (f"{'Convertite in ' + formato.upper() if formato else 'Rimpicciolite'}, in {file_pc.bella(li)}: {len(fatte)}, controllato che ci siano e si aprano. {detto}. Gli originali sono ancora al loro posto, "
+    testo = (f"{'Raddrizzate' if girate else 'Convertite in ' + formato.upper() if formato else 'Rimpicciolite'}, in {file_pc.bella(li)}: {len(fatte)}, controllato che ci siano e si aprano. {detto}. Gli originali sono ancora al loro posto, "
              "com'erano. Per togliere quelle nuove: azione «annulla».")
     if len(fatte) > 1 and (uguali := [q.name for _p, q, e in fatte if "era gia' cosi'" in e]):
         testo += f" {file_pc._elenco(uguali, 8)}: {'era' if len(uguali) == 1 else 'erano'} gia' entro {lato} pixel, {'e' if len(uguali) == 1 else 'sono'} una copia uguale."

@@ -25,7 +25,7 @@ import json  # noqa: E402
 
 n, nota, _ = toglie(CHIEDE, {"formato": "word", "sezioni": json.dumps(SEZ)})
 ver(len(n["sezioni"]) == 1 and nota, "anche scritta come testo")
-for t in ("Note per gli organizzatori", "Note interne", "Appunti per l'organizzazione", "Promemoria per chi allestisce", "**Nota per lo staff**", "Note per te", "Indicazioni per chi monta"):
+for t in ("Note per gli organizzatori", "Note interne", "Appunti per l'organizzazione", "Promemoria per chi allestisce", "**Nota per lo staff**", "Note per te"):
     ver(N._e_per_chi_organizza(t), f"per chi organizza: {t}")
 for t in ("Note", "Note per i partecipanti", "Informazioni per i genitori", "Indicazioni per arrivare", "Note per chi viene in auto", "Informazioni utili", "Promemoria per i soci", "Appuntamento per lo staff e per tutti", "Note per teatro", "Organizzazione", "Per me: la pizza",
           "Note per chi ha bambini piccoli", "Note per chi prepara un dolce e vuole portarlo con se' alla festa di tutti i soci"):

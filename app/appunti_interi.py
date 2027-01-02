@@ -131,8 +131,11 @@ def _fonti(stato: dict, chiesto: str) -> list[tuple[str, str]]:
     """I documenti letti in questa richiesta che l'utente ha nominato; se ha detto «gli appunti» e basta, l'unico letto."""
     letti = [(re.split(r"[\\/]", str(d))[-1], str(t)) for d, t in (stato.get("documenti_letti") or {}).items() if t]
     detto = f" {' '.join(re.findall(r'[a-z0-9]+', liscio(chiesto)))} "
+    tutti = letti
     letti = [(n, t) for n, t in letti if not _E_LA_REGOLA.match(liscio(n)) or re.search(r"\b(?:appunt|bozz[ae] (?:dell[ao']|del|di)\b|scalett)", detto)]   # «come si contano e' scritto nell'accordo»: e' la regola, non gli appunti (2/1/2027: la fattura doveva avere dentro anche il prezzo dal francese)
     suoi = [(n, t) for n, t in letti if len(solo := " ".join(re.findall(r"[a-z0-9]+", liscio(re.sub(r"\.\w{1,5}$", "", n))))) >= 4 and f" {solo} " in detto]
+    if not letti and len({n for n, _ in tutti}) == 1:   # «metti in bella il regolamento che ho buttato giu'»: e' l'unico
+        letti = tutti
     return suoi or (letti if len({n for n, _ in letti}) == 1 else [])
 
 

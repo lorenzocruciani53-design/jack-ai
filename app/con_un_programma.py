@@ -128,6 +128,7 @@ _RIEMPIRE = re.compile(r"\A\Z|\b(?:riemp\w+|compil\w+|complet\w+|metti\w*|metter
 
 _DI_OGNUNO = r"(?:(?:di|per|a|in) (?:ogni|ciascun\w*|ognun\w*|tutt[ie] (?:i|gli|le))|(?:di|in) quell?\w*'? ?(?:giorno|mese|settimana|anno|persona|riga|voce|famiglia|client\w|soci\w|squadra|prodotto|articolo))"
 _LA_CHIAVE = re.compile(rf"(?:data|testo): (?:(?:la|il|le|i|l') ?)?(?:dat[ae]|nom[ei]|giorn[oi]|mes[ei]|settiman[ae]|descrizion[ei])\b[^.]{{0,40}}?\b{_DI_OGNUNO}\b")
+_IN_TUTTO = re.compile(r"\b(?:in tutto|total\w|somm[ae]|complessiv\w+|insieme|medi[ae]|tutt[ie] (?:i|gli|le))\b")   # «quanto manca in tutto per tutti i soci» e' un numero solo
 _LA_SUA = re.compile(rf"(?:numero|testo|data): [^.]{{0,90}}?\b(?:{_DI_OGNUNO}|quel (?:giorno|mese)|quella (?:settimana|persona|riga|voce)|vuot[oa] se)\b")
 
 
@@ -139,7 +140,7 @@ def _sciolte(forma: dict[str, str]) -> dict[str, str]:
             continue
         sue = [k]
         for altro in nomi[i + 1:]:
-            if not _LA_SUA.match(forma[altro]):
+            if not _LA_SUA.match(forma[altro]) or _IN_TUTTO.search(forma[altro]):
                 break
             sue.append(altro)
         if len(sue) >= 2 and "tabella" not in forma:
@@ -1196,10 +1197,10 @@ def _misti(ris: dict) -> str:
 async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "", tempo: float = 75) -> dict | None:
     """Il programma scritto dall'AI e fatto girare dal computer; se non va lo riscrive, due volte al massimo."""
     errore, prog, da, detto, storta, vuoti = "", "", time.monotonic(), False, False, False
-    buoni = None   # a posto, salvo il dubbio che gli e' stato detto
+    buoni = di_forma = None   # a posto, salvo il dubbio che gli e' stato detto; di_forma: giusti, ma una lista al posto di un numero
     for _volta in range(3):
         if _volta and time.monotonic() - da > tempo:
-            return buoni
+            return buoni or di_forma
         messaggi = domanda(chiesto, dd, oggi, errore, prog, forma)
         if dubbio:
             messaggi[1]["content"] += dubbio
@@ -1210,7 +1211,7 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if persi := [k for k in forma if k not in fatti["risultati"] and not spiegazione(forma[k])]:
                 raise programmino.Fermo("in «risultati» mancano: " + ", ".join(persi))
             if not storta and (male := _forma_sbagliata(forma, fatti["risultati"])):   # la seconda volta ha ragione il programma: «il totale dei voti» era uno per candidato
-                storta, buoni = True, fatti   # se per rifarlo non c'e' tempo, i valori ci sono
+                storta, di_forma = True, fatti   # se per rifarlo non c'e' tempo, i valori ci sono
                 raise programmino.Fermo(male)
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd) or await asyncio.to_thread(_a_due, forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
@@ -1686,6 +1687,8 @@ def nota(stato: dict, fatti: dict, dd: dict, doc_veri: dict[str, str] | None = N
                 if suo[pezzo]:
                     c["pezzi"][f"{k}.{pezzo}"] = suo[pezzo]
                     pronte.append(("pc_foglio", {"file": doc, "che": che, "foglio": suo["foglio"], "righe": f"{{{{{k}.{pezzo}}}}}"}))
+            if len(pronte) == 2:   # le righe nuove e le caselle da riempire: sono due chiamate, e si puo' dimenticare la seconda
+                c.setdefault("in_coppia", {})[k] = {x: json.dumps(a, ensure_ascii=False) for x, (_n_, a) in zip(("nuove", "riempite"), pronte)}
             if c["da_solo"]:   # un programma solo, e nessuno l'ha ricontrollato: nel foglio dell'utente non ci finisce da solo
                 pass
             elif not (suo["sopra"] or suo.get("solo_alcune")) or not chiesto or risultati_nei_file.sopra(chiesto, [x for r in v[:1] for x in r], doc) or not suo["sopra"] and risultati_nei_file.scrivilo_li(chiesto, doc):   # «fammi vedere quanto deve ancora ciascuno»: la quota vera nel suo foglio era diventata il resto da pagare (2/1/2027)
@@ -1879,9 +1882,36 @@ def _messo(c: dict, v, dove: str, strumento: str, fondo: int = 0, tipo: str = ""
     return _POSTO.sub(uno, v)
 
 
+def _segna_la_coppia(c: dict, a: dict) -> None:
+    fatti, testo = c.setdefault("coppia_fatta", set()), str(a)[:400_000]
+    for k, chiamate in c["in_coppia"].items():
+        file = json.loads(chiamate["nuove"]).get("file")
+        for pezzo, che in (("nuove", ("aggiungi",)), ("riempite", ("compila", "scrivi"))):
+            if f"{{{{{k}.{pezzo}}}}}" in re.sub(r"\s", "", testo) or a.get("che") in che and _stesso_file(file, _in_che_file(a)):   # anche se le righe le ha scritte a modo suo
+                fatti.add((k, pezzo))
+
+
+def resta(stato: dict, risposta) -> str:
+    """Prima di rispondere: ha aggiunto le righe nuove e le caselle vuote di quelle che c'erano le ha lasciate vuote, e diceva di averle riempite (benzina della Panda, 2/1/2027). Una volta."""
+    c = stato.get("programma") or {}
+    for k, chiamate in (c.get("in_coppia") or {}).items():
+        fatti = {p for x, p in c.get("coppia_fatta") or () if x == k}
+        if len(fatti) != 1 or k in c.setdefault("coppia_detta", []) or not str(risposta or "").strip():
+            continue
+        c["coppia_detta"].append(k)
+        manca = "riempite" if "nuove" in fatti else "nuove"
+        quante = len((c.get("pezzi") or {}).get(f"{k}.{manca}") or ())
+        che = (f"hai aggiunto le righe nuove, ma {quante} di quelle che c'erano hanno ancora caselle vuote, e nei documenti il valore c'e'" if manca == "riempite" else
+               f"hai riempito le caselle, ma {quante} righe nuove non le hai ancora aggiunte")
+        return f"Manca un pezzo: nel foglio {che}. Chiama pc_foglio con {chiamate[manca]}, e poi rispondi. Se l'utente ha chiesto solo quello che hai gia' fatto, rispondi e di' che quelle restano cosi'."
+    return ""
+
+
 def metti(stato: dict, strumento: str, a: dict) -> dict:
     """I risultati veri al posto di {{nome}}, prima di tutto il resto: i controlli e la conferma dell'utente vedono quello che si scrive davvero."""
     c = stato.get("programma") or {}
+    if c.get("in_coppia") and isinstance(a, dict) and strumento == "pc_foglio":
+        _segna_la_coppia(c, a)
     if not c.get("risultati") or not isinstance(a, dict) or "{{" not in str(a)[:400_000]:
         c.pop("a_mente", None)
         if c.get("usati") and strumento in SCRIVONO and isinstance(a, dict):   # adesso in quel documento ci va una riga nuova, non un risultato nostro: quando si rilegge il conto si rifa'

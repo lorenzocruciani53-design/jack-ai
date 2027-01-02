@@ -323,7 +323,8 @@ _LI_ANCHE_LEI = re.compile(rf"\b(?:{_METTI}|v(?:a|anno|ada)\smess[oaei])\s{{1,3}
 def _li_con_le_altre(stato: dict, chiesto: str) -> str:
     """«Uguale a quelle di prima, che sono nella cartella fatture: mettila lì anche lei», e la fattura finiva nei Documenti (2/1/2027, AI vera). Solo una cartella che il PC ha gia' fatto vedere, e che lui ha nominato; "" = non si sa."""
     detto = str(chiesto or "")[:6000]
-    if not (m := _LI_ANCHE_LEI.search(detto)):
+    if not (m := _LI_ANCHE_LEI.search(detto)) or re.search(r"(?i)\bnon\s(?:\w+\s)?\Z", detto[:m.start()]) \
+            or re.match(r"(?i),?\s{1,3}(?:sul|sulla|nei|nel|nella|negli|in|dentro|fra|tra|accanto)\b(?!\s(?:quella|questa|stessa|la stessa|cartell\w+)\b)", detto[m.end():]):   # «mettilo lì sul Desktop» (revisore, 2/1/2027)
         return ""
     viste = {re.sub(r"/?[^/]*$", "", str(d).replace("\\", "/")) for d in stato.get("documenti_letti") or ()}
     for testo in stato.get("letti_pc") or ():
@@ -336,7 +337,7 @@ def _li_con_le_altre(stato: dict, chiesto: str) -> str:
             continue
         for x in re.finditer(rf"\b(?:cartell(?:a|ina)|folder)\s(?:di nome\s|chiamata\s|dei\s|delle\s|degli\s)?[«\"“']?{re.escape(nome)}(?![\w'’-])", piano):
             dove_dice.setdefault(x.start(), set()).add(v)
-    prima, dopo = [p for p in dove_dice if p < m.start()], [p for p in dove_dice if p > m.start() and not re.search(r"[.!?\n]", detto[m.end():p])]
+    prima, dopo = [p for p in dove_dice if p < m.start() and not re.match(r"(?i),?\s{1,3}(?:nella|in una) cartell", detto[m.end():])], [p for p in dove_dice if p > m.start() and not re.search(r"[.!?\n]", detto[m.end():p])]
     posti = dove_dice[max(prima)] if prima else dove_dice[min(dopo)] if dopo else set()
     return next(iter(posti)) if len(posti) == 1 else ""
 

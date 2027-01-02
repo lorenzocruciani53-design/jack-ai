@@ -106,10 +106,10 @@ def _foto_perse(stato: dict, dd: list[dict]) -> tuple[list[dict], int]:
     """Fermata per le troppe parole, l'AI le accorciava e lasciava indietro le foto (2/1/2027): tornano nella diapositiva con lo stesso titolo."""
     erano, adesso, quante, fuori = stato.get("diapositive_foto") or {}, {f for d in dd for f in _sue_foto(d)}, 0, []
     for d in dd:
-        sue = [f for f in erano.get(_piano(d.get("titolo")), ()) if f not in adesso] if not _sue_foto(d) else []
+        sue = [f for f in erano.get(t, ()) if f not in adesso] if (t := _piano(d.get("titolo"))) and not _sue_foto(d) else []
         if sue:
             punti = d.get("punti") or []
-            d, quante = {**d, "punti": [*([punti] if isinstance(punti, str) else punti), *(f if _SEGNO.fullmatch(f.strip()) else f"[foto: {f}]" for f in sue)]}, quante + len(sue)
+            d, quante = {**d, "punti": [*([punti] if isinstance(punti, str) else punti if isinstance(punti, list) else [str(punti)]), *(f if _SEGNO.fullmatch(f.strip()) else f"[foto: {f}]" for f in sue)]}, quante + len(sue)
             adesso |= set(sue)
         fuori.append(d)
     return fuori, quante
@@ -179,6 +179,6 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
     if not guai or len(stato.get("diapositive_contate") or ()) >= 2 and not (len(guai) == 1 and lunghe and prima and troppe <= prima * .7):   # dopo due volte si insiste solo se sta venendo: 103 parole di troppo, poi 63, poi 22
         return ""
     stato["diapositive_troppe"] = troppe
-    stato["diapositive_foto"] = {**(stato.get("diapositive_foto") or {}), **{_piano(d.get("titolo")): ff for d in dd if (ff := _sue_foto(d))}}
+    stato["diapositive_foto"] = {**(stato.get("diapositive_foto") or {}), **{_piano(d.get("titolo")): ff for d in dd if _piano(d.get("titolo")) and (ff := _sue_foto(d))}}
     stato.setdefault("diapositive_contate", []).append(firma)
     return "NON CREATO ANCORA: " + "; ".join(guai) + ". Poi ripeti la chiamata intera. Se l'utente ha chiesto proprio cosi', ripetila com'era."

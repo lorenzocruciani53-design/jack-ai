@@ -985,7 +985,7 @@ TOOLS_SISTEMA = [
                 "stesse_cartelle": {"type": "boolean", "description": "sposta o copia: true = ognuno in «in» nella stessa sottocartella che ha in «cartella»; quello che c'e' gia' non si tocca"},
                 "cerca": {"type": "string", "description": "cambia_testo: le parole da cambiare, come sono scritte adesso nel file; scrivi: le parole della riga dopo cui aggiungere «testo»"},
                 "pagine": {"type": "string", "description": "dividi: quali, es. «3-5», «2, 7», «ultima», «1-3; 4-6» (due file), «ogni 2»; vuoto = un file per ogni pagina"},
-                "gira": {"type": "string", "enum": ["90", "180", "270"], "description": "dividi: gira le pagine (90 = verso destra)"},
+                "gira": {"type": "string", "enum": ["90", "180", "270"], "description": "dividi un PDF, o converti una foto: la gira (90 = verso destra). Una foto storta: converti con «gira», il verso giusto lo controlla l'app"},
                 "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
                          "solo con {n} per numerarli tutti («Sardegna {n}»); comprimi: come si chiamano dentro allo zip"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},

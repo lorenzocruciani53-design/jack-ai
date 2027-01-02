@@ -415,11 +415,16 @@ def _dette(misura: str, righe: list) -> str:
     return "\n".join(f"{i}) {r[:90]}: " + (f"{' + '.join(map(_tondo, nn))} = {_tondo(sum(nn))} {misura}" if len(nn) > 1 else f"{_tondo(nn[0])} {misura}") for i, (r, nn) in enumerate(righe[:40], 1))
 
 
+_E_IL_TUTTO = re.compile(r"(?i)\b(?:prezzo|total\w|importo|costo|valore|complessiv\w+|in tutto|preventivo|corrispettivo|compenso)\b")
+_E_UN_PEZZO = re.compile(r"(?i)\b(?:accont[oi]|saldo|rat[ae]|anticip[oi]|caparra|cauzione|rest(?:o|ante|anti)|rimanen\w+|versat\w|prim[oa] (?:parte|versamento)|second[oa] (?:parte|versamento)|imponibile|iva)\b")
+
+
 def _in_tutto(misura: str, righe: list) -> str:
-    """«Tutte insieme fanno 74 km». Prezzo 6.400, acconto 1.920, saldo 4.480: la prima e' gia' le altre due, e sommarle tutte dava 12.800 euro che non esistono (2/1/2027)."""
+    """«Tutte insieme fanno 74 km». Prezzo 6.400, acconto 1.920, saldo 4.480: la prima e' gia' le altre due, e sommarle tutte dava 12.800 euro che non esistono (2/1/2027).
+    Lo devono dire le parole: pane 10, verdura 20 e carne 30 fanno 60."""
     somme_ = [sum(nn) for _r, nn in righe]
-    if (di_piu := max(somme_)) * 2 == sum(somme_):
-        i = somme_.index(di_piu)
+    i = somme_.index(di_piu := max(somme_))
+    if di_piu * 2 == sum(somme_) and _E_IL_TUTTO.search(righe[i][0]) and not _E_UN_PEZZO.search(righe[i][0]) and all(_E_UN_PEZZO.search(r) for k, (r, _nn) in enumerate(righe) if k != i):
         return f"La riga {i + 1}) e' gia' la somma delle altre: in tutto fanno {_tondo(di_piu)} {misura}"
     return f"Tutte insieme fanno {_tondo(sum(somme_))} {misura}"
 

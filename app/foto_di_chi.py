@@ -56,12 +56,17 @@ _RACCONTA = re.compile(rf"\b(?:sit[oi]|pagina|album|profilo|gruppo|calendario|li
 
 def _vietate(chiesto, testi: dict) -> bool:
     chiesto = str(chiesto or "")[:6000]
-    if _SE_MANCANO.search(_piano(chiesto)):
-        return False
+    for m in _SE_MANCANO.finditer(_piano(chiesto)):
+        intero = m.string
+        sua = re.split(r"[.!?;\n]", intero[:m.start()])[-1] * bool(re.match(_DI_RETE, m[0])) + re.sub(r"\bse non (?:bastano|ci sono|ce ne sono|ne (?:hai|trovi|abbiamo|ho))\b", " ", m[0]) + re.split(r"[.!?;\n]", intero[m.end():])[0]
+        if not re.search(r"\b(?:non|niente|nessuna|mai|senza|vuoto|chiedimel\w)\b", sua):   # «se non bastano lascia vuoto, non prenderne da internet» e' un divieto
+            return False
     for t in (chiesto, *(str(x)[:20_000] for x in list(testi.values())[:20])):
         for r in re.split(r"\n|(?<=[a-z)»\"][.!?;]) ", _piano(t)):
-            if r.rstrip().endswith("?") and re.match(r"\W*(?:ci sono|c'e|sono|avete|hai|ha|hanno|usi|usate|metti|hai usato)\b", r) or _RACCONTA.search(r) and t is chiesto:   # «ci sono solo foto nostre?»: lo chiede
+            if r.rstrip().endswith("?") and re.match(r"\W*(?:ci sono|c'e|sono|avete|hai|hanno|hai usato)\b", r):   # «ci sono solo foto nostre?»: lo chiede
                 continue
+            if t is chiesto:   # racconta com'e' il sito vecchio; quello che dice dopo vale
+                r = _RACCONTA.sub(" ", r)
             if len(r) < 600 and any(come.search(r) for come in _VIETATO) and not _PERO_SI.search(r):
                 return True
     return False

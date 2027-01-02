@@ -60,6 +60,7 @@ _A_CASO = re.compile(r"\bnom[ei]\b[^.;!?\n]{0,60}\b(?:non\s{1,3}(?:farci\s{1,3}c
 
 
 # «Le carte che ho stanno tutte nei Documenti, cartella Elettrodomestici. Guardaci tu: che numero devo chiamare?»: l'AI ne apriva quattro su sei, e il numero nuovo stava in una delle altre (2/1/2027)
+_APRI_QUELLA = re.compile(r"\b(?:apri|aprimi|stampa|stampami|manda|mandami|mostra|mostrami|fammi\s{1,3}vedere|leggi|leggimi|trova|trovami|cerca|cercami)\s{1,3}(?:il|lo|la|l')\s?[^\W\d_]{3,}", _I)   # «le mie carte sono in Casa: apri la bolletta di marzo»
 _LE_CARTE_LI = re.compile(r"\b(?:le\s{1,3}(?:mie\s{1,3})?carte|tutt[oe]\s{1,3}(?:le\s{1,3}carte|quello\s{1,3}che\s{1,3}ho)|i\s{1,3}(?:miei\s{1,3})?documenti|(?:the|all\s{1,3}the)\s{1,3}papers)\b(?:\s{1,3}(?:che|di|del|della|dell'|that|i)\s{1,3}[^.;:!?\n]{1,40}?)?\s{1,3}(?:stanno|sono|ci\s{1,3}sono|li\s{1,3}ho|le\s{1,3}ho|are)\s{1,3}(?:tutt[ei]\s{1,3}|all\s{1,3})?(?:nei|nel|nella|negli|in|sul|l[iì]|dentro|messe|messi)\b", _I)
 
 
@@ -79,7 +80,7 @@ def contano_tutti(chiesto) -> bool:
     if _UNO_SOLO.search(t) or len(in_ordine.regole(t)) > 2 or nomi_da_esempio.esempio(t):   # «i certificati in Certificati, le ricevute in Ricevute…»: quali aprire lo sa in_ordine.py. «"verbale 7 marzo" deve diventare…»: basta il nome
         return False
     senza = _senza_nomi(t)
-    if _A_CASO.search(t) or _LE_CARTE_LI.search(t) or any(_sono_documenti(senza[max(0, m.start() - 90):m.start()], senza[m.end():m.end() + 20]) for m in _PLURALE.finditer(senza)):
+    if _A_CASO.search(t) or _LE_CARTE_LI.search(t) and not _APRI_QUELLA.search(t) or any(_sono_documenti(senza[max(0, m.start() - 90):m.start()], senza[m.end():m.end() + 20]) for m in _PLURALE.finditer(senza)):
         return True
     return bool(_SU_TUTTI.search(senza) and not _UNA_CARTA.search(senza) and any(_PLURALE.search(m[0]) for m in _LA_CARTELLA.finditer(t)))
 
