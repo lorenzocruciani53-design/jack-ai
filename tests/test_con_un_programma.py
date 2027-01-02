@@ -682,4 +682,8 @@ for quanti in (2, 1):
     r, volte = jack("le figurine che ho sono in album, nei Documenti. L'album va dalla 10 alla 59: quali mi mancano?", [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/album.txt"]})], "Ti mancano {{mancano}}.")
     RIGA[0] = None
     ver(("fatto una volta sola" in r["reply"]) is (quanti == 1) and "{{" not in r["reply"], f"{quanti} programmi d'accordo: {'niente nota' if quanti == 2 else 'la nota in fondo'}", r["reply"][-400:])
+# «assert tutti(…)» al posto di «all»: un programma giusto non si butta per questo (AI vera, 2/1/2027); se «tutti» e' una cosa sua, resta sua
+for prog_, giusto_ in (("x = [3, 1, 2]\nassert tutti(n > 0 for n in x)\nrisultati = {'x': ordina(x), 'n': somma(x), 'm': massimo(x)}", {"x": [1, 2, 3], "n": 6, "m": 3}), ("tutti = [5, 4]\nrisultati = {'x': tutti}", {"x": [5, 4]})):
+    esce_ = G.fai(prog_, G.dati({"a.txt": "ciao"}), "fammi il conto")["risultati"]
+    ver(esce_ == giusto_, f"i nomi in italiano: {prog_[:40]!r}", esce_)
 fine()

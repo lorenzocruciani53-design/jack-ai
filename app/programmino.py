@@ -1246,6 +1246,8 @@ class _Giro:
         for dove in (self.mondo, self.tipi, self.sue, self.altri):
             if nome in dove:
                 return dove[nome]
+        if (vero := _IN_ITALIANO.get(nome)) and vero in self.sue:   # «assert tutti(…)»: un'AI che pensa in italiano (2/1/2027)
+            return self.sue[vero]
         raise Fermo(f"«{nome[:80]}» non esiste: usa solo i dati e le funzioni dell'elenco")
 
     def _due(self, op, a, b):
@@ -1503,6 +1505,7 @@ class _Giro:
         return self._metodo(f, n.func.attr, a, k) if metodo else self._chiama(f, a, k)
 
 
+_IN_ITALIANO = {"tutti": "all", "tutte": "all", "ogni": "all", "qualcuno": "any", "qualcuna": "any", "almeno_uno": "any", "almeno_una": "any", "somma": "sum", "lunghezza": "len", "quanti": "len", "ordina": "sorted", "ordinati": "sorted", "massimo": "max", "minimo": "min", "arrotonda": "round"}
 _NOMI = ("id", "arg", "name", "attr", "asname", "module", "rest", "kwd_attrs", "names")
 
 
