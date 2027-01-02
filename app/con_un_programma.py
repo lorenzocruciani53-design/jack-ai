@@ -427,6 +427,8 @@ def _stesso(a, b, sue: set[str], fondo: int = 0, soldi: bool = False) -> bool:
         if ("(" in a) != ("(" in b):   # «Ada Pace» e «Ada Pace (Montalto)»; non «Ada Pace (non viene)»
             fuori, tra = (re.sub(r"\([^()]{0,200}\)", " ", t) for t in (a, b)), " ".join(re.findall(r"\(([^()]{0,200})\)", a + b))
             return _vale(next(fuori)) == _vale(next(fuori)) is not None and not _CAMBIA_TUTTO.search(liscio(tra))
+        if a.count(":") == b.count(":") == 1 and re.search(r"[^\W\d_]", a.split(":")[0]) and all(p.strip() for t in (a, b) for p in t.split(":")):   # «Ada: 70,5» e «ADA: 70.5»
+            return all(_stesso(p.strip(), q.strip(), sue, fondo + 1, soldi or bool(_SOLDI.search(liscio(a.split(":")[0])))) for p, q in zip(a.split(":"), b.split(":")))
         return programmino.stesso_nome(a, b)
     return x == y
 
@@ -631,6 +633,9 @@ def _forma_sbagliata(forma: dict, ris: dict) -> str:
             return f"risultati[{k!r}] deve essere una lista di righe, ognuna un dizionario {{colonna: valore}}"
         if (dette := _colonne_dette(f)) and v and (manca := [c for c in dette if _corta(c) not in {_corta(x) for r in v for x in r}]):
             return f"in risultati[{k!r}] mancano le colonne {', '.join(map(repr, manca[:8]))}: devono chiamarsi proprio cosi'"
+        if re.match(r"(?:un |l')?(?:elenco|lista)", f) and isinstance(v, dict) and v and not any(isinstance(x, (list, dict)) for x in v.values()):
+            ris[k] = [f"{n}: {_in_parole(x)}" for n, x in v.items()]   # {"Ada": 70.5} e' gia' un elenco: lo si scrive «Ada: 70,5»
+            continue
         if re.match(r"(?:un |l')?(?:elenco|lista)", f) and not isinstance(v, list):
             return f"risultati[{k!r}] deve essere una lista"
         if re.match(r"(?:un )?numero", f) and (isinstance(v, bool) or not isinstance(v, (int, float))):
