@@ -115,4 +115,13 @@ for prima, detto, riapre in (
     s = {"username": "marta", "conv_id": "c77", "sul_pc": True, "chiesto": detto, "user_message": detto, "detti_prima": prima}
     ver(bool(DD.ripresi(s)) == riapre, f"{'si riapre' if riapre else 'non si riapre'}: «{detto}»", DD.ripresi(s))
 DD._LETTI.clear()
+from app import documento_detto as _D2, documenti_nominati as _N2
+for frase_, si_ in (("al posto di Ada metti Lia in turni.xlsx", True), ("al posto del martedì scrivi giovedì in corsi.docx nei Documenti", True), ("metti foto2.jpg al posto di foto1.jpg in Immagini", False), ("al posto di vecchio.docx metti nuovo.docx nei Documenti", False),
+                    ("metti contratto.pdf in Lavoro", False)):
+    ver(bool(_D2.nominati(frase_)) is si_, f"{'si apre' if si_ else 'non si apre'}: {frase_}", _D2.nominati(frase_))
+for frase_, quali_ in (("Le ore sono in ore lavoro, un Excel nei Documenti. In ore vecchie, un Excel nei Documenti, ci sono quelle dell'anno scorso: non contarle. Quante ore ho fatto?", ["Documenti/ore lavoro"]),
+                       ("In soci, un Excel nei Documenti, ci sono anche quelli che se ne sono andati: non contarli. Quanti soci siamo?", ["Documenti/soci"]),
+                       ("In ore vecchie, un Excel nei Documenti, ci sono quelle dell'anno scorso. Contale", ["Documenti/ore vecchie"])):
+    ver(_N2.detti(frase_) == quali_, f"si guarda solo {quali_[0]}", _N2.detti(frase_))
+
 fine()

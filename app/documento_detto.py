@@ -43,6 +43,10 @@ _C_E = re.compile(r"^(?:\w+ ){0,4}?c'e'")
 _POI_CHIEDE = re.compile(r"^[»\"”)]{0,2}(?:\s+[^\s:;,.!?]+){0,6}\s*[:;,.!\n]\s*(?!(?:vero|giusto|no|per favore|grazie|o no|o sbaglio|right)\b)[^\s?]+\s+\S")
 
 
+# (qui le doppie non ci sono: «meti») «al posto di Ada metti Lia in turni.xlsx»: si cambia quello che c'e' scritto. «metti foto2.jpg al posto di foto1.jpg»: quello e' un file
+_AL_POSTO_DI = re.compile(r"\b(?:al posto|invece) d(?:i|el+[aeo]?|ei|egli|el+') (?:\w+ ){1,4}(?:met+i(?:ci)?|scrivi|scrivici|inserisci|ci va|segna)\b(?! (?:(?!(?:in|nel|su|sul)\b)\w+ ){0,3}[\w-]+\.(?:jpe?g|png|docx?|xlsx?|pdf|txt)\b)|\b(?:met+i|scrivi|inserisci|segna) (?:\w+ ){1,4}al posto d(?:i|el+[aeo]?|ei|egli|el+') (?![\w ]{1,40}\.\w{3,4}\b(?! nei| nel| in))")
+
+
 def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     """C'e' da sapere che cosa c'e' scritto? «Stampa contratto.pdf», «mettilo in Scuola» no; «le ore stanno in ore.xlsx, fammi la relazione» si'."""
     if _COL_FILE_IN_MANO.search(chiesto[:inizio]) and re.match(r"[»\"”]?(?:\s+e\s+[^\s]+\.\w{2,4}[»\"”]?)?\s+(?:in|nella?|nei|dentro|su|sul|sulla|into|to|on|dans|en|em)\b", chiesto[fine:]):
@@ -52,7 +56,7 @@ def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     verbi, piano = [v for v in map(vuole_fare._quale, vuole_fare._frasi(t)) if v], vuole_fare._piatta(t)
     if not verbi:
         return (not _DOV_E.search(piano) or bool(_C_E.search(piano) and _POI_CHIEDE.search(chiesto[fine:fine + 400]))) and not _APRE_E_BASTA.search(liscio(t))
-    if _UN_PEZZO.search(piano) or re.search(r"\bdivid\w*(?: \w+){0,3} (?:spes[ae]|cost[oi]|cont[oi]|quot[ae]|soldi|ore|turni|import[oi]|total[ei]|bollett[ae]|afit+o|incas+\w|regal[oi]|compiti|post[oi])\b(?![. ](?:xls|csv|txt|doc|ods|pdf))", piano):   # «dividi le spese di spese.xlsx»: non il file
+    if _UN_PEZZO.search(piano) or _AL_POSTO_DI.search(piano) or re.search(r"\bdivid\w*(?: \w+){0,3} (?:spes[ae]|cost[oi]|cont[oi]|quot[ae]|soldi|ore|turni|import[oi]|total[ei]|bollett[ae]|afit+o|incas+\w|regal[oi]|compiti|post[oi])\b(?![. ](?:xls|csv|txt|doc|ods|pdf))", piano):   # «dividi le spese di spese.xlsx»: non il file
         return True
     return any(not _TUTTO_INTERO.match(vuole_fare._s(v)) for v in verbi) or bool(re.search(r"\b(?:e|poi|così) (?:mi )?(?:dimmi|dici|leggi|leggimi|spiegami|riassumi)", t))
 
@@ -65,7 +69,7 @@ def nominati(chiesto) -> list[str]:
     nuovo, fuori, meglio_di_no = lavoro_pc.salva_come(c).lower(), [], set()
     for nome, sicuro, inizio, fine in da_un_file.nomi(c)[:12]:
         solo = re.split(r"[\\/]", nome)[-1]
-        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
+        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) and not _AL_POSTO_DI.search(vuole_fare._piatta(c[max(0, inizio - 140):fine + 20])) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
             continue
         if not _serve_dentro(c, inizio, fine) or documenti_nominati.vietato(c, inizio, fine):   # «ma lascia stare vecchie.txt»
             continue

@@ -48,9 +48,20 @@ def _piano(t) -> str:
     return re.sub(r"[ \t\xa0]++", " ", liscio(str(t or "")).replace("’", "'"))
 
 
+# «solo foto nostre; se non bastano usa quelle di internet»: quelle di internet vanno bene, quando mancano
+_SE_MANCANO = re.compile(rf"\b(?:se (?:non (?:bastano|ci sono|ce ne sono|ne (?:hai|trovi|abbiamo|ho))|mancano|ne mancano|manca|servono altre)|al limite|altrimenti|senno)\b[^.!?\n]{{0,60}}\b(?:di|da|su|in|dal|sul) {_RETE}\b|\b{_DI_RETE}[^.!?\n]{{0,30}}\bse (?:mancano|non bastano|ne mancano)\b")
+# «il sito del paese ha solo foto nostre»: racconta com'e' un'altra cosa, non dice come la vuole
+_RACCONTA = re.compile(rf"\b(?:sit[oi]|pagina|album|profilo|gruppo|calendario|libro|blog|giornalino) (?:\w{{1,12}} ){{0,3}}?(?:ha|hanno|aveva|avevano|contiene|ci sono|c'erano) {_SOLO}")
+
+
 def _vietate(chiesto, testi: dict) -> bool:
-    for t in (str(chiesto or "")[:6000], *(str(x)[:20_000] for x in list(testi.values())[:20])):
+    chiesto = str(chiesto or "")[:6000]
+    if _SE_MANCANO.search(_piano(chiesto)):
+        return False
+    for t in (chiesto, *(str(x)[:20_000] for x in list(testi.values())[:20])):
         for r in re.split(r"\n|(?<=[a-z)»\"][.!?;]) ", _piano(t)):
+            if r.rstrip().endswith("?") and re.match(r"\W*(?:ci sono|c'e|sono|avete|hai|ha|hanno|usi|usate|metti|hai usato)\b", r) or _RACCONTA.search(r) and t is chiesto:   # «ci sono solo foto nostre?»: lo chiede
+                continue
             if len(r) < 600 and any(come.search(r) for come in _VIETATO) and not _PERO_SI.search(r):
                 return True
     return False

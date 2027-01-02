@@ -23,7 +23,7 @@ _CHIUSURA = re.compile(rf"\s*(?:(?P<luogo>[^\W\d_][^\d,:\n]{{1,40}}?)\s?[, ]\s{{
 # «In fondo alla lista dei partecipanti», «alla fine dell'articolo 2»: in fondo a quel pezzo, non al documento.
 _IN_FONDO = re.compile(r"\b(?:in fondo|alla fine|in calce|in basso|a pi[eè] di pagina|(?:come|nell['’])\s?ultima riga|at the (?:end|bottom))\b"
                        r"(?!\s(?:a|al|allo|alla|all['’]|ai|agli|alle|di|del|dello|della|dell['’]|dei|degli|delle|of|to)\b\s?(?!(?:tutto|(?:quest|quel|il|lo|la|the|this)\w{0,2}['’]?\s?)?(?:document|file|foglio|pagina|testo|tutto|regolament|letter|contratt|verbal|modul|volantin|avvis|word|nota|appunt|page|letter)\w*)[^\W\d_])", _I)
-_ANCHE_L_ALTRA = re.compile(r"\b(?:sotto a(?:lla)?|accanto a(?:lla)?|dopo|lascia\w*|tieni|oltre a)\b[^.;!?\n]{0,30}\b(?:data|quella|vecchia|firma)\b|\b(?:un['’]altra|una seconda|anche la) data\b", _I)
+_ANCHE_L_ALTRA = re.compile(r"\b(?:sotto a(?:lla)?|accanto a(?:lla)?|dopo|lascia\w*|tieni|oltre a)\b[^.;!?\n]{0,30}\b(?:data|quella|vecchia|firma)\b|\b(?:un['’]altra|una seconda|(?<!cambia )(?<!cambiami )(?<!cambiare )(?<!aggiorna )(?<!aggiornami )(?<!aggiornare )(?<!correggi )(?<!sostituisci )anche la) data\b", _I)
 _DOCUMENTI = (".docx", ".odt")
 _DI_TESTO = (".txt", ".md")
 
