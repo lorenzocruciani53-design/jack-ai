@@ -231,7 +231,7 @@
   "fonte": "https://www.uppa.it/balbuzie-nei-bambini-come-affrontarla/"},
  {"nome": "Segnali di autismo in un bambino piccolo",
   "chiede": ["mio figlio non mi guarda negli occhi", "non si gira quando lo chiamo per nome", "gioca da solo e guarda girare le ruote", "a che età si vede l'autismo", "sbatte le mani e gira su se stesso", "come capire se un bambino è autistico", "i vaccini fanno venire l'autismo"],
-  "anche": ["sembra non sentirmi e sta nel suo mondo", "a due anni non indica e non parla", "spettro autistico, primi campanelli", "allinea le macchinine per ore e odia i cambiamenti", "cammina sulle punte e sfarfalla le braccia", "non mi sorride e non cerca contatto", "screening per il disturbo dello sviluppo del mio piccolo", "c'entra il vaccino se mio figlio si è chiuso"],
+  "anche": ["come capire se mio figlio è autistico", "ho paura che mio figlio sia autistico", "mio figlio potrebbe essere autistico", "sembra non sentirmi e sta nel suo mondo", "a due anni non indica e non parla", "spettro autistico, primi campanelli", "allinea le macchinine per ore e odia i cambiamenti", "cammina sulle punte e sfarfalla le braccia", "non mi sorride e non cerca contatto", "screening per il disturbo dello sviluppo del mio piccolo", "c'entra il vaccino se mio figlio si è chiuso"],
   "sapere": "Nessun segnale da solo basta. Si possono notare già fra 1 e 2 anni: parlarne presto col pediatra aiuta. Da far vedere: spesso non risponde al nome, guarda poco negli occhi, non indica e non mostra le cose, non imita, non gioca a far finta, parla tardi o perde parole che diceva, ripete sempre gli stessi movimenti, si agita molto per rumori o piccoli cambiamenti. Il pediatra può mandare alla neuropsichiatria infantile: la diagnosi si fa osservandolo, non con esami del sangue o test su Internet. Intanto far controllare l'udito e continuare a giocare e parlare con lui.",
   "mai": "Non dipende dai vaccini né da genitori poco affettuosi: è stato studiato a lungo ed escluso.",
   "fonte": "https://www.uppa.it/autismo-segnali-e-cosa-fare/"},
@@ -1667,5 +1667,11 @@
   "anche": ["mia figlia non si lava", "mio figlio non si lava", "il bambino non vuole fare il bagno", "mio figlio non si lava i denti"],
   "sapere": "Quasi sempre è una fase. Prima chiedere con calma che cosa gli dà fastidio: acqua negli occhi, freddo, lasciare il gioco. Bambini: sempre la stessa ora, avviso cinque minuti prima, acqua tiepida, qualche gioco, una scelta («doccia o vasca?»). Dai 9-10 anni un patto chiaro: ci si lava ogni giorno e sempre dopo lo sport, e si sceglie insieme il deodorante. Con un adolescente parlarne in privato, in due frasi, senza battute. Se ha smesso di colpo di curarsi, si isola, è triste o non gli interessa più niente, parlarne col pediatra o col medico.",
   "mai": "Mai prenderlo in giro o parlarne davanti ad altri.",
-  "fonte": "https://www.pianetamamma.it/il-bambino/igiene/mio-figlio-non-vuole-lavarsi.html"}
+  "fonte": "https://www.pianetamamma.it/il-bambino/igiene/mio-figlio-non-vuole-lavarsi.html"},
+ {"nome": "Figlio con autismo: i primi passi dopo la diagnosi",
+  "chiede": ["mio figlio è autistico", "mio figlio ha l'autismo", "mia figlia è autistica, cosa faccio", "diagnosi di autismo, e adesso"],
+  "anche": ["hanno diagnosticato l'autismo a mio figlio", "aiutare mio figlio autistico", "il mio bambino è nello spettro autistico"],
+  "sapere": "Non è colpa di nessuno e non si è soli. 1) Chiedere alla neuropsichiatria infantile della Asl un programma scritto: che cosa si fa, quante ore, chi lo segue. Prima si comincia, meglio è; conta molto che insegnino anche ai genitori come comunicare e giocare con lui ogni giorno. 2) Domanda di invalidità e legge 104 con l'aiuto di un patronato: da lì passano permessi, indennità e sostegno a scuola. 3) Portare la diagnosi alla scuola. 4) Cercare altri genitori in un'associazione della zona. I centri pubblici, regione per regione, sono nella mappa dell'Osservatorio nazionale autismo.",
+  "mai": "Mai promettere guarigioni né consigliare diete, integratori o cure miracolose: le terapie si scelgono con la neuropsichiatria.",
+  "fonte": "https://osservatorionazionaleautismo.iss.it/mappa-dei-servizi-dinamica"}
 ]

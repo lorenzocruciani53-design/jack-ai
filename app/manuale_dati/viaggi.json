@@ -1461,5 +1461,16 @@
   "chiede": ["posso portare il cibo in aereo", "portare un panino in aereo", "cibo nel bagaglio a mano", "posso portare da mangiare in aereo"],
   "anche": ["posso portare una torta in aereo", "posso portare la frutta in aereo"],
   "sapere": "Il cibo solido si può portare anche a mano: panini, biscotti, frutta, torte, formaggi duri, salumi interi. Quello che si spalma o si versa conta come liquido: marmellata, miele, creme, yogurt, sughi, formaggi molli. Vale quindi il limite di 100 ml a vasetto, tranne negli aeroporti con i controlli nuovi: guardare il sito dell'aeroporto. Per i bambini latte e pappe possono superare i 100 ml, per il viaggio. All'arrivo contano le regole del Paese: dentro l'Unione europea di solito nessun problema; da fuori non si possono portare carne, latte e formaggi, e molti Paesi vietano anche la frutta.",
-  "fonte": "https://europa.eu/youreurope/citizens/travel/carry/luggage-restrictions/index_it.htm"}
+  "fonte": "https://europa.eu/youreurope/citizens/travel/carry/luggage-restrictions/index_it.htm"},
+ {"nome": "Mare con bambini piccoli: quali spiagge",
+  "chiede": ["dove andare al mare con i bambini", "spiagge per bambini", "mare con bambini piccoli dove", "spiagge bandiera verde"],
+  "anche": ["mare adatto ai bambini", "spiagge con acqua bassa per bambini", "vacanza al mare con i figli piccoli dove"],
+  "sapere": "Servono acqua che resta bassa per molti metri, sabbia, bagnino, bagni e bar vicini, un po' d'ombra. Un elenco già pronto sono le Bandiere Verdi, scelte dai pediatri: nel 2026 153 spiagge in Italia, di più in Calabria (22), Sicilia (19), Sardegna (16), Marche e Puglia (13). Acqua molto bassa e tanti servizi anche sulla costa romagnola e su quella veneta. Con i piccoli meglio giugno o settembre: meno caldo, meno folla, prezzi più bassi. Prima di prenotare guardare quanto è lontana la spiaggia a piedi. Per scegliere bene: da dove si parte, età dei bambini, mese e spesa.",
+  "fonte": "https://www.nostrofiglio.it/famiglia/viaggi/bandiere-verdi-2026-le-164-spiagge-per-bambini-scelte-dai-pediatri"},
+ {"nome": "Viaggiare spendendo poco",
+  "chiede": ["viaggi economici", "come viaggiare spendendo poco", "viaggiare con pochi soldi", "dove andare in Europa spendendo poco"],
+  "anche": ["viaggi low cost", "vacanze economiche", "un viaggio che costi poco"],
+  "sapere": "Quello che fa scendere di più il prezzo è essere elastici: prima le date, poi la meta. Gennaio, febbraio e novembre costano meno, feste escluse; a metà settimana meno che nel fine settimana. Cercare il volo su tutto il mese e da più aeroporti, e contare anche bagaglio e trasferimento: un aeroporto lontano può mangiarsi il risparmio. Solo bagaglio piccolo. Dormire in ostello, B&B o casa con cucina, vicino a una fermata. Mete che di solito costano poco: Albania, Bulgaria, Romania, Polonia, Ungheria. Per proporre un viaggio preciso servono partenza, giorni, periodo e spesa.",
+  "mai": "Mai dare per sicuro un prezzo senza averlo visto adesso.",
+  "fonte": "https://siviaggia.it/informazioni-utili/vacanze-low-cost-consigli-spendere-poco/490814/"}
 ]

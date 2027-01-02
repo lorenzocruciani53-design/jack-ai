@@ -1524,7 +1524,7 @@
   "fonte": "https://www.msdmanuals.com/it/casa/lesioni-e-avvelenamento/fratture/panoramica-sulle-fratture"},
  {"nome": "Udito che cala: cosa fare",
   "chiede": ["sento poco", "ci sento sempre meno", "mio padre non ci sente più", "non sento da un orecchio"],
-  "anche": ["mio nonno è sordo e non vuole l'apparecchio", "apparecchio acustico come averlo", "ho perso l'udito all'improvviso"],
+  "anche": ["ci sento poco", "non ci sento bene", "mio nonno è sordo e non vuole l'apparecchio", "apparecchio acustico come averlo", "ho perso l'udito all'improvviso"],
   "sapere": "Se è successo di colpo, in poche ore o pochi giorni, soprattutto da un orecchio solo: pronto soccorso o otorino subito, perché le cure funzionano se cominciano presto. 112 se ci sono anche bocca storta, braccio debole o parole confuse. Se cala piano: dal medico, che guarda se è solo un tappo di cerume, poi otorino ed esame dell'udito. L'apparecchio aiuta di più se non si aspettano anni; con l'invalidità riconosciuta può passarlo la Asl: chiedere all'otorino. Si fa una prova prima di comprarlo. Con chi sente poco: parlare di fronte, piano, senza urlare, con la televisione spenta.",
   "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-orecchie,-naso-e-gola/perdita-dell%E2%80%99udito-e-sordit%C3%A0/perdita-dell-udito"},
  {"nome": "Mani che tremano",
@@ -1564,5 +1564,17 @@
   "anche": ["mi sono bruciata la lingua", "mi sono scottata il palato", "ho la lingua bruciata dal tè", "quanto dura la lingua bruciata"],
   "sapere": "Subito acqua fresca: sciacqui e piccoli sorsi per qualche minuto. Vanno bene anche latte freddo o yogurt, e più tardi sciacqui tiepidi con acqua e sale. Per qualche giorno niente cibi bollenti, piccanti, acidi o croccanti, niente alcol e fumo. Il gusto può essere spento per un po'. Di solito guarisce in circa una settimana. Dal medico o dal dentista se il dolore è forte, se ci sono molte bolle, febbre o gonfiore, o se non passa in due settimane. 112 subito se si fa fatica a respirare o a inghiottire, o se gola e lingua si gonfiano.",
   "mai": "Mai mettere dentifricio, olio o ghiaccio appena tolto dal congelatore sulla bruciatura.",
-  "fonte": "https://my.clevelandclinic.org/health/diseases/24534-burned-tongue"}
+  "fonte": "https://my.clevelandclinic.org/health/diseases/24534-burned-tongue"},
+ {"nome": "Diagnosi di tumore appena ricevuta: i primi passi",
+  "chiede": ["ho un tumore", "mi hanno diagnosticato un tumore", "mi hanno trovato un tumore", "ho il cancro, cosa faccio"],
+  "anche": ["ho scoperto di avere un tumore", "mi hanno detto che ho un tumore", "mi hanno dato una diagnosi di cancro"],
+  "sapere": "Avere paura è normale, e non serve capire tutto subito. Alla prossima visita andare con una persona fidata, con le domande scritte: che tumore è e dove, quali esami mancano, quali cure ci sono e a che cosa servono, chi chiamo se sto male. Prendere appunti e farsi dare copia dei referti. Si può chiedere un secondo parere: non è una mancanza di rispetto. Chiedere subito l'esenzione 048 per il tumore e, in ospedale, lo psicologo. Per informazioni e ascolto: AIMaC, 06 42989570, dal lunedì al venerdì 9-19. Prima una frase di vicinanza, poi questi passi.",
+  "mai": "Mai fare previsioni su quanto si vive, né consigliare di rimandare o lasciare le cure.",
+  "fonte": "https://www.aimac.it/aimac-per-te/help-line"},
+ {"nome": "Paura di avere un tumore: quando andare dal medico",
+  "chiede": ["ho paura di avere un tumore", "e se fosse un tumore", "penso sempre di avere un tumore", "come capisco se ho un tumore"],
+  "anche": ["ho paura di avere un cancro", "temo di avere un tumore", "segnali di un tumore da non ignorare"],
+  "sapere": "Quasi sempre questi disturbi hanno una causa meno grave, ma da un sintomo solo non lo capisce nessuno, e Internet fa crescere la paura. Medico se c'è: un nodulo nuovo o che cresce, sangue dove non dovrebbe (feci, pipì, tosse, perdite fuori dal ciclo), un neo che cambia, chili persi senza motivo, tosse, voce rauca, difficoltà a deglutire o pancia cambiata da più di 2-3 settimane. Dirgli anche dei tumori in famiglia, e fare gli screening gratuiti. Se gli esami vanno bene ma la paura resta tutti i giorni, è un'ansia che si cura: parlarne col medico o con uno psicologo.",
+  "mai": "Mai dire che è un tumore o che non lo è: chiedere che cosa sente e da quando.",
+  "fonte": "https://www.msdmanuals.com/it/casa/cancro/panoramica-sui-tumori/segni-sospetti-di-cancro"}
 ]
