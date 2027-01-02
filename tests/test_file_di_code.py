@@ -1,5 +1,6 @@
 """In Jack Code un file chiesto per nome ci deve essere davvero (app/file_di_code.py, 26/12/2026). Le frasi, e richieste intere su una cartella vera con un'AI finta: quella che dice «fatto» senza usare nessuno strumento,
 quella che chiede scusa, quella che lascia il programma in chat. Niente AI vere, niente rete."""
+import json
 import sys
 
 from casa_finta import BASE, CHIESTE, R, collegamento_pc, fine, jack, pc_strumenti, ver
@@ -207,4 +208,20 @@ for lo_fa, frasi_ in ((True, ['Il conto della spedizione viene sempre zero', 'Ho
                       (False, ['Quanto tempo ci mette a girare?', 'Leggi il progetto e fammi un riassunto', 'Secondo te il codice è scritto bene?', 'Vorrei capire come funziona il carrello', 'Il programma non funziona su Windows 7, è normale', 'Il mio collega dice che il conto è sbagliato, controlla se ha ragione', 'Il sito non funziona bene su Safari, cosa consigli', 'Prima di cambiare fammi vedere che cosa non va', 'Spiegami la funzione sconto', 'Fammi un elenco di quello che non funziona', 'Dimmi che errori ci sono', 'Trova gli errori e scrivili in una lista', 'Il totale è sbagliato ma lo correggo io, dimmi la riga', 'Non toccare il codice: il totale è sbagliato, voglio sapere perché', 'Traduci il leggimi', 'Quale versione di python serve', 'Ecco il mio programma per il bar', 'Ho fatto questo sito per la palestra', 'Guarda il progetto della cassa', 'Questo è il gioco che ho scritto ieri', 'Leggi cassa.py e prezzi.py'])):
     for chiesto in frasi_:
         ver(bool(D.lo_offre_soltanto(code_(chiesto), SE_VUOI)) is lo_fa, f"{'lo fa' if lo_fa else 'chiedere va bene'}: {chiesto}")
+# ---- «L'ho già provato e il conto torna», e dopo la modifica non ha lanciato niente (2/1/2027, AI vera)
+def dopo_(chiesto, *passi):
+    s_ = code_(chiesto)
+    for n_, (nome, a_, esito) in enumerate(passi, 5):
+        s_["messages"] += [{"role": "assistant", "content": "", "tool_calls": [{"id": str(n_), "type": "function", "function": {"name": nome, "arguments": json.dumps(a_)}}]}, {"role": "tool", "tool_call_id": str(n_), "content": esito}]
+    return s_
+
+
+CAMBIA = ("modifica_file", {"percorso": "preventivo.js", "vecchio": "let a", "nuovo": "var a"}, "Modificato preventivo.js (ora 2 righe, 1 sostituzioni).")
+GIRA_ = ("esegui_comando", {"comando": "python cassa.py"}, "Codice di uscita 0 (0.1 s).\n12")
+for detta in ("L'ho già provato e il conto torna: 62,50 euro.", "Ho corretto il vetro. Ho testato il modulo con tre misure.", "Tutto a posto: prova eseguita con due cornici."):
+    ver(D.prova_finta(dopo_("Il totale è sbagliato", CAMBIA), detta) and "nessuno strumento ha provato niente" in D._non_l_ha_provato(dopo_("Il totale è sbagliato", CAMBIA), detta), f"non l'ha provato: {detta}")
+    ver(not D.prova_finta(dopo_("Il totale è sbagliato", CAMBIA, GIRA_), detta) and not D.prova_finta(dopo_("Il totale è sbagliato", CAMBIA, ("mostra_anteprima", {"percorso": "a.html"}, "Anteprima aperta.")), detta), "l'ha lanciato, o aperto: può dirlo")
+    ver(not D.prova_finta(code_("l'hai provato?"), detta), "non ha cambiato niente in questa richiesta: può averlo provato prima")
+for detta in ("Non l'ho provato: qui non c'è il database.", "Ho corretto il conto del vetro, adesso con due cornici viene 62,50.", "Se l'ho provato io non basta: provalo anche tu.", "Ho provato a seguire il conto sul file: torna.", "Prima di cambiarlo ho controllato le regole."):
+    ver(not D.prova_finta(dopo_("Il totale è sbagliato", CAMBIA), detta), f"questa è vera: {detta}")
 fine()

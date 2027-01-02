@@ -158,8 +158,8 @@ def serve(stato: dict, risposta) -> bool:
     gia = stato.get("seconda_lettura") or {}
     if gia.get("volte", 0) >= VOLTE:
         return False
-    if _cambiati(stato):
-        return gia.get("firma") != _firma(stato)   # dopo la nota non ha cambiato niente: ha guardato, e non era vero
+    if _cambiati(stato):   # dopo la nota non ha cambiato niente: una volta gli si chiede di rifare i conti coi numeri (_insisti), poi basta
+        return gia.get("firma") != _firma(stato) or bool(gia.get("aperte")) and not gia.get("insistito")
     if gia.get("volte", 0) >= 2 or not any(_CODICE.search(p) for p in _file(stato)):
         return False
     return gia.get("risposta") != hash(risposta) and _spiega(stato, risposta)
@@ -261,11 +261,27 @@ def _nota(stato: dict, trovate: list[dict], spiega: bool) -> str:
             f"Non chiedere all'utente se devi provare altro: provalo.{fine}")
 
 
+def _insisti(stato: dict, risposta: str) -> str:
+    """Quattro errori trovati, tre veri, e la risposta è «L'ho già provato e il conto torna»: non ha cambiato niente, e non ha provato niente (2/1/2027, AI vera). Non si dice che sono veri: si fanno rifare i conti."""
+    from . import file_di_code
+    gia = stato["seconda_lettura"]
+    gia["insistito"], aperte = True, gia.pop("aperte")
+    modifica = "modifica_file" if stato.get("luogo_pc") else "modifica_file_progetto"
+    punti = "\n".join(f"{n}. In «{x['file']}» la riga `{x['riga']}`. Caso: {x['caso']}. Una lettura dice che esce {x['esce']}, e che doveva essere {x['doveva']} (la regola: «{x['regola']}»)." for n, x in enumerate(aperte, 1))
+    finta = file_di_code.prova_finta(stato, risposta)
+    return (f"{_CONTROLLO}Dopo il ricontrollo non hai cambiato niente. Prima di chiudere rifai questi conti uno per uno, mettendo i numeri del caso al posto dei nomi nella riga com'è adesso:\n{punti}\nDove la regola dice una cosa e la riga "
+            f"ne fa un'altra, correggi con {modifica}; dove la riga è già giusta lasciala." + (f" E hai scritto «{finta}», ma nessuno strumento ha provato niente: non dirlo." if finta else "")
+            + " Poi scrivi la risposta intera, solo con quello che hai fatto davvero: quella di prima l'utente non l'ha vista, e di questo controllo non parlare.")
+
+
 async def guarda(stato: dict, risposta, chiedi) -> str:
     """La nota per l'altro giro. "" = va bene cosi'. «chiedi» fa la domanda all'AI (messaggi -> testo); se non risponde si va avanti come prima."""
     if not serve(stato, risposta):
         return ""
     gia, spiega = stato.setdefault("seconda_lettura", {}), not _cambiati(stato)
+    if not spiega and gia.get("aperte") and not gia.get("insistito") and gia.get("firma") == _firma(stato):
+        return _insisti(stato, risposta)
+    gia.pop("aperte", None)
     gia.update(volte=gia.get("volte", 0) + 1, firma=_firma(stato), risposta=hash(risposta))
     try:
         trovate = vere(await chiedi(domanda(stato, risposta)), stato)
@@ -275,5 +291,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     if not trovate:
         gia["volte"] = VOLTE   # va bene: non si rilegge piu'
         return ""
+    if not spiega:
+        gia["aperte"] = trovate[:3]
     gia["dette"] = [*(gia.get("dette") or []), *(x["chiave"] for x in trovate)]
     return _nota(stato, trovate, spiega)

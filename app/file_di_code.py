@@ -433,6 +433,29 @@ _HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?
                          r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
 
 
+_L_HO_PROVATO = re.compile(r"(?<!non )(?<!mai )(?<!se )(?<!non l['’])(?<!se l['’])(?<!non li )(?<!non le )\b(?:(?:l['’]ho|li ho|le ho|ho)\s(?:(?:gi[aà]|anche|poi|appena|subito|ora)\s){0,2}(?:provat|testat|lanciat|eseguit)[oaie]\b(?!\s(?:a|ad|che|solo a)\b)[^.!?\n]{0,60}|(?:prova|prove|test)\s(?:fatt[aoie]|eseguit[aoie]|superat[aoie])\b|i (?:have )?tested (?:it|this|the)\b)", _I)
+
+
+def prova_finta(stato: dict, risposta) -> str:
+    """La frase con cui dice di averlo provato, se dopo aver cambiato i file nessuno strumento ha provato niente. "" = l'ha provato, o non lo dice."""
+    if not isinstance(risposta, str) or not (m := _L_HO_PROVATO.search(_BLOCCO.sub(" ", risposta[:8000]))):
+        return ""
+    passi = _passi(stato)
+    scritto = next((i for i, (s, _a, e) in enumerate(passi) if s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e)), None)
+    if scritto is None or any(s not in _SOLO_GUARDANO and not s.startswith(_SCRIVONO) for s, _a, _e in passi[scritto:]):
+        return ""
+    return " ".join(m[0].split())[:90]
+
+
+def _non_l_ha_provato(stato: dict, risposta) -> str:
+    """«L'ho già provato e il conto torna», e non ha lanciato niente (2/1/2027, AI vera). Una volta sola."""
+    if stato.get("prova_finta_detta") or not _strumento(stato) or stato.get("detto_no") or not (frase := prova_finta(stato, risposta)):
+        return ""
+    stato["prova_finta_detta"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma dopo la modifica nessuno strumento ha provato niente. Se si puo' provare fallo adesso: un programma con esegui_comando, una pagina con mostra_anteprima. Se no "
+            "rifai il conto riga per riga sul file com'e' adesso, correggi se non torna, e di' che l'hai controllato leggendo il codice, non che l'hai provato. La risposta di prima l'utente non l'ha vista: scrivila tutta.")
+
+
 _FA_SCEGLIERE = re.compile(r"\b(?:quale (?:preferisci|vuoi|scegli|ti (?:va|piace|convince))|(?:che )?cosa preferisci|dimmi (?:tu )?quale (?:fra|tra|d(?:ei|elle|i)|strada|modo|soluzione)|dimmi (?:tu )?quale\W*$|scegli quale|which (?:one )?(?:do you prefer|would you))\b", _I)
 _UN_PASSO = re.compile(r"(?m)^\s{0,6}(?:\*\*)?(?:passo )?\d{1,2}[.):]\s{1,3}\S", _I)
 
@@ -582,6 +605,8 @@ def manca(stato: dict, risposta) -> str:
     if isinstance(risposta, str) and (ancora := prova_riletta.manca(stato, risposta)):   # l'uscita dice che e' ancora sbagliato (1/1/2027)
         return ancora
     if isinstance(risposta, str) and (mai := mai_provato.manca(stato, risposta)):   # ha cambiato il programma, e non l'ha mai lanciato (1/1/2027)
+        return mai
+    if mai := _non_l_ha_provato(stato, risposta):
         return mai
     if isinstance(risposta, str) and stato.get("nomi_nel_sito") and (nomi := nomi_nel_sito.manca(stato, _passi(stato))):   # le foto che online non si vedono (2/1/2027)
         return f"(Controllo automatico di Jack, non dell'utente) {nomi}"

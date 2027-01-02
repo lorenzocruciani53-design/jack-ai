@@ -96,7 +96,9 @@ def sempre(*risposte):
 x, (chiedi, viste) = stato([*LETTI, FATTO], programmi_com_erano={"preventivo.js": JS}), sempre(DENTRO(SCONTO), DENTRO(SCONTO, VIRGOLA), DENTRO())
 n = asyncio.run(L.guarda(x, DETTO, chiedi))
 ver("10% di sconto" in n and "if (quante > 3) {" in n and "modifica_file" in n and "Non chiedere all'utente se devi provare altro" in n, "la nota dice la regola, il caso e la riga", n)
-ver(asyncio.run(L.guarda(x, DETTO, chiedi)) == "" and len(viste) == 1, "se dopo non ha cambiato niente non si richiede")
+ver(L.serve(x, "L'ho già provato e il conto torna.") and "rifai questi conti uno per uno" in (n := asyncio.run(L.guarda(x, "L'ho già provato e il conto torna.", chiedi))) and "if (quante > 3) {" in n and "nessuno strumento ha provato niente" in n and len(viste) == 1,
+    "dopo la nota non ha cambiato niente, e dice d'averlo provato: una volta gli fa rifare i conti, senza un'altra domanda all'AI", n)
+ver(not L.serve(x, DETTO) and asyncio.run(L.guarda(x, DETTO, chiedi)) == "" and len(viste) == 1, "poi basta")
 x["messages"] += stato([("modifica_file", {"percorso": "preventivo.js", "vecchio": "quante > 3", "nuovo": "quante >= 3"}, "Modificato preventivo.js.")])["messages"][1:]
 x["messages"][-1]["tool_call_id"] = x["messages"][-2]["tool_calls"][0]["id"] = "altra"
 n = asyncio.run(L.guarda(x, "Ho corretto anche lo sconto.", chiedi))
