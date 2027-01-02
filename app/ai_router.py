@@ -1222,6 +1222,10 @@ def _evento(tipo: str, dato: str = "") -> None:
     cb = _EVENTI.get()
     if cb:
         try:
+            if scorre := con_un_programma.SCRIVE.get():   # «{{classifiche}}» sullo schermo diventa la tabella (2/1/2027)
+                if not (giusto := scorre.passa(tipo, dato)) and dato:
+                    return
+                dato = giusto
             cb(tipo, dato)
         except Exception:  # un problema nell'interfaccia non deve rompere la risposta
             pass
@@ -4394,6 +4398,7 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     chiamate_scritte.STATO.set(stato)
+    con_un_programma.SCRIVE.set(con_un_programma.Scorre(stato))
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
     if domanda is None and not ripresa and not isinstance(stato.get("parole_sue"), str) and stato["chiesto"] == user_message and (frase := due_parole.per_intero(chiesto, history)):
         stato["parole_sue"] = stato["per_intero"] = frase   # i controlli sulla risposta sanno che cosa voleva; all'AI arriva quello che ha scritto lui (31/12/2026)
@@ -11766,6 +11771,10 @@ def senza_nomi_strumenti(testo: str) -> str:
 
 def _chiudi(stato: dict, testo: str) -> dict:
     dove_eravamo.segna(stato)
+    if (scorre := con_un_programma.SCRIVE.get()) and scorre.stato is stato:
+        if resto := scorre.fine():
+            _evento("testo", resto)
+        testo = con_un_programma.nella_risposta(stato, testo)
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(per_intero.di(m["content"]) for m in stato.get("messages") or [] if isinstance(m.get("content"), str))   # le pagine lette, intere: un telefono letto all'inizio e poi accorciato e' sempre vero
     voce = _voce_filtrata()

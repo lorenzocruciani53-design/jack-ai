@@ -224,6 +224,26 @@ for uno, due, atteso in (("Bea resta fuori con 35 voti", "fuori Bea (35 voti)", 
     c_ = stato["programma"]
     ver((c_.get("risultati") or {}).get("totale") == 126 and c_["risultati"].get("perche") == atteso, f"«{uno}» e «{due}»", c_.get("risultati"))
 
+for col, male in ((["39,80", "1:01,20"], False), ([39.8, "1:01,20"], True), ([39.8, 41.05], False), ([39.8, None, "assente"], False), ([8.5, "08:30"], True), ([3, "3 h"], False)):
+    ver(bool(G._misti({"t": [{"Tempo": x} for x in col]})) is male, f"la colonna {col}", G._misti({"t": [{"Tempo": x} for x in col]}))
+
+# ---- nella risposta scritta
+CON = {"programma": {"risultati": {"classifica": [{"Posto": 1, "Nome": "Ada | Bea", "Tempo": "39,80"}, {"Posto": 2, "Nome": "Ugo", "Tempo": "1:01,20"}], "mancano": [3, 7, 12], "totale": 126, "parti": {"Ivo": "due battute", "Olga": "una"}}}}
+TAB = "| Posto | Nome | Tempo |\n| --- | --- | --- |\n| 1 | Ada \\| Bea | 39,80 |\n| 2 | Ugo | 1:01,20 |"
+for scritto, atteso in (("Ecco:\n\n{{classifica}}\n\nFatto.", f"Ecco:\n\n{TAB}\n\nFatto."), ("I voti sono {{totale}} in tutto.", "I voti sono 126 in tutto."), ("Mancano {{ mancano }}.", "Mancano 3, 7, 12."), ("{{mancano}}", "- 3\n- 7\n- 12"),
+                        ("La classifica: {{classifica}} ecco", f"La classifica: \n\n{TAB}\n\n ecco"), ("Caro {{nome}}, {{totale}}", "Caro {{nome}}, 126"), ("{{parti}}", "- **Ivo**: due battute\n- **Olga**: una"), ("{{parti.Ivo}}", "due battute"), ("niente { qui }", "niente { qui }")):
+    ver(G.nella_risposta(CON, scritto) == atteso, f"nella risposta: {scritto[:30]!r}", G.nella_risposta(CON, scritto))
+    for passo in (1, 2, 3, 7, 50):   # a pezzi, come arriva: si vede la stessa cosa, e le graffe mai
+        s_, visto = G.Scorre(CON), ""
+        for i in range(0, len(scritto), passo):
+            visto += s_.passa("testo", scritto[i:i + passo])
+            if "{{t" in visto or "{{c" in visto or "{{m" in visto or "{{ m" in visto:
+                ver(False, "le graffe si sono viste", visto)
+        visto += s_.fine()
+        if "\n\n" not in atteso or passo == 50:
+            ver(visto == atteso, f"a pezzi da {passo}: {scritto[:20]!r}", visto)
+ver(G.nella_risposta({}, "{{totale}}") == "{{totale}}" and G.Scorre({}).passa("testo", "{{totale") == "{{totale" and G.Scorre(CON).passa("stato", "{{x") == "{{x", "senza risultati non tocca niente")
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)
@@ -271,4 +291,15 @@ RIGA[0] = None
 scritto = (DOC / "mancano.txt").read_text(encoding="utf-8") if (DOC / "mancano.txt").exists() else ""
 ver("14, 21, 28, 35, 42, 49, 56" in scritto, "Jack legge, il computer conta, e nel file ci sono i numeri veri", scritto or str(volte)[-1500:])
 ver("TROVATI da Jack sui documenti" in str(volte), "l'AI che risponde li ha visti")
+
+# e nella risposta: la tabella vera al posto delle graffe
+pulita()
+DOC.mkdir(parents=True, exist_ok=True)
+(DOC / "album.txt").write_text(TESTI["Documenti/album.docx"], encoding="utf-8")
+coda = [BUONO.replace("album.docx", "album.txt")] * 2
+RIGA[0] = lambda messages, *a, **k: ("mancano | elenco (numeri) | le figurine che mancano" if "Decidi che risultati" in str(messages[0]) else f"```python\n{coda.pop(0)}\n```" if "programmini" in str(messages[0]) and coda else None)
+r, volte = jack("le figurine che ho sono in album, nei Documenti. L'album va dalla 10 alla 59: quali mi mancano?",
+                [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/album.txt"})], "Te ne mancano sette: {{mancano}}.")
+RIGA[0] = None
+ver("sette: 14, 21, 28, 35, 42, 49, 56." in r["reply"] and "{{" not in r["reply"], "nella risposta i numeri veri, mai le graffe", r["reply"])
 fine()

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextvars
 import datetime
 import json
 import re
@@ -23,6 +24,7 @@ from . import conti_a_programma, conti_dai_testi, programmino
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA = 90, 4000, 3000
+TARDI = 110   # secondi: dopo, un terzo programma non si comincia, e si tiene quello che e' sicuro. Chi aspetta aspetta (2/1/2027)
 LUNGO, MOSTRA = 26_000, 9_000   # quanto testo in tutto, e quanto di un documento solo, vede chi scrive il programma: il programma li legge interi
 _TABELLE = (".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".tsv")
 
@@ -154,6 +156,7 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - metti_in_fila(nomi, non_vicini=[(a, b)], primo=…, ultimo=…): un ordine che rispetta le regole;
 - scene e personaggi, capitoli e persone, gruppi e righe: si legge il testo riga per riga, tenendo in una variabile l'ultimo titolo visto (chi fa due parti in scene diverse ha, di ogni scena, solo quella che fa li'; un titolo puo' essere «SCENA PRIMA» e in una tabella «prima e seconda»: le parole si cercano dentro con «in», in minuscolo);
 - mescola(lista): le stesse cose in un ordine tirato a sorte. Per un sorteggio: turni(chi_riceve, mescola(chi_regala), non_puo=…);
+- un tempo di gara, un orario, un telefono, un codice nei risultati sono testo, com'e' scritto nel documento («39,80», «1:01,20»);
 - numeri(testo): la lista di tutti i numeri che ci sono in una riga, letti all'italiana;
 - pezzi(riga): la riga divisa alle virgole senza rompere i numeri, «12 litri, 21,48 euro» → ["12 litri", "21,48 euro"]. Con split(",") i 21,48 euro diventano 48;
 - trova(nome, elenco_di_nomi): il nome com'e' scritto nell'elenco, anche se nel documento c'e' solo il cognome, o e' girato («Conti Dario», «CONTI», «D. Conti» → «Dario Conti»); None se non c'e', o se possono essere due persone. Prima di usare un nome come chiave di un dizionario passalo sempre da qui, se no .get(nome, 0) da' zero;
@@ -501,12 +504,24 @@ def _spezzati(ris: dict, dd: dict) -> str:
     return ""
 
 
-async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "") -> dict | None:
+def _misti(ris: dict) -> str:
+    """Nella stessa colonna 39.8 e «1:01,20»: i tempi sono meta' numeri e meta' parole, e nel foglio si vedono in due modi (2/1/2027)."""
+    for k, v in ris.items():
+        righe = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        for c in righe[0] if righe else ():
+            valori = [r.get(c) for r in righe]
+            if any(type(x) in (int, float) for x in valori) and (t := next((x for x in valori if isinstance(x, str) and re.fullmatch(r"\d{1,2}[:'h]\d{2}(?:[.,:]\d{1,3})?", x.strip())), "")):
+                n = next(x for x in valori if type(x) in (int, float))
+                return f"in risultati[{k!r}], colonna {c!r}, ci sono insieme il numero {n:g} e il testo {t!r}: i tempi e gli orari mettili tutti come testo, com'e' scritto nel documento. Il numero usalo solo per metterli in ordine"
+    return ""
+
+
+async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "", tempo: float = 75) -> dict | None:
     """Il programma scritto dall'AI e fatto girare dal computer; se non va lo riscrive, due volte al massimo."""
     errore, prog, da, detto, storta = "", "", time.monotonic(), False, False
     buoni = None   # a posto, salvo il dubbio sulle righe rimaste a nessuno
     for _volta in range(3):
-        if _volta and time.monotonic() - da > 90:
+        if _volta and time.monotonic() - da > tempo:
             return buoni
         messaggi = domanda(chiesto, dd, oggi, errore, prog, forma)
         if dubbio:
@@ -523,7 +538,7 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
                 raise programmino.Fermo(male)
-            if not detto and (male := _a_zero(fatti["risultati"]) or _spezzati(fatti["risultati"], dd) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
+            if not detto and (male := _a_zero(fatti["risultati"]) or _spezzati(fatti["risultati"], dd) or _misti(fatti["risultati"]) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
                 detto = True
                 raise programmino.Fermo(male)
             return fatti
@@ -597,6 +612,7 @@ async def _ne_basta_una(chiesto, dd: dict, oggi: str, k: str, forma: str, propos
 
 async def ricava(chiesto, dd: dict, oggi: str, forma: dict, chiedi) -> dict | None:
     """{"risultati": quelli sicuri, "note", "dubbi": i nomi di quelli su cui non vanno d'accordo}. Due programmi insieme; dove non dicono la stessa cosa decide un terzo. None = si fa come prima."""
+    da = time.monotonic()
     fatti = [f for f in await asyncio.gather(_uno(chiesto, dd, oggi, forma, chiedi, 0), _uno(chiesto, dd, oggi, forma, chiedi, .5)) if f]
     if not fatti:
         return None
@@ -607,7 +623,7 @@ async def ricava(chiesto, dd: dict, oggi: str, forma: dict, chiedi) -> dict | No
             sicuri[k] = p
     if any(k not in sicuri for k in contano):
         print(f"[con un programma] {len(fatti)} programmi, d'accordo su {sorted(sicuri)} di {contano}")
-        if terzo := await _uno(chiesto, dd, oggi, forma, chiedi, .3):
+        if time.monotonic() - da < TARDI and (terzo := await _uno(chiesto, dd, oggi, forma, chiedi, .3, tempo=45)):
             for f in fatti:
                 sicuri = {**in_comune(f, terzo, dd), **sicuri}
             fatti.append(terzo)
@@ -774,7 +790,7 @@ def nota(stato: dict, fatti: dict, dd: dict, doc_veri: dict[str, str] | None = N
     nome = next(iter(ris))
     uno = next((f"{k}.{next(iter(v))}" for k, v in ris.items() if isinstance(v, dict) and v), "")
     fuori.append(f"In un file o in un messaggio non ricopiarli: scrivi {{{{{nome}}}}} con le due graffe, e l'app ci mette il risultato intero. Da solo dentro a un testo, oppure \"righe\": \"{{{{{nome}}}}}\" (o \"tabella\") quando sono righe"
-                 + (f"; per la parte di uno solo {{{{{uno}}}}}, un file per ognuno" if uno else "") + ". Quando un elenco lungo va in un file, nella risposta di' quanti sono e che cosa ci ha trovato di importante.")
+                 + (f"; per la parte di uno solo {{{{{uno}}}}}, un file per ognuno" if uno else "") + ". Quando un elenco lungo va in un file, nella risposta di' quanti sono e che cosa ci ha trovato di importante. Se invece la tabella intera va nella risposta, mettila con le stesse graffe, da sola su una riga.")
     if fatti.get("note"):
         fuori.append("Come sono stati trovati: " + "; ".join(str(n)[:300] for n in fatti["note"][:6]))
     if c["dubbi"]:
@@ -869,6 +885,70 @@ def metti(stato: dict, strumento: str, a: dict) -> dict:
     if nuovi != a:
         c["usati"] = True
     return nuovi
+
+
+# ---- nella risposta
+
+SCRIVE: contextvars.ContextVar = contextvars.ContextVar("con_un_programma_scrive", default=None)   # chi guarda passare il testo di questa risposta
+RIGHE_IN_CHAT = 200
+
+
+def _in_chat(v, in_mezzo: bool) -> str:
+    """Il risultato come si legge nella chat: una tabella, un elenco, un numero. in_mezzo: dentro a una frase."""
+    if isinstance(v, list) and v and all(isinstance(r, dict) for r in v):
+        righe = [[re.sub(r"\s*\n\s{0,200}", " ", _in_parole(x)).replace("|", "\\|") for x in r] for r in _righe(v)]
+        fuori = ["| " + " | ".join(r) + " |" for r in righe[:RIGHE_IN_CHAT + 1]]
+        fuori.insert(1, "|" + " --- |" * len(righe[0]))
+        return "\n".join(fuori) + (f"\n\n…e altre {len(v) - RIGHE_IN_CHAT} righe." if len(v) > RIGHE_IN_CHAT else "")
+    if isinstance(v, list) and not in_mezzo:
+        return "\n".join("- " + _in_parole(x) for x in v[:RIGHE_IN_CHAT]) + (f"\n- …e altri {len(v) - RIGHE_IN_CHAT}" if len(v) > RIGHE_IN_CHAT else "")
+    if isinstance(v, dict):
+        return "\n".join(f"- **{k}**: {_testo(x)}" for k, x in list(v.items())[:RIGHE_IN_CHAT])
+    return ", ".join(map(_in_parole, v)) if isinstance(v, list) else _in_parole(v)
+
+
+def nella_risposta(stato: dict, testo: str, gia: str = "") -> str:
+    """«Ecco la classifica: {{classifiche}}» scritto nella risposta: al suo posto il risultato vero (2/1/2027). gia: l'inizio della riga, quando il testo arriva a pezzi."""
+    c = (stato or {}).get("programma") or {}
+    if not c.get("risultati") or not isinstance(testo, str) or "{{" not in testo:
+        return testo
+
+    def uno(m) -> str:
+        try:
+            v = _quale(c, m[1])
+        except KeyError:
+            return m[0]
+        prima, dopo = (gia + testo[:m.start()]).rpartition("\n")[2], testo[m.end():].split("\n", 1)[0]
+        da_solo = not prima.strip(" \t*_`") and not dopo.strip(" \t*_`.")
+        t = _in_chat(v, not da_solo)
+        grande = "\n" in t or t.startswith("| ")
+        return ("\n\n" if grande and not da_solo else "") + t + ("\n\n" if grande and not da_solo else "")
+    return _POSTO.sub(uno, testo)
+
+
+class Scorre:
+    """Il testo mentre arriva: {{classifiche}} sullo schermo non si vede mai cosi', perche' si aspetta che finisca e al suo posto va il risultato."""
+
+    def __init__(self, stato: dict):
+        self.stato, self.resto, self.riga = stato, "", ""
+
+    def passa(self, tipo: str, dato):
+        if tipo == "reset":
+            self.resto = self.riga = ""
+        if tipo != "testo" or not isinstance(dato, str) or not ((self.stato or {}).get("programma") or {}).get("risultati"):
+            return dato
+        t = self.resto + dato
+        i = t.rfind("{{")
+        taglio = i if i >= 0 and "}}" not in t[i:] and len(t) - i < 140 else len(t) - 1 if t.endswith("{") else len(t)
+        self.resto = t[taglio:]
+        fuori = nella_risposta(self.stato, t[:taglio], self.riga)
+        self.riga = (self.riga + t[:taglio]).rpartition("\n")[2][-300:]
+        return fuori
+
+    def fine(self) -> str:
+        """Quello che era rimasto in sospeso: una graffa vera, che non si e' mai chiusa."""
+        t, self.resto, self.stato = self.resto, "", None
+        return t
 
 
 def rimasta(stato: dict, a) -> str:
