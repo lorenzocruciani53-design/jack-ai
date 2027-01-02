@@ -227,6 +227,16 @@ for uno, due, atteso in (("Bea resta fuori con 35 voti", "fuori Bea (35 voti)", 
 for col, male in ((["39,80", "1:01,20"], False), ([39.8, "1:01,20"], True), ([39.8, 41.05], False), ([39.8, None, "assente"], False), ([8.5, "08:30"], True), ([3, "3 h"], False)):
     ver(bool(G._misti({"t": [{"Tempo": x} for x in col]})) is male, f"la colonna {col}", G._misti({"t": [{"Tempo": x} for x in col]}))
 
+# ---- i numeri aggiunti a mente accanto ai risultati
+ALBUM_ = "Le figurine\nI numeri che ho trovato\n37, 149, 135, 101\n82, 194, 34, 146\nKm 49.950 a dicembre"
+for scritto, male in (("Trovate: 135. Mancano {{mancano}}", True), ("Mancano {{mancano}}, su 240", False), ("Mancano {{mancano}}: sono 31", False), ("Mancano {{mancano}}: sono 32", True), ("Al 15 dicembre 2026 mancano {{mancano}}", False), ("Il 15 mancano {{mancano}}", True), ("Km 49.950, mancano {{mancano}}", False),
+                      ("Mancano {{mancano}}. Ne restano 3", False), ("Tel. 333 5550611, mancano {{mancano}}", True), ("In tutto 1.240,50 euro: {{mancano}}", True), ("In tutto 77 doppie fra {{mancano}}", False)):
+    stato = {"chiesto": "l'album ha 240 figurine, quali mancano?", "testi_per_il_file": {"a": ALBUM_}, "programma": {"risultati": {"mancano": list(range(500, 531)), "doppie": [{"Chi": "Ugo", "Quante": 30}, {"Chi": "Bea", "Quante": 47}]}}}
+    G.metti(stato, "pc_file_cambia", {"file": "x 9999.docx", "testo": scritto})
+    no = G.fermo(stato, {"testo": "x"})
+    ver(no.startswith("NON SCRITTO ANCORA: accanto") is male, f"«{scritto}»: {'un numero che non ha detto nessuno' if male else 'a posto'}", no)
+    ver(not male or not G.fermo(stato, {"testo": "x"}), "lo si dice una volta sola")
+
 # ---- nella risposta scritta
 CON = {"programma": {"risultati": {"classifica": [{"Posto": 1, "Nome": "Ada | Bea", "Tempo": "39,80"}, {"Posto": 2, "Nome": "Ugo", "Tempo": "1:01,20"}], "mancano": [3, 7, 12], "totale": 126, "parti": {"Ivo": "due battute", "Olga": "una"}}}}
 TAB = "| Posto | Nome | Tempo |\n| --- | --- | --- |\n| 1 | Ada \\| Bea | 39,80 |\n| 2 | Ugo | 1:01,20 |"
@@ -291,6 +301,24 @@ RIGA[0] = None
 scritto = (DOC / "mancano.txt").read_text(encoding="utf-8") if (DOC / "mancano.txt").exists() else ""
 ver("14, 21, 28, 35, 42, 49, 56" in scritto, "Jack legge, il computer conta, e nel file ci sono i numeri veri", scritto or str(volte)[-1500:])
 ver("TROVATI da Jack sui documenti" in str(volte), "l'AI che risponde li ha visti")
+
+# due documenti: il conto su uno solo non si fa, e non ferma quello su tutti e due (lo spoglio con quattro fogli, 2/1/2027)
+pulita()
+DOC.mkdir(parents=True, exist_ok=True)
+(DOC / "gennaio.csv").write_text("Cliente;Ore\n" + "\n".join(f"C{i};{i}" for i in range(1, 8)), encoding="utf-8")
+(DOC / "febbraio.csv").write_text("Cliente;Ore\n" + "\n".join(f"C{i};{i * 2}" for i in range(1, 8)), encoding="utf-8")
+fatte = []
+def risponde(messages, *a, **k):
+    chi = str(messages[0])
+    fatte.append("quali" if "Decidi che risultati" in chi else "uno" if "fanno conti su dei dati" in chi else "insieme" if "programmini" in chi else "altro")
+    if fatte[-1] == "quali":
+        return "ore | numero | le ore in tutto"
+    return "```python\nt = 0\nfor f in fogli:\n    for righe in fogli[f].values():\n        t = t + sum(numero(r['Ore']) for r in righe)\nassert t > 0\nrisultati = {'ore': t}\n```" if fatte[-1] == "insieme" else None
+RIGA[0] = risponde
+r, volte = jack("quante ore ho fatto in tutto fra gennaio.csv e febbraio.csv, nei Documenti? Fammi la somma dei due mesi", [("pc_file_leggi", {"azione": "leggi", "file": ["gennaio.csv", "febbraio.csv"], "cartella": "Documenti"})], "In tutto {{ore}} ore.")
+RIGA[0] = None
+ver("quali" in fatte and "uno" not in fatte, "li guarda tutti insieme, non uno per uno", fatte)
+ver("84" in r["reply"], "e la somma e' quella dei due", r["reply"])
 
 # e nella risposta: la tabella vera al posto delle graffe
 pulita()

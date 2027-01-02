@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import collections
 import contextvars
 import datetime
 import json
@@ -884,7 +885,40 @@ def metti(stato: dict, strumento: str, a: dict) -> dict:
     nuovi = _messo(c, a, "", strumento)
     if nuovi != a:
         c["usati"] = True
+        c["a_mente"] = _a_mente(stato, a) if strumento in SCRIVONO else []
     return nuovi
+
+
+_NUMERO = re.compile(r"(?<![\w.,/:-])\d{1,3}(?:\.\d{3}){1,3}(?:,\d{1,4})?(?![\w/:-])|(?<![\w.,/:-])\d{1,9}(?:[.,]\d{1,4})?(?![\w/:-])")
+
+
+def _a_mente(stato: dict, a: dict) -> list[str]:
+    """I numeri che l'AI ha aggiunto di suo accanto ai risultati: «Figurine trovate: 135», e non l'aveva contate nessuno (2/1/2027)."""
+    c, suo = stato["programma"], _POSTO.sub(" ", "\n".join(_tutto_il_testo(v) for k, v in a.items() if k in ("testo", "contenuto", "righe", "tabella", "sezioni", "diapositive")))
+    if len(suo) > 20_000:
+        return []
+    num = programmino.numero
+    sanno = {num(m[0]) for m in _NUMERO.finditer(f"{stato.get('richiesta_intera') or ''} {stato.get('chiesto') or ''} " + " ".join(map(str, c.get("note_dette") or ())))}
+    for t in (stato.get("testi_per_il_file") or {}).values():   # un numero in mezzo ad altri numeri non dice quanti sono; in una riga con delle parole si'
+        sanno |= {num(m[0]) for r in str(t or "")[:400_000].split("\n") if re.search(r"[^\W\d_]{3}", r) for m in _NUMERO.finditer(r)}
+    for v in [*c["risultati"].values(), *(c.get("pezzi") or {}).values()]:
+        t = _tutto_il_testo(v)[:400_000]
+        sanno |= {num(m[0]) for m in _NUMERO.finditer(t)} | {float(len(v))} if isinstance(v, (list, dict)) else {num(m[0]) for m in _NUMERO.finditer(t)}
+        if isinstance(v, dict):
+            sanno |= {float(len(x)) for x in v.values() if isinstance(x, (list, dict, str))} | {float(sum(len(x) for x in v.values() if isinstance(x, (list, dict))))}
+        if isinstance(v, list):
+            righe = [x for x in v if isinstance(x, dict)]
+            for k in righe[0] if righe else ():
+                valori = [r[k] for r in righe if type(r.get(k)) in (int, float)]
+                sanno |= {round(float(sum(valori)), 2)} | {float(n) for n in collections.Counter(str(r.get(k)) for r in righe).values()}
+    fuori = []
+    for riga in suo.split("\n"):
+        for m in _NUMERO.finditer(riga):
+            n = num(m[0])
+            if n is None or n <= 12 or n in sanno or 1900 <= n <= 2100 and n == int(n) or re.match(r"\s{0,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|[x×]\s?\d)", riga[m.end():], re.I):
+                continue
+            fuori.append(f"{riga[max(0, m.start() - 50):m.end() + 25].strip()}")
+    return list(dict.fromkeys(fuori))[:6]
 
 
 # ---- nella risposta
@@ -981,6 +1015,10 @@ def fermo(stato: dict, a) -> str:
     c = stato.get("programma") or {}
     if not c.get("risultati") or not isinstance(a, dict):
         return ""
+    if (suoi := c.get("a_mente")) and not c.get("a_mente_detto"):
+        c["a_mente_detto"] = True
+        return ("NON SCRITTO ANCORA: accanto ai risultati trovati dal programma hai messo dei numeri che non stanno ne' nella richiesta, ne' nei documenti, ne' nei risultati: " + "; ".join(f"«{x}»" for x in suoi)
+                + ". Toglili, se l'utente non li ha chiesti; se servono, contali con «calcola». I conti che ci sono: " + ", ".join(f"{k} {len(v)}" for k, v in c["risultati"].items() if isinstance(v, (list, dict))) + ". Se li ha detti l'utente, ripeti la chiamata com'era.")
     testo = _tutto_il_testo(a)[:400_000]
     for k, v in c["risultati"].items():
         elenchi = [(k, v)] if isinstance(v, list) else [(f"{k}.{n}", x.split("\n") if isinstance(x, str) else x) for n, x in v.items() if isinstance(x, (str, list)) and _dentro([n], testo)[0]] if isinstance(v, dict) else []
@@ -1007,6 +1045,7 @@ async def pronta(stato: dict, chiesto, testi: dict[str, str], oggi: str, chiedi,
     che = che_cosa(await chiedi(chiedi_che(chiesto, dd, gia, oggi), 0, 500, 500))
     if che == "" and len(testi) >= 2 and not gia and len(_FORTE.findall(" ".join(liscio(str(chiesto)[:6000]).split()))) >= 2:   # «un foglio per ogni bambino con le sue battute… vale per ognuno»: un no si richiede una volta
         che = che_cosa(await chiedi(chiedi_che(chiesto, dd, gia, oggi), .6, 500, 500))
+    c["manca"] = isinstance(che, str) and bool(che)
     if not che or isinstance(che, str):
         print(f"[con un programma] {str(che or 'niente da contare')[:120]}")
         return "", []

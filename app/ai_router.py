@@ -7895,12 +7895,23 @@ async def _la_spesa_minima(stato: dict, testi: dict[str, str]) -> str:
 
 async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     """Prima chi sa gia' fare quel lavoro; se nessuno lo sa fare, un programma scritto apposta (2/1/2027)."""
-    detto = await _i_conti_dei_moduli(stato, testi)
     letti = stato.setdefault("testi_per_il_file", {})
     for d, t in testi.items():
         if len(letti) < 60 and sum(map(len, letti.values())) < 6_000_000:
             letti[d] = str(t or "")[:2_000_000]
-    return detto + await _con_un_programma(stato, letti, bool(detto.strip()))
+    c = stato.setdefault("programma", {})
+    # Con piu' documenti il conto su uno solo e' un conto a meta': dei quattro fogli di uno spoglio ne aveva contato uno, e nessuno guardava gli altri (AI vera, 2/1/2027).
+    c["insieme"], c["di_uno"] = len(letti) > 1 and not c.get("altri") and con_un_programma.serve(stato, estranei.intera(stato), letti), ""
+    detto = await _i_conti_dei_moduli(stato, testi)
+    trovato = await _con_un_programma(stato, letti, bool(detto.replace(c["di_uno"], "").strip() if c["di_uno"] else detto.strip()))
+    if trovato and stato.get("conti_a_programma"):   # quello che aveva detto un documento solo non vale piu'
+        al_posto_suo.rifatta(stato, "conti", [])
+        for k in ("risultati_a_programma", "gia_chieste", "foglio_per_ognuno"):
+            stato.pop(k, None)
+    elif not trovato and c.pop("rimandato", None) and not c.get("manca"):
+        for doc, testo in testi.items():
+            detto += await _conti_a_programma(stato, doc, testo)
+    return detto + trovato
 
 
 async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
@@ -7953,7 +7964,12 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
     fuori = davanti + (fatti := per_gruppo.nota(stato, estranei.intera(stato), testi)) + await _conti_dei_messaggi(stato, testi)
     if not fatti:
         for doc, testo in testi.items():
-            fuori += await _conti_a_programma(stato, doc, testo)
+            if (stato.get("programma") or {}).get("insieme"):   # prima li guarda tutti insieme
+                stato["programma"]["rimandato"] = True
+                break
+            fuori += (uno := await _conti_a_programma(stato, doc, testo))
+            if uno:
+                stato.setdefault("programma", {})["di_uno"] = uno
     fuori += await argini.in_corsia("documenti", giorni_chiusi.nota, stato, estranei.intera(stato), testi)   # le lezioni del martedi', saltando i giorni in cui e' chiuso (1/1/2027)
     if pronta := allegati_delle_mail.nota(stato, estranei.intera(stato), testi):   # «tirami fuori gli allegati» (1/1/2027)
         al_posto_suo.promessa(stato, pronta)
@@ -7997,7 +8013,7 @@ async def _con_un_programma(stato: dict, letti: dict[str, str], gia: bool) -> st
         detto, chiamate = await con_un_programma.pronta(stato, chiesto, dict(letti), oggi_per_jack(), lambda m, calore=0, gettoni=0, pensa=0: _una_riga(
             m, _solo_riservate(stato), con_un_programma.TEMPO, gettoni or con_un_programma.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=pensa or con_un_programma.PENSA), lambda f, *x: argini.in_corsia("documenti", f, *x))
         if chiamate and not al_posto_suo.non_vuole_che_scriva(chiesto) and not cambi_a_regole.solo_saperlo(chiesto):
-            al_posto_suo.promessa(stato, chiamate)
+            al_posto_suo.rifatta(stato, "programma", chiamate)
         return detto
     except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
         print(f"[con un programma] saltato: {type(exc).__name__}")
@@ -8411,7 +8427,7 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
             stato["risultati_a_programma"] = fatti
             if al_posto := conti_a_programma.cambiate(fatti, tt, doc, chiesto):   # «aumentami tutto del 5 per cento»: se non li scrive lei, li scrive l'app
                 stato["gia_chieste"] = [("pc_foglio", json.loads(x)) for x in al_posto]
-                al_posto_suo.promessa(stato, stato["gia_chieste"])
+                al_posto_suo.rifatta(stato, "conti", stato["gia_chieste"])
             pronte = al_posto or conti_a_programma.pronte(fatti, tt, doc, chiesto)
             stato["foglio_per_ognuno"] = next((x for x in pronte if json.loads(x).get("che") == "foglio"), "")
             if a_regola and conti_a_programma.da_scrivere(chiesto) and (colonne := colonna_vuota.tieni(stato, pronte)):   # «entro quando va fatta la prossima», riga per riga (1/1/2027)
