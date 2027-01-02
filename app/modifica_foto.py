@@ -1,6 +1,7 @@
 """Modificare una foto che l'utente manda (o una creata prima): «togli il sole», «rendila invernale», «sfondo al
 mare». Gratis con FLUX.2 [klein] su Cloudflare Workers AI (la stessa chiave della memoria per significato): parte
-dalla foto e cambia solo quello che si chiede. Capisce l'italiano, risponde in 2-3 secondi.
+dalla foto e cambia solo quello che si chiede. Capisce l'italiano, risponde in 2-3 secondi. Da Plus in su, quando sul
+server c'e' OPENAI_API_KEY, la fa un modello migliore (foto_top.py), coi crediti del piano.
 
 Conta come una foto del piano (come «genera_immagine»): se non riesce, non conta."""
 from __future__ import annotations
@@ -11,7 +12,7 @@ import re
 
 import httpx
 
-from . import argini, config, neuroni
+from . import argini, config, foto_top, neuroni
 
 MODELLO = "@cf/black-forest-labs/flux-2-klein-4b"
 LATO_MASSIMO = 1024
@@ -22,6 +23,10 @@ class ErroreModifica(Exception):
 
 
 def disponibile() -> bool:
+    return bool(_gratuito() or foto_top.fila(modifica=True))
+
+
+def _gratuito() -> bool:
     return bool(config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)
 
 
@@ -61,9 +66,18 @@ def _prepara(dati: bytes) -> tuple[bytes, int, int]:
     return f.getvalue(), w, h
 
 
+def modifica_top(dati: bytes, istruzioni: str, modello: str) -> tuple[str, bytes, int]:
+    """(content_type, immagine modificata, crediti) col modello migliore. TopNonRiuscita se non risponde."""
+    istruzioni = str(istruzioni or "").strip()[:4000]
+    if not istruzioni:
+        raise ErroreModifica("Dimmi cosa vuoi cambiare nella foto.")
+    png, w, h = _prepara(dati)
+    return foto_top.modifica(png, w, h, istruzioni, modello)
+
+
 def modifica(dati: bytes, istruzioni: str) -> tuple[str, bytes]:
     """(content_type, immagine modificata)."""
-    if not disponibile():
+    if not _gratuito():
         raise ErroreModifica("Modificare le foto non è ancora attivo su questo Jack.")
     istruzioni = str(istruzioni or "").strip()[:1500]
     if not istruzioni:

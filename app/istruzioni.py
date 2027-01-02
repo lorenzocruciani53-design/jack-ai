@@ -434,7 +434,7 @@ profondo (da Plus, con uso disponibile) riceve comunque la risposta. Le chat lun
 il titolo della chat (due o tre parole) Jack lo riscrive da solo a ogni messaggio, guardando tutta la chat.
 
 PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davvero (le foto top e i video
-compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
+compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come le altre nel numero di foto del giorno. Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da una ricarica del credito si toglie solo la parte non usata di quella ricarica.
 
 GUIDA PROTEGGI IL TUO ACCOUNT (24/12): a tutti quelli che avevano gia' un account e non hanno la verifica in due passaggi, aprendo Jack si
@@ -530,7 +530,7 @@ MODIFICARE LE FOTO (18/12): Jack modifica una foto che l'utente manda o un'immag
 «sfondo al mare», «rendila invernale», «colora la casa di verde»): parte da quella e cambia solo quello che si
 chiede (modifica_immagine; con la foto allegata insieme alla richiesta la modifica parte subito). Conta come una
 foto del piano. Una modifica per richiesta (fino a tre se si chiedono piu' versioni).
-Limiti: i volti e le scritte possono cambiare un po'; la foto esce al massimo di 1024 pixel di lato.
+Limiti: i volti e le scritte possono cambiare un po'; la foto esce a circa un megapixel (1024 pixel di lato se e' quadrata).
 
 IL REGISTRO (18/12): Jack tiene un registro personale per ogni utente: spese, allenamenti, abitudini, peso,
 letture... («ho speso 30 euro di benzina», «oggi 5 km di corsa», o la foto di uno scontrino: nel messaggio con la
