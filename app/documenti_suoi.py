@@ -172,20 +172,28 @@ def _solo_da_leggere(stato: dict, azione: str, a: dict, chiesto: str) -> str:
 def fermo(stato: dict, azione: str, a: dict) -> str:
     """Il rifiuto, con le chiamate giuste. "" = si puo' fare."""
     chiesto = estranei.intera(stato)
+    chiesto = nella_cartella.gli_esistenti(chiesto[:20_000]) if isinstance(chiesto, str) else chiesto
     if isinstance(chiesto, str) and not _FANNE.search(chiesto) and (no := _solo_da_leggere(stato, azione, a, chiesto)):
         return no
     if azione not in ("cambia_testo", "sposta_righe", "scrivi", "foglio") or azione == "foglio" and a.get("che") in ("guarda", "", None) or not isinstance(chiesto, str) or not (_FANNE.search(chiesto) or nella_cartella.da_creare(chiesto)):
         return ""
     vero = lambda k: str(a.get(k)).lower() in ("true", "si", "sì", "1")  # noqa: E731
     file = [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]
+    if azione == "foglio" and a.get("che") == "compila" and stato.get("suoi_detti", 0) and a.get("righe"):   # riempire le caselle vuote di un foglio suo non gli toglie niente: detto una volta, se l'AI insiste ha ragione lei (2/1/2027)
+        return ""
     if not file or azione == "scrivi" and not (vero("in_fondo") or vero("in_cima") or vero("sostituisci") or a.get("cerca")):   # un file nuovo: quello che c'e' non si tocca mai
         return ""
     for f in file:
         suo = _del_pc(stato, f)
         if not suo and azione in ("scrivi", "foglio") or _di_jack(stato, f) or l_ha_chiesto(chiesto, f):
             continue
+        gia, questa = stato.setdefault("suoi_ripetuti", {}), f"{azione} {json.dumps(a, sort_keys=True, ensure_ascii=False, default=str)[:4000]}"
+        gia[questa] = gia.get(questa, 0) + 1
+        if gia[questa] > 2:   # detto due volte, e insiste con la stessa chiamata: forse ha capito meglio lei, e con «annulla» si torna indietro
+            continue
         nome, dove = re.split(r"[\\/]", f)[-1], re.sub(r"[\\/]?[^\\/]*$", "", suo or f) or str(a.get("cartella") or "")
         cc = chiamate(stato, chiesto, dove)
+        stato["suoi_detti"] = stato.get("suoi_detti", 0) + 1
         return (f"NON CAMBIATO: «{nome}» e' un documento dell'utente, e l'utente non ha chiesto di cambiarlo: resta com'e'. "
                 + ("Ha chiesto documenti NUOVI: si fanno con crea_file, una chiamata per ognuno, e l'app li" if len(cc) > 1 else "Ha chiesto un documento NUOVO: si fa con crea_file, e l'app lo") + " mette da sola nella cartella: " + "; ".join(cc) + ".")
     return ""

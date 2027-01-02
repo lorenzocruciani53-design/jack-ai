@@ -11,7 +11,7 @@ import datetime
 import json
 import re
 
-from . import conti_a_programma, pronti_fogli
+from . import conti_a_programma, dentro_i_documenti, pronti_fogli
 from .quale_riga import liscio
 
 _ALTRO_ORDINE = re.compile(r"\b(?:in ordine (?:alfabetic\w|d[i']\s?(?!arriv|data|tempo|timbr|consegn|ricev)\w+)|nell'ordine (?:in cui|che)|cosi' come (?:te )?l\w* (?:ho|dico)|dal(?:la)? piu' (?:recent|nuov|car|grand)\w+|by (?:name|amount))")
@@ -78,7 +78,7 @@ def _file(a: dict) -> str:
 
 def _tabella(stato: dict, a: dict) -> list[dict]:
     file = _file(a)
-    testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
+    testo = next((t for d, t in reversed(dentro_i_documenti.interi(stato).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     tt = conti_a_programma.tabelle(testo) if testo else {}
     if suo := _n(a.get("foglio")):
         return next((rr for n, rr in tt.items() if _n(n) == suo), [])

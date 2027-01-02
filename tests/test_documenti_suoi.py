@@ -109,4 +109,10 @@ r = D.fermo(stato(GIOCHI), "cambia_testo", CAMBIO)
 ver(r.startswith("NON CAMBIATO") and "pc_ognuno" in r, "la lettera resta com'e'", r)
 for t in (GIOCHI + " E nella lettera correggi il nome della mamma.", "Nel file lettera giochi.docx sostituisci gufo con civetta", "Nei Documenti c'è la lettera: metti Ada al posto di Eva"):
     ver(D.fermo(stato(t), "cambia_testo", CAMBIO) == "", f"si puo': {t[-50:]}")
+NUOVA = "Mi prepari la lettera di disdetta per Ugo? In Word, uguale a quelle di prima"   # un documento nuovo: quello di prima resta, ma se l'AI insiste tre volte con la stessa chiamata passa (2/1/2027)
+s_ = stato(NUOVA)
+volte_ = [D.fermo(s_, "cambia_testo", CAMBIO)[:13] for _k in range(4)]
+ver(volte_ == ["NON CAMBIATO:"] * 2 + [""] * 2, "la stessa chiamata per la terza volta passa: non si dice no per sempre", volte_)
+ver(all(D.fermo(stato(NUOVA), "cambia_testo", {**CAMBIO, "testo": str(k)}).startswith("NON CAMBIATO") for k in range(4)), "chiamate diverse: sempre no")
+
 fine()

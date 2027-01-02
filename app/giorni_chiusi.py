@@ -13,7 +13,7 @@ import json
 import re
 import unicodedata
 
-from . import estranei
+from . import dentro_i_documenti, estranei
 from .quale_riga import liscio
 
 _SETTIMANA = ("lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica")
@@ -505,7 +505,7 @@ def nota(stato: dict, chiesto, testi: dict) -> str:
     avvisi = [d for d, t in testi.items() if _CHIUSO.search(_piana(str(t)[:60_000]))]
     if not avvisi and not stato.get("giorni_aperti"):
         return ""
-    prima, c = stato.pop("giorni_aperti", None), None if set(avvisi) & set(stato.get("letti_a_meta") or ()) else conta(chiesto, {**testi, **(stato.get("documenti_letti") or {})})
+    prima, c = stato.pop("giorni_aperti", None), None if set(avvisi) & set(stato.get("letti_a_meta") or ()) else conta(chiesto, {**testi, **dentro_i_documenti.interi(stato)})
     if not c:
         return ""   # e se l'avviso letto adesso non si capisce, non vale piu' neanche il conto di prima
     stato["giorni_aperti"] = c

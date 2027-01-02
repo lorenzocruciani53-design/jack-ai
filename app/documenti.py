@@ -338,6 +338,21 @@ def formule_da_dire(guai) -> str:
             + (". Le ho lasciate scritte come testo, e li' i conti non ci sono: rifai il file con le formule giuste, o dillo all'utente." if len(guai) > 1 else ". L'ho lasciata scritta come testo, e li' il conto non c'e': rifai il file con la formula giusta, o dillo all'utente."))
 
 
+_IN_PIEDI, _TROPPO_LARGO, _RIGHE_IN_UN_FOGLIO = 88, 230, 45   # quanti caratteri ci stanno in larghezza su un A4 in piedi, e dove rimpicciolendo non si legge piu'
+
+
+def _come_si_stampa(ws, righe: int) -> None:
+    """Su carta la tabella sta in un foglio solo di larghezza, sdraiato se e' larga, e i nomi delle colonne tornano in ogni pagina (2/1/2027: un grafico accanto ai dati usciva tagliato in due)."""
+    larga = sum(d.width for d in ws.column_dimensions.values())
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.orientation = "landscape" if larga > _IN_PIEDI else "portrait"
+    if larga <= _TROPPO_LARGO:
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    if righe > _RIGHE_IN_UN_FOGLIO:
+        ws.print_title_rows = "1:1"
+
+
 def _excel(titolo: str, fogli, tabella, sezioni=None, guai: list | None = None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -377,6 +392,7 @@ def _excel(titolo: str, fogli, tabella, sezioni=None, guai: list | None = None) 
         for j in range(1, max(len(r) for r in righe) + 1):
             larga = max(len(str(r[j - 1])) if j - 1 < len(r) else 0 for r in righe[:200])
             ws.column_dimensions[get_column_letter(j)].width = min(max(10, larga + 2), 60)
+        _come_si_stampa(ws, len(righe))
     out = io.BytesIO()
     wb.save(out)
     dati = out.getvalue()
