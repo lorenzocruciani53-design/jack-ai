@@ -461,10 +461,13 @@ _GUASTO = re.compile(r"\bnon (?:mi |ci |si |gli |le |lo |la |piu |ne |te )?(?:(?
                      r"risponde|rispondono|(?:fa|succede) (?:niente|nulla|piu niente))\b|"
                      r"\b(?:si (?:blocca|rompe|pianta|impalla|sballa)(?:no)?|si ved(?:e|ono) (?:male|storto|storta|tagliat\w|sfocat\w)|si (?:sovrappongono|accavallano)|(?:da|danno|esce|escono|viene|vengono|uscito|uscita|uscite|usciti) (?:\w+ ){0,2}?(?:error[ei]|sbagliat\w|storto|storti|nan|undefined)|(?<!se )e (?:\w+ )?(?:rott|sbagliat|sballat)[oa]|(?<!se )sono (?:\w+ )?(?:rott|sbagliat|sballat)[ie]|"
                      r"(?:dovrebbe(?:ro)?|doveva(?:no)?) (?:essere|fare|dare|venire|uscire)|(?:e a me|ma a me|invece|ma|e) (?:a mano |col conto |in realta |ne )?(?:viene|vengono|esce|escono|sono|fa|fanno) \d)")
-_VUOLE_CAPIRE = re.compile(r"[?]|\A\W{0,3}(?:ma |e )?perche\b|\b(?:spieg(?!at[oaie]\b)\w+|cap(?:ire|isco|irci|irlo)|come mai|motivo|da dove|dimmi|dirmi|sapere|secondo te|consigli\w*|che ne pensi|scrivi(?:mi)?|riassum\w+|raccont\w+|descriv\w+|elenc\w+|mostra\w*|fammi (?:un|una|vedere|capire)|(?:controll|verific|guard|ved)\w* (?:\w+ ){0,2}?se|"
+_VUOLE_CAPIRE = re.compile(r"[?]|\A\W{0,3}(?:qual[ei]|quant[oiae]|chi|dove|come|(?:che )?cosa|trova|cerca)\b|\A\W{0,3}(?:ma |e )?perche\b|\b(?:spieg(?!at[oaie]\b)\w+|cap(?:ire|isco|irci|irlo)|come mai|motivo|da dove|e normale|dimmi|dirmi|sapere|secondo te|consigli\w*|che ne pensi|scrivi(?:mi)?|riassum\w+|raccont\w+|descriv\w+|elenca(?:re|mi|rmi)?|un elenco|mostra\w*|fammi (?:un|una|vedere|capire)|(?:controll|verific|guard|ved)\w* (?:\w+ ){0,2}?se|"
                            r"(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|facci|risolv)o io|per ora|prima di (?:cambi|tocc|modific|corregg)\w+|senza (?:cambi|tocc|modific|corregg)\w+|non (?:cambi|tocc|modific|corregg|mett\w+ mano)\w*)\b")
 _SI_OFFRE = re.compile(r"\b(?:se (?:vuoi|ti va|preferisci|mi dai l['’]ok|sei d['’]accordo|confermi)|vuoi che|posso|preferisci che|dimmi se|fammi sapere se|procedo|basta che (?:tu )?mi dic\w+)\b[^.!?\n]{0,90}?\b(?:corregg|sistem|aggiust|modific|cambi|applic|scriv|facci|procedo|procedere|implement|aggiung|mett|risolv|riscriv|far[lo]|fare|aggiorn)\w*|"
                        r"\bnon ho (?:ancora )?(?:modificat|toccat|cambiat|corrett|scritt)\w+ (?:\w+ ){0,3}?(?:file|codice|niente|nulla|programma|script|pagina)\b|\b(?:if you want|would you like|shall i|i can)\b[^.!?\n]{0,90}?\b(?:fix|change|apply|update|edit|correct)\w*", _I)
+# «Il timer riparte da capo ogni volta», «nell'elenco mancano tre clienti»: i modi di dirlo sono infiniti (18 su 23 mai sentiti, 2/1/2027). Se racconta soltanto, e l'AI stessa dice «lo correggo», il difetto c'e' e lo vuole aggiustato
+_PRESENTA = re.compile(r"\b(?:guarda\w*|legg(?:i\w*|ere\w*)|apri\w*|ecco\w*|ho (?:gia )?(?:fatto|scritto|finito|creato|preparato)|quest[oa] e|e il mio|ciao|lancia\w*|prova\w*|esegui\w*|traduci\w*|analizza\w*|studia\w*|usa|uso|ok|grazie|va bene|per caso|trovami|cercami|look|read|review|here is|run)\b")
+_CORREGGO = re.compile(r"\b(?:corregg|sistem|aggiust|risolv|ripar|correzion|fix|correct)\w*", _I)
 _SCRIVONO = ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file")
 
 
@@ -475,13 +478,20 @@ def si_lamenta(stato: dict) -> bool:
     return bool(_GUASTO.search(t)) and not _VUOLE_CAPIRE.search(t) and not (_SOLO_DA_LEGGERE.search(chiesto) or _SOLO_MOSTRARE.search(chiesto) or estranei.solo_leggere(stato) or al_posto_suo.non_vuole_che_scriva(chiesto))
 
 
+def _racconta(stato: dict) -> bool:
+    chiesto = _detto(stato)[:6000]
+    t = " ".join(liscio(chiesto).replace("’", "'").split())
+    return t.count(" ") >= 3 and not (_VUOLE_CAPIRE.search(t) or _PRESENTA.search(t) or _SOLO_DA_LEGGERE.search(chiesto) or _DI_PRIMA.search(chiesto) or _SOLO_MOSTRARE.search(chiesto) or estranei.solo_leggere(stato) or al_posto_suo.non_vuole_che_scriva(chiesto))
+
+
 def lo_offre_soltanto(stato: dict, risposta) -> str:
     """Ha trovato che cosa non va e chiude con «se vuoi, lo correggo»: era gia' la richiesta. Una volta sola, e solo se non ha scritto niente."""
     if not isinstance(risposta, str) or stato.get("offerto_detto") or not (strumento := _strumento(stato)) or stato.get("detto_no") or stato.get("schermo_fermato") or stato.get("modo") == "piano" or _NON_VUOLE.search(risposta[:4000]) or _fa_scegliere(risposta):
         return ""
     passi = _passi(stato)
     letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
-    if not letti or any(s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _SI_OFFRE.search(_BLOCCO.sub(" ", risposta)[-700:]) or not (si_lamenta(stato) or _da_scrivere_nei_file(stato)):
+    if not letti or any(s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not (offre := [m[0] for m in _SI_OFFRE.finditer(_BLOCCO.sub(" ", risposta)[-700:])]) or not (
+            si_lamenta(stato) or _da_scrivere_nei_file(stato) or _racconta(stato) and any(_CORREGGO.search(x) for x in offre)):
         return ""
     stato["offerto_detto"] = True
     return (f"(Controllo automatico di Jack, non dell'utente) L'utente ti ha detto che cosa non va perche' tu lo aggiusti: non chiedergli se deve farlo. Correggi adesso con {strumento.replace('scrivi', 'modifica')} tutto quello che hai trovato, prova che torni, "
