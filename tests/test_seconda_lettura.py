@@ -1,0 +1,128 @@
+"""Corregge il primo errore che trova, e degli altri non si accorge: un'altra lettura, regola per regola (2/1/2027)."""
+import asyncio
+import json
+
+from casa_finta import DOC, RIGA, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
+
+from app import seconda_lettura as L
+
+PAGINA = ('<form id="modulo"><input id="base"><input id="altezza"><button>Calcola</button></form>\n<p id="totale"></p>\n<ul>\n<li>Il vetro costa 60 centesimi al decimetro quadrato.</li>\n<li>Da 3 cornici uguali in su c\'è il 10% di sconto su tutto.</li>\n'
+          '<li>La spedizione costa 7,50 euro. È gratis se le cornici, tolto lo sconto, arrivano a 120 euro.</li>\n<li>Le misure possono avere la virgola, per esempio 30,5.</li>\n</ul>\n<script src="preventivo.js"></script>\n')
+JS = ('function numero(id) {\n  return parseFloat(document.getElementById(id).value);\n}\n\nfunction preventivo(base, altezza, vetro, quante) {\n  let prezzo = (2 * (base + altezza)) / 100 * 9 * quante;\n  if (vetro) {\n    prezzo += ((base * altezza) / 100) * 0.6;\n  }\n'
+      '  let spedizione = prezzo >= 120 ? 0 : 7.5;\n  if (quante > 3) {\n    prezzo = prezzo * 0.9;\n  }\n  return prezzo + spedizione;\n}\n')
+CHIEDE = "Nel mio sito c'è il modulo che fa il preventivo delle cornici, ma i conti non tornano: per due cornici 40 per 30 col vetro mi dà 29,90 e a me viene 47,10. Il conto giusto è quello spiegato nella pagina. Guarda che torni sempre, e correggilo."
+VETRO = ("modifica_file", {"percorso": "preventivo.js", "vecchio": "* 0.6;", "nuovo": "* 0.6 * quante;"})
+DETTO = "Ho corretto il vetro, adesso con due cornici viene 47,10. Vuoi che provi qualche altra misura per confermare che tornino tutte?"
+
+
+def prova(regola, caso, esce, doveva, riga, giusto=False):
+    return {"regola": regola, "caso": caso, "esce": esce, "doveva": doveva, "riga": riga, "giusto": giusto}
+
+
+SCONTO = prova("Da 3 cornici uguali in su c'è il 10% di sconto su tutto.", "3 cornici", "nessuno sconto", "10% di sconto", "if (quante > 3) {")
+VIRGOLA = prova("Le misure possono avere la virgola, per esempio 30,5.", "30,5", "30", "30.5", "return parseFloat(document.getElementById(id).value);")
+DENTRO = lambda *p: "Ecco.\n" + json.dumps({"prove": list(p)}, ensure_ascii=False)  # noqa: E731
+
+
+def stato(passi, chiesto=CHIEDE, **altro):
+    """Uno stato di Jack Code con quei passi gia' fatti."""
+    m = [{"role": "user", "content": chiesto}]
+    for n, (nome, a, esito) in enumerate(passi):
+        m += [{"role": "assistant", "content": "", "tool_calls": [{"id": f"c{n}", "type": "function", "function": {"name": nome, "arguments": json.dumps(a)}}]}, {"role": "tool", "tool_call_id": f"c{n}", "content": esito}]
+    return {"messages": m, "nomi_attivi": {"leggi_file", "scrivi_file", "modifica_file"}, "luogo_pc": {"pc": "a", "cartella": "C:/x"}, "pc_utente": [{"id": "a", "acceso": True}], "richiesta": chiesto, "richiesta_intera": chiesto, "chiesto": chiesto, **altro}
+
+
+def letto(nome, testo):
+    return "leggi_file", {"percorso": nome}, f"{nome} ({len(testo.splitlines())} righe; i numeri a sinistra NON fanno parte del file):\n" + "\n".join(f"{n:5}| {r}" for n, r in enumerate(testo.split("\n"), 1))
+
+
+LETTI = [letto("preventivo.html", PAGINA), letto("preventivo.js", JS)]
+FATTO = (*VETRO, "Modificato preventivo.js (ora 17 righe, 1 sostituzioni).")
+s = stato([*LETTI, FATTO], programmi_com_erano={"preventivo.js": JS})
+
+# ---------------------------------------------------------------- quando si rilegge
+ver(L.serve(s, DETTO), "ha cambiato il codice: si rilegge, anche se finisce con una domanda")
+ver(not L.serve(stato(LETTI), DETTO), "ha solo letto, e chiede: no")
+ver(not L.serve({**s, "modo": "piano"}, DETTO) and not L.serve({**s, "detto_no": True}, DETTO), "in Pianificazione, o dopo un no: no")
+ver(not L.serve({**s, "luogo_pc": None}, DETTO) and not L.serve(s, ""), "fuori da Jack Code, o senza risposta: no")
+for nome, file, prima, dopo, atteso in (("solo lo stile", "stile.css", "a { color: red; }", "a { color: blue; }", False), ("un testo", "LEGGIMI.txt", "ciao", "buongiorno", False), ("la scritta di una pagina", "chi.html", "<h1>Ciao</h1>", "<h1>Salve</h1>", False),
+                                        ("un modulo in una pagina", "chi.html", "<h1>Ciao</h1>", "<h1>Ciao</h1><form><input></form>", True), ("un programma", "conta.py", "print(1)", "print(2)", True)):
+    x = stato([letto(file, prima), ("modifica_file", {"percorso": file, "vecchio": prima, "nuovo": dopo}, f"Modificato {file}.")], "Cambialo per favore")
+    ver(L.serve(x, "Fatto, l'ho cambiato.") is atteso, f"cambia {nome}", L._cambiati(x))
+PERCHE = "La differenza sono le vendite della sala: il programma le ignora perché cerca solo banco e tavoli, quindi se ne perdono tre righe."
+for chiesto, atteso in (("Il resoconto mi dà 4601,20 ma ne vengono 6827,70. Mi spieghi da dove viene la differenza?", True), ("Perché non salva le note?", True), ("Trovami l'errore in questo programma", True), ("Che cosa non va in conta.py?", True),
+                        ("Che cosa fa questo programma?", False), ("Come lo lancio?", False), ("Traducimi il LEGGIMI in inglese", False)):
+    ver(L.serve(stato([letto("conta.py", "print(1)")], chiesto), PERCHE) is atteso, f"solo spiegato: «{chiesto[:60]}»")
+ver(not L.serve(stato([letto("note.txt", "ciao")], "Perché non torna?"), PERCHE), "nessun codice letto: no")
+
+# ---------------------------------------------------------------- che cosa si chiede
+d = L.domanda(s, DETTO)[1]["content"]
+ver("* 0.6 * quante;" in d and "+    prezzo" in d and "-    prezzo" in d and "10% di sconto su tutto" in d and DETTO[:40] in d, "la richiesta, i file di adesso, che cosa ha cambiato e la risposta", d[:300])
+ver("segretissimo" not in L.domanda(stato([*LETTI, letto(".env", "CHIAVE=segretissimo"), FATTO]), DETTO)[1]["content"], "il file delle chiavi non ci va mai")
+ver(len(L.domanda(stato([*LETTI, letto("lungo.js", "let a = 1;\n" * 30_000), FATTO]), DETTO)[1]["content"]) < 60_000, "un file enorme si accorcia")
+
+# ---------------------------------------------------------------- a che cosa si crede
+ver([x["file"] for x in L.vere(DENTRO(SCONTO, VIRGOLA), s)] == ["preventivo.js", "preventivo.js"], "due errori veri")
+for nome, p in (("la riga non c'e' nel codice", {**SCONTO, "riga": "if (quante >= 4) {"}), ("la regola non l'ha scritta nessuno", {**SCONTO, "regola": "Per ogni ordine serve il codice fiscale del cliente"}), ("esce quello che doveva", {**SCONTO, "esce": "10% di sconto."}),
+                ("dice che va bene", {**SCONTO, "giusto": True}), ("e' solo un consiglio", {**SCONTO, "doveva": "sarebbe meglio una costante"}), ("senza la riga", {**SCONTO, "riga": ""}), ("senza il caso giusto", {**SCONTO, "doveva": ""})):
+    ver(L.vere(DENTRO(p), s) == [], f"non ci crede: {nome}")
+for nome, t in (("vuota", ""), ("a parole", "Va tutto bene."), ("rotta", '{"prove": [{"regola"'), ("un'altra forma", '{"prove": "nessuna"}'), ("un elenco di stringhe", '{"prove": ["a", 3, null]}'), ("niente", None)):
+    ver(L.vere(t, s) == [], f"una risposta {nome} non fa niente")
+ver(len(L.vere(DENTRO(SCONTO, SCONTO, SCONTO), s)) == 1, "la stessa detta tre volte è una")
+ver(len(L.vere("<think>{\"prove\": 1}</think>" + DENTRO(SCONTO), s)) == 1, "quello che ha pensato non conta")
+
+
+# ---------------------------------------------------------------- tutto il giro
+def sempre(*risposte):
+    viste = []
+
+    async def chiedi(m):
+        viste.append(m)
+        r = risposte[min(len(viste), len(risposte)) - 1]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return chiedi, viste
+
+
+x, (chiedi, viste) = stato([*LETTI, FATTO], programmi_com_erano={"preventivo.js": JS}), sempre(DENTRO(SCONTO), DENTRO(SCONTO, VIRGOLA), DENTRO())
+n = asyncio.run(L.guarda(x, DETTO, chiedi))
+ver("10% di sconto" in n and "if (quante > 3) {" in n and "modifica_file" in n and "Non chiedere all'utente se devi provare altro" in n, "la nota dice la regola, il caso e la riga", n)
+ver(asyncio.run(L.guarda(x, DETTO, chiedi)) == "" and len(viste) == 1, "se dopo non ha cambiato niente non si richiede")
+x["messages"] += stato([("modifica_file", {"percorso": "preventivo.js", "vecchio": "quante > 3", "nuovo": "quante >= 3"}, "Modificato preventivo.js.")])["messages"][1:]
+x["messages"][-1]["tool_call_id"] = x["messages"][-2]["tool_calls"][0]["id"] = "altra"
+n = asyncio.run(L.guarda(x, "Ho corretto anche lo sconto.", chiedi))
+ver("virgola" in n and "sconto" not in n.split("Rifai")[0] and len(viste) == 2, "corretto il primo, trova quello che resta, e non ripete quello di prima", n)
+ver(asyncio.run(L.guarda(stato([*LETTI, FATTO]), DETTO, sempre(RuntimeError("piena"))[0])) == "", "l'AI che non risponde non ferma niente")
+va = stato([*LETTI, FATTO])
+ver(asyncio.run(L.guarda(va, DETTO, sempre(DENTRO())[0])) == "" and not L.serve({**va, "messages": x["messages"]}, DETTO), "va tutto bene: non si rilegge piu'")
+sola = stato([letto("lettura.py", "def importo(testo):\n    return float(testo.replace(',', '.'))\n"), letto("dicembre.csv", "giorno;reparto;euro\n12/12;sala;1.180,00\n")], "Mi dà 4601,20 e ne vengono 6827,70. Non cambiare niente: mi spieghi da dove viene la differenza?")
+n = asyncio.run(L.guarda(sola, PERCHE, sempre(DENTRO(prova("12/12;sala;1.180,00", "l'importo 1.180,00", "errore, quindi zero", "1180", "return float(testo.replace(',', '.'))")))[0]))
+ver("la spiegazione che stavi per dare è sbagliata" in n and "I file non cambiarli" in n and "correggilo adesso" not in n, "una spiegazione si corregge senza toccare i file", n)
+
+# ---------------------------------------------------------------- dentro a Jack
+pulita()
+qui = DOC / "sito delle cornici"
+qui.mkdir(parents=True, exist_ok=True)
+(qui / "preventivo.html").write_text(PAGINA, "utf-8")
+(qui / "preventivo.js").write_text(JS, "utf-8")
+chieste = []
+
+
+def legge(messages, *a, **k):
+    if "Controlli il lavoro di un programmatore prima" not in str(messages[0]["content"]):
+        return ""
+    chieste.append(messages)
+    return DENTRO(SCONTO) if len(chieste) == 1 else DENTRO()
+
+
+RIGA[0] = legge
+try:
+    r, volte = jack(CHIEDE, [("leggi_file", {"percorso": "preventivo.html"}), ("leggi_file", {"percorso": "preventivo.js"})], [VETRO], DETTO,
+                    [("modifica_file", {"percorso": "preventivo.js", "vecchio": "quante > 3", "nuovo": "quante >= 3"})], "Ho corretto due cose: il vetro contato una volta sola, e lo sconto che partiva da 4 cornici invece che da 3.", cartella=str(qui))
+finally:
+    RIGA[0] = None
+ver("quante >= 3" in (qui / "preventivo.js").read_text("utf-8") and "due cose" in r["reply"] and "Vuoi che provi" not in r["reply"] and len(chieste) == 2, "Jack corregge anche il secondo errore prima di rispondere", (r["reply"], len(chieste)))
+
+if __name__ == "__main__":
+    fine()

@@ -228,6 +228,7 @@ from . import modulo_com_e  # il modulo da compilare si riempie, non si riscrive
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
 from . import l_altro_documento  # cercava l'attestato HACCP, e ha aperto l'altro
 from . import prova_riletta  # il programma aggiustato e lanciato, e l'uscita che dice che e' ancora sbagliato
+from . import seconda_lettura  # il codice cambiato, riletto regola per regola da un'altra AI prima di consegnarlo
 from . import prova_sui_dati  # un programma provato sui dati veri: finite le prove tornano com'erano
 from . import lavoro_codice  # «metti il titolo in rosso», con una pagina aperta: si lavora sui file, non sullo schermo
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -5048,9 +5049,11 @@ async def _il_testo_del_file(stato: dict, risposta) -> tuple[str, dict] | None:
 
 async def _secondo_sguardo(stato: dict, risposta) -> str:
     """Un lavoro sul PC che sta per dire finito: la richiesta e i fatti riletti a parte, in pochi secondi (controllo_finale.py: una volta, due se dopo cambia altro). "" = va bene, o non risponde nessuno."""
-    if prova_riletta.serve(stato, risposta):   # un programma aggiustato e lanciato, in Jack Code (1/1/2027)
+    chi = [x for x in (prova_riletta, seconda_lettura) if x.serve(stato, risposta)]   # in Jack Code: che cosa dice la prova (1/1/2027), e le regole una per una sul codice (2/1/2027). Insieme, cosi' si aspetta una volta sola
+    if chi:
         _passo(stato, "Ricontrollo tutto")
-        return await prova_riletta.guarda(stato, risposta, lambda m: _una_riga(m, _solo_riservate(stato), prova_riletta.TEMPO, prova_riletta.GETTONI, campo=scelta_ai.RILEGGE, pensa=prova_riletta.PENSA))
+        note = [n for n in await asyncio.gather(*(x.guarda(stato, risposta, lambda m, x=x: _una_riga(m, _solo_riservate(stato), x.TEMPO, x.GETTONI, campo=scelta_ai.RILEGGE, pensa=x.PENSA)) for x in chi)) if n]
+        return "\n\n".join(note)
     if not controllo_finale.serve(stato, risposta):
         return ""
     _passo(stato, "Ricontrollo tutto")
