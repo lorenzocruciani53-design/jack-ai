@@ -126,7 +126,9 @@ def _unite(forma: dict[str, str], dd: dict) -> dict[str, str]:
         for foglio, righe in ff.items():
             sue = {liscio(k): k for r in righe[:50] for k in r}
             dentro = [k for k, cc in colonne.items() if len(cc) >= 2 and all(liscio(x) in sue for x in cc)]
-            if len(dentro) >= 2 and len({liscio(colonne[k][0]) for k in dentro}) == 1:
+            vuote = {k for k in sue if all(r.get(sue[k]) in (None, "") for r in righe)}   # le colonne che ha lasciato da riempire
+            manca = len(dentro) == 1 and len(dette := {liscio(x) for x in colonne[dentro[0]]}) >= 3 and dette & vuote and vuote - dette
+            if manca or len(dentro) >= 2 and len({liscio(colonne[k][0]) for k in dentro}) == 1:
                 tutta = "tabella con le colonne " + ", ".join(f'"{x}"' for x in sue.values()) + f": il foglio «{foglio}» con le caselle vuote riempite"
                 return {(k if k != dentro[0] else "tabella"): (v if k != dentro[0] else tutta) for k, v in forma.items() if k not in dentro[1:]}
     return forma
@@ -501,7 +503,7 @@ def _spezzati(ris: dict, dd: dict) -> str:
 
 async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "") -> dict | None:
     """Il programma scritto dall'AI e fatto girare dal computer; se non va lo riscrive, due volte al massimo."""
-    errore, prog, da, detto = "", "", time.monotonic(), False
+    errore, prog, da, detto, storta = "", "", time.monotonic(), False, False
     buoni = None   # a posto, salvo il dubbio sulle righe rimaste a nessuno
     for _volta in range(3):
         if _volta and time.monotonic() - da > 90:
@@ -515,7 +517,8 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             fatti = await asyncio.to_thread(fai, prog, dd, chiesto)
             if persi := [k for k in forma if k not in fatti["risultati"] and not spiegazione(forma[k])]:
                 raise programmino.Fermo("in «risultati» mancano: " + ", ".join(persi))
-            if male := _forma_sbagliata(forma, fatti["risultati"]):
+            if not storta and (male := _forma_sbagliata(forma, fatti["risultati"])):   # la seconda volta ha ragione il programma: «il totale dei voti» era uno per candidato
+                storta = True
                 raise programmino.Fermo(male)
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
@@ -607,12 +610,19 @@ async def ricava(chiesto, dd: dict, oggi: str, forma: dict, chiedi) -> dict | No
         if terzo := await _uno(chiesto, dd, oggi, forma, chiedi, .3):
             for f in fatti:
                 sicuri = {**in_comune(f, terzo, dd), **sicuri}
+            fatti.append(terzo)
     if not any(k in sicuri for k in contano):
         return None
+    note = list(fatti[0]["note"])
     for k in forma:   # le spiegazioni: quelle di chi ha trovato gli stessi risultati
         if k not in sicuri and spiegazione(forma[k]) and all(x in sicuri for x in contano) and (v := next((f["risultati"][k] for f in fatti if f["risultati"].get(k)), "")):
-            sicuri[k] = v
-    return {"risultati": {k: sicuri[k] for k in forma if k in sicuri}, "note": fatti[0]["note"], "dubbi": [k for k in contano if k not in sicuri]}
+            cifre = [(set(re.findall(r"\d+", t)), len(t), f["risultati"][k]) for f in fatti if f["risultati"].get(k) and (t := _testo(f["risultati"][k]))]
+            pari = [(a, b) for i, a in enumerate(cifre) for b in cifre[i + 1:] if a[0] <= b[0] or b[0] <= a[0]]   # «19 novembre - 17 dicembre» e «19/11 - 17/12» dicono la stessa cosa
+            if not cifre[0][0] or pari:
+                sicuri[k] = max(pari[0], key=lambda x: x[1])[2] if pari else v
+            else:   # un perche' coi numeri, detto da un programma solo: «Bruna Serra (9 voti)», e ne aveva 35
+                note = [f"il perche' di {k!r}, da rifare coi numeri dei risultati qui sopra: {re.sub(r'[(]?[0-9]+(?:[.,][0-9]+)?(?: [a-z]+)?[)]?', '…', _testo(v))[:200]}", *note]
+    return {"risultati": {k: sicuri[k] for k in forma if k in sicuri}, "note": note, "dubbi": [k for k in contano if k not in sicuri]}
 
 
 # ---- quando parte
@@ -915,6 +925,8 @@ async def pronta(stato: dict, chiesto, testi: dict[str, str], oggi: str, chiedi,
     dd = await in_corsia(dati, testi) if in_corsia else dati(testi)
     gia = f"\nCON GLI ALTRI DOCUMENTI HO GIA' TROVATO: {', '.join(c['risultati'])}. Se quello che ho letto adesso non li cambia, rispondi NIENTE.\n" if c.get("risultati") else ""
     che = che_cosa(await chiedi(chiedi_che(chiesto, dd, gia, oggi), 0, 500, 500))
+    if che == "" and len(testi) >= 2 and not gia and len(_FORTE.findall(" ".join(liscio(str(chiesto)[:6000]).split()))) >= 2:   # «un foglio per ogni bambino con le sue battute… vale per ognuno»: un no si richiede una volta
+        che = che_cosa(await chiedi(chiedi_che(chiesto, dd, gia, oggi), .6, 500, 500))
     if not che or isinstance(che, str):
         print(f"[con un programma] {str(che or 'niente da contare')[:120]}")
         return "", []

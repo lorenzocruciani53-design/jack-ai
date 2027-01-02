@@ -213,6 +213,17 @@ for euro, km, male in (((48, 75, 70), (49214, 49470, 49950), True), ((21.48, 44.
     tab = {"t": [{"Km": 47120, "Litri": 35.2, "Euro": 63.01}, *({"Km": k, "Litri": 12, "Euro": e} for e, k in zip(euro, km))]}
     ver(bool(G._spezzati(tab, BENZINA)) is male, f"{euro} {km}: {'un pezzo di numero' if male else 'a posto'}", G._spezzati(tab, BENZINA))
 
+INSIEME = G.che_cosa('voti | tabella ("Candidato", "Seggio 1", "Seggio 2") | i voti\nfuori | testo | chi resta fuori')
+ver('"Totale", "Eletto"' in G._unite(INSIEME, URNE).get("tabella", ""), "le altre colonne vuote del suo foglio si riempiono insieme", G._unite(INSIEME, URNE))
+
+# il perche' a parole: coi numeri vale solo se lo dicono in due
+for uno, due, atteso in (("Bea resta fuori con 35 voti", "fuori Bea (35 voti)", "Bea resta fuori con 35 voti"), ("Bea (9 voti)", "Bea, che ne aveva 35", None), ("19/11 - 17/12", "dal 19 novembre al 17 dicembre", "dal 19 novembre al 17 dicembre"), ("la frazione era gia' piena", "gia' due", "la frazione era gia' piena")):
+    stato = {}
+    chiedi, _v = ai(*(f"voti = [numero(r.split('|')[1]) for r in documenti['a.txt'].split(chr(10))]\nrisultati = {{'totale': sum(voti), 'perche': {x!r}}}\nassert len(voti) == 6, 'sei'" for x in (uno, due)), che="totale | numero | i voti in tutto\nperche | testo | perche' resta fuori")
+    asyncio.run(G.pronta(stato, "quanti voti sono in tutto, e perche' Bea resta fuori?", {"Documenti/a.txt": "\n".join(f"n{i} | {i * 4 + 11}" for i in range(6))}, OGGI, chiedi))
+    c_ = stato["programma"]
+    ver((c_.get("risultati") or {}).get("totale") == 126 and c_["risultati"].get("perche") == atteso, f"«{uno}» e «{due}»", c_.get("risultati"))
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)
