@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, conti_giusti, dappertutto, estranei, mai_provato, nomi_nel_sito, per_intero, prima_riga, programma_intero, prova_riletta
+from . import al_posto_suo, azioni_pc, conti_giusti, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -511,6 +511,8 @@ def manca(stato: dict, risposta) -> str:
         return mai
     if isinstance(risposta, str) and stato.get("nomi_nel_sito") and (nomi := nomi_nel_sito.manca(stato, _passi(stato))):   # le foto che online non si vedono (2/1/2027)
         return f"(Controllo automatico di Jack, non dell'utente) {nomi}"
+    if isinstance(risposta, str) and stato.get("pagine_sorelle") and (altre := pagine_sorelle.manca(stato)):   # lo script cambiato lo usano anche altre pagine, e li' si ferma (2/1/2027)
+        return f"(Controllo automatico di Jack, non dell'utente) {altre}"
     if isinstance(risposta, str) and (falso := conto_falso(stato, risposta)):   # «4.601,20 + 2.686,50 = 6.827,70» (2/1/2027)
         return falso
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)

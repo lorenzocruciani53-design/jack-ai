@@ -84,6 +84,7 @@ from . import da_rifare  # il documento rifatto prende il posto del suo
 from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
 from . import da_dove_la_differenza  # «mi dà 4601,20, dal quaderno ne vengono 6827,70»: le righe che fanno proprio quella cifra
 from . import mai_provato  # il testo di un file com'è scritto quando Jack Code lo legge: i numeri di riga, e se è a metà
+from . import pagine_sorelle  # lo script cambiato lo usano anche altre pagine, dove quell'elemento non c'e'
 from . import uscita_guasta  # il programma è girato, e quello che ha scritto ha gli accenti rotti o le colonne spostate
 from . import nomi_nel_sito  # «online mancano le foto»: ogni nome scritto nelle pagine, contro i file che ci sono davvero
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
@@ -8872,7 +8873,17 @@ async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percors
             return await programma_intero.prepara(stato, percorso, *cambia, estranei.intera(stato), leggi)
         if cambia is not None:
             return await programma_intero.ricorda(stato, percorso, leggi)
-        return await programma_intero.dopo(stato, percorso, leggi, leggi)
+        testo = await programma_intero.dopo(stato, percorso, leggi, leggi)
+        if str(percorso).lower().endswith((".js", ".mjs", ".html", ".htm")) and not testo:   # lo script e' di tutte le pagine, la casella nuova di una sola (pagine_sorelle.py, 2/1/2027)
+            async def elenca(quale: str) -> str:
+                e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "elenca", {**{k: v for k, v in base.items() if k not in ("chat", "titolo")}, "percorso": quale})
+                return str(e.get("testo") or "") if e.get("ok") else ""
+
+            async def intera(quale: str) -> str:
+                return programma_intero.senza_numeri(await leggi(quale)) or ""
+            await pagine_sorelle.leggi_le_altre(stato, elenca, intera)
+            testo += pagine_sorelle.nota(stato)
+        return testo
     except Exception as exc:  # noqa: BLE001 - il file e' gia' scritto: un controllo che non riesce non lo rovina
         print(f"[programma] {percorso} non ricontrollato: {type(exc).__name__}: {exc}")
         return (*cambia, "") if cambia else ""
