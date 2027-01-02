@@ -4337,6 +4337,8 @@ def _compila(L: _Lavoro) -> None:
             if n != "quale" and n != chiave:
                 nominate[colonne[n]] = None
         detto = " ".join(str(voce[chiave] if voce[chiave] is not None else "").split()) or f"una riga senza «{chiave}»"
+        if not righe:
+            righe = _riga_sotto(f, t, voce, chiave, colonne, detto)
         if len(righe) != 1:
             (ambigue.append([detto[:200], righe[:_DELLE_ALTRE]]) if righe else non_trovate.append(detto[:200] + altrove))
             continue
@@ -4367,6 +4369,20 @@ def _compila(L: _Lavoro) -> None:
         return {"compilate": [[r, nome(c), erano[r, c][:200], f.si_legge(r, c)[:200]] for r, c in list(nuove)[:_COMPILATE]], "quante": len(nuove), "gia_scritte": [q[:4] for q in gia[:_DELLE_ALTRE]],
                 "non_trovate": non_trovate[:_NOMI] + [f"e altre {len(non_trovate) - _NOMI}"] * (len(non_trovate) > _NOMI), "ambigue": ambigue[:_NOMI] + [[f"e altre {len(ambigue) - _NOMI}", []]] * (len(ambigue) > _NOMI), "restano_vuote": [[r, come(r), quali] for r, quali in vuote[:_DELLE_ALTRE]]}
     L.altro = altro
+
+
+_DI_SOTTO = re.compile(r"(?:sub ?)?total|somma\b|saldo|tot\b|complessiv|in tutto|media\b|(?:resto|resta|restano)\b|rimanenz|differenz|iva\b|sconto|netto|lordo|da (?:pagare|avere|dare)|acconto|avanz|utile|sum\b|grand total|average|balance")
+
+
+def _riga_sotto(f: _Foglio, t: _Tabella, voce: dict, chiave: str, colonne: dict[str, int], detto: str) -> list[int]:
+    """«Totale», sotto ai dati, con la casella ancora vuota: l'utente l'ha preparata per riempirla (2/1/2027: «Totale» restava vuoto, e si aggiungeva una riga doppia). Con dentro qualcosa, anche una formula, non si tocca."""
+    if len(detto) < 3 or not _DI_SOTTO.match(" ".join(detto.split()).lower()):   # «Promemoria: benzina, bollo» scritto sotto alla tabella non aspetta la spesa della benzina
+        return []
+    dati, dove = set(t.dati), colonne.get(chiave)
+    uguali = [r for r, cc in f.celle.items() if r > t.ultima and r not in dati and any(" ".join(f.si_legge(r, c).split()).lower().rstrip(" :") == detto.lower().rstrip(" :") for c in ([dove] if dove else cc))]
+    if len(uguali) != 1 or uguali[0] > t.ultima + 12:
+        return []
+    return uguali if all(not f.piena(f.celle[uguali[0]].get(colonne[n], _VUOTA)) for n in voce if n not in ("quale", chiave)) else []
 
 
 def _voci(righe) -> list[dict]:

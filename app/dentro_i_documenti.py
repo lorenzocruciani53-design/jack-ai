@@ -100,8 +100,21 @@ def segna(stato: dict, risultato, interi: dict | None = None, a_meta=()) -> None
         suo, tutto = _CODE.split(testo)[0].strip(), str((interi or {}).get(m[1]) or "").strip()
         letti[m[1]] = (tutto if tutto.startswith(suo.partition("\n")[0]) else suo)[:_TESTO]   # della «parte 2» di un documento lungo resta la parte 2
         (meta.add if m[1] in a_meta else meta.discard)(m[1])
+        lunghi = stato.setdefault("letti_interi", {})
+        lunghi.pop(m[1], None)
+        if len(tutto or suo) > _TESTO:
+            lunghi[m[1]] = (tutto or suo)[:_INTERO]
     while len(letti) > 60:
         letti.pop(next(iter(letti)))
+
+
+_INTERO = 600_000
+
+
+def interi(stato: dict) -> dict[str, str]:
+    """Gli stessi documenti, con tutto il loro testo: chi conta non puo' usare l'inizio. Quattro capitoli diversi erano tutti di «5.979 battute» (2/1/2027)."""
+    lunghi = stato.get("letti_interi") or {}
+    return {str(d): str(lunghi.get(d) or t) for d, t in (stato.get("documenti_letti") or {}).items()}
 
 
 def rinominati(stato: dict, azione: str, esito) -> None:
@@ -113,6 +126,8 @@ def rinominati(stato: dict, azione: str, esito) -> None:
         for dove in [d for d in letti if re.split(r"[\\/]", d)[-1] == prima]:
             nuovo = dove[:len(dove) - len(prima)] + dopo
             letti[nuovo] = letti.pop(dove)
+            if dove in (stato.get("letti_interi") or {}):
+                stato["letti_interi"][nuovo] = stato["letti_interi"].pop(dove)
             if dove in (meta := stato.get("letti_a_meta") or set()):
                 meta.discard(dove)
                 meta.add(nuovo)

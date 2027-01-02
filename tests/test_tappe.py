@@ -343,5 +343,29 @@ ver(len(T.dividi(PORTA_)) == 3 and T.dividi(PORTA_)[2].startswith("Scrivimi la l
 for ritocco_ in ("Poi scrivi in fondo la data di oggi.", "Poi scrivi i totali sotto.", "Scrivi anche il telefono accanto al nome."):
     r_ = PORTA_.split("Poi scrivimi")[0] + ritocco_
     ver(T.dividi(r_) == [], f"un ritocco resta col suo foglio: {ritocco_}", T.dividi(r_))
+# ---- «non mi importa se…» non e' «importa», e «scrivimelo nel foglio» e' la risposta di prima, detta dove va (2/1/2027: un lavoro solo fatto in tre tappe)
+for sola in ("Sto rimettendo a posto il motorino di mio zio, quello che mi serve l'ho scritto in pezzi motorino, un Excel nei Documenti. Mi dici da chi compro che cosa per spendere il meno possibile? Non mi importa se devo ordinare da più di uno, basta che alla fine spendo di meno. Scrivimelo nel foglio, pezzo per pezzo, e sotto le spedizioni e il totale.",
+             "L'hanno riletto Paola e Renzo e ci hanno lasciato le loro correzioni. Quelle di Paola tienile tutte. Quelle di Renzo no, rimetti com'era scritto prima. Fammi un Word nuovo, pulito, senza più correzioni né commenti. I commenti però scrivimeli qui, con chi li ha fatti, che ci penso io."):
+    ver(T.dividi(sola) == [], f"un lavoro solo: «{sola[:60]}…»", T.dividi(sola))
+ver(T.dividi("Apri il gestionale e inserisci la fattura 118. Poi crea un foglio coi totali di dicembre. Scrivilo a Marta su WhatsApp.")[-1] == "Scrivilo a Marta su WhatsApp.", "«scrivilo a Marta» è un messaggio")
+ver(len(T.dividi("Cerca quanto costa un volo da Bologna a Parigi a febbraio e scrivilo nel file volo.txt, cerca quanto costa il volo da Bologna a Madrid e scrivilo nel file madrid.txt, cerca a che ora chiude il museo di Torino domenica e scrivilo nel file museo.txt.")) == 3,
+    "tre ricerche, ognuna col suo file, sono tre tappe")
+ver(T.dividi("Importa i clienti nel gestionale, stampa l'elenco e manda una mail a Ugo. Non mi importa se ci metti tanto.") == ["Importa i clienti nel gestionale", "Stampa l'elenco", "Manda una mail a Ugo. Non mi importa se ci metti tanto."], "«importa i clienti» invece è una tappa")# ---- chi ha riletto, 2/1/2027: un lavoro nuovo non e' la fine della domanda di prima
+for chiesto_, quante_ in (("Leggi il file clienti.xlsx nei Documenti e dimmi chi non ha pagato. Segnala le righe doppie nel foglio ordini.xlsx sul Desktop. Poi crea un Word con la lista dei fornitori.", 3), ("Calcola il totale delle fatture di gennaio. Scrivimelo su WhatsApp. Poi crea una cartella Gennaio sul Desktop.", 3),
+                          ("Rinomina le foto della cartella Mare. La lettera di disdetta della palestra scrivila in un Word nuovo. Poi svuota la cartella Download.", 3), ("Riordina la cartella Download. L'elenco dei clienti scrivimelo in un Excel. Poi sposta le foto nella cartella Mare.", 3)):
+    ver(len(T.dividi(chiesto_)) == quante_, f"{quante_} tappe: {chiesto_[:80]}", T.dividi(chiesto_))
+for detta_, si_ in (("Scrivimelo nel foglio, pezzo per pezzo", True), ("i commenti però scrivimeli qui, con chi li ha fatti", True), ("scrivilo nel foglio con la data", True), ("segnalo nel foglio", True), ("Segnala le righe doppie", False), ("scrivimelo per mail", False), ("scrivila in un Word nuovo la lettera di disdetta", False), ("scrivilo a Marta", False), ("il curriculum scrivimelo in inglese", False), ("il totale scrivimelo in fondo", True)):
+    ver(T._scrivimelo(detta_) is si_, f"{'la fine della domanda' if si_ else 'un lavoro suo'}: {detta_}")
+s_ = {"tappe": {"tutte": [{"fai": "a", "stato": "aperta", "riga": ""}] * 2, "ora": 0, "letti": []}}
+LUNGO_ = "[Foglio: Spese]\nVoce | Euro\n" + "\n".join(f"Voce numero {i} | {i * 10}" for i in range(1, 40))
+CORTO_ = "\n".join(LUNGO_.split("\n")[:25])
+def _leggi_di_nuovo(primo, secondo):
+    s_["tappe"]["letti"] = []
+    for x_ in (primo, secondo):
+        T.letto(s_, {"function": {"name": "pc_file_leggi", "arguments": "{}"}}, {"file": "spese.xlsx"}, x_)
+    return s_["tappe"]["letti"][-1]["testo"]
+ver(_leggi_di_nuovo(LUNGO_, CORTO_) == CORTO_, "tolte le ultime righe, e riletto: vale quello di adesso")
+ver(_leggi_di_nuovo(CORTO_ + "\n\nDATE DEGLI ATTI, gia' girate: 3 marzo", CORTO_).endswith("3 marzo"), "i conti fatti la prima volta restano sotto")
+
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

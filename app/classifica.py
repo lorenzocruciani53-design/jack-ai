@@ -14,7 +14,7 @@ import json
 import re
 from collections import Counter
 
-from . import pronti_fogli, tabelle_scritte
+from . import dentro_i_documenti, pronti_fogli, tabelle_scritte
 from .programmino import numero
 from .quale_riga import liscio
 
@@ -474,7 +474,7 @@ def chiamate(c: dict, chiesto, testo) -> list[tuple[str, dict]]:
 def nota(stato: dict, chiesto, testi: dict) -> str:
     """Sotto alla tabella letta. "" = non serve, o non e' chiara."""
     from . import al_posto_suo   # solo qui: si appoggia a tanti altri
-    tutti = {**{str(d): t for d, t in (stato.get("documenti_letti") or {}).items()}, **{str(d): t for d, t in testi.items()}}
+    tutti = {**dentro_i_documenti.interi(stato), **{str(d): t for d, t in testi.items()}}
     c = fai(chiesto, tutti)
     if not c:
         stato.pop("classifica", None)

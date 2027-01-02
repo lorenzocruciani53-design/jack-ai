@@ -123,3 +123,79 @@ def manca(stato: dict, risposta) -> str:
     bello = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".").removesuffix(",00")  # noqa: E731
     return (f"nel file che hai creato («{titolo[:80]}») e nella risposta ci sono due cifre diverse: " + "; ".join(f"{n}, nel file {bello(a)} euro e nella risposta {bello(b)}" for n, a, b in diversi)
             + ". Guarda nei documenti qual e' quella giusta. Se e' quella della risposta, rifai il file intero con crea_file, con lo stesso titolo e le cifre giuste (e in ordine, se l'utente l'ha chiesto); se e' quella del file, correggi la risposta")
+
+
+# ---- la casella scritta nel foglio, e il conto detto nella risposta (2/1/2027: «Da pagare: 30» nel foglio delle prenotazioni, e «pagano 39 euro» nella risposta)
+_DA_PAGARE = re.compile(r"\b(?:da (?:pagare|versare|incassare|dare)|dovut[oi]|total[ei]|conto|import[oi]|prezzo|quota|costo|euro|paga|pagano|spesa)\b|€")
+_IN_TUTTO = re.compile(r"\b(?:total[ei]|in tutto|quanto (?:pag|dev|vien|spend|cost)\w+|pagano|da pagare|devono(?: dare| pagare)?|il conto)\b")
+_DI_TUTTI = re.compile(r"\b(?:mese|mesi|anno|finora|fino a (?:oggi|ora|qui)|foglio|colonna|complessiv\w|cassa|saldo|incass\w+|elenco|lista|tutt[ie] (?:gli|le|i)|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b")
+
+
+# «deve ancora 150 euro», «con l'IVA sono 244», «con questo hai speso 42»: un'altra cifra, e non quella della riga
+_NON_E_LA_RIGA = re.compile(r"\b(?:ancora|rest\w{1,5}|manc\w{1,5}|iva|sconto|con questo|con quest[ae]|adesso|ormai|hai speso|avete speso|abbiamo speso|ho speso|speso|conto corrente|banca|a testa|ciascun\w|l['’]uno|acconto|caparra|total[ei] (?:dell[ea]|de[il]|degli) \w+ (?:e|e'|sono|sale|arriva|diventa))\b")
+_QUANTI_SONO = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "dodici": 12}
+
+
+def _per_quanti(sua: float, detto: float, testo: str) -> bool:
+    """«Quota 25», e «sono in quattro, in tutto fanno 100»: e' lo stesso conto."""
+    volte = detto / sua if sua else 0
+    return 2 <= volte <= 60 and abs(volte - round(volte)) < 1e-6 and round(volte) in {*(int(x) for x in re.findall(r"(?<![\d.,])\d{1,2}(?![\d.,]*\d)", testo)), *(n for p, n in _QUANTI_SONO.items() if re.search(rf"\b{p}\b", testo))}
+
+
+def _numero(v) -> float | None:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    t = re.sub(r"[€\s]|euro", "", str(v or "").lower())
+    return float(t.replace(".", "").replace(",", ".")) if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:,\d{1,2})?", t) else float(t) if re.fullmatch(r"\d{1,7}\.\d{1,2}", t) else None
+
+
+def _scritte(stato: dict) -> list[tuple[str, str, float]]:
+    """(il file, la colonna, la cifra): le caselle di soldi scritte coi pc_foglio riusciti di questa richiesta, le ultime per ogni colonna."""
+    from .ragionamento import fallito
+    esiti, fuori = {}, {}
+    for m in reversed(stato.get("messages") or []):
+        if not isinstance(m, dict):
+            continue
+        if m.get("role") == "tool":
+            esiti[m.get("tool_call_id")] = str(m.get("content") or "")
+        for c in reversed(m.get("tool_calls") or []):
+            f = (c or {}).get("function") or {}
+            if f.get("name") != "pc_foglio" or not (esito := esiti.get(c.get("id"))) or fallito("pc_foglio", esito) or esito.startswith("NON "):
+                continue
+            try:
+                a = json.loads(f.get("arguments") or "{}", strict=False)
+            except ValueError:
+                continue
+            if not isinstance(a, dict) or a.get("che") not in ("aggiungi", "compila", "scrivi"):
+                continue
+            file = str(a["file"][0] if isinstance(a.get("file"), list) and a["file"] else a.get("file") or "").strip('[]"\' ')   # «["Documenti/posti.xlsx"]» scritto come testo
+            righe = [r for r in a.get("righe") or [] if isinstance(r, dict)] if isinstance(a.get("righe"), list) else []
+            if len(righe) == 1:
+                stato["riga_scritta"] = " ".join(f"{k} {v}" for k, v in righe[0].items())[:600]
+            for col, v in [(k, v) for r in righe for k, v in r.items()] + ([(a.get("colonna"), a.get("valore"))] if a["che"] == "scrivi" else []):
+                if _DA_PAGARE.search(liscio(str(col or ""))) and (n := _numero(v)) is not None:
+                    fuori.setdefault((file, str(col)), []).append(n)
+    return [(file, col, nn[0]) for (file, col), nn in fuori.items() if len(nn) == 1]
+
+
+def una_cifra(stato: dict) -> bool:
+    """In un foglio ha scritto una cifra sola da pagare: se il conto e' sbagliato va corretto anche li'."""
+    return len(_scritte(stato)) == 1
+
+
+def casella(stato: dict, risposta) -> str:
+    """Una riga sola scritta nel foglio, con la sua cifra; e nella risposta il conto e' un altro."""
+    if stato.get("casella_e_risposta") or not isinstance(risposta, str) or len(scritte := _scritte(stato)) != 1:
+        return ""
+    file, colonna, sua = scritte[0]
+    dette = _soldi(risposta[:20_000])
+    if not dette or any(abs(x - sua) < 0.01 for x in dette):
+        return ""
+    conti = {max(s) for r in re.split(r"\n|(?<=[.!?;])\s", risposta[:20_000]) if (s := _soldi(r)) and _IN_TUTTO.search(p := liscio(re.sub(r"[*_`]", "", r))) and not _DI_TUTTI.search(p) and not _NON_E_LA_RIGA.search(p)}
+    if len(conti) != 1 or (detto := conti.pop()) != max(dette) or _per_quanti(sua, detto, liscio(f"{risposta[:3000]} {stato.get('riga_scritta') or ''}")):
+        return ""
+    stato["casella_e_risposta"] = True
+    bello = lambda v: f"{v:.2f}".replace(".", ",").removesuffix(",00")  # noqa: E731
+    nome = re.split(r"[\\/]", file)[-1][:80]
+    return (f"nel foglio «{nome}», nella colonna «{colonna[:60]}», hai scritto {bello(sua)}, e nella risposta il conto e' {bello(detto)} euro. Rifai il conto coi prezzi e le regole che hai letto, e metti la cifra giusta "
+            "in tutti e due: nel foglio correggi quella casella sola (che «scrivi»). Se sono due cose diverse lascia tutto com'e', e ripeti la risposta")

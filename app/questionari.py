@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from . import dentro_i_documenti
 from .quale_riga import liscio
 
 _SI = r"\[\s{0,2}[xX✓✔✗✘*]\s{0,2}\]|\(\s{0,2}[xX✓✔✗✘]\s{0,2}\)|[☒☑✅🗹◉⦿]"
@@ -225,7 +226,7 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
     """Sotto ai questionari letti. "" = non li ha fatti contare, o non sono questionari con le caselle."""
     if not _CONTA.search(liscio(str(chiesto or "")[:6000]).replace("’", "'")) or not any(_SEGNO.search(str(t)) for t in testi.values()):
         return ""
-    tutti = {**{str(f): str(t) for f, t in (stato.get("documenti_letti") or {}).items()}, **{str(f): str(t) for f, t in testi.items()}}
+    tutti = {**dentro_i_documenti.interi(stato), **{str(f): str(t) for f, t in testi.items()}}
     if not (c := conta(tutti, chiesto)):
         return ""
     stato["questionari"] = c

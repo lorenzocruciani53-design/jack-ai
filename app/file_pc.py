@@ -41,6 +41,7 @@ from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
 MOSTRATI = 120           # righe di un elenco
+COI_PUNTI = 400          # e quando servono i punti delle foto: contarne solo una parte darebbe numeri falsi
 TROVATI = 25
 TEMPO_CERCA = 6.0        # secondi per cercare in tutte le cartelle dell'utente
 TEMPO_ZIP = 90.0
@@ -389,6 +390,30 @@ def _quando(p: Path, st) -> float:
     return st.st_mtime
 
 
+def punto(p: Path) -> tuple[float, float] | None:
+    """Dove e' stata scattata una foto (latitudine, longitudine), se il telefono ce l'ha scritto dentro. Le foto che stanno solo su OneDrive non si aprono: aprirle vuol dire scaricarle."""
+    try:
+        if getattr(p.stat(), "st_file_attributes", 0) & 0x441000:
+            return None
+        from PIL import Image
+        with Image.open(p) as img:
+            g = img.getexif().get_ifd(0x8825)
+        lati = []
+        for verso, quanto, meno, massimo in ((1, 2, "S", 90), (3, 4, "W", 180)):
+            gradi, minuti, secondi = (float(x) for x in g[quanto])
+            v = gradi + minuti / 60 + secondi / 3600
+            if not 0 <= v <= massimo:   # anche «non un numero»
+                return None
+            lati.append(-v if str(g.get(verso) or "").strip("\x00 ").upper().startswith(meno) else v)
+        return (lati[0], lati[1]) if any(lati) else None   # 0, 0 e' il mare davanti all'Africa: il telefono non aveva ancora trovato il punto
+    except Exception:  # noqa: BLE001 - senza punto dentro, o un formato che non si apre
+        return None
+
+
+def _punto_detto(p: Path) -> str:
+    return f"scattata nel punto {q[0]:.6f}, {q[1]:.6f}" if (q := punto(p)) else "senza il punto dello scatto"
+
+
 def _peso(n: int) -> str:
     for u in ("byte", "KB", "MB", "GB"):
         if n < 1024 or u == "GB":
@@ -465,9 +490,13 @@ def elenca(a: dict) -> dict:
     sotto, file = [v for v in voci if v["d"]], [v for v in voci if not v["d"]]
     testa = f"{bella(d)} ({d})" + (f", solo «{filtro}»" if filtro else "") + f": {_quanti(len(sotto), 'cartella', 'cartelle')}, {len(file)} file."
     fine = time.monotonic() + 0.4   # contare e' un attimo, ma un disco di rete puo' essere lento
-    righe = [f"- {v['n']}/{_quanti_dentro(v['p'], fine)}" if v["d"] else f"- {v['n']} — {_peso(v['b'])}, {_data(v['t'])}" for v in voci[:MOSTRATI]]
-    if len(voci) > MOSTRATI:
-        righe.append(f"… altri {len(voci) - MOSTRATI}: restringi con «cerca».")
+    mostrati = COI_PUNTI if a.get("punti") else MOSTRATI
+    righe = [f"- {v['n']}/{_quanti_dentro(v['p'], fine)}" if v["d"] else f"- {v['n']} — {_peso(v['b'])}, {_data(v['t'])}" for v in voci[:mostrati]]
+    if a.get("punti"):   # «dentro ogni foto c'è scritto il punto dove l'ho scattata»: lo chiede il server, solo quando l'utente parla del posto (2/1/2027)
+        fine = time.monotonic() + 6
+        righe = [r + (f", {_punto_detto(v['p']) if time.monotonic() < fine else 'punto non ancora letto'}" if not v["d"] and scritte_foto.e_foto(v["n"]) else "") for r, v in zip(righe, voci)]
+    if len(voci) > mostrati:
+        righe.append(f"… altri {len(voci) - mostrati}: restringi con «cerca».")
     if len(file) > 2:   # «qual è il più grande?», «l'ultimo che ho scaricato?», «quanto occupano?»: si chiede ogni giorno, e il conto lo fa il codice
         grande, ultimo = max(file, key=lambda v: v["b"]), max(file, key=lambda v: v["arrivo"])
         righe.append(f"Il piu' grande: {grande['n']} ({_peso(grande['b'])}). L'ultimo arrivato o cambiato: {ultimo['n']} ({_data(ultimo['arrivo'])}). In tutto {_peso(sum(v['b'] for v in file))}.")
@@ -693,7 +722,7 @@ def leggi(a: dict) -> dict:
     detti = _elenco_di(a.get("file"))
     if len(detti) == 1 and not any(c in detti[0] for c in "*?") and not (p := _uno({**a, "file": detti})).is_dir():
         if _solo_immagini(p):
-            return _dalla_foto(p)
+            return _dalla_foto(p, dove=bool(a.get("punti")))
         dati = _alleggerito(p)
         if len(dati) > MASSIMO_LETTO:
             raise Errore(f"{bella(p)} e' troppo grande da leggere da qui ({_peso(len(dati))}): aprilo con pc_apri e leggilo sullo schermo.")
@@ -706,7 +735,7 @@ def leggi(a: dict) -> dict:
                 if time.monotonic() > entro:
                     no.append(f"«{p.name}»: e' una foto, e non ho fatto in tempo. Leggila da sola.")
                 else:
-                    pronti.append(_dalla_foto(p, entro))
+                    pronti.append(_dalla_foto(p, entro, bool(a.get("punti"))))
                 continue
             dati = _alleggerito(p)
         except (Errore, OSError) as exc:
@@ -733,14 +762,18 @@ def _con_le_mute(p: Path, entro: float = 0) -> dict:
     return {"pagine_foto": lette} if lette else {}
 
 
-def _dalla_foto(p: Path, entro: float = 0) -> dict:
+def _dalla_foto(p: Path, entro: float = 0, dove: bool = False) -> dict:
     """Le parole che si vedono nella foto, lette qui: al server parte solo il testo."""
     try:
         testo = scritte_foto.testo(p, entro)
     except scritte_foto.NonLetta as exc:
         raise Errore(f"{bella(p)}: che cosa c'e' scritto da qui non riesco a leggerlo ({exc}). Aprilo con pc_apri e leggilo sullo schermo con pc_leggi_schermo.") from exc
     if not testo.strip():
+        if dove and p.suffix.lower() != ".pdf":   # le parole non ci sono, ma l'utente parla del posto: quello c'e' (2/1/2027)
+            return {**_da_mandare(p, f"Una foto senza parole scritte, del {_data(_quando(p, p.stat()))}, {_punto_detto(p)}.".encode("utf-8")), "scritte": True}
         raise Errore(f"{bella(p)}: e' {'una scansione' if p.suffix.lower() == '.pdf' else 'una foto'}, e di parole scritte non ce ne trovo. Se serve quello che si vede, aprila con pc_apri.")
+    if dove and p.suffix.lower() != ".pdf":
+        testo += f"\n(Foto del {_data(_quando(p, p.stat()))}, {_punto_detto(p)}.)"
     return {**_da_mandare(p, testo.encode("utf-8")), "scritte": True}
 
 
