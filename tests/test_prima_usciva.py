@@ -9,15 +9,17 @@ C0 = "Codice di uscita 0 (0.1 s).\n"
 PRIMA = C0 + " 1. Gambero Storto         1:08:05  +0:00:00  15 punti\n 2. Tre Mozzi              1:08:59  +0:00:54  12 punti\n 3. Pane e Sarde           1:10:31  +0:02:26  10 punti\n 4. La Zia Pina            1:12:40  +0:04:35  8 punti\n"
 SENZA = C0 + "Gambero Storto         1:08:05  +0:00:00\nTre Mozzi              1:08:59  +0:00:54\nPane e Sarde           1:10:31  +0:02:26\nLa Zia Pina            1:12:40  +0:04:35\n"
 p = U.persi(PRIMA, SENZA)
-ver(p and p[2] == "1. 15 punti", "la posizione e i punti spariti a tutte", p)
+ver(p and p[2] == "1 15 punti", "la posizione e i punti spariti a tutte", p)
 ver(U.persi(PRIMA, PRIMA.replace("15 punti", "20 punti").replace("1:08:59", "1:09:59")) is None, "cambiano i valori: va bene")
 ver(U.persi(PRIMA, PRIMA.replace(" 4. La Zia Pina            1:12:40  +0:04:35  8 punti", " 4. Nonna Elica            0:58:12  +0:00:00  15 punti\n    La Zia Pina            RIT")) is None, "una sola in fondo senza punti: va bene")
 ver(U.persi(SENZA, PRIMA) is None, "aggiunge una colonna: va bene")
 ver(U.persi(PRIMA, C0 + "Fatto.\n") is None and U.persi(C0 + "Totale: 12\n", C0 + "Totale: 13\n") is None and U.persi("", "") is None, "poche righe, o un'uscita tutta diversa: non si sa")
-ver(U.persi(C0 + "ada 10 euro\nbea 20 euro\nivo 30 euro\n", C0 + "ada 10,00€\nbea 20,00€\nivo 30,00€\n"), "anche «euro» tolto a tutte si dice")
+for nuova, come in (("ada 10,00€\nbea 20,00€\nivo 30,00€\n", "«€» al posto di «euro»"), ("ada;10;euro\nbea;20;euro\nivo;30;euro\n", "in csv"), ("| ada | 10 | euro |\n| bea | 20 | euro |\n| ivo | 30 | euro |\n", "in una tabella"), ("10 euro ada\n20 euro bea\n30 euro ivo\n", "in un altro ordine")):
+    ver(U.persi(C0 + "ada 10 euro\nbea 20 euro\nivo 30 euro\n", C0 + nuova) is None, f"le stesse cose {come}: va bene")
+ver(U.persi(C0 + "ada 10 euro\nbea 20 euro\nivo 30 euro\n", C0 + "ada 10\nbea 20\nivo 30\n"), "«euro» tolto a tutte si dice")
 ver(U.persi(PRIMA, "\n".join(reversed(PRIMA.replace(C0, "").split("\n")))) is None, "le stesse righe in un altro ordine: va bene")
 st = {}
-ver(not U.dopo(st, "python c.py n.csv", PRIMA, "aggiusta dicembre") and "Manca: «1. 15 punti»" in (n := U.dopo(st, "python  c.py n.csv", SENZA, "aggiusta dicembre")), "la seconda volta lo dice", st)
+ver(not U.dopo(st, "python c.py n.csv", PRIMA, "aggiusta dicembre") and "Manca: «1 15 punti»" in (n := U.dopo(st, "python  c.py n.csv", SENZA, "aggiusta dicembre")), "la seconda volta lo dice", st)
 ver(not U.dopo(st, "python c.py n.csv", SENZA, "aggiusta dicembre") and "non è più quella di prima" in U.manca(st) and not U.manca(st), "non lo ripete a ogni giro; alla fine, una volta")
 st = {}; U.dopo(st, "x", PRIMA, ""); U.dopo(st, "x", SENZA, "")
 ver(not U.dopo(st, "x", PRIMA, "") and not U.manca(st), "rimesso: niente da dire")

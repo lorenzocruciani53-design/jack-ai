@@ -11,6 +11,7 @@ import re
 from .quale_riga import liscio
 
 _PAROLA = re.compile(r"[^\W\d_]{3,}")
+_PEZZO = re.compile(r"\d+(?:[.,:/-]\d+)*+|[^\W\d_]++|[€$%]")   # «10 euro», «10€», «ada;10;euro»: come sono attaccati non conta
 _BUONA = re.compile(r"Codice di uscita 0\b[^\n]*\n?")
 # Ha chiesto lui di togliere, di accorciare, di cambiare come si presenta
 _TOGLIERE = re.compile(r"\b(?:togli\w*|tolg\w+|elimin\w+|rimuov\w+|leva\w*|nascond\w+|semplific\w+|accorci\w+|riscriv\w+|formato|non (?:mostr|stamp|scriv|far veder)\w*|piu (?:cort|semplic|pulit)\w+|remove|hide)\b")
@@ -18,7 +19,7 @@ RIGHE, TIENI, VOLTE = 400, 12, 2
 
 
 def _righe(uscita: str) -> list[list[str]]:
-    return [r.split() for r in _BUONA.sub("", uscita[:60_000], count=1).split("\n")[:RIGHE] if r.strip()]
+    return [_PEZZO.findall(r) for r in _BUONA.sub("", uscita[:60_000], count=1).split("\n")[:RIGHE] if r.strip()]
 
 
 def _chi(pezzi: list[str]) -> frozenset:
