@@ -723,13 +723,23 @@ def _coi_giorni(riga: list, griglia) -> str:
     return " | ".join([*prima, *(f"{nomi[i] if i < len(nomi) and nomi[i] else 'colonna ' + foglio.lettera(i + 1)}: {v}" for i, v in enumerate(riga) if i >= da and v is not None)])
 
 
+def _coi_posti(riga: list, testata: list, numeri: list[int]) -> str:
+    """«D | 1: Tosi | 7: Ughetti | 8: Ughetti | liberi: 2, 3, 4, 5, 6, 9, 10, 11, 12»: di una piantina si dice chi c'e' in ogni posto, e quali sono vuoti."""
+    dentro = [(i, riga[i] if i < len(riga) else None) for i in numeri]
+    if not any(v is not None for v in riga[:numeri[0]]) or any(v is not None for _i, v in dentro) and not any(isinstance(v, str) for _i, v in dentro):   # «Posti liberi | 76»
+        return " | ".join(str(v) for v in riga if v is not None)
+    altri = [f"{' '.join(str(testata[i]).split()) if i < len(testata) and testata[i] is not None else 'colonna ' + foglio.lettera(i + 1)}: {v}" for i, v in enumerate(riga) if i > numeri[0] and i not in numeri and v is not None]
+    vuoti = [str(testata[i]) for i, v in dentro if v is None]
+    return " | ".join([*(str(v) for v in riga[:numeri[0]] if v is not None), *(f"{testata[i]}: {v}" for i, v in dentro if v is not None), *altri, *([f"vuoti: {', '.join(vuoti)}"] if vuoti else [])])
+
+
 def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
     """(testo, letto tutto?) di un .xlsx: ogni foglio, una riga di testo per riga («cella | cella»)."""
     pezzi, scritti, tagli = [], 0, []
     for nome, righe in fogli_excel(sorgente, secondi=secondi, tagliato=lambda: tagli.append(nome)):
         pezzi.append(f"[Foglio: {nome}]")
         scritti += len(pezzi[-1]) + 1
-        testata = griglia = None
+        testata = griglia = sala = None
         sue = 0   # le righe gia' lette sotto ai giorni
         attesa = collections.deque()   # le righe dopo, lette solo quando servono a capire se questa e' la riga dei giorni
         while (riga := attesa.popleft() if attesa else next(righe, None)) is not None:
@@ -737,13 +747,22 @@ def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, 
             if (testata is None or griglia or len(testata) * 2 < len(riga)) and len(riga) > 7 and foglio.giorni_in_fila(riga):
                 attesa.extend(itertools.islice(righe, max(0, 6 - len(attesa))))
                 nuova = _a_giorni(riga, list(attesa))
+            if not nuova and not griglia and len(riga) > 4 and sum(type(v) is int for v in riga) > 3:
+                attesa.extend(itertools.islice(righe, max(0, 6 - len(attesa))))
+                if posti := foglio.posti_in_cima(riga, list(attesa)):   # la piantina di una sala (2/1/2027)
+                    testata, sala = riga, posti
+                    pezzi.append(" | ".join(" ".join(str(v).split()) for v in riga if v is not None))
+                    scritti += len(pezzi[-1]) + 1
+                    continue
+            if sala and foglio.altri_titoli(riga):
+                testata, sala = riga, None
             if nuova:   # «Nome | Reparto | 1 | 2 | … | 31»
                 testata, griglia, sue = riga, nuova, 0
                 pezzi.append(" | ".join(n for n in nuova[2] if n))
             else:
                 if griglia and sue and any(v is not None for v in riga[griglia[0]:]) and foglio.altri_titoli(riga):   # sotto ai turni c'e' un'altra tabella: «Ada | 1: 333111» non e' il primo del mese (1/1/2027)
                     testata, griglia = riga, None
-                pezzi.append(_coi_giorni(riga, griglia) if griglia else _con_le_vuote(riga, testata))
+                pezzi.append(_coi_giorni(riga, griglia) if griglia else _coi_posti(riga, testata, sala) if sala else _con_le_vuote(riga, testata))
                 sue += not pezzi[-1].startswith("(giorni della settimana)")
             if testata is None and _e_una_testata(riga):
                 testata = riga

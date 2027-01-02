@@ -60,6 +60,20 @@ e = file_pc.esegui({"azione": "leggi", "file": ["*.gpx"], "cartella": "Documenti
 ver(e.get("ok") and len(e.get("documenti") or ()) == 2, "tutte insieme", str(e)[:400])
 r, volte = jack("Nei Documenti, nella cartella camminate, ci sono le mie camminate in gpx: quanti chilometri ho fatto?", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/camminate"})], "Hai fatto 8 chilometri: 5 l'11 ottobre e 3 il 12.")
 ver("strada: 5,00 km" in str(volte) and "strada: 3,00 km" in str(volte) and "<trkpt" not in str(volte), "l'AI riceve i conti, non i punti", str(volte)[-900:])
+# ---- quindici mail corte si leggono in una volta, anche dette con «*.eml»; i nomi nuovi scritti tutti in una parola sola
+(DOC / "mail").mkdir(exist_ok=True)
+for i in range(15):
+    (DOC / "mail" / f"m{i:02}.eml").write_bytes(f"From: Ada <ada@posta.test>\r\nTo: io@posta.test\r\nSubject: corso {i}\r\nDate: Mon, 28 Dec 2026 08:{i:02}:00 +0100\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nVengo anch'io, numero {i}.\r\n".encode())
+e = file_pc.esegui({"azione": "leggi", "file": ["mail/*.eml"], "cartella": "Documenti"})
+ver(e.get("ok") and len(e.get("documenti") or ()) == 15, "quindici mail in un colpo", str(e)[:300])
+_, volte = jack("Nei Documenti, nella cartella mail, ci sono quindici mail: chi viene al corso?", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/mail", "file": ["*.eml"]})], "Viene Ada, quindici volte.")
+ver(all(f"numero {i}." in str(volte) for i in range(15)), "l'AI le riceve tutte", str(volte)[-500:])
+for come in ("1 m00.eml; 2 m01.eml; 3 m02.eml", "1 m00.eml, 2 m01.eml, 3 m02.eml", '["1 m00.eml", "2 m01.eml", "3 m02.eml"]'):
+    e = file_pc.esegui({"azione": "rinomina", "cartella": "Documenti/mail", "file": ["m00.eml", "m01.eml", "m02.eml"], "nomi": come})
+    ver(e.get("ok") and all((DOC / "mail" / f"{i + 1} m0{i}.eml").exists() for i in range(3)), f"ognuno il suo nome: {come[:30]}", str(e)[:400])
+    file_pc.esegui({"azione": "annulla"})
+e = file_pc.esegui({"azione": "rinomina", "cartella": "Documenti/mail", "file": ["m00.eml", "m01.eml", "m02.eml"], "nomi": "Corso"})
+ver(e.get("ok") and (DOC / "mail" / "Corso 1.eml").exists(), "un nome per tutti: coi numeri, come prima", str(e)[:300])
 t0 = time.thread_time()
 for x in ("<trk ", "<trk>", "<trkseg>", '<trkpt lat="1" lon="1">', '<trkpt lat="1', "<coordinates>", "<name>", "<a:", "<ele>" + "1" * 50, "<time>2026-", "<Placemark>"):
     T.letta("<gpx>" + x * 60000), T.letta("<kml>" + x * 60000)

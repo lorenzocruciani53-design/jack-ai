@@ -208,6 +208,8 @@ from . import classifica  # «le classifiche, una per categoria»: chi e' primo 
 from . import pagina_stampata  # «le pagine da 6 a 9»: quelle col numero stampato, che nel file sono altre
 from . import a_intervalli  # «negli appunti ho segnato da che foto a che foto va ogni casa»
 from . import tabella_voluta  # «in PDF, con una tabella», e c'era un elenco
+from . import codici_giusti  # i codici fiscali, le partite IVA e gli IBAN di un elenco: quali non tornano, e perche'
+from . import colore_chiesto  # «le righe sbagliate evidenziale in giallo»: dette colorate, e non lo erano
 from . import scritta_chiesta  # «scrivi in alto che i prezzi valgono dal primo febbraio»: una riga sopra alla tabella
 from . import ordine_non_testo  # «in cima mettici Gentile dottor Salani» e' un ordine, non una riga della lettera
 from . import da_ogni_data  # «un anno e mezzo da quando le ho fatte»: una data per ogni cosa, contata da un programma
@@ -6634,6 +6636,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return "NON FATTO: il grafico dentro a quel file non l'ho messo. " + vecchio
     if azione == "foglio" and a.get("che") == "scritta" and (vecchio := _troppo_vecchio(pc, scritta_chiesta.DA_VERSIONE)):
         return "NON FATTO: la scritta nel foglio non l'ho messa, e in una casella della tabella non va messa: coprirebbe quello che c'e'. " + vecchio
+    if azione == "foglio" and a.get("che") == "colora" and (vecchio := _troppo_vecchio(pc, colore_chiesto.DA_VERSIONE)):
+        return "NON FATTO: nel foglio non ho colorato niente. Di' all'utente quali righe sono. " + vecchio
     if azione == "foglio" and a.get("che") == "foglio" and (vecchio := _troppo_vecchio(pc, pagina_uguale.DA_VERSIONE if a.get("uguale_a") else 28)):
         return "NON FATTO: il foglio nuovo dentro a quel file non l'ho creato. " + vecchio
     if azione == "foglio" and not pronto and (fatta := await _la_pagina_giusta(stato, pc, a)):   # la stava rifacendo riga per riga (1/1/2027)
@@ -6942,7 +6946,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito + await _coi_nomi(stato, pc, nomi_da_dentro.dove(esito))
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         scritta_chiesta.fatta(stato, a)
+        colore_chiesto.fatto(stato, a)
         if azione == "foglio":
+            if not _troppo_vecchio(pc, colore_chiesto.DA_VERSIONE):
+                colore_chiesto.visto(stato, str(esito.get("dove") or ""))
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
             if a.get("che") == "guarda" and not _troppo_vecchio(pc, scritta_chiesta.DA_VERSIONE):
                 scritta_chiesta.promessa(stato, estranei.intera(stato), str(esito.get("dove") or ""))
@@ -7120,6 +7127,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                     return no
                 da_un_file.segna(stato, azione, pronti_file.a_posto(a) or bool(prova.get("gia")))
                 scritta_chiesta.fatta(stato, a)
+                colore_chiesto.fatto(stato, a)
                 return f"{pc['nome']}: {prova.get('testo')}" + await valori_mancanti.chi_c_e(a, prova, estranei.intera(stato), del_foglio)
             if prova.get("come_prova"):   # si fa su quei file, quelli che l'utente vede nella domanda: non su quelli arrivati mentre decideva
                 a["come_prova"] = prova["come_prova"]
@@ -7156,6 +7164,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     scritta_chiesta.fatta(stato, a)
+    colore_chiesto.fatto(stato, a)
     fine_lavoro.messi(stato, azione, a, esito)
     stesse_cartelle.segna(stato, azione, a, esito)
     mai_spostati.segna(stato, azione, esito)
@@ -7779,10 +7788,13 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     if pronti := sottotitoli.nota(stato, estranei.intera(stato), testi):   # i tempi di un .srt (1/1/2027)
         return pronti
     stessi_codici = await argini.in_corsia("documenti", codici_in_comune.nota, stato, estranei.intera(stato), testi)   # quali stanno in tutti e due gli elenchi (1/1/2027)
+    stessi_codici += await argini.in_corsia("documenti", codici_giusti.nota_dei_testi, estranei.intera(stato), testi)   # «quali codici fiscali non tornano?» (2/1/2027)
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle
     for doc in pagina_uguale.in_ordine(estranei.intera(stato), testi):   # prima il file di cui parla
+        if stato.get("sul_pc") and not isinstance(suo := _pc_scelto(stato, None), str) and not _troppo_vecchio(suo, colore_chiesto.DA_VERSIONE):
+            colore_chiesto.visto(stato, doc)
         if stato.get("sul_pc") and not isinstance(suo := _pc_scelto(stato, None), str) and not _troppo_vecchio(suo, scritta_chiesta.DA_VERSIONE):
             scritta_chiesta.promessa(stato, estranei.intera(stato), doc, testi.get(doc, ""))   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
         if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
@@ -8261,7 +8273,7 @@ async def _conti_a_programma(stato: dict, doc: str, testo: str) -> str:
 
 async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict | None = None) -> str:
     """«Leggi le ricevute»: tutte in una volta sola. Uno per volta, cinque foglietti erano sei domande all'AI (25/12/2026)."""
-    tutti = [d for d in esito["documenti"] if isinstance(d, dict) and d.get("dati")][:12]
+    tutti = [d for d in esito["documenti"] if isinstance(d, dict) and d.get("dati")][:30]
     spazio, pezzi, interi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), [], {}
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
@@ -8276,7 +8288,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     if pc and tutti:
         await _quello_di_adesso(stato, pc, str(tutti[-1].get("dove") or ""))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
-    no += [f"«{str(d.get('nome') or d.get('dove'))[:120]}»: erano piu' di 12 insieme, chiedilo di nuovo." for d in esito["documenti"][12:] if isinstance(d, dict)][:60]   # tagliati in silenzio, sembravano letti (26/12/2026)
+    no += [f"«{str(d.get('nome') or d.get('dove'))[:120]}»: erano piu' di 30 insieme, chiedilo di nuovo." for d in esito["documenti"][30:] if isinstance(d, dict)][:60]   # tagliati in silenzio, sembravano letti (26/12/2026)
     for pezzo in pezzi:
         dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)

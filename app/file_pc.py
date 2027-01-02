@@ -51,7 +51,7 @@ TEMPO_CERCA_FOTO = 12.0  # secondi per guardare dentro alle foto, quando la paro
 TEMPO_FOTO = 35.0        # secondi per leggere le parole di piu' foto insieme: il server ne aspetta 60
 MASSIMO_FILE = 5000      # quanti in una volta
 _TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".rtf", ".tex", ".ini", ".yaml", ".yml")
-_CAMMINATE = (".gpx", ".tcx", ".kml")   # le tracce del GPS: i chilometri li conta il server (traccia_gps.py)
+_ANCHE = (".gpx", ".tcx", ".kml", ".eml", ".emlx", ".msg")   # le tracce del GPS (traccia_gps.py) e le mail salvate (mail_salvata.py): li apre il server
 
 
 class Errore(Exception):
@@ -770,7 +770,7 @@ def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
         for p in gruppo:
             if tutto and scritte_foto.e_foto(p.name):
                 foto.append(p)
-            elif p.suffix[1:].lower() not in parole_dentro.LEGGIBILI and p.suffix.lower() not in _CAMMINATE and not scritte_foto.e_foto(p.name):
+            elif p.suffix[1:].lower() not in parole_dentro.LEGGIBILI and p.suffix.lower() not in _ANCHE and not scritte_foto.e_foto(p.name):
                 altri += 1
             elif pc_strumenti._segreto(p.name):
                 no.append(f"«{p.name}» contiene chiavi o password: non lo leggo.")
@@ -781,7 +781,8 @@ def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
         quali += [_si_puo(mani_file.senza_seguire(p)) for p in foto if _si_puo(p.resolve())]
     elif foto and len(quali) <= LETTI_INSIEME:   # quelle delle vacanze, non dei documenti: ma che ci sono si dice
         no.append(f"Ci sono anche {len(foto)} foto, che non ho guardato: se ti serve che cosa c'e' scritto, leggile coi loro nomi, al massimo {LETTI_INSIEME} per volta ({_elenco([p.name for p in foto], 12)}).")
-    if len(quali) > LETTI_INSIEME:
+    corti = len(quali) <= 30 and all(p.suffix.lower() in (*_TESTI, ".eml", ".emlx") for p in quali) and sum(p.stat().st_size for p in quali) <= 30_000   # quindici mail di tre righe: una lettura, non quindici (2/1/2027)
+    if len(quali) > LETTI_INSIEME and not corti:
         raise Errore(f"Sono {len(quali)} documenti: in un colpo se ne leggono al massimo {LETTI_INSIEME}. Se cerchi una cosa precisa usa «cerca», che guarda dentro a tutti; se servono proprio tutti, leggili un "
                      f"gruppo per volta coi nomi separati da «;»: {_elenco([p.name for p in quali], 40)}.")
     if not quali and altri and not foto:
@@ -1442,6 +1443,11 @@ def rinomina(a: dict) -> dict:
     _solo_i_nuovi(quali, a)
     nomi = a.get("nomi")
     nomi = [nomi] if isinstance(nomi, str) else [str(x) for x in nomi or []]
+    if len(nomi) == 1 and len(quali) > 1:   # «208 a.pdf; 209 b.pdf; 210 c.pdf», i nomi in una parola sola: tutti prendevano quello intero, con un numero in fondo (2/1/2027)
+        pezzi = [x.strip().strip("\"'«»") for x in re.split(r"\s*[;|\n]\s*", nomi[0].strip().strip("[]")) if x.strip()]
+        if len(pezzi) != len(quali):
+            pezzi = [x.strip().strip("\"'«»") for x in re.split(r"(?<=\.[a-zA-Z0-9]{3})[\"'»]?\s*,\s*|(?<=\.[a-zA-Z0-9]{4})[\"'»]?\s*,\s*", nomi[0].strip().strip("[]")) if x and x.strip()]
+        nomi = pezzi if len(pezzi) == len(quali) else nomi
     uno_per_tutti = len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0])
     serie = _serie(nomi, quali) if a.get("ordina") and len(nomi) == len(quali) and not uno_per_tutti else None
     if a.get("ordina") and a.get("file") and (serie or uno_per_tutti):

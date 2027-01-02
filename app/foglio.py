@@ -270,7 +270,7 @@ class _Stili:
     """I formati delle caselle: ognuna dice solo il numero del suo. Uno nuovo si mette in fondo, copiando quello della casella e cambiando come si legge il numero."""
 
     def __init__(self, x: str):
-        self.x, self.nuovi = x, []
+        self.x, self.nuovi, self.altri = x, [], {}
         m = _elemento("numFmts").search(x)   # solo questi: i colori automatici hanno i loro, coi numeri per conto proprio
         self.scritti = {int(a["numFmtId"]): a.get("formatCode", "") for n in _segno("numFmt").finditer(m[3] or "") if (a := _attributi(n[2])).get("numFmtId", "").isdigit()} if m else {}
         m = _elemento("cellXfs").search(x)
@@ -310,9 +310,61 @@ class _Stili:
         self.nuovi.append(("xf", 0, nuovo))
         return len(self.xf) - 1
 
+    def _fila(self, elenco: str, voce: str) -> list[str]:
+        """Gli sfondi, o i caratteri, di questo file."""
+        if elenco not in self.altri:
+            m = _elemento(elenco).search(self.x)
+            if not m or not m[3]:
+                raise Errore("questo file non dice l'aspetto delle sue caselle, e da qui non si colora: aprilo col suo programma, salvalo e riprova")
+            self.altri[elenco] = [n[0] for n in _elemento(voce).finditer(m[3])]
+        return self.altri[elenco]
+
+    def _in_elenco(self, elenco: str, voce: str, nuova: str) -> int:
+        """Il posto di uno sfondo o di un carattere nel suo elenco: se c'e' gia' quello, se no in fondo."""
+        fila = self._fila(elenco, voce)
+        if nuova not in fila:
+            fila.append(nuova)
+            self.nuovi.append((voce, 0, nuova))
+        return fila.index(nuova)
+
+    def dipinto(self, s: int, fondo: str | None = None, penna: str | None = None, grosso: bool | None = None) -> int:
+        """Lo stile «s», ma con quello sfondo («» = nessuno), quel colore delle scritte o il grassetto (colori_nel_foglio.py, 2/1/2027)."""
+        if not self.xf:
+            raise Errore("questo file non dice l'aspetto delle sue caselle, e da qui non si colora: aprilo col suo programma, salvalo e riprova")
+        testo, attr = self.xf[s] if s < len(self.xf) else self.xf[0]
+        suoi, p = _attributi(attr), self.p
+        if fondo is not None:
+            n = self._in_elenco("fills", "fill", f'<{p}fill><{p}patternFill patternType="solid"><{p}fgColor rgb="FF{fondo}"/><{p}bgColor indexed="64"/></{p}patternFill></{p}fill>') if fondo else 0
+            if fondo or int(suoi.get("fillId") or 0):
+                attr = _con(attr, fillId=n, applyFill=1)
+        if penna is not None or grosso is not None:
+            fila, n = self._fila("fonts", "font"), int(suoi.get("fontId") or 0)
+            dentro = (_elemento("font").match(fila[n])[3] or "") if n < len(fila) else ""
+            if penna is not None:
+                dentro = _elemento("color").sub("", dentro)
+                i = next((m.start() for m in _segno(r"(?:name|family|charset|scheme)").finditer(dentro)), len(dentro))
+                dentro = f'{dentro[:i]}<{p}color rgb="FF{penna}"/>{dentro[i:]}'
+            if grosso is not None:
+                dentro = (f"<{p}b/>" if grosso else "") + _elemento("b").sub("", dentro)
+            attr = _con(attr, fontId=self._in_elenco("fonts", "font", f"<{p}font>{dentro}</{p}font>"), applyFont=1)
+        i = _elemento("xf").match(testo).start(2)
+        nuovo = testo[:i] + attr + testo[i + len(_elemento("xf").match(testo)[2]):]
+        for i, (t, _a) in enumerate(self.xf):
+            if t == nuovo:
+                return i
+        self.xf.append((nuovo, _elemento("xf").match(nuovo)[2]))
+        self.formati.append(self.formati[s] if s < len(self.formati) else 0)
+        self.nuovi.append(("xf", 0, nuovo))
+        return len(self.xf) - 1
+
     def scritto(self) -> str:
         """Il pezzo degli stili coi formati nuovi in fondo ai loro elenchi."""
         x = self.x
+        for elenco, voce in (("fonts", "font"), ("fills", "fill")):
+            if nuove := [t for che, _n, t in self.nuovi if che == voce]:
+                m = _elemento(elenco).search(x)
+                if m:
+                    x = x[:m.start()] + _allungato(m, elenco, "".join(nuove), len(nuove)) + x[m.end():]
         formati = "".join(f'<{self.p}numFmt numFmtId="{n}" formatCode="{_chiudi(c).replace(chr(34), "&quot;")}"/>' for che, n, c in self.nuovi if che == "numFmt")
         if formati:
             m = _elemento("numFmts").search(x)
@@ -924,6 +976,22 @@ def giorni_in_cima(riga, sotto) -> tuple[int, list[tuple[int, int, int]]] | None
     return trovati
 
 
+def posti_in_cima(riga, sotto) -> list[int] | None:
+    """I posti delle colonne numerate di una piantina: «Fila | 1 | 2 | … | 6 | corridoio | 7 | … | 12», e sotto, di ogni fila, chi c'e' seduto. Anche «Campo | 9 | 10 | 11 | 12», le ore. None = non lo e'.
+    Senza, le caselle vuote sparivano, e «D | Tosi | Ughetti | Ughetti» non diceva in che posti sono (2/1/2027)."""
+    numeri = [i for i, v in enumerate(riga) if type(v) is int]
+    if len(numeri) < 4 or not numeri[0] or any(riga[b] - riga[a] != 1 for a, b in zip(numeri, numeri[1:])) or numeri[-1] - numeri[0] + 1 - len(numeri) > 4:
+        return None
+    if any(v is not None and (type(v) is not str or len(v) > 30) for i, v in enumerate(riga) if i not in numeri):
+        return None
+    pieni = [r for r in sotto if any(v is not None for v in r)]
+    col_nome = [r for r in pieni if any(type(v) is str and 0 < len(v.strip()) <= 30 for v in r[:numeri[0]])]
+    dentro = [v for r in col_nome for i in numeri if i < len(r) and (v := r[i]) is not None]
+    if len(col_nome) < 2 or len(col_nome) * 10 < len(pieni) * 7 or sum(type(v) is str for v in dentro) * 10 < len(dentro) * 7 or not dentro and not any(type(v) is str for v in riga[:numeri[0]]):
+        return None
+    return numeri
+
+
 _CHE_GIORNO = {n[:k]: {i} for nomi in ("lunedi martedi mercoledi giovedi venerdi sabato domenica", "monday tuesday wednesday thursday friday saturday sunday") for i, n in enumerate(nomi.split()) for k in (3, len(n))} | {
     "l": {0}, "m": {1, 2}, "g": {3}, "v": {4}, "s": {5}, "d": {6}}
 _DEI_GIORNI = re.compile(r"gg|giorn[oi]|settimana|days?|weekdays?|tage?|jours?|dias?|20\d\d")
@@ -1126,6 +1194,8 @@ class _Cercatore:
             return 9
         if self.di_giorni(r, sotto):
             return 6
+        if len(self.piene[r]) > 4 and posti_in_cima(self.veri(r), [self.veri(q) for q in sotto]):
+            return 5
         cc, f = self.piene[r], self.f
         larga = {c for q in (r, *sotto) for c in self.piene[q]}
         if len(cc) < 0.6 * len(larga) or len(cc) == 1 < len(larga) or self.larghe.get(r, set()) - (self.larghe.get(sotto[0], set()) if sotto else set()):

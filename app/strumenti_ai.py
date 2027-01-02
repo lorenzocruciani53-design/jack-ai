@@ -1008,9 +1008,9 @@ TOOLS_SISTEMA = [
                "c'e' gia' usa questo, mai crea_file. «che»: aggiungi (righe nuove: «righe» = [{colonna: valore}], in fondo ai dati e prima dei totali); compila (tante caselle insieme: «righe» = [{la colonna che dice quale "
                "riga: com'e' scritto li', colonna da riempire: valore}], TUTTE le righe in una chiamata sola); scrivi (una casella, o lo stesso cambio su piu' righe: «quale» = le parole della riga, «colonna», «valore»; "
                "per alzare o abbassare dei numeri il valore e' «+2», «-1,50», «+10%», con «tutte»: true e, se serve, «tranne»); togli (le righe di «quale»); colonna (una nuova: «nome_colonna» e «valori», uno per riga o "
-               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»; uguale a un'altra, con le sue voci e formule e le caselle vuote: «uguale_a»); grafico (li' dentro, accanto ai dati: «tipo», «valori» = le colonne dei numeri, «nomi» = quella dei mesi o delle voci); ordina (per «colonna»); scritta (una frase o un titolo fuori dalla tabella, senza coprire niente: «valore» = la frase, «dove» = in cima o in fondo); guarda (com'e' fatto: fogli, colonne, righe, totali).",
+               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»; uguale a un'altra, con le sue voci e formule e le caselle vuote: «uguale_a»); grafico (li' dentro, accanto ai dati: «tipo», «valori» = le colonne dei numeri, «nomi» = quella dei mesi o delle voci); ordina (per «colonna»); scritta (una frase o un titolo fuori dalla tabella, senza coprire niente: «valore» = la frase, «dove» = in cima o in fondo); colora (evidenzia senza cambiare quello che c'e' scritto: «colore», e «quale» = le righe, anche [\"riga 7\", \"riga 9\"], «colonna» o «casella»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
                {"pc": _PC_SCELTA, "file": {"type": "string", "description": "quale foglio, col percorso («Documenti/cassa.xlsx»)"},
-                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "grafico", "ordina", "scritta"]},
+                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "grafico", "ordina", "scritta", "colora"]},
                 "foglio": {"type": "string", "description": "il nome della linguetta, se ce n'e' piu' d'una"},
                 "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila, foglio: una per riga, {nome della colonna: valore}"},
                 "uguale_a": {"type": "string", "description": "foglio: la linguetta da copiare («2026»), senza «righe»"},
@@ -1025,6 +1025,7 @@ TOOLS_SISTEMA = [
                 "tipo": {"type": "string", "enum": ["colonne", "barre", "linee", "torta"], "description": "grafico"}, "nomi": {"type": "string", "description": "grafico: la colonna che va sotto («Mese»)"}, "titolo": {"type": "string", "description": "grafico"},
                 "al_contrario": {"type": "boolean", "description": "ordina: dal piu' grande, o dalla Z"},
                 "dove": {"type": "string", "enum": ["in cima", "in fondo"], "description": "scritta"},
+                "colore": {"type": "string", "description": "colora: «giallo», «testo rosso», «grassetto», «nessuno» per toglierlo"},
                 "solo_vuote": {"type": "boolean", "description": "compila: true per non toccare le caselle dove c'e' gia' scritto qualcosa"},
                 "anche_doppie": {"type": "boolean", "description": "aggiungi: true se la riga c'e' gia' e l'utente la vuole due volte"},
                 "spiegazione": _SPIEGA}, ["file", "che"]),

@@ -8,10 +8,10 @@ import errno
 import hashlib
 
 SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "rifai", "anche_doppie", "chi_c_e", "in_fila",
-        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a", "dove")   # questi per il grafico (grafico_nel_foglio.py); «dove»: la scritta in cima o in fondo (scritta_nel_foglio.py)
+        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a", "dove", "colore")   # questi per il grafico (grafico_nel_foglio.py); «dove»: la scritta in cima o in fondo (scritta_nel_foglio.py)
 MASSIMO = 40 * 1024 ** 2   # un foglio cosi' grande si apre col suo programma
 _FATTO = {"aggiungi": ("Aggiunta", "Aggiunte"), "scrivi": ("Cambiata", "Cambiate"), "compila": ("Riempita", "Riempite"), "togli": ("Tolta", "Tolte")}
-_FAREI = {"aggiungi": "Aggiungere righe", "scrivi": "Cambiare le caselle", "compila": "Riempire le caselle", "togli": "Togliere righe", "colonna": "Aggiungere una colonna", "ordina": "Mettere in ordine", "foglio": "Aggiungere un foglio nuovo", "grafico": "Aggiungere un grafico", "scritta": "Aggiungere una scritta"}
+_FAREI = {"aggiungi": "Aggiungere righe", "scrivi": "Cambiare le caselle", "compila": "Riempire le caselle", "togli": "Togliere righe", "colonna": "Aggiungere una colonna", "ordina": "Mettere in ordine", "foglio": "Aggiungere un foglio nuovo", "grafico": "Aggiungere un grafico", "scritta": "Aggiungere una scritta", "colora": "Colorare"}
 
 
 def _non_e_excel(p) -> str:
@@ -114,6 +114,9 @@ def racconto(che: str, r: dict, dove: str, farei: bool = False) -> str:
     if che == "grafico":
         from . import grafico_nel_foglio   # solo qui, come gli altri
         return grafico_nel_foglio.racconto(r, dove, farei)
+    if che == "colora":
+        from . import colori_nel_foglio   # solo qui, come gli altri
+        return colori_nel_foglio.racconto(r, dove, farei)
     if che == "scritta":
         from . import scritta_nel_foglio   # solo qui, come gli altri
         return scritta_nel_foglio.racconto(r, dove, farei)
@@ -138,7 +141,7 @@ def racconto(che: str, r: dict, dove: str, farei: bool = False) -> str:
 
 def fai(a: dict) -> dict:
     """Azione «foglio» di file_pc: guarda com'e' fatto un foglio, o ci cambia dentro qualcosa."""
-    from . import file_pc, foglio, foglio_nuovo, grafico_nel_foglio, mani_file, scritta_nel_foglio
+    from . import colori_nel_foglio, file_pc, foglio, foglio_nuovo, grafico_nel_foglio, mani_file, scritta_nel_foglio
     che = str(a.get("che") or "guarda").strip().lower()
     che = "grafico" if grafico_nel_foglio.lo_vuole(che) else che   # «chart», «istogramma», «grafico a torta»: di che tipo lo legge lui, in «che»
     guarda = che == "guarda"
@@ -164,7 +167,7 @@ def fai(a: dict) -> dict:
     if a.get("svuota") is True:   # il vuoto, per strada, si perde
         a = {**a, "valore": ""}
     try:
-        dopo, r = {"foglio": foglio_nuovo, "grafico": grafico_nel_foglio, "scritta": scritta_nel_foglio}.get(che, foglio).fai(prima, p.name, {k: a[k] for k in SUOI if k in a})
+        dopo, r = {"foglio": foglio_nuovo, "grafico": grafico_nel_foglio, "scritta": scritta_nel_foglio, "colora": colori_nel_foglio}.get(che, foglio).fai(prima, p.name, {k: a[k] for k in SUOI if k in a})
     except foglio.GiaCosi as exc:
         return {"testo": f"In {dove} non c'era niente da cambiare: {exc}.", "quanti": 0, "gia": True, "in": file_pc.bella(p.parent), "file": [], "no": 0}
     except foglio.Errore as exc:

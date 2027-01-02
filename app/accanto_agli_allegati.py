@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 from datetime import date
 
-from . import allergia, che_e_cambiato, codici_in_comune, compleanni, entro_giorni, medie, per_gruppo
+from . import allergia, che_e_cambiato, codici_giusti, codici_in_comune, compleanni, entro_giorni, medie, per_gruppo
 
 PESO = 6_000_000         # un foglio piu' pesante non si apre una seconda volta
 LUNGO = 400_000          # lettere di un documento
@@ -29,7 +29,7 @@ class Documento:
 def servono(chiesto) -> bool:
     """Chiede un conto o un confronto: se no i documenti non si guardano neanche."""
     t = str(chiesto or "")[:6000]
-    return bool(t.strip()) and bool(medie.servono_i_conti(t) or che_e_cambiato.vuole(t) or codici_in_comune._RESTANO.search(t) or codici_in_comune._A_CONFRONTO.search(t) or allergia.serve(t)
+    return bool(t.strip()) and bool(medie.servono_i_conti(t) or codici_giusti.lo_vuole(t) or che_e_cambiato.vuole(t) or codici_in_comune._RESTANO.search(t) or codici_in_comune._A_CONFRONTO.search(t) or allergia.serve(t)
                                     or entro_giorni.chiede(t) or compleanni._COMPIE.search(t) or compleanni._ETA.search(t) or per_gruppo._CONTA.search(t))
 
 
@@ -45,7 +45,7 @@ def note(chiesto, documenti: list[Documento], oggi: date | None = None) -> str:
     if not interi or not servono(chiesto):
         return ""
     testi, stato, fuori = {n: d.testo for n, d in interi}, {}, []
-    guardano = [lambda: che_e_cambiato.nota(stato, chiesto, testi) if len(testi) == len(documenti) else "", lambda: codici_in_comune.nota(stato, chiesto, testi), lambda: allergia.nota(stato, chiesto, testi),
+    guardano = [lambda: che_e_cambiato.nota(stato, chiesto, testi) if len(testi) == len(documenti) else "", lambda: codici_in_comune.nota(stato, chiesto, testi), lambda: codici_giusti.nota_dei_testi(chiesto, testi), lambda: allergia.nota(stato, chiesto, testi),
                 lambda: per_gruppo.nota(stato, chiesto, testi), lambda: entro_giorni.nota(stato, chiesto, testi, oggi), lambda: compleanni.nota(stato, chiesto, testi, oggi)]
     for guarda in guardano:
         with contextlib.suppress(Exception):   # un aiuto in piu' non deve mai far cadere la lettura

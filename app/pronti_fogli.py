@@ -9,14 +9,14 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lascia_scritte, pagina_uguale, scritta_chiesta, solo_il_conto
+from . import colore_chiesto, da_un_file, lascia_scritte, pagina_uguale, scritta_chiesta, solo_il_conto
 from .quale_riga import liscio
 
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
-CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico", "scritta")
+CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico", "scritta", "colora")
 DATI = ("dove", "che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila",
-        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico
+        "uguale_a", "resta", "vuote", "tipo", "nomi", "titolo", "cella", "accanto_a", "colore")   # questi per il grafico
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
 
@@ -225,6 +225,8 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
         return bool(re.search(r"grafic|istogramm|diagramm|\bchart|\btorta\b", t, _I))
     if che == "scritta":
         return scritta_chiesta.chiesta(chiesto) is not None
+    if che == "colora":
+        return colore_chiesto.chiesto(chiesto) is not None
     if che == "togli":
         return bool(_TOGLIE.search(t))
     if che == "ordina":
@@ -405,7 +407,7 @@ def _insieme(righe):
 
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
-_DETTE = (("scritta", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:scritta|titolo|title|intestazion|heading|header|caption|nota$|frase|banner)"), ("grafico", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:grafic|chart|diagramm|istogramm)"),
+_DETTE = (("colora", r"evidenz|color|sfondo|highlight|background|grassett|\bbold|format(?!o_file)|fill_?colou?r|dipin"), ("scritta", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:scritta|titolo|title|intestazion|heading|header|caption|nota$|frase|banner)"), ("grafico", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:grafic|chart|diagramm|istogramm)"),
           ("foglio", r"^foglio$|(?:aggiung|nuov|add|new|cre)\w*_?(?:un[oa]?_?|a_)?(?:nuov[oa]_)?(?:fogli|linguett|sched|(?:work)?sheet|tab\b)|(?:fogli|linguett|sched|sheet|tab)\w*_?(?:nuov|new)"),
           ("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
           ("aggiungi", r"aggiung|inser|append|add|accod|nuov[ae]_?rig|new_?row|registr|segna|annot"), ("togli", r"togl|elimin|cancell|rimuov|delet|remov|drop"), ("ordina", r"ordin|sort"),
@@ -455,7 +457,7 @@ def non_si_sa(argomenti: dict) -> str:
     if che_cosa(argomenti) != "guarda" or not detta and not suoi or _GUARDA.search(detta) and not suoi:
         return ""
     return (f"NON CAMBIATO ANCORA: pc_foglio non conosce «{detta or suoi[0]}», e il foglio e' rimasto com'era. «che» e' uno di questi: scrivi (una casella: {{\"che\":\"scrivi\",\"casella\":\"B2\",\"valore\":33}}; le righe che dici tu: «quale» o «tutte», «colonna», «valore», anche \"+10%\"), "
-            "scritta (una frase in cima o in fondo, fuori dalla tabella: {{\"che\":\"scritta\",\"valore\":\"…\",\"dove\":\"in cima\"}}); compila (tante righe insieme: «righe» con «quale» e le colonne coi valori), aggiungi (righe nuove), togli, colonna, foglio, ordina, grafico, guarda. Rifalla cosi'.")
+            "scritta (una frase in cima o in fondo, fuori dalla tabella: {{\"che\":\"scritta\",\"valore\":\"…\",\"dove\":\"in cima\"}}); compila (tante righe insieme: «righe» con «quale» e le colonne coi valori), aggiungi (righe nuove), togli, colonna, foglio, ordina, grafico, colora (lo sfondo: «colore» e «quale», «colonna» o «casella»), guarda. Rifalla cosi'.")
 
 
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
@@ -482,6 +484,8 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     a["che"] = che_cosa({**argomenti, **a})
     if a["che"] == "scritta" and not str(a.get("valore") or "").strip() and (suo := next((argomenti[k] for k in ("testo", "frase", "titolo", "scritta", "nota") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
         a["valore"] = suo
+    if a["che"] == "colora" and not str(a.get("colore") or a.get("valore") or "").strip():   # «evidenzia la riga 7»
+        a["colore"] = next((str(argomenti[k]) for k in ("sfondo", "color", "background", "colore_sfondo", "formato", "stile") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "") or (colore_chiesto.chiesto(chiesto) or {}).get("colore") or "giallo"
     a = scritta_chiesta.giusta(a, chiesto)   # la frase da mettere in cima finiva in A1, al posto del nome della colonna (1/1/2027)
     if a["che"] != "scritta":
         a.pop("dove", None)

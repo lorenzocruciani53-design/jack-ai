@@ -257,7 +257,7 @@ r = fai(azione="leggi", file="*.txt", cartella="Documenti/Ricevute")
 ver(r["ok"] and len(letti(r)) == 1 and "pesa troppo" in str(r["non_letti"]), "quelli che non ci stanno insieme si dicono per nome", r)
 F.MASSIMO_LETTO = massimo
 for i in range(13):
-    file(RIC / "Tante" / f"n{i:02}.txt")
+    file(RIC / "Tante" / f"n{i:02}.txt", "parole " * 400)
 r = fai(azione="leggi", file="*", cartella="Documenti/Ricevute/Tante")
 ver(not r["ok"] and "Sono 13 documenti" in r["errore"] and "n12.txt" in r["errore"] and "cerca" in r["errore"], "tredici sono troppi: dice i nomi, e come fare", r)
 r = fai(azione="leggi", file="Documenti/Ricevute/a.txt")
