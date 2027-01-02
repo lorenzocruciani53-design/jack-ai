@@ -14,6 +14,7 @@ import datetime
 import gc
 import math
 import operator
+import random
 import re
 import time
 import types
@@ -185,6 +186,10 @@ def soldi(x, lingua="it") -> str | None:
 
 _FEMMINA = re.compile(r"(?:f|fem|femmin[ae]|femminile|donna|sig\.? ?r?a\.?|signor(?:a|ina)|dott\.? ?ssa|dottoressa|prof\.? ?ssa|professoressa|female|woman|mrs\.?|ms\.?|miss|w|weiblich|frau|femme|mme|mlle|mujer|sra\.?|feminino)", re.I)
 _MASCHIO = re.compile(r"(?:m|masch?i?o?|maschile|uomo|sig\.?r?|signor|signore|dott\.?|dottor|dottore|prof\.?|professore|male|man|mr\.?|männlich|herr|homme|hombre|sr\.?|masculino)", re.I)
+
+
+_NUMERI = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3}){1,4}+(?:,\d{1,4})?|\d{1,15}(?:[.,]\d{1,6})?)(?!\d)")
+_VIAGGIO = {"a", "ad", "al", "alla", "da", "dal", "dalla", "per", "in", "contro", "e", "o", "non", "con", "su"}   # «da Roma a Milano» girato e' un'altra cosa
 
 
 def _il_nome(x: str) -> str:
@@ -556,6 +561,16 @@ class _Giro:
     def f_numero(self, x):
         return self._letto(numero(x, self.punto), x)
 
+    def f_numeri(self, x):
+        """Tutti i numeri di un testo, scritti all'italiana: «km 49.214, 12 litri, 21,48 euro» → [49214, 12, 21.48]. Un'AI spezzava 49.214 in 49 e 214 (2/1/2027)."""
+        t = x if isinstance(x, str) else ""
+        self._paga(len(t) // 20 + 2)
+        return self._nato([int(v) if v == int(v) else v for m in _NUMERI.finditer(t[:200_000]) if (v := numero(m[0], self.punto)) is not None], 40)
+
+    def f_mescola(self, x):
+        """Le stesse cose in un ordine tirato a sorte: per un sorteggio un'AI provava con hash() e id() (2/1/2027)."""
+        return self._nato(random.sample(vv := self._fila(x), len(vv)))
+
     def f_ore(self, x):
         return self._letto(ore(x), x)
 
@@ -644,7 +659,8 @@ class _Giro:
             self._costa(a, b)
             return a == b
         self._paga((len(a) + len(b)) // 20 + 2)
-        return _il_nome(a) == _il_nome(b)
+        a, b = _il_nome(a), _il_nome(b)
+        return a == b or 2 <= len(x := a.split()) <= 4 and sorted(x) == sorted(b.split()) and all(y.isalpha() for y in x) and not _VIAGGIO & {*x}   # «Conti Dario» e «Dario Conti»
 
     def f_oggi(self, *_x):
         return oggi()
@@ -910,8 +926,18 @@ class _Giro:
                 self._mai(t, qui)
 
     def i_Assert(self, n, qui):
-        if not self.vale(n.test, qui):
+        if not self.vale(n.test, qui) and not self._quasi(n.test, qui):
             raise AssertionError(self._testo(self.vale(n.msg, qui))[:200] if n.msg else "")
+
+    def _quasi(self, t, qui) -> bool:
+        """«assert 16.39 == 16.4»: lo stesso numero, arrotondato di meno o di piu' (2/1/2027)."""
+        if not (isinstance(t, ast.Compare) and len(t.ops) == 1 and isinstance(t.ops[0], ast.Eq)):
+            return False
+        a, b = self.vale(t.left, qui), self.vale(t.comparators[0], qui)
+        if not all(type(x) in (int, float) for x in (a, b)) or float not in (type(a), type(b)):
+            return False
+        cifre = min(0 if "e" in (r := repr(float(x))) else len(r.partition(".")[2].rstrip("0")) for x in (a, b))
+        return abs(a - b) <= (.5 * 10 ** -cifre if cifre else .005) + 1e-9
 
     def i_Global(self, n, qui):
         qui["__globali__"] = {*qui.get("__globali__", ()), *n.names}
@@ -1302,15 +1328,29 @@ def _controlla(albero) -> None:
 _PARENTESI = re.compile(r"closing parenthesis '[)\]}]' does not match opening parenthesis '([(\[{])'")
 
 
+_APOSTROFO = re.compile(r"(?<![^\W_])([^\W\d_]{1,20})'(?=[^\W\d_])")
+
+
+def _all_italiana(riga: str) -> str:
+    """La riga che non si legge, con gli apostrofi dentro alle parole («c'e'», «l'ha») che non chiudono piu' il testo, e «per x in» al posto di «for x in»."""
+    riga = riga[:4000]
+    senza = _APOSTROFO.sub(lambda m: m[0] if m[1].lower() in ("f", "r", "b", "fr", "rf", "u", "in", "not", "or", "and", "if", "else", "return") else m[1] + "\\'", riga)
+    return senza if senza != riga else re.sub(r"\bper (\w{1,30}(?:, ?\w{1,30}){0,3}) in\b", r"for \1 in", riga)
+
+
 def _albero(codice: str) -> ast.Module:
     """ast.parse, con le due sviste che un'AI fa di continuo messe a posto: «])» al posto di «})», e «dal = data(…)» scritto sotto a dove serve (1/1/2027)."""
-    for _volta in range(6):
+    for _volta in range(16):
         try:
             albero = ast.parse(codice)
             break
         except SyntaxError as exc:
             righe = codice.split("\n")
-            if _volta == 5 or not (m := _PARENTESI.search(str(exc.msg))) or not 0 < (exc.lineno or 0) <= len(righe) or (exc.offset or 0) < 1:
+            if _volta < 15 and 0 < (exc.lineno or 0) <= len(righe) and (nuova := _all_italiana(righe[exc.lineno - 1])) != righe[exc.lineno - 1]:   # 'non c'e' nessuno': l'apostrofo chiudeva il testo (2/1/2027)
+                righe[exc.lineno - 1] = nuova
+                codice = "\n".join(righe)
+                continue
+            if _volta == 15 or not (m := _PARENTESI.search(str(exc.msg))) or not 0 < (exc.lineno or 0) <= len(righe) or (exc.offset or 0) < 1:
                 raise
             r, dove = righe[exc.lineno - 1], len(righe[exc.lineno - 1].encode()[:exc.offset - 1].decode("utf-8", "ignore"))
             dove = exc.offset - 1 if r[exc.offset - 1:exc.offset] in (")", "]", "}") else dove

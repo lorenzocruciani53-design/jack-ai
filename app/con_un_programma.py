@@ -133,12 +133,15 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - ore("16:30"), durata("18:00", "22:30"): le ore, in numeri;
 - turni(posti, persone, quanti=1, non_puo={{persona: [posti]}}, massimo=1, riposo=0, fissi={{posto: persona}}): mette le persone (o le cose) nei posti rispettando i divieti, e torna {{posto: [chi]}}. Uno per posto e ognuno una volta: massimo=1;
 - metti_in_fila(nomi, non_vicini=[(a, b)], primo=…, ultimo=…): un ordine che rispetta le regole;
-- scene e personaggi, capitoli e persone, gruppi e righe: si legge il testo riga per riga, tenendo in una variabile l'ultimo titolo visto (attenzione: un titolo puo' essere «SCENA PRIMA» e in una tabella «prima e seconda»: le parole si cercano dentro con «in», in minuscolo);
-- uguale(a, b): vero se sono lo stesso nome, scritto anche in maiuscolo o senza accenti. Nei documenti la stessa persona o la stessa cosa e' scritta in modi diversi («VOLPE» e «Volpe»): i nomi si confrontano sempre con uguale(a, b), mai con ==.
+- scene e personaggi, capitoli e persone, gruppi e righe: si legge il testo riga per riga, tenendo in una variabile l'ultimo titolo visto (chi fa due parti in scene diverse ha, di ogni scena, solo quella che fa li'; un titolo puo' essere «SCENA PRIMA» e in una tabella «prima e seconda»: le parole si cercano dentro con «in», in minuscolo);
+- mescola(lista): le stesse cose in un ordine tirato a sorte. Per un sorteggio: turni(chi_riceve, mescola(chi_regala), non_puo=…);
+- numeri(testo): la lista di tutti i numeri che ci sono in una riga, letti all'italiana;
+- uguale(a, b): vero se sono lo stesso nome, scritto anche in maiuscolo, senza accenti, o col cognome davanti («Conti Dario» e «Dario Conti»). Nei documenti la stessa persona o la stessa cosa e' scritta in modi diversi («VOLPE» e «Volpe»): i nomi si confrontano sempre con uguale(a, b), mai con ==.
 Scrivilo in quest'ordine:
 1) In commenti «#»: che cosa vuole l'utente, cosa per cosa. Poi OGNI regola che conta, presa dai documenti e dalla richiesta, una per riga, con le eccezioni.
 2) I dati li legge il programma da «documenti» e da «fogli», con splitlines, split, strip, partition: un elenco non si ricopia mai nel codice. A mano scrivi solo quello che non si puo' leggere cosi' (a che famiglia appartiene una verdura, un nome scritto in due modi).
-   Per avere tutti i numeri di un testo: [int(x) for x in ''.join(c if c.isdigit() else ' ' for c in testo).split()].
+   Per avere tutti i numeri di un testo, in ordine: numeri(testo). «km 49.214, 12 litri, 21,48 euro» → [49214, 12, 21.48]. Mai lettera per lettera con isdigit: 49.214 diventerebbe 49.
+   Le negazioni si guardano per prime: «non ho fatto il pieno» contiene «pieno». Una riga che parla d'altro (della benzina finita in una tanica) non va fra quelle dell'auto.
 3) I conti e le scelte, una regola alla volta. Attento a: quanto consuma una macchina si conta da un pieno all'altro, coi chilometri fra i due pieni divisi per TUTTI i litri messi dopo il primo, anche quelli di chi in mezzo non ha fatto il pieno; una media di medie si fa coi totali (in tutto i chilometri, in tutto i litri); quello che non c'entra (i litri nella tanica del tagliaerba) resta fuori; a parita' decide la regola scritta, e se non c'e' si dice.
    Per mettere in ordine con piu' regole si ordina piu' volte, dalla regola meno importante alla piu' importante: prima righe = sorted(righe, key=…) con quella che decide a parita', poi righe = sorted(righe, key=…, reverse=True) coi voti. Il piu' giovane e' chi ha la data di nascita piu' GRANDE: reverse=True anche li'.
 4) risultati = {{…}}: ogni cosa che serve, col suo nome corto, senza spazi: un numero, un testo, una data, una lista, una lista di dizionari (una tabella: una riga per ognuno, con le stesse chiavi), o un dizionario {{persona: testo}} quando c'e' una cosa per ognuno. Un testo lungo da mettere in un foglio si scrive gia' com'e' da leggere, con "\\n" fra le righe. Le parole copiate dai documenti restano identiche.
@@ -146,6 +149,7 @@ Scrivilo in quest'ordine:
    Se qualcuno resta fuori, o una scelta va spiegata, anche il perche', coi numeri.
 5) I controlli, con assert: che ogni regola del punto 1 sia rispettata, che i totali tornino con quelli scritti nei documenti, che non manchi nessuno e che a nessuno sia rimasto l'elenco vuoto; dove due sono pari, che sia passato quello che dice la regola. assert condizione, "che cosa non va". Mai un numero calcolato da te a mente: si controllano le regole, non i risultati.
 6) note = una lista di frasi corte: quello che hai dovuto decidere tu, e quello che nei documenti non e' chiaro.
+Tutto il programma in meno di 130 righe: cicli e funzioni al posto delle righe ripetute, e un assert solo per ogni regola.
 Se per accontentarlo non c'e' niente da contare, da scegliere, da confrontare o da dividere (basta leggere, riassumere, scrivere una lettera, spostare dei file), rispondi soltanto: NIENTE"""
     if forma:
         testo = testo.replace("\nSe per accontentarlo non c'e' niente da contare, da scegliere, da confrontare o da dividere (basta leggere, riassumere, scrivere una lettera, spostare dei file), rispondi soltanto: NIENTE", "")
@@ -156,9 +160,24 @@ Se per accontentarlo non c'e' niente da contare, da scegliere, da confrontare o 
     return messaggi
 
 
+def _tagliato(t: str) -> str:
+    """Un programma rimasto a meta' perche' troppo lungo: se i risultati ci sono gia' tutti, si lasciano le ultime righe incomplete (sono i controlli). Se no com'era."""
+    righe = t[:60_000].split("\n")
+    for quante in range(1, min(30, len(righe))):
+        prova = "\n".join(righe[:-quante]).rstrip()
+        try:
+            albero = ast.parse(prova)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        return prova if any(isinstance(x, ast.Assign) and any(isinstance(y, ast.Name) and y.id == "risultati" for y in x.targets) for x in albero.body) and "assert" in prova else t
+    return t
+
+
 def codice(risposta) -> str:
     """Il programma, o "" se ha detto che non serve."""
     t = str(risposta or "").strip()
+    if re.match(r"```(?:python|py)?\s{0,5}\n", t) and "```" not in t[3:]:
+        t = _tagliato(t.split("\n", 1)[1])
     if m := re.search(r"```(?:python|py)?\s*\n(.*?)```", t, re.S):
         t = m[1]
     t = re.sub(r"^```(?:python|py)?\s*\n?|\n?```$", "", t.strip()).strip()
@@ -370,6 +389,73 @@ def _a_nessuno(forma: dict, ris: dict, dd: dict) -> str:
     return ""
 
 
+def _senza_controlli(prog: str) -> str:
+    class Via(ast.NodeTransformer):
+        def visit_Assert(self, _nodo):
+            return ast.Pass()
+    return ast.unparse(Via().visit(programmino._albero(prog)))
+
+
+def _smosso(v, taglia: bool):
+    """Lo stesso documento coi numeri cambiati, o con meta' delle righe: se i risultati restano uguali, il programma non l'ha letto."""
+    if isinstance(v, str):
+        if taglia:
+            righe = v.split("\n")
+            return "\n".join(righe[:max(1, len(righe) // 2)])
+        return re.sub(r"\d(?!\d)", lambda m: str((int(m[0]) + 1) % 10), v)
+    if isinstance(v, dict):   # un file Excel: i fogli, e le righe di ogni foglio
+        return {f: [dict(r) for r in righe[:len(righe) // 2]] if taglia else [{k: _mosso(x) for k, x in r.items()} for r in righe] for f, righe in v.items()}
+    return v
+
+
+def _mosso(x):
+    if isinstance(x, bool) or x is None:
+        return x
+    if isinstance(x, (int, float)):
+        return x + 1
+    return x + datetime.timedelta(days=1) if isinstance(x, datetime.date) else _smosso(x, False)
+
+
+def _non_letto(prog: str, dd: dict) -> str:
+    """Due programmi d'accordo sul seggio 2 tutto a zero: «Conti Dario: voti 13» non l'aveva capito nessuno dei due (2/1/2027). "" = ogni documento che il programma apre conta davvero."""
+    try:
+        nudo = _senza_controlli(prog)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return ""
+
+    def risultati(quale=None, taglia=False):
+        doc = {n: _smosso(t, taglia) if n == quale else t for n, t in dd["documenti"].items()}
+        ff = {n: _smosso(v, taglia) if n == quale else {f: [dict(r) for r in righe] for f, righe in v.items()} for n, v in dd["fogli"].items()}
+        try:
+            return json.dumps(_semplice(programmino.esegui(nudo, {"documenti": doc, "fogli": ff}).get("risultati")), default=str, sort_keys=True)
+        except programmino.Fermo:
+            return None
+
+    da, prima, dette = time.monotonic(), risultati(), []
+    if prima is None:
+        return ""
+    for n, v in [*dd["documenti"].items(), *dd["fogli"].items()][:12]:
+        quante = sum(bool(_DATI.search(r)) for r in v.split("\n")[:400]) if isinstance(v, str) else sum(map(len, v.values()))
+        if n not in prog or quante < 4 or time.monotonic() - da > 5:
+            continue
+        if risultati(n, False) == prima == risultati(n, True):
+            piene = [r.strip() for r in v.split("\n") if _DATI.search(r)] if isinstance(v, str) else [str(r) for x in v.values() for r in x]
+            esempio = piene[len(piene) // 2]
+            dette.append(f"il documento {n!r} non cambia niente nei risultati, anche coi numeri diversi o con meta' delle righe: il programma non lo legge com'e' scritto. Una sua riga e': «{esempio[:160]}». Guarda come sono scritti li' i nomi e i numeri; se invece non c'entra con la richiesta, rimanda lo stesso programma")
+    return dette[0] if len(dette) == 1 else ""   # se sono tanti, si stava scegliendo fra schede tutte uguali
+
+
+def _a_zero(ris: dict) -> str:
+    """Una colonna tutta a zero, in mezzo a delle altre che non lo sono: di solito e' una cosa che non si e' riusciti a leggere."""
+    for k, v in ris.items():
+        if not isinstance(v, list) or len(v) < 3 or not all(isinstance(r, dict) for r in v):
+            continue
+        for c in v[0]:
+            if all(type(r.get(c)) in (int, float) and not r[c] for r in v) and any(type(x) in (int, float) and x for r in v for x in r.values()):
+                return f"in risultati[{k!r}] la colonna {c!r} e' tutta zero: quei dati non sono stati trovati. Guarda come sono scritti nel documento i nomi e i numeri, e leggili cosi'"
+    return ""
+
+
 async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "") -> dict | None:
     """Il programma scritto dall'AI e fatto girare dal computer; se non va lo riscrive, due volte al massimo."""
     errore, prog, da, detto = "", "", time.monotonic(), False
@@ -391,11 +477,16 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
                 raise programmino.Fermo(male)
+            if not detto and (male := _a_zero(fatti["risultati"]) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
+                detto = True
+                raise programmino.Fermo(male)
             return fatti
         except programmino.Fermo as exc:
             if errore and str(exc)[:80] == errore[:80]:   # due volte lo stesso inciampo: nei documenti quella cosa non c'e'
                 return buoni
             errore = str(exc)[:600]
+            if (m := re.match(r"non si legge: SyntaxError alla riga (\d{1,5})", errore)) and len(prog) > 5000 and int(m[1]) >= prog.count("\n") - 3:
+                errore = "e' venuto troppo lungo ed e' rimasto tagliato a meta'. Scrivilo in meno di 110 righe, senza ripetere le stesse righe per ogni cosa"
             print(f"[con un programma] si e' fermato: {errore[:160]}")
     return buoni
 

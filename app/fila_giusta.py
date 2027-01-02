@@ -264,7 +264,7 @@ def _dove(x, posti: list, segni: list[frozenset[str]], che: str) -> set[int]:
     elif chiaro and s and not altro and not anno:   # solo «domenica», solo «31», solo «febbraio»
         fuori_periodo = all(w if settimana else any(y.isdecimal() == bool(numeri) for y in g) for w, g, _a in suoi) and not (settimana and giorno)
     if not fuori_periodo:
-        raise Impossibile(f"{che}: «{str(x)[:60]}» non si capisce a quale posto corrisponde. Scrivilo com'e' in «posti», che sono: {', '.join(str(p)[:40] for p in posti[:8])}")
+        raise Impossibile(f"{che}: «{str(x)[:60]}» non si capisce a quale posto corrisponde. Scrivilo com'e' in «posti», che sono: {', '.join(str(p)[:40] for p in posti[:8])}. Se quest'anno non c'e' piu', toglilo dai divieti")
     return set()
 
 

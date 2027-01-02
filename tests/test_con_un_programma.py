@@ -127,6 +127,61 @@ for che_cosa, programmi, giusto in (("due sorteggi diversi e buoni: vale il prim
     nomi = FAM["Documenti/famiglia.txt"].split("\n")
     ver(fatti == (None if giusto is None else [{"Chi": n, "A chi": nomi[(i + giusto) % 5]} for i, n in enumerate(nomi)]), che_cosa, (fatti, len(viste)))
 
+# un programma tagliato a meta' dalla lunghezza
+LUNGO = "```python\nx = 3\nrisultati = {'x': x}\nassert x == 3, 'no'\nassert x < 5 and (\n    x > 1 and f'{x"
+ver(G.codice(LUNGO) == "x = 3\nrisultati = {'x': x}\nassert x == 3, 'no'", "tagliato nei controlli: si tiene fino all'ultima riga intera", G.codice(LUNGO))
+ver(G.codice("```python\nx = 3\nassert x == 3\nrisultati = {'x': [x, 4") .endswith("[x, 4"), "tagliato prima della fine dei risultati: resta com'e', e si rifa'")
+ver(G.codice("```python\nrisultati = {'x': 1}\n```") == "risultati = {'x': 1}", "un programma intero non si tocca")
+
+# due programmi d'accordo sulla stessa svista: il seggio 2 tutto a zero, perche' li' il cognome viene prima
+NOMI = ["Dario Conti", "Olga Fonti", "Lidia Moro", "Ada Pace", "Ivo Tozzi"]
+SEGGI = {"Documenti/seggio 1.txt": "\n".join(f"{n} | {i + 5}" for i, n in enumerate(NOMI)), "Documenti/seggio 2.txt": "\n".join(f"{' '.join(reversed(n.split()))}: voti {i + 11}" for i, n in enumerate(NOMI))}
+SPOGLIO = """voti = {}
+for r in documenti["seggio 1.txt"].split("\\n"):
+    voti[r.split(" | ")[0]] = int(r.split(" | ")[1])
+secondo = {}
+for r in documenti["seggio 2.txt"].split("\\n"):
+    for n in voti:
+        if CONFRONTO:
+            secondo[n] = int(r.split("voti ")[1])
+risultati = {"voti": [RIGA for n in voti]}
+assert len(voti) == 5, "mancano candidati"
+"""
+COLONNE = '{"Candidato": n, "Seggio 1": voti[n], "Seggio 2": secondo.get(n, 0), "Totale": voti[n] + secondo.get(n, 0)}'
+TOTALE = '{"Candidato": n, "Totale": voti[n] + secondo.get(n, 0)}'
+svista, a_posto = 'r.startswith(n)', 'uguale(r.split(":")[0], n)'
+for riga, quale in ((COLONNE, "tutta zero"), (TOTALE, "non cambia niente nei risultati")):
+    fa = lambda come: SPOGLIO.replace("CONFRONTO", come).replace("RIGA", riga)  # noqa: E731
+    stato = {}
+    chiedi, viste = ai(fa(svista), fa(svista), fa(a_posto), fa(a_posto), che='voti | tabella ("Candidato", "Totale") | i voti di ognuno')
+    asyncio.run(G.pronta(stato, "mi sommi i voti dei due seggi per ogni candidato?", dict(SEGGI), OGGI, chiedi))
+    fatti = (stato["programma"].get("risultati") or {}).get("voti") or []
+    ver([r["Totale"] for r in fatti] == [16, 18, 20, 22, 24] and any(quale in str(m) for m in viste), f"un documento che nessuno dei due ha letto si vede: «{quale}»", (fatti, len(viste)))
+ver(not G._non_letto(SPOGLIO.replace("CONFRONTO", a_posto).replace("RIGA", TOTALE), G.dati(SEGGI)) and "seggio 2.txt" in G._non_letto(SPOGLIO.replace("CONFRONTO", svista).replace("RIGA", TOTALE), G.dati(SEGGI)), "chi li legge tutti e due non viene disturbato")
+ver(programmino.esegui('risultati = [uguale("Conti Dario", "Dario Conti"), uguale("PACE Ada", "Ada Pace"), uguale("Ada Pace", "Ugo Pace"), uguale("da Roma a Milano", "da Milano a Roma"), uguale("sala 2 1", "sala 1 2"), uguale("Ada", "Ada Pace")]', {})["risultati"] == [True, True, False, False, False, False],
+    "col cognome davanti e' la stessa persona")
+
+# i numeri scritti all'italiana, e i controlli con un arrotondamento diverso
+ver(programmino.esegui('risultati = [numeri("gio 17 dicembre, PIENO, 25 litri, 44,75 euro, km 49.470"), numeri("1.234.567,50 e 3"), numeri("niente"), numeri("il 12/01/2027 alle 16:30"), numeri("voti 13.")]', {})["risultati"] == [[17, 25, 44.75, 49470], [1234567.5, 3], [], [12, 1, 2027, 16, 30], [13]], "tutti i numeri di una riga")
+for prova, va in (("round(500 / 30.5, 2) == 16.4", True), ("16.34 == 16.4", False), ("16.4 == 16", False), ("12.35 == 12.31", False), ("0.1 + 0.2 == 0.3", True), ("1624.999 == 1625", True), ("3 == 4", False), ("'a' == 'b'", False)):
+    try:
+        programmino.esegui(f"risultati = 1\nassert {prova}, 'no'", {})
+        ver(va, f"assert {prova}: passa", "")
+    except programmino.Fermo:
+        ver(not va, f"assert {prova}: si ferma", "")
+
+# gli apostrofi dell'italiano dentro alle virgolette semplici
+for prog, atteso in (("x = {'Chi l'ha preso': 'Ada'}\nrisultati = x['Chi l'ha preso']", "Ada"), ("x = [1]\nassert len(x) > 0, 'non c'è nessun bambino'\nrisultati = len(x)", 1), ("n = 'Ada'\nrisultati = f'l'ultima è {n}'", "l'ultima è Ada"),
+                     ("risultati = [p.strip() per p in 'a, b'.split(',')]", ["a", "b"]), ("risultati = 'un testo giusto' + \"c'è\"", "un testo giustoc'è")):
+    try:
+        ver(programmino.esegui(prog, {})["risultati"] == atteso, f"si legge lo stesso: {prog[:50]!r}")
+    except programmino.Fermo as exc:
+        ver(False, f"si legge lo stesso: {prog[:50]!r}", exc)
+
+sorte = [programmino.esegui("x = list(range(30))\nrisultati = mescola(x)\nassert x == list(range(30))", {})["risultati"] for _ in range(3)]
+ver(all(sorted(x) == list(range(30)) for x in sorte) and len({str(x) for x in sorte}) == 3, "a sorte: le stesse cose, ogni volta in un altro ordine")
+ver(programmino.esegui("n = ['Ugo', 'Ada', 'Ivo', 'Bea', 'Zoe']\nt = turni(n, mescola(n), non_puo={x: [x] for x in n}, massimo=1)\nrisultati = [{'chi': t[x][0], 'a_chi': x} for x in n]\nassert all(r['chi'] != r['a_chi'] for r in risultati)", {})["risultati"][4]["a_chi"] == "Zoe", "un sorteggio con turni()")
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)
