@@ -148,4 +148,11 @@ for frase, vuole in (("Il nipotino non può mangiare fragole, quali ricette vann
                      ("Papà non può mangiare troppo zucchero, quali ricette?", set()), ("non può mangiare la sera tardi, quali ricette leggere?", set()), ("non può mangiare cibi fritti: quali ricette?", set()), ("non può mangiare riso al latte, quali ricette?", {"latte"})):
     ver(set(A.vietati(frase)) == vuole, f"vietati: {frase[:60]}", set(A.vietati(frase)))
 
+# ---- «una noce di burro» non ha noci, ma il burro c'e' (2/1/2027: per chi e' allergico al latte passava per buona)
+LATTE = "Lea è allergica al latte, quali ricette può mangiare?"
+for riga, vuole in (("una noce di burro", True), ("1 noce abbondante di burro", True), ("30 g di burro nocciola", True), ("burro: una noce", True), ("una noce di margarina", False), ("latte di riso", False), ("burro di nocciole", False), ("burro di cacao", False)):
+    ver(any("burro" in p for p in si(riga, LATTE)) == vuole, f"allergica al latte: {riga}", A.cerca(riga, A.serve(LATTE)))
+for riga in ("una noce di burro", "30 g di burro nocciola", "noce di vitello", "noce moscata", "burro, una noce", "una noce di margarina"):
+    ver(not si(riga), f"allergico alle noci: {riga}", si(riga))
+ver(any("vitello" in p for p in si("600 g di noce di vitello", "Ugo è vegetariano, quali ricette può mangiare?")), "la noce di vitello è carne", A.cerca("600 g di noce di vitello", A.serve("Ugo è vegetariano, quali ricette può mangiare?")))
 fine()

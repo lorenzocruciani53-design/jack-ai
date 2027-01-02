@@ -538,6 +538,17 @@ def promessa(stato: dict, chiamate, vista: bool = False, righe: bool = False) ->
         stato["manca_di_sicuro"] = pronte(chiamate) if isinstance(chiamate, str) else list(chiamate)
 
 
+def rifatta(stato: dict, chi: str, chiamate: list) -> None:
+    """Un conto rifatto con un documento in piu' (le schede lette dopo le ricette, 2/1/2027): le chiamate pronte di prima, fatte a meta', vanno via e restano queste."""
+    prima = stato.setdefault("pronte_di", {}).get(chi) or []
+    for dove in ("date_pronte", "da_fare_lei"):
+        if isinstance(stato.get(dove), list):
+            stato[dove] = [c for c in stato[dove] if not any(tuple(c) == tuple(p) for p in prima)]
+    stato["pronte_di"][chi] = list(chiamate)
+    if chiamate:
+        promessa(stato, chiamate)
+
+
 def a_posto(stato: dict, nome: str, file) -> None:
     """Quel foglio e' stato riletto adesso: le chiamate promesse prima, su di lui, non valgono piu'. Quelle che servono ancora si promettono di nuovo."""
     corto = lambda f: re.split(r"[\\/]", str(f if isinstance(f, str) else next(iter(f or []), "") if isinstance(f, (list, tuple)) else ""))[-1].lower()  # noqa: E731

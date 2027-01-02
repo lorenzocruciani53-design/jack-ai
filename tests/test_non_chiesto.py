@@ -174,6 +174,17 @@ s = {}
 N.manca(s, "Photoshop", "Errore: Ci sono più app con «Photoshop»: Photoshop 2023, Photoshop 2024.", GATTO)
 ver("programma_che_manca" not in s, "due versioni: si sceglie, non manca")
 
+# ---- «Mi prepari la fattura? In Word»: Word li' non c'e', e il documento si fa lo stesso (2/1/2027: «Word sul tuo computer non c'è, vuoi che la faccia col Blocco note?»)
+SENZA_WORD = NON_C_E.replace("Photoshop", "Microsoft Word")
+for cosa, t, che in (("Microsoft Word", "Mi prepari la fattura di dicembre? In Word, uguale a quelle di prima", "crea_file (formato «word»)"), ("Excel", "mi fai una tabella in Excel con le spese", "crea_file (formato «excel»)"), ("PowerPoint", "fammi una presentazione PowerPoint sui vulcani", "crea_presentazione")):
+    r = N.non_serve(cosa, SENZA_WORD, t)
+    s = {}
+    N.manca(s, cosa, r or SENZA_WORD, t)
+    ver(che in r and "non dirgli che il programma manca" in r and not s, f"si fa senza: {t}", (r, s))
+for cosa, t in (("Microsoft Word", "Apri Word e scrivi una lettera"), ("Word", "usa Word per scrivere la lettera"), ("Photoshop", GATTO), ("Blocco note", "scrivi la lettera in Word")):
+    ver(N.non_serve(cosa, SENZA_WORD, t) == "", f"qui vuole il programma: {t}", N.non_serve(cosa, SENZA_WORD, t))
+ver(N.non_serve("Word", "Aperto Microsoft Word.", "mi prepari la fattura in Word?") == "", "se c'è, è aperto")
+
 # --- la lista scritta nel Blocco note si salva dal Blocco note
 from app import fine_lavoro as FL  # noqa: E402
 SPESA = "Apri il blocco note, scrivi la lista della spesa: latte, pane, uova e caffè, una cosa per riga, e salvala sul desktop col nome spesa."

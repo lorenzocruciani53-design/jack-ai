@@ -74,4 +74,52 @@ for chiede in ("Mi prepari un riepilogo?", "Mi crei una tabella?", "Puoi farmi u
     ver(C.per_un_file({}, chiede + DOMANDA, T), f"vuole un file: {chiede}")
 for chiede in ("Leggimi i preventivi.", "Apri il PDF di Sarti.", "Che cosa c'è nel documento?"):
     ver(not C.per_un_file({}, chiede + DOMANDA.replace("Voglio sapere", "Dimmi"), T), f"non vuole un file: {chiede}")
+# ---- «Da pagare: 30» nel foglio delle prenotazioni, e «pagano 39 euro» nella risposta (2/1/2027)
+def nel_foglio(*aa, esito="Fatto: aggiunta una riga.") -> dict:
+    mm = [{"role": "user", "content": "x"}]
+    for k, a in enumerate(aa):
+        mm += [{"role": "assistant", "tool_calls": [{"id": str(k), "function": {"name": "pc_foglio", "arguments": json.dumps(a)}}]}, {"role": "tool", "tool_call_id": str(k), "content": esito}]
+    return {"sul_pc": True, "messages": mm}
+
+
+RIGA = {"file": "Documenti/posti.xlsx", "foglio": "Prenotazioni", "che": "aggiungi", "righe": [{"Nome": "Bonfanti", "Fila": "D", "Quanti": "5", "Da pagare": "30"}]}
+CONTO = "- **Prenotazioni**: ho aggiunto Bonfanti, fila D, 5 persone.\n\n**Quanto pagano: 39 euro.**\n\nDue adulti 24 €, il nonno 9 €, il bambino 6 €. Totale: 24 € + 9 € + 6 € = **39 €**."
+n = F.casella(nel_foglio(RIGA), CONTO)
+ver("«posti.xlsx», nella colonna «Da pagare», hai scritto 30, e nella risposta il conto e' 39 euro" in n, "nel foglio 30 e nella risposta 39", n)
+ver("39" in (fine_lavoro.manca(nel_foglio(RIGA), CONTO) or ""), "è fra i controlli di fine lavoro")
+s = nel_foglio(RIGA)
+ver(F.casella(s, CONTO) and F.casella(s, CONTO) == "", "una volta sola")
+for nome, aa, r in (("uguali", [{**RIGA, "righe": [{"Nome": "Bonfanti", "Da pagare": 39}]}], CONTO), ("corretto dopo", [RIGA, {"file": "Documenti/posti.xlsx", "che": "scrivi", "quale": "Bonfanti", "colonna": "Da pagare", "valore": "39"}], CONTO),
+                    ("la cifra del foglio la dice", [RIGA], "Ho aggiunto i 30 euro di Bonfanti. In tutto pagano 39 euro."), ("il totale del mese", [RIGA], "Ho aggiunto Bonfanti. Il totale del mese adesso è 390 euro."), ("nessuna cifra", [RIGA], "Ho aggiunto Bonfanti in fila D."),
+                    ("più righe", [{**RIGA, "righe": [{"Nome": "Ada", "Da pagare": 12}, {"Nome": "Ugo", "Da pagare": 9}]}], "In tutto pagano 21 euro."), ("una formula", [{**RIGA, "righe": [{"Nome": "Bonfanti", "Da pagare": "=5*6"}]}], CONTO),
+                    ("un'altra colonna", [{**RIGA, "righe": [{"Nome": "Bonfanti", "Quanti": 5}]}], CONTO), ("il totale della cassa", [{"file": "cassa.xlsx", "che": "aggiungi", "righe": [{"Data": "2/1/2027", "Importo": "45,50"}]}], "Fatto. Il saldo di cassa: in tutto 812,30 €.")):
+    ver(F.casella(nel_foglio(*aa), r) == "", f"niente da dire: {nome}", F.casella(nel_foglio(*aa), r))
+ver(F.casella(nel_foglio(RIGA, esito="NON SCRITTO ANCORA: …"), CONTO) == "", "non è stata scritta")
+
+# ---- chi rilegge la risposta corregge il conto: la casella del foglio si corregge anche lei, e nessuno rilegge due volte (2/1/2027)
+import openpyxl  # noqa: E402
+
+from casa_finta import DOC, R, jack, pulita  # noqa: E402
+
+pulita()
+w = openpyxl.Workbook()
+w.active.title = "Prenotazioni"
+w.active.append(["Nome", "Quanti", "Da pagare"])
+w.active.append(["Ada", 2, 24])
+w.save(DOC / "posti.xlsx")
+RILETTE, vero = [], R._secondo_parere
+
+
+async def _rilegge(stato, testo):
+    if stato.get("gia_riletta"):
+        return await vero(stato, testo)
+    RILETTE.append(testo)
+    return testo.replace("30 euro", "39 euro")
+
+R._secondo_parere = _rilegge
+r, volte = jack("Aggiungi Bonfanti nelle prenotazioni di posti, nei Documenti: sono in 5, e dimmi quanto pagano in tutto", [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/posti.xlsx"})],
+                [("pc_foglio", {"file": "Documenti/posti.xlsx", "che": "aggiungi", "righe": [{"Nome": "Bonfanti", "Quanti": 5, "Da pagare": 30}]})], "Ho aggiunto Bonfanti. In tutto pagano 30 euro.",
+                [("pc_foglio", {"file": "Documenti/posti.xlsx", "che": "scrivi", "quale": "Bonfanti", "colonna": "Da pagare", "valore": 39})], "Ho aggiunto Bonfanti e ho messo 39 euro anche nel foglio. In tutto pagano 39 euro.")
+R._secondo_parere = vero
+ver(openpyxl.load_workbook(DOC / "posti.xlsx").active["C3"].value in (39, "39") and "39 euro" in r["reply"] and len(RILETTE) == 1, "nella casella c'è il conto corretto, e una rilettura sola", (openpyxl.load_workbook(DOC / "posti.xlsx").active["C3"].value, r["reply"], RILETTE))
 fine()

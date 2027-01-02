@@ -343,5 +343,11 @@ ver(len(T.dividi(PORTA_)) == 3 and T.dividi(PORTA_)[2].startswith("Scrivimi la l
 for ritocco_ in ("Poi scrivi in fondo la data di oggi.", "Poi scrivi i totali sotto.", "Scrivi anche il telefono accanto al nome."):
     r_ = PORTA_.split("Poi scrivimi")[0] + ritocco_
     ver(T.dividi(r_) == [], f"un ritocco resta col suo foglio: {ritocco_}", T.dividi(r_))
+# ---- «non mi importa se…» non e' «importa», e «scrivimelo nel foglio» e' la risposta di prima, detta dove va (2/1/2027: un lavoro solo fatto in tre tappe)
+for sola in ("Sto rimettendo a posto il motorino di mio zio, quello che mi serve l'ho scritto in pezzi motorino, un Excel nei Documenti. Mi dici da chi compro che cosa per spendere il meno possibile? Non mi importa se devo ordinare da più di uno, basta che alla fine spendo di meno. Scrivimelo nel foglio, pezzo per pezzo, e sotto le spedizioni e il totale.",
+             "L'hanno riletto Paola e Renzo e ci hanno lasciato le loro correzioni. Quelle di Paola tienile tutte. Quelle di Renzo no, rimetti com'era scritto prima. Fammi un Word nuovo, pulito, senza più correzioni né commenti. I commenti però scrivimeli qui, con chi li ha fatti, che ci penso io."):
+    ver(T.dividi(sola) == [], f"un lavoro solo: «{sola[:60]}…»", T.dividi(sola))
+ver(T.dividi("Apri il gestionale e inserisci la fattura 118. Poi crea un foglio coi totali di dicembre. Scrivilo a Marta su WhatsApp.")[-1] == "Scrivilo a Marta su WhatsApp.", "«scrivilo a Marta» è un messaggio")
+ver(T.dividi("Importa i clienti nel gestionale, stampa l'elenco e manda una mail a Ugo. Non mi importa se ci metti tanto.") == ["Importa i clienti nel gestionale", "Stampa l'elenco", "Manda una mail a Ugo. Non mi importa se ci metti tanto."], "«importa i clienti» invece è una tappa")
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)
