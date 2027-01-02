@@ -21,6 +21,7 @@ _DEBOLE = re.compile(r"\b(?:importo|amount|betrag|montant|importe|valor|prezzo|p
 # «Totale IVA», «Totale imponibile», «Contanti 20,00»: non e' quanto si e' speso. «Totale IVA inclusa» si'.
 _NO = re.compile(r"\bsub ?-?total|\bparzial|\bimponibil|\b(?:iva|i\.v\.a\.?|vat|mwst|ust|tva)\b(?!\W{0,3}(?:compr|incl|inkl|ttc))|\bscont|\brisparmi|\bpunti\b|\bpezzi\b|\barticol|\bcontant|\bresto\b|\bacconto\b|\bgi[aà] (?:pagat|versat)|\bnetto\b(?! a pagare)|"
                  r"\bdi cui\b|\bprecedent|\bscadut|\btax\b|\bdiscount|\bsaved?\b|\bcash\b|\bchange\b|\bitems?\b|\bdeposit\b|\bnetto\b|\brabatt|\bbar\b|\brückgeld|\bremise|\brendu\b|\besp[eè]ces|\bht\b|\bdescuento|\befectivo|\bcambio\b|\bdesconto|\btroco\b|\bore\b|\bkm\b|\bkg\b", _I)
+_CON_L_IVA = re.compile(r"\bcon (?:l['’]\s?)?iva\b|\biva (?:compres|inclus)\w|\bivato\b", _I)
 _CIFRA = re.compile(r"(?<![\d.,/:-])(?P<n>\d{1,3}(?:[.' ]\d{3}){1,3},\d{2}|\d{1,3}(?:[,' ]\d{3}){1,3}\.\d{2}|\d{1,7}[.,]\d{2}|\d{1,6}(?=\s{0,2}(?:€|euro\b|eur\b|\$|£|chf\b)))(?![\d/:%]|[.,]\d|\s?(?:%|kg|km|lt?\b|kwh|mc|m³))", _I)
 _CON_DAVANTI = re.compile(r"(?:€|\beuro?\b|\$|£|\bchf\b)\s{0,3}(?P<n>\d{1,6})(?![\d.,/:%])", _I)
 _VALUTE = (("€", re.compile(r"€|\beuro?\b", _I)), ("$", re.compile(r"\$|\busd\b", _I)), ("£", re.compile(r"£|\bgbp\b", _I)), ("CHF", re.compile(r"\bchf\b|\bfranken\b", _I)))
@@ -40,17 +41,21 @@ def totale_di(testo) -> float | None:
     """Quanto si e' pagato con quel documento. None = non c'e' scritto, o i totali sono piu' d'uno e non si sa quale."""
     righe = [" ".join(r.split()) for r in str(testo or "").splitlines()[:600] if r.strip()]
     for quale in (_FORTE, _TOTALE, _DEBOLE):
-        trovati = []
+        trovati, con_iva = [], []
         for i, r in enumerate(righe):
+            r = (ivato := bool(_CON_L_IVA.search(r))) and re.sub(r"(?i)\bcon (?:l['’]\s?)?iva\b", "", r) or r
             if not (m := quale.search(r)) or _NO.search(r[:m.start()]) and quale is not _FORTE or _NO.search(r[m.end():m.end() + 24]):
                 continue
             cifre = _cifre(r[m.end():])
             if not cifre and i + 1 < len(righe) and not re.search(r"[^\W\d_]{4,}", re.sub(r"(?i)\beuro?\b", "", righe[i + 1])):   # la cifra e' andata a capo
                 cifre = _cifre(righe[i + 1])
             trovati += cifre[-1:]
+            con_iva += cifre[-1:] if ivato else []
         diversi = sorted({round(x, 2) for x in trovati if x > 0})
         if len(diversi) == 1:
             return diversi[0]
+        if len(uno := {round(x, 2) for x in con_iva if x > 0}) == 1 and max(diversi) in uno:   # «Totale: 378,00», e sotto «Totale con l'IVA: 461,16»
+            return max(diversi)
         if len(diversi) > 2 and abs(sum(diversi[:-1]) - diversi[-1]) < 0.02:   # «Totale energia», «Totale trasporto», «Totale»: l'ultimo li tiene tutti
             return diversi[-1]
         if diversi:

@@ -51,7 +51,7 @@ def serve(stato: dict, chiesto, doc) -> bool:
     if (stato.get("cambi_a_regole") or {}).get("fatti") or str(doc).lower() in stato.get("cambi_a_regole_visti", ()) or stato.get("cambi") or not isinstance(chiesto, str) or not 40 <= len(chiesto) <= 5000 or not str(doc).lower().endswith((".xlsx", ".xlsm")):
         return False
     piano = _IL_RESTO.sub(" ", _piano(chiesto))
-    sara = [] if _PER_ALTRI.search(piano) else [m for m in _SARA.finditer(piano)]
+    sara = [] if _PER_ALTRI.search(piano) or re.search(r"\bsolo (?:quell[ao]|una|la|quest[ao]) (?:riga|casella|cella|voce)\b", piano) else [m for m in _SARA.finditer(piano)]
     if conti_a_programma._NON_CAMBIARE.search(piano) or _ALTRO.search(piano) or not (_VERBO.search(piano) or _OVUNQUE.search(piano) or _SOLO_SAPERLO.search(piano) or sara):
         return False
     regole = [m for m in _REGOLA.finditer(piano)]

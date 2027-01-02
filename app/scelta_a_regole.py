@@ -19,7 +19,7 @@ TEMPO, GETTONI, PENSA = 70, 2600, 2500
 _LUNGO = 24_000
 _FOGLI = (".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".tsv", ".json")
 _QUALE = (r"(?:qual e'?|qual'e'?|quale|quali|che (?:corso|modello|offerta|tariffa|treno|volo|armadio|stanza|taglia|furgone|abbonamento|polizza|piano)|which(?: one)?|il piu' (?:economico|vicino|veloce|leggero|grande|piccolo|conveniente|corto|adatto)|"
-          r"la piu' (?:economica|vicina|veloce|conveniente|adatta)|(?:il|la|l'|quell[oa]) ?(?:\w+ )?piu' (?:economic[oa]|vicin[oa]|veloce|legger[oa]|grande|piccol[oa]|conveniente|cort[oa]|lung[oa]|adatt[oa]|capiente|bass[oa]|alt[oa])|quell[oa] che (?:costa|spend|dura|consuma|pesa))")
+          r"la piu' (?:economica|vicina|veloce|conveniente|adatta)|(?:il|la|l'|quell[oa]) ?(?!(?:testo|messaggio|titolo|riassunto|discorso|riga|frase|nome|parola|strada) )(?:\w+ )?piu' (?:economic[oa]|vicin[oa]|veloce|legger[oa]|grande|piccol[oa]|conveniente|cort[oa]|lung[oa]|adatt[oa]|capiente|bass[oa]|alt[oa])|quell[oa] che (?:costa|spend|dura|consuma|pesa))")
 _CONDIZIONE = (r"(?:cost\w+ (?:di )?meno|spend\w+ (?:di )?meno|piu' (?:economic|convenient|vicin|veloc|adatt)\w+|convien\w+|meno car\w|ci sta(?:nno)?|ci entr\w+|che (?:pass[ai]|entr[ai]|regg[ea]|arriv[ai])\b|va bene|vanno bene|posso (?:fare|prendere|usare|scegliere|permetter\w+)|possiamo|fa per (?:me|noi)|"
                r"(?:fra|tra) (?:quell[ie]|quest[ie]|tutt[ie])|adatt\w|compatibil\w+|entro|cheapest|fits?|best|can i)")
 _E_UNA_SCELTA = re.compile(rf"\b{_QUALE}\b[^.?!\n]{{0,140}}\b{_CONDIZIONE}|\b{_CONDIZIONE}[^.?!\n]{{0,80}}\b{_QUALE}\b")

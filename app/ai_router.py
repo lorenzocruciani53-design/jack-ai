@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, ieri_di_quando, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, ieri_di_quando, preventivo_e_conto, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -7913,7 +7913,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     elif not trovato and c.pop("rimandato", None) and not c.get("manca"):
         for doc, testo in testi.items():
             detto += await _conti_a_programma(stato, doc, testo)
-    return detto + trovato
+    quando = await argini.in_corsia("documenti", ieri_di_quando.nota, testi, datetime.now(promemoria.FUSO).date())   # «giovedì 19. Ieri sono venuti a montarla»: era il 18. Non e' un conto: chi conta deve lavorare lo stesso (2/1/2027)
+    return detto + trovato + quando
 
 
 async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
@@ -7979,7 +7980,7 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
     fuori += await argini.in_corsia("documenti", questionari.nota, stato, estranei.intera(stato), testi)   # dieci questionari contati a occhio, e due domande su tre sbagliate (1/1/2027)
     fuori += await argini.in_corsia("documenti", che_si_ripete.nota, stato, estranei.intera(stato), testi)   # gli abbonamenti nell'estratto conto (1/1/2027)
     fuori += await argini.in_corsia("documenti", da_ogni_data.nota, stato, estranei.intera(stato), testi)   # una scadenza per ogni cosa (1/1/2027)
-    fuori += await argini.in_corsia("documenti", ieri_di_quando.nota, testi, datetime.now(promemoria.FUSO).date())   # «giovedì 19. Ieri sono venuti a montarla»: era il 18 (2/1/2027)
+    fuori += await argini.in_corsia("documenti", preventivo_e_conto.nota, stato, estranei.intera(stato), testi)   # la fattura piu' alta del preventivo, voce per voce (2/1/2027)
     fuori += await argini.in_corsia("documenti", piano_a_settimane.nota, stato, estranei.intera(stato), testi)   # il piano a settimane, con le date vere (1/1/2027)
     fuori += await argini.in_corsia("documenti", entro_giorni.nota, stato, estranei.intera(stato), testi)   # «entro 5 giorni da quando è successo»: che giorno e' (1/1/2027)
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)

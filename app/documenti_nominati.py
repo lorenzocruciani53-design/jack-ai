@@ -19,7 +19,7 @@ _DOPO = re.compile(rf"(?i)[»\"”']?(?:\s?,\s(?:(?:(?:è|e'|ed è)\s)?(?:(?:un[
 _PRIMA = re.compile(r"(?i)(?:(?<=\s)|(?<=\A)|(?<=[«\"“(]))(?:in|è|e'|sono|(?:il|nel|dal|del) (?:pdf|word|excel|csv|file|foglio|documento)(?: excel| word)?|(?:nell|dall|dell|l)['’]excel|un (?:excel|word|pdf|csv),|si chiama|chiamat[oa]|usa|guarda|leggi|apri|prendi|confronta|controlla|riassumi)\s[«\"“']?(?=(?P<nome>[^\W_][\w'’-]*(?:\s[\w'’-]+){0,6}))")
 _NON_E = re.compile(r"(?i)(?:\w*ordine|silenzio|vacanza|vendita|prova|attesa|corso|regola|comune|un|una|uno|il|lo|la|l|i|gli|le|d[iae]l?|dell\w|nell\w|nell['’]\w+|(?:e['’]|è)(?=\s)|nel|dei|degli|dall\w|col|coi|con|per|tra|fra|più|piu|meno|cui|che|chi|cosa|quest\w|quell\w|cert\w|qualche|ordine|fondo|cima|mezzo|giro|casa|ufficio|italiano|inglese|tutto|tutti|tutte|modo|bella|parte|pace|ferie|sempre|qui|lì|li|là|"
                    r"word|excel|pdf|file|foglio|documento|csv|powerpoint|cartella|una|documenti|download|downloads|scaricati|desktop|scrivania|immagini|solo|anche|già|ancora|stat[oaie]|quas\w|molt\w|tropp\w|non|sott?o|sopra|salvat\w|mess\w|scritt\w|rimast\w|finit\w|pront\w|divis\w|ordinat\w|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)(?!\w)(?!\s(?:fa|e la)\b)")
-_LO_METTE_LI = re.compile(r"(?i)\b(?:salva\w*|metti\w*|mette\w*|crea\w*|esport\w+|raccogli\w*|raccogliere|unisci\w*|unire|riporta\w*|trasforma\w*|segna(?:l[oaie]|mel[oaie]|re)|inseris\w+|riunisci\w*|ricopia\w*|(?:va|vanno|finisc\w+|andr\w+)(?=\s\Z)|vorrei|vogli\w+|dovr\w+['’]? essere|dev\w* (?:stare|andare|finire|essere)|scriv(?:i|imi|ilo|ila|imelo|ere)|copia\w*|sposta\w*|fa(?:mmi|i|mmelo|mmela|re)|prepara\w*|rinomina\w*|chiama\w*|converti\w*|traduci\w*|genera\w*|nuov[oa]|save|put|create)\b(?:\s[\w'’]+){0,7}\s$")
+_LO_METTE_LI = re.compile(r"(?i)\b(?<!\bho )(?<!\bhai )(?<!\bha )(?<!\babbiamo )(?<!\bhanno )(?<!\bavevo )(?:salva\w*|metti\w*|mette\w*|crea\w*|esport\w+|raccogli\w*|raccogliere|unisci\w*|unire|riporta\w*|trasforma\w*|segna(?:l[oaie]|mel[oaie]|re)|inseris\w+|riunisci\w*|ricopia\w*|(?:va|vanno|finisc\w+|andr\w+)(?=\s\Z)|vorrei|vogli\w+|dovr\w+['’]? essere|dev\w* (?:stare|andare|finire|essere)|scriv(?:i|imi|ilo|ila|imelo|ere)|copia\w*|sposta\w*|fa(?:mmi|i|mmelo|mmela|re)|prepara\w*|rinomina\w*|chiama\w*|converti\w*|traduci\w*|genera\w*|nuov[oa]|save|put|create)\b(?:\s[\w'’]+){0,7}\s$")
 _SI_CHIAMERA = re.compile(rf"(?i)\b(?:(?:vogli\w+|vorre\w+|serv\w+|fammi|facciamo|crea\w*|prepara\w*) (?:(?:anche|pure|solo|subito) )?un[ao']?\s?(?:nuov[oa] )?{_TIPO}(?: nuov[oa])?|(?:{_TIPO}) nuov[oa]|nuov[oa] {_TIPO}|(?:dev\w|dovr\w+'?)),? ?(?:che )?$")
 _SOLO_AGGETTIVO = re.compile(r"(?i)(?:vecchi|nuov|lung|cort|rott|privat|brutt|bell|car|pien|vuot|stran|sbagliat|giust|lent|stanc|malat|allergic)[oaie]|urgente|importante|difficile|facile|grande|successo (?:ieri|oggi)")
 _COME_SI_USA = re.compile(r"(?i)(?:usa|guarda|leggi|apri|prendi|confronta|controlla|riassumi)\s")
@@ -50,6 +50,8 @@ _UN_TIPO = re.compile(rf"(?i)(?:\b(?:un[ao']?|due|altr[oa])\s|(?:l|un)['’]\s?|
 # «ospiti e i tavoli in tavoli», «regole gara e l'excel tempi gara»: due nomi
 _DUE_POSTI = re.compile(rf"(?i)(?P<a>[^,]{{3,50}}?) e (?:(?:il|la|lo|i|gli|le|l['’])\s?[\w ]{{2,30}}? in|(?:il|l['’]|un|quel)\s?{_TIPO}) (?P<b>[^,]{{3,50}})")
 _IL_POSTO_PRIMA = re.compile(rf"(?i)(?:^|(?<=[\s,.:;]))(?:{_DOVE}) (?:ho|abbiamo|tengo|c['’]è|c['’]e'|ci sono|trovi|ci trovi) (?:un[ao']?\s?{_TIPO} (?:che si chiama|chiamat[oa]|di nome) [«\"“]?(?P<a>[^\W_][\w'’-]*(?:\s[\w'’-]+){{0,4}}?)[»\"”]?(?=\s?[,.:;!?\n]|\s?\Z)|(?P<b>[^\W_][\w'’-]*(?:\s[\w'’-]+){{0,4}}?), (?:un[ao']?|l['’])\s?{_TIPO}(?=\s?[,.:;!?\n]|\s?\Z))")
+# «il preventivo è nei Documenti, preventivo officina, la fattura è nei Download, fattura officina»: il nome dopo il posto, e comincia con la cosa (2/1/2027)
+_IL_NOME_DOPO = re.compile(rf"(?i)(?:(?<=\s)|(?<=\A))(?:(?:il|lo|la|i|gli|le|un|una) |l['’] ?)(?P<cosa>[^\W\d_]{{4,20}})(?: [\w'’]+){{0,4}}? (?:(?:è|e'|sono|ho|l['’]ho|li ho|le ho|abbiamo|trovi)(?: mess[oaie]| salvat[oaie])? |(?=(?:sta|si trova|ce l['’]ho) ))(?:{_DOVE}), (?:in |è |si chiama )?[«\"“]?(?P<n>[^\W_][\w'’-]*(?:\s[\w'’-]+){{1,4}}?)[»\"”]?(?=\s?[,.:;!?\n]|\s?\Z)")
 _TUTTI_E_DUE = re.compile(r"(?i)\btutt[ie] e due\b")
 _SCRITTO_IN = re.compile(r"(?i)(?:\w+(?:at|ut|it|ott|ritt|ess|ost)[oaie]|segno|segna|scrivo|tengo|metto|trovi|trova|sta|stanno)\s(?:\w+\s)?in\s")   # «è spiegato in istruzioni caf»: il nome comincia dopo
 _CE_L_HA_LI = re.compile(r"(?i)\b(?:ho|abbiamo) (?:scritt|segnat|mess|raccolt|salvat|elencat)[oaie](?: [\w'’]+){1,4}\s$|\b(?:sono|sta|stanno|scritt[oaie]|segnat[oaie]|ho|messo|messi|messe|segno|scrivo|tengo|trovi|è)\s$")
@@ -155,6 +157,12 @@ def detti(chiesto) -> list[str]:
         if posto and posto not in ("Immagini", "Musica", "Video") and len(nome) > 2 and not re.search(r"\.\w{2,5}$", nome) and (m["a"] or not _NON_E.match(nome)) and not _SOLO_AGGETTIVO.fullmatch(nome) and not any(p in _FINISCE and not (0 < i < len(parole) - 1 and p in _IN_MEZZO) for i, p in enumerate(parole)) \
                 and not vietato(c, m.start(), m.end()) and f"{posto}/{nome}" not in fuori:
             fuori.append(f"{posto}/{nome}")
+    for m in list(_IL_NOME_DOPO.finditer(c))[:10]:
+        parole, dov_e = m["n"].lower().split(), c[m.start():m.start("n")]
+        posto = next((n for n, come in lavoro_pc._CARTELLE if re.search(rf"(?i)\b(?:{come})\b", dov_e)), "")
+        if posto and posto not in ("Immagini", "Musica", "Video") and liscio(parole[0])[:5] == liscio(m["cosa"])[:5] and not any(p == "che" or p in _FINISCE and p not in _IN_MEZZO for p in parole) and parole[-1] not in _IN_MEZZO and not vietato(c, m.start("n"), m.end("n")) \
+                and not _LO_METTE_LI.search(re.split(r"[.!?;\n]", c[max(0, m.start() - 110):m.start()])[-1]) and f"{posto}/{m['n']}" not in fuori:
+            fuori.append(f"{posto}/{m['n']}")
     if len(fuori) > len(intoccabili):   # «non toccare niente in bilancio», e il conto si fa su un altro
         fuori = [f for f in fuori if f not in intoccabili]
     return fuori[:QUANTI]

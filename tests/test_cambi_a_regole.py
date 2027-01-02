@@ -195,4 +195,10 @@ ver("'Corsi', C2" in male and "Assenze" not in male, "la pagina dei corsi si', l
 st = lambda t: {"documenti_letti": {"Documenti/x.xlsx": "[Foglio: F]\n" + t}}  # noqa: E731
 ver(not D.fermo(st("Nome | Pagato | Note\nAda Bini | no | \nUgo Neri | no | viene con Ada Bini"), {"che": "scrivi", "file": "Documenti/x.xlsx", "quale": "Ada Bini", "colonna": "Pagato", "valore": "sì"})
     and not D.fermo(st("Codice | Articolo | Pezzi\n12 | Viti | 40\n15 | Dadi | 12"), {"che": "scrivi", "file": "Documenti/x.xlsx", "quale": "12", "colonna": "Pezzi", "valore": "50"}), "il nome nella prima colonna: la riga e' la sua")
+for chiede in ("Ada non lavora più con noi: i suoi corsi passano a Ugo, e tutti gli yoga del lunedì vanno alle 18", "Nel foglio dei turni metti Ugo al posto di Ada e sposta tutte le riunioni dal martedì al mercoledì",
+               "Cambia in tutto il foglio: la sala A diventa la sala Blu, la sala B la sala Verde", "La zumba la fa Milena invece di Sara, e il pilates comincia mezz'ora dopo, in tutti i giorni"):   # 2/1/2027
+    ver(K.serve({}, chiede, "x.xlsx"), "detto in un altro modo ancora", chiede)
+for chiede in ("Scrivimi una mail per dire che Ada va in maternità e che la sostituisce Ugo dal lunedì al venerdì", "La riunione va alle 10 invece delle 9: aggiorna solo quella riga", "Chi lavora dal lunedì al venerdì? Conta le ore in turni.xlsx", "Il corso comincia alle 18 e finisce alle 19: mettilo nel calendario",
+               "Quanto costa il corso di yoga invece di quello di pilates? Guarda in listino.xlsx"):
+    ver(not K.serve({}, chiede, "x.xlsx"), "e questa no", chiede)
 fine()
