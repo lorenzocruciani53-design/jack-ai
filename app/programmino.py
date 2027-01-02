@@ -92,22 +92,27 @@ _COLLA_MISURA = re.compile(rf"(?i)(?P<a>[-−]?\d[\d.,]*+) ?{_QUALE_MISURA}\.?|(
 _COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
 
 
-_UN_MENO = re.compile(r"(?m)^ {0,3}(?P<k>[-−–](?:€ ?)?\d[\d.,]*+ {0,2}[^\W\d_]{0,20}+)")
-_UN_CONTO = re.compile(r"(?i)\b(?:sald[oi]|uscit[ae]|entrat[ae]|moviment[oi]|estratto conto|accredit\w*|addebit\w*|stipendio|mutuo|bonific\w|rimborso|prelievo|incass[oi])\b")
+_UN_MENO = re.compile(r"(?m)^[ \t]{0,60}+(?P<k>[-−–](?:€ ?)?\d[\d.,]*+ {0,2}[^\W\d_]{0,20}+)")
+# il meno e' un meno quando c'e' anche chi aumenta («+900 stipendio», non «+39 333…»), o quando si parte da un saldo scritto: «rimborso», «uscita» e «entrata» da soli stanno anche nella lista della spesa, e «-6 uova» faceva comprare -20 cose (2/1/2027)
+_UN_PIU = re.compile(r"(?m)^[ \t]{0,60}+\+ ?(?:€ ?)?\d{1,6}(?:\.\d{3})?(?:,\d{1,2})?(?![\d.,]| ?\d)")
+_UN_CONTO = re.compile(r"(?i)\b(?:sald[oi]|estratto conto|fondo cassa|in cassa|cassa iniziale|si parte da|partenza)\b(?:[^\n\d]{0,40}\d|[^\n]{0,80}\n)")
+
+
+_DA_COMPRARE = re.compile(r"(?im)^[ \t]{0,60}+[-−–] ?\d[\d.,]*+ {0,2}(?:uov|pacc|or[ae]\b|bigliett|bottigli|panin|pizz|birr|succh|pezz|person|sacch|scatol|confezion|litr|lt?\b|kg|hg|gr?\b|ett[io]\b|chil|vasett|lattin|mazz|fett|rotol|metr|fogli\b|copi[ae]\b|sedi[ae]\b|tavol)")
 
 
 def coi_segni(testi) -> set[str]:
     """Le righe «-20 luce» dei documenti dove il meno e' un meno: lo dice il documento intero, e chi legge una riga alla volta non lo sa piu' («+900 stipendio» stava tre righe sotto, e il saldo usciva 1.325 al posto di 475: 2/1/2027)."""
     fuori: set[str] = set()
     for t in testi:
-        if isinstance(t, str) and (trovati := [m["k"].rstrip() for m in _UN_MENO.finditer(t[:200_000])]) and (re.search(r"(?m)^ {0,3}\+ ?(?:€ ?)?\d", t[:200_000]) or _UN_CONTO.search(t[:200_000])):
+        if isinstance(t, str) and (trovati := [m["k"].rstrip() for m in _UN_MENO.finditer(t[:200_000])]) and (_UN_PIU.search(t[:200_000]) or _UN_CONTO.search(t[:200_000]) and not _DA_COMPRARE.search(t[:200_000])):   # «In cassa 200 euro», e sotto «-6 uova»
             fuori.update(trovati)
     return fuori
 
 
 def numeri(testo: str, punto: bool = False, meno: set[str] | frozenset = frozenset()) -> list[float]:
     """Tutti i numeri di un testo, in fila. «−84,30» e' meno; «-3 uova» in cima alla riga e' un trattino di un elenco; «3,7,12,15» sono quattro numeri; «n.5», «€.12,50» si leggono (2/1/2027)."""
-    fuori, segni = [], bool(re.search(r"(?:^|\n) {0,3}\+ ?(?:€ ?)?\d", testo[:200_000]))   # «+900,00 stipendio»: in quell'elenco i segni sono segni
+    fuori, segni = [], bool(_UN_PIU.search(testo[:200_000]))   # «+900,00 stipendio»: in quell'elenco i segni sono segni
     for m in _MUCCHIO.finditer(testo[:200_000]):
         t, segno = m["n"], 1
         if m["meno"]:
@@ -330,6 +335,14 @@ def _netto(x: str) -> str:
     if not _UNA_VIA.match(re.sub(r"\d", "", y)) and len(re.findall(r"[^\W\d_]{2,}", y)) >= 2:
         y = re.sub(r"\s+(?:\d{2,}(?:[.,]\d{1,2})?|[1-5]\s?[A-Z])\s*\Z", "", y)   # «Ada Conti 1985», «Ada Conti 3 B»
     return " ".join(y.split()) or x
+
+
+def _accanto(x: str) -> set[str]:
+    """Quello che _netto() ha tolto e che puo' farne un'altra cosa: il 42 di «Maglia Rossa 42», il 1985 di «Ada Conti 1985», l'srl. Il numero dell'elenco («7) Ada») e «+ 1» no."""
+    y = re.sub(r"\A\s*(?:(?:n|nr)\.? ?)?\d{1,4}\s?[).:°-]\s*(?=[^\W\d_]{2})", "", re.sub(r"\s*\+\s*\d{1,2}\s*\Z", "", x[:300]))
+    y = re.sub(r"(?i)\A\s*ditta\s+|\([^()\d]{0,100}\)", " ", y)
+    resta = re.findall(r"[^\W_]+", _netto(x).lower())
+    return {p for p in re.findall(r"[^\W_]+", re.sub(r"\b([a-z])\.(?=[a-z]\b)", r"\1", y.lower())) if p not in resta}
 
 
 _UN_ALTRO = frozenset("jr junior sr senior figlio figlia padre madre nipote bis ter ii iii iv nuovo nuova vecchio vecchia".split())
@@ -845,7 +858,7 @@ class _Giro:
             return giusti[0] if len(giusti) == 1 else nome if nome in giusti else None
         # «12 Ada Conti», «7) Ada Conti», «Ada Conti 1985», «Conti (interno 4)», «Ada Conti + 1»: un numero accanto al nome non ne fa un altro, se cosi' ce n'e' uno solo
         netti = {x: _netto(x) for x in tutti if len(x) < 200}
-        if giusti := [x for x, n in netti.items() if (n != x or _netto(nome) != nome) and self.f_uguale(n, _netto(nome))]:
+        if giusti := [x for x, n in netti.items() if (n != x or _netto(nome) != nome) and self.f_uguale(n, _netto(nome)) and not ((qui := _accanto(x)) and (li := _accanto(nome)) and qui != li)]:   # «Maglia Rossa 44» non e' «Maglia Rossa 42»: 160 euro al posto di 110 (2/1/2027)
             if len(giusti) == 1 and re.search(r"\([^()]{0,40}\d", nome) and not stesso_nome(self.accorciati.setdefault(giusti[0], nome), nome):   # «Conti (interno 4)» e «Conti (interno 6)»
                 raise Fermo(f"trova: nell'elenco c'e' solo «{giusti[0][:60]}», e nei documenti ce n'e' piu' d'uno: non si puo' sapere quale dei due e'. Lasciali fuori e scrivilo in note")
             return giusti[0] if len(giusti) == 1 else None

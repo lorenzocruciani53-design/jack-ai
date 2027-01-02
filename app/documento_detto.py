@@ -34,7 +34,7 @@ _NUOVO = re.compile(r"(?i)\b(?:(?:chiam|nomin|intitol|battezz)(?:al|arl|andol|ia
                     r"\b(?:scriv|mett|salv|cre|segn|annot|elenc|prepar|fai|fam|fat|fare|raccogl|copi|riport|not|write|save|put|make|create|list|schreib|speicher|[eé]cri|enregistr|escrib|guard|escrev)\w*\b[^.;!?\n]{0,90}\b(?:in|un|a|into?|einer?|dans|en|num|una?) (?:nuov[oa] |new |neuen? |nouveau |nuevo |novo )?(?:file|documento|foglio|testo|document|text file|datei|fichier|archivo|ficheiro|arquivo)(?: di testo| word| excel| pdf)?|"
                     r"(?:call|name) (?:it|them)|nenn\w* (?:es|sie|ihn)|appelle[zs]?-l[ea]s?|ll[aá]mal[oa]s?|chame-[oa]s?)\s*(?:pure |poi |come |as |:\s*)?[«\"“„]?$")
 _COL_FILE_IN_MANO = re.compile(r"(?i)\b(?:mett(?:i|imi|ere|iamo|ete)|infil(?:a|ami|are)|ficc(?:a|are)|put|leg|lege|mets|pon|coloca)\s+(?:(?:il|lo|la|i|gli|le|l['’]|quel|quello|the|my|mio|mia|file|documento|foglio|di|e|anche|pure)\s+){0,4}(?:[^\s«»]+\.\w{2,4}[»\"”]?(?:\s+e|\s*,)\s+){0,3}[«\"“„]?$")
-_DOV_E = re.compile(r"^(?:\w+ ){0,4}?(?:dov(?:e\b|'e')|in che cartela\b|quando (?:ho|e' stato|hai)\b|quanto pesa\b|c'e' (?!scrit)|esiste\b|where(?:'s| is)\b)")
+_DOV_E = re.compile(r"^(?:\w+ ){0,4}?(?:dov(?:e\b|'e')|in che cartela\b|quando (?:ho|e' stato|hai)\b|quanto pesa\b|(?<!\bchi )(?<!\bcosa )c'e' (?!scrit)|esiste\b|where(?:'s| is)\b)")
 
 _C_E = re.compile(r"^(?:\w+ ){0,4}?c'e'")
 

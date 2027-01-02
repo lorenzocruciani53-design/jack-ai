@@ -769,4 +769,32 @@ try:
 except P_.Fermo as exc:
     esce_ = str(exc)
 ver("AssertionError" in esce_, "ma se il dieci l'ha detto lui, il controllo vale", esce_)
+# ---- due fogli uguali, gennaio e febbraio: si scrive in quello nominato, e se non l'ha detto non si tira a indovinare (il revisore, 2/1/2027)
+def _mese_(*ore):
+    return [{"Nome": n, "Ore": o, "Paga": None} for n, o in zip(("Ada", "Ugo", "Bea", "Ivo"), ore)]
+DUE_FILE_ = {"documenti": {}, "fogli": {"turni gennaio.xlsx": {"Ore": _mese_(10, 5, 8, 7)}, "turni febbraio.xlsx": {"Ore": _mese_(20, 15, 18, 17)}}}
+DUE_FOGLI_ = {"documenti": {}, "fogli": {"ore.xlsx": {"Gennaio": _mese_(10, 5, 8, 7), "Febbraio": _mese_(20, 15, 18, 17)}}}
+PAGHE_ = [{"Nome": "Ada", "Paga": 200}, {"Nome": "Ugo", "Paga": 150}, {"Nome": "Bea", "Paga": 180}, {"Nome": "Ivo", "Paga": 170}]
+CON_LE_ORE_ = [{"Nome": n["Nome"], "Ore": n["Paga"] / 10, "Paga": n["Paga"]} for n in PAGHE_]
+for quali_, tabella_ in ((DUE_FILE_, PAGHE_), (DUE_FOGLI_, PAGHE_), (DUE_FILE_, CON_LE_ORE_), (DUE_FOGLI_, CON_LE_ORE_)):
+    for q_, dove_ in (("guarda turni gennaio.xlsx e turni febbraio.xlsx. Compila la colonna Paga in turni febbraio.xlsx: 10 euro all'ora", "ebbraio"), ("compila la colonna Paga di febbraio", "ebbraio"), ("quanto prende ognuno a gennaio? Compila la colonna Paga", "ennaio" if tabella_ is PAGHE_ else ""), ("compila la colonna Paga", ""), ("compila la paga di gennaio e di febbraio", ""), (None, "")):
+        suo = G._nel_suo_foglio(tabella_, quali_, q_)
+        ver((dove_ in f"{suo['doc']} {suo['foglio']}") if dove_ and suo else not suo and not dove_ or tabella_ is CON_LE_ORE_ and not dove_, f"{q_} → {dove_ or 'nessuno'}", suo)
+# ---- due cose con due numeri diversi sono due cose; il numero che ha uno solo no (il revisore, 2/1/2027)
+def trova_(nome, *elenco):
+    try:
+        return P_.esegui("risultati = trova(nome, elenco)", {"nome": nome, "elenco": list(elenco)})["risultati"]
+    except P_.Fermo as exc:
+        return str(exc)
+for nome_, altro_ in (("Maglia Rossa 42", "Maglia Rossa 44"), ("Camera Doppia 101", "Camera Doppia 102"), ("Ada Conti 1990", "Ada Conti 1985"), ("Conti (interno 4)", "Conti (interno 6)"), ("Ada Conti 3 B", "Ada Conti 4 A"), ("iPhone Pro 15", "iPhone Pro 14"), ("Chianti Classico 2019", "Chianti Classico 2020"),
+                      ("Autobus Linea 14", "Autobus Linea 16"), ("100 dorso", "50 dorso"), ("3 Denari", "4 Denari"), ("20 Settembre", "25 Settembre"), ("Conti srl", "Conti snc"), ("Conti S.r.l.", "Conti S.p.A.")):
+    ver(trova_(nome_, altro_, "Neri Ugo") is None, f"{nome_} non è {altro_}", trova_(nome_, altro_, "Neri Ugo"))
+for nome_, suo_ in (("Maglia Rossa 42", "Maglia Rossa"), ("Ada Conti 1985", "Ada Conti"), ("Ada Conti", "Ada Conti 1985"), ("7) Ada Conti", "3) Ada Conti"), ("Ada Conti + 1", "Ada Conti"), ("Conti S.r.l.", "Conti srl"), ("Conti srl", "Conti"), ("Ada Conti (presidente)", "Ada Conti 1985")):
+    ver(trova_(nome_, suo_, "Neri Ugo") == suo_, f"{nome_} è {suo_}", trova_(nome_, suo_, "Neri Ugo"))
+# ---- i trattini di un elenco non sono meno: «rimborso», «uscita» ed «entrata» stanno anche nella lista della spesa
+def somma_(testo):
+    return P_.esegui("t = 0\nfor r in documenti['d'].split('\\n'):\n    n = numeri(r)\n    if n:\n        t += n[0]\nrisultati = round(t, 2)", {"documenti": {"d": testo}, "fogli": {}})["risultati"]
+for testo_, giusto_ in (("Spesa per la festa (poi chiedere il rimborso a Lia)\n-6 uova\n-2 pacchi di farina\n-4 birre", 12), ("Gita al lago, uscita dalla scuola\n-3 panini\n-2 bottiglie", 5), ("Compleanno: entrata gratis\n-25 bambini\n-3 torte", 28), ("Incassi della pesca\n-12 biglietti\n-30 premi", 42),
+                        ("Turni di Ada\n-3 ore\n-5 ore\nTelefono:\n+39 333 1112223", 47), ("In cassa 200 euro\n-6 uova\n-2 pacchi di farina", 208), ("Saldo 500\n-20 luce\n-30,50 gas", 449.5), ("+900 stipendio\n-20 luce\n-45 gas", 835), ("+900 stipendio\n     -20 luce\n\t-45 gas", 835), ("+1.200,50 stipendio\n- 20 luce\n-45 gas", 1175.5)):
+    ver(somma_(testo_) == giusto_, f"{testo_[:40]!r} fa {giusto_}", somma_(testo_))
 fine()

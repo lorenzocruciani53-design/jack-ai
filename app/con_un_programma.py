@@ -1301,11 +1301,42 @@ def _una_colonna_sua(tabella: list, sue: dict, righe: list, tutte: dict, doc: st
     return None
 
 
-def _nel_suo_foglio(tabella, dd: dict) -> dict | None:
-    """Una tabella con le stesse colonne di un foglio letto: quali righe sono nuove, e quali caselle cambiano. None = e' un'altra tabella. Le colonne vuote che la tabella non ha (la firma) restano vuote."""
-    if not (isinstance(tabella, list) and tabella and all(isinstance(r, dict) for r in tabella)) or len(tabella) > 5000:
+_QUI_SI_SCRIVE = re.compile(r"\b(?:compil|riemp|complet|scriv|riscriv|mett|segn|inser|aggiung|aggiorn|corregg|sistem|cambi|modific|sostitu|calcol|riport)\w{0,9}\b")
+
+
+def _quello_detto(forse: list[dict], dd: dict, chiesto) -> dict | None:
+    """Fra piu' fogli che vanno bene tutti (gennaio e febbraio, con le stesse colonne e le stesse persone) quello che ha nominato lui. None = non l'ha detto, e non si tira a indovinare: le paghe di febbraio finivano in gennaio (2/1/2027)."""
+    parole = lambda x: set(re.findall(r"[^\W_]+", re.sub(r"\.xls[xm]\Z", "", liscio(str(x)))))  # noqa: E731
+    di_ognuno = [parole(x["doc"]) | parole(x["foglio"]) for x in forse]
+    solo_sue = [p - set().union(*(q for j, q in enumerate(di_ognuno) if j != i)) for i, p in enumerate(di_ognuno)]
+    frasi = [f for f in re.split(r"[.;!?\n](?!xls)|,\s", liscio(str(chiesto or "")[:6000]))]
+    for dove in ([f for f in frasi if _QUI_SI_SCRIVE.search(f)], frasi):
+        ci_sono = set(re.findall(r"[^\W_]+", " ".join(dove)))
+        if len(detti := [x for x, p in zip(forse, solo_sue) if p & ci_sono]) == 1:
+            return detti[0]
+    return None
+
+
+def _nel_suo_foglio(tabella, dd: dict, chiesto="") -> dict | None:
+    """Una tabella con le stesse colonne di un foglio letto: quali righe sono nuove, e quali caselle cambiano. None = e' un'altra tabella, o vanno bene due fogli e non ha detto quale."""
+    interi, in_parte = _i_fogli_suoi(tabella, dd)
+    forse = interi + in_parte
+    if len(forse) == 1:   # le paghe sono quelle di febbraio, e lui ha detto gennaio: in febbraio non ci si scrive lo stesso
+        colonne = lambda righe: {liscio(k) for r in righe for k in r}  # noqa: E731
+        sue = colonne(dd["fogli"][forse[0]["doc"]][forse[0]["foglio"]])
+        gemelli = [{"doc": d, "foglio": f} for d, ff in dd["fogli"].items() for f, righe in ff.items() if (d, f) != (forse[0]["doc"], forse[0]["foglio"]) and righe and colonne(righe) == sue][:20]
+        detto = _quello_detto([forse[0], *gemelli], dd, chiesto) if gemelli else None
+        return None if detto and detto is not forse[0] else forse[0]
+    if not forse:
         return None
-    sue, in_parte = {liscio(k): k for r in tabella for k in r}, None
+    return _quello_detto(forse, dd, chiesto) or (interi[0] if len(interi) == 1 else None)
+
+
+def _i_fogli_suoi(tabella, dd: dict) -> tuple[list[dict], list[dict]]:
+    """(i fogli con tutte quelle colonne, quelli dove riempie una colonna sola). Le colonne vuote che la tabella non ha (la firma) restano vuote."""
+    if not (isinstance(tabella, list) and tabella and all(isinstance(r, dict) for r in tabella)) or len(tabella) > 5000:
+        return [], []
+    sue, interi, in_parte = {liscio(k): k for r in tabella for k in r}, [], []
     for doc, ff in dd["fogli"].items():
         for foglio, righe in ff.items():
             if not righe or not doc.lower().endswith((".xlsx", ".xlsm")) or len(righe) > 5000:
@@ -1313,7 +1344,8 @@ def _nel_suo_foglio(tabella, dd: dict) -> dict | None:
             tutte = {liscio(k): k for r in righe for k in r}
             come = {k: v for k, v in tutte.items() if k in sue or any(r.get(v) not in (None, "") for r in righe)}
             if len(come) < 2 or not come.keys() <= sue.keys():
-                in_parte = in_parte or _una_colonna_sua(tabella, sue, righe, tutte, doc, foglio)
+                if uno := _una_colonna_sua(tabella, sue, righe, tutte, doc, foglio):
+                    in_parte.append(uno)
                 continue
             pari = lambda k, x, y: y.get(sue[k]) not in (None, "") and _stesso(x[come[k]], y[sue[k]], set())  # noqa: E731,B023
             chiavi = [k for k in come if len({str(r.get(come[k])) for r in righe}) == len(righe) and all(r.get(come[k]) not in (None, "") for r in righe)]
@@ -1342,8 +1374,8 @@ def _nel_suo_foglio(tabella, dd: dict) -> dict | None:
                 if not chiavi and caselle:
                     continue
                 riempite = [{come[chiavi[0]]: _cella(righe[n][come[chiavi[0]]]), **{k: _cella(x) for k, x in cc.items()}} for n, cc, _s in caselle]
-                return {"doc": doc, "foglio": foglio, "nuove": nuove, "riempite": riempite, "sopra": sum(len(s) for _n, _c, s in caselle)}
-    return in_parte
+                interi.append({"doc": doc, "foglio": foglio, "nuove": nuove, "riempite": riempite, "sopra": sum(len(s) for _n, _c, s in caselle)})
+    return interi, in_parte
 
 
 def _per_lei(v) -> str:
@@ -1382,7 +1414,7 @@ def nota(stato: dict, fatti: dict, dd: dict, doc_veri: dict[str, str] | None = N
             fuori.append(f"  Qui manca {', '.join(f'«{x}»' for x in contrarie)}: i programmi hanno detto cose diverse, e non si sa chi ha ragione. Ricontrolla riga per riga nei documenti prima di scriverla, o di' che non e' sicura.")
         if storte := [x for x in (fatti.get("a_voce") or {}).get(k) or () if x not in contrarie]:
             fuori.append(f"  Qui mancano le colonne {', '.join(f'«{x}»' for x in storte)}: sono cose da dire a parole, leggile tu nei documenti. Se servono, scrivi tu le righe con quelle in piu', e con questi nomi e questi numeri identici.")
-        if suo := _nel_suo_foglio(v, dd):
+        if suo := _nel_suo_foglio(v, dd, chiesto):
             doc = (doc_veri or {}).get(suo["doc"], suo["doc"])
             pronte = []
             for pezzo, che in (("nuove", "aggiungi"), ("riempite", "compila")):

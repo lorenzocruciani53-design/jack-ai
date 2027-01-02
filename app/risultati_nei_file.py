@@ -109,7 +109,7 @@ _GARBO = r"(?:(?:e|ed|ok|okay|bene|jack|ecco|poi|dopo|quindi|infine|allora|adess
 _RADICI = {"aggiorna": ("aggiorna", "aggiorni", "aggiornare", "aggiornassi", "aggiornat"), "sistema": ("sistema", "sistemi", "sistemare", "sistemassi", "sistemat"), "compila": ("compila", "compili", "compilare", "compilassi", "compilat"), "modifica": ("modifica", "modifichi", "modificare", "modificassi", "modificat"),
            "correggi": ("correggi", "correggi", "correggere", "correggessi", "corrett"), "riempi": ("riempi", "riempi", "riempire", "riempissi", "riempit"), "sostituisci": ("sostituisci", "sostituisci", "sostituire", "sostituissi", "sostituit"), "riscrivi": ("riscrivi", "riscrivi", "riscrivere", "riscrivessi", "riscritt"),
            "cambia": ("cambia", "cambi", "cambiare", "cambiassi", "cambiat"), "rifai": ("rifai", "rifai", "rifare", "rifacessi", "rifatt"), "alza": ("alza", "alzi", "alzare", "alzassi", "alzat"), "aumenta": ("aumenta", "aumenti", "aumentare", "aumentassi", "aumentat"), "abbassa": ("abbassa", "abbassi", "abbassare", "abbassassi", "abbassat"),
-           "riduci": ("riduci", "riduci", "ridurre", "riducessi", "ridott"), "raddoppia": ("raddoppia", "raddoppi", "raddoppiare", "raddoppiassi", "raddoppiat"), "azzera": ("azzera", "azzeri", "azzerare", "azzerassi", "azzerat"), "arrotonda": ("arrotonda", "arrotondi", "arrotondare", "arrotondassi", "arrotondat"),
+           "riduci": ("riduci", "riduci", "ridurre", "riducessi", "ridott"), "sovrascrivi": ("sovrascrivi", "sovrascrivi", "sovrascrivere", "sovrascrivessi", "sovrascritt"), "aggiusta": ("aggiusta", "aggiusti", "aggiustare", "aggiustassi", "aggiustat"), "raddoppia": ("raddoppia", "raddoppi", "raddoppiare", "raddoppiassi", "raddoppiat"), "azzera": ("azzera", "azzeri", "azzerare", "azzerassi", "azzerat"), "arrotonda": ("arrotonda", "arrotondi", "arrotondare", "arrotondassi", "arrotondat"),
            "ricalcola": ("ricalcola", "ricalcoli", "ricalcolare", "ricalcolassi", "ricalcolat"), "porta": ("porta", "porti", "portare", "portassi", "portat")}
 _IMPERATIVO, _MI_FAI, _INFINITO, _CHE_TU, _FATTO = ("|".join(sorted({r[n] for r in _RADICI.values()}, key=len, reverse=True)) for n in range(5))
 _INFINITO = "|".join(x[:-1] for x in _INFINITO.split("|"))   # «aggiornar», per «aggiornarmi» e «aggiornarle»
@@ -119,6 +119,13 @@ _COMINCIA = re.compile(rf"{_GARBO}(?:(?:{_IMPERATIVO})(?:mi|ci|{_LO})?|(?:(?:mi 
 _ARTICOLI = r"(?:\s?(?:il|lo|la|i|gli|le|l'|un po'|tutt[oaie]|quest[oaie]|quell[oaie]|quel|quei|mi[oa]|miei|mie|nostr[oaie]|tu[oa]|suo|sua|anche|pure|solo|subito|bene|per bene|direttamente|a tutti|di \d+ euro|stess[oaie]))*"
 _COSE = r"(?:fogli[oa]?|file|excel|tabell[ae]|colonn[ae]|casell[ae]|cell[ae]|elenco|elenchi|list[ae]|registro|prospetto|valor[ei]|numeri|dati|cifre|righ[ae])"
 _ALTRA_COSA = re.compile(r"\b(?:letter[ae]|mail|email|messaggi\w*|presentazion[ei]|diapositiv[ae]|volantin\w|riassunt\w|tem[ai]|word|pdf|chat|rispost[ae]|test[oi]|titol[oi]|discors\w|modul[oi]|nuov[oa] (?:fogli|file|excel|tabell)\w*|(?:fogli|file|excel|tabell)\w* nuov[oa]|cre[ai]\w*|fammi|preparami|prepara)\b")
+_DI_SE = re.compile(rf"{_GARBO}(?:devo|dobbiamo|dovrei|dovremmo|vorrei|vorremmo|voglio|vogliamo) (?!che )")   # «devo aggiornare le quote io stasera»: lo fa lui
+_IO_E_POI = re.compile(r"\b(?:ma|pero|prima|io|a mano|non so|poi|domani|stasera|piu tardi|prossim\w+|intanto|di persona)\b")
+_POI_LO_DICE = re.compile(r",? (?:(?:e|ed|poi|cosi) ){0,2}(?:(?:dimmel|dammel|dim+el|mandamel|elencamel|mostramel|leggimel)[oaie]\b|scrivi(?:l[oaie]|mel[oaie])? qui\b|qui (?:sotto|sopra|in chat)\b)")
+_E_QUANTO_VIENE = re.compile(r"[,;:]? (?:(?:e|ed|poi|cosi) ){0,2}(?:dimmi|quant[oaie]|che cosa succede|come viene)\b")
+_SE_FOSSE = re.compile(rf"{_GARBO}(?:mi |ci )?(?:cambi|arrotond|alz|aument|abbass|riduc|raddoppi|azzer|ridott)")
+_IN_ALTRO_MODO = re.compile(r" in (?:dollar|euro|sterlin|franch|yen|lir[ae]|percentual|letter|parole|ingles|frances|spagnol|tedesc|ore\b|minut|litr|chil|metr|ordine\b|maiuscol|minuscol)")
+_GENERICA = re.compile(r"(?:tabell[ae]|elenco|elenchi|list[ae]|valor[ei]|numeri|dati|cifre|righ[ae]|registro|prospetto)")
 _SPESSO = re.compile(r"\b(?:ogni (?:mese|giorno|sera|settimana|anno|volta|mattina|lunedi|venerdi)|sempre|di solito|tutti i (?:mesi|giorni)|tutte le (?:sere|settimane|mattine)|la (?:sera|domenica|mattina)\Z|da sol[oa])\b")
 _SOLO_VEDERE = re.compile(r"\b(?:(?:solo|soltanto|solamente|giusto) (?:di |per )?(?:veder|saper|guardar|dir|legger)\w*|(?:qui |solo )in chat|qui nella risposta|a voce|senza (?:salvar|cambiar|toccar|modificar|scriver|aggiornar)\w*)\b")
 _NON_SI_TOCCA = re.compile(rf"\bnon (?:\w{{2,3}} )?(?:tocc|modific|cambi|aggiorn|sovrascriv|scriver\w* su|salv|corregg|sistem)\w*{_ARTICOLI}\s?(?P<che>[\w.]+(?: altro)?)?")
@@ -126,7 +133,7 @@ _NON_SI_TOCCA = re.compile(rf"\bnon (?:\w{{2,3}} )?(?:tocc|modific|cambi|aggiorn
 
 def _la_sua(c: str) -> str:
     """Il nome di una sua colonna, al singolare e al plurale: «Quota» e «le quote»."""
-    return re.escape(c[:-1]) + "[aeio]" if re.fullmatch(r"[a-z]{3,}[aeio]", c) else re.escape(c)
+    return re.escape(c[:-1]) + ("h?" if c[-2] in "cg" else "") + "[aeio]" if re.fullmatch(r"[a-z]{3,}[aeio]", c) else re.escape(c)
 
 
 _SCRIVILO_LI = re.compile(r"(?:\A|[.;:!?,\n] ?|\b(?:e|poi) )(?:(?:per favore|jack|poi|puoi|potresti|me|mi),? )?(?:scriv|segn|mett|riport|inseri|aggiung)(?!\w*(?:vo|vano|to|ta|ti|te)\b(?! nel))\w{0,9}\b(?P<cosa>[^.;:!?\n]{0,80}?)\b(?:(?:nel|nello|nella|sul|dentro al|dentro alla) (?P<dove>foglio|file|excel|tabella)|(?:in|su|dentro) (?=[\w .-]{2,60}?\.xls[xm]\b))(?P<file>(?: ?[\w-]{1,30}){1,5}?\.xls[xm]\b)?(?! (?:nuov|bianc|a parte))")
@@ -150,12 +157,24 @@ def sopra(chiesto, colonne=(), documento: str = "") -> bool:
     quella = re.compile(rf"{_ARTICOLI}\s?(?:(?P<cosa>{_COSE})|(?P<sua>{cosa})|(?P<tutto>\btutto))(?!\w)(?P<resto>.*)", re.S)
     if _SOLO_VEDERE.search(t) or any((che := m["che"] or "") and not che.endswith(" altro") and (re.fullmatch(rf"(?:niente|nulla|originale|{_COSE}|documento)", che) and che not in ("colonna", "colonne", "casella", "caselle", "riga", "righe") or nome and che.startswith(nome)) for m in _NON_SI_TOCCA.finditer(t)):
         return False
+    un_altro = re.compile(rf"{_GARBO}(?:mi |ci |(?:puoi|potresti|devi) )?\w+{_ARTICOLI} ?(?:foglio |file |excel )?((?:[\w-]{{1,30}}+ ?){{1,4}})\.(?:xls[xm]?|ods|csv)\b")
+    file_vero = rf"(?:{re.escape(nome)}\.\w{{2,5}}|(?:fogli[oa]?|file|excel|documento|tabella)(?: (?:excel|di|dei|delle|degli|della|del))? {re.escape(nome)})" if len(nome) >= 3 else r"(?!)"
     prima, era_altro = "", False   # quello che ha detto fin li': «apri soci.xlsx e aggiornalo»
     for frase in re.findall(r"[^.;!?]*(?:\.(?=\w)[^.;!?]*)*(?:[.;!?]|\Z)", t):
         domanda = frase.endswith("?")
         for pezzo in re.split(rf", |: | (?:e|ed|ma|poi) (?={_GARBO}(?:{_IMPERATIVO}|scriv|mett|salv|riport|insert|inserisc|dimm|fammi|mi |me |puoi |nell))", frase.rstrip(".;!? ").strip()):
             pezzo = pezzo.strip()
-            lontano = _SPESSO.search(pezzo) or _ALTRA_COSA.search(pezzo)
+            lontano = _SPESSO.search(pezzo) or _ALTRA_COSA.search(pezzo) or (un := un_altro.match(pezzo)) and not un[1].strip().endswith(nome or "?") or re.search(r" (?:li|la|quella|la copia)\Z", pezzo) and re.search(r"\b(?:copi|duplic|salv|mett|scriv|riport)\w* .{0,60}?\.(?:xls|ods|csv)", prima)   # «aggiorna il foglio cassa.xlsx con quanto manca da soci.xlsx»
+            col_file = re.search(rf"\b(?:{file_vero}|(?:nel|nello|nella|sul|il|lo|del|questo|quel|mio) (?:mio |suo )?(?:foglio|file|excel))(?!\w)", pezzo)
+            pezzo = re.sub(rf"\A({_GARBO})(?:in {file_vero}|nel (?:mio )?(?:foglio|file|excel)(?: {re.escape(nome)})?),? (?=(?:{_IMPERATIVO})\b)", r"\1", pezzo) if col_file else pezzo   # «in soci.xlsx cambia le quote»
+            dopo_di_lui = t[t.find(pezzo) + len(pezzo):]
+            if _DI_SE.match(pezzo) and _IO_E_POI.search(pezzo + dopo_di_lui[:40]) or not col_file and (_IN_ALTRO_MODO.search(pezzo) or _POI_LO_DICE.search(pezzo) or _POI_LO_DICE.match(dopo_di_lui) or _SE_FOSSE.match(pezzo) and "colonna" not in pezzo and _E_QUANTO_VIENE.match(dopo_di_lui)):
+                lontano = True
+            if not domanda and not lontano and (
+                    re.match(rf"{_GARBO}(?:in {file_vero} |nel (?:mio )?(?:foglio|file|excel) )(?:togli|leva|sottrai|aggiungi|somma|dividi|moltiplica)\w* (?:[^;]{{0,60}} )?d?(?:al|alla|alle|ai|agli|il|la|le)\w* ?{cosa}(?!\w)", pezzo)
+                    or re.match(rf"{_GARBO}(?:la |le |il |i )(?:colonna )?{cosa} l[aeio] (?:voglio|vorrei) (?:{_FATTO})[oaie]\b", pezzo) and col_file
+                    or col_file and re.match(rf"{_GARBO}(?:salva|scrivi|metti)(?:l[oaie])? (?:tutto )?(?:nel|sul|nello|in) ", pezzo) and re.search(rf"(?:\A|[.;:!?,] ?| e |  ?){_GARBO}(?:togli|leva|sottrai|aggiungi|somma|dividi|moltiplica)\w* (?:[^.;:!?]{{0,60}} )?d?(?:al|alla|alle|ai|agli|il|la|le)\w* ?{cosa}(?!\w)[^.;:!?]{{0,60}}\Z", prima.strip())):
+                return True   # «togli dalla quota quello che hanno versato e salva nel foglio»
             if (m := _COMINCIA.match(pezzo)) and not lontano:
                 chiede = re.match(rf"{_GARBO}(?:mi |ci |me |ce |puoi|potresti|riesci|riusciresti)", pezzo)
                 if not domanda or chiede:
@@ -167,7 +186,9 @@ def sopra(chiesto, colonne=(), documento: str = "") -> bool:
                     elif q := quella.match(dopo):
                         resto = q["resto"] or ""
                         di_altro = re.match(r" (?:del |della |dell')(?!\d)(\w+)", resto)
-                        if (di_altro and not re.match(rf"(?:{_COSE}|{file}|soc\w+|document\w+)\Z", di_altro[1])) or re.match(r" (?:se|quando)\b", resto) and re.match(rf"{_GARBO}cambia", pezzo):
+                        if q["cosa"] and _GENERICA.fullmatch(q["cosa"]) and not col_file and not re.search(rf"\b{file_vero}(?!\w)", resto) and not (not resto.strip() and re.match(rf"{_GARBO}(?:mi |ci |(?:puoi|potresti|devi) )?(?:compil|riemp)", pezzo)):   # «modifica la tabella che mi hai fatto prima», «correggi i valori se vedi errori»
+                            pass
+                        elif (di_altro and not re.match(rf"(?:{_COSE}|{file}|soc\w+|document\w+)\Z", di_altro[1])) or re.match(r" (?:se|quando)\b", resto) and re.match(rf"{_GARBO}cambia", pezzo):
                             pass
                         elif conto:   # «ricalcola le quote» da solo vuol dire «dimmele»: serve che dica dove, o «e salva»
                             dopo_ancora = t[t.find(pezzo) + len(pezzo):]
