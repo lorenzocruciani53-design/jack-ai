@@ -236,4 +236,7 @@ for brutto in ("turni di fila " * 14_000, "non " * 50_000, "almeno un " * 20_000
     I.vuole(brutto[:5000])
     o_perche(lambda: F.turni(["lunedì", "martedì"], ["Ada", "Bice"], non_puo={"Ada": brutto}))  # noqa: B023
     ver(time.thread_time() - da < .5, "testi enormi", (brutto[:14], time.thread_time() - da))
+for chiede in ("Ordina gli interventi in modo che lo stesso relatore non parli due volte di fila", "Ordinami le canzoni: mai due lente una dopo l'altra"):   # 2/1/2027
+    ver(I.vuole(chiede), "chiesto in un altro modo", chiede)
+ver(not I.vuole("Ordina le righe per data, senza cambiare niente nel foglio"), "ordinare e basta")
 fine()

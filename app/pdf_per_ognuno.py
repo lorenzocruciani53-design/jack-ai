@@ -36,8 +36,9 @@ _SUOI = tuple(re.compile(c, re.I) for c in (
     r"\b(?:matricola|matr\.|tessera|codice (?:cliente|dipendente|soci[oa]|alunn[oa]|paziente|assistit[oa]|utente))\s{0,3}(?:n(?:umero|\.|°|r\.?)?)?\s{0,3}[:.]?\s{0,20}([\w/-]{0,20}\d[\w/-]{0,20})",
     r"\b(?:nat[oa]\b[^\n\d]{0,60}|data di nascita\W{0,20})(\d{1,2}\W{1,2}\w{1,9}\W{1,2}\d{2,4})", r"\bclasse\s{0,3}:?\s{0,10}(\d\s?[a-z]?)\b", r"\b((?:via|viale|piazza|vicolo)\s[^\n,;:]{2,40}?,?\s(?:n\.\s?)?\d{1,4})\b"))
 # «un PDF per ogni bambino», «dividilo per dipendente», «uno per ognuno», «separami le fatture»
-_SERVE = re.compile(rf"\b(?:divid|divis|separ|spez|spac|estra|stac|smist|split)\w*\b[^.?!\n]{{0,140}}?\b(?:per|a|di|by|per ogni|ogni|ciascun\w*) (?:ogni |ciascun\w* |singol\w )?(?:{_CHI}|{_CARTA}|ognun\w|ciascun\w)\b"
-                    rf"|\b(?:un|uno|una|one|a)\b[^.?!\n]{{0,30}}\b(?:per|a|ad|for) (?:ogni|ciascun\w*|each|every) (?:{_CHI}|{_CARTA})\b|\b(?:un|uno|one) (?:pdf |file )?(?:per|a|for) (?:ognun\w|ciascun\w|testa|each)\b"
+_SERVE = re.compile(rf"\b(?:divid|divis|separ|spez|spac|estra|stac|smist|split)\w*\b(?:[^.?!\n]|\.(?=pdf\b)){{0,140}}?\b(?:per|a|di|by|per ogni|ogni|ciascun\w*) (?:ogni |ciascun\w* |singol\w )?(?:{_CHI}|{_CARTA}|ognun\w|ciascun\w)\b"
+                    rf"|\b(?:un|uno|una|one|a)\b[^.?!\n]{{0,30}}\b(?:per|a|ad|for) (?:ogni|ciascun\w*|each|every) (?:{_CHI}|{_CARTA})\b|\b(?:un|uno|one) (?:pdf |file )?(?:per|a|for) (?:ognun\w|ciascun\w|testa|each)\b|\bun (?:pdf|file) (?:separat\w |a parte )?per (?:{_CHI})\b"
+                    rf"|\b(?:{_CARTA}) (?:di|dei|degli|delle) (?:tutt\w )?(?:i |gli |le )?(?:{_CHI})\b[^.?!\n]{{0,80}}?\b(?:me|ce) (?:le|li) (?:separ|divid)\w*"
                     rf"|\b(?:divid|separ|split)\w* (?:\w+ ){{0,3}}(?:le|i|gli|the) (?:{_CARTA}|{_CHI})\b")
 _A_PAGINE = re.compile(r"\b(?:per|a|in|ogni) (?:ogni )?(?:\d+ )?pagin\w\b(?! (?:intera|sola))|\buna pagina per (?:file|pdf)\b|\bper (?:ogni )?(?:mese|anno|reparto|capitolo|argomento|materia)\b")
 _DA_QUELLE = re.compile(r"\b(?:divid|separ|stac)\w*\b[^.?!\n]{0,90}\b(?:da|dal|dai|dalle|dalla) (?:quell\w|altr\w)\b")   # «separa le fatture pagate da quelle da pagare»: due mucchi, non uno per ognuno

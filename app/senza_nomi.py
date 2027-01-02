@@ -82,7 +82,7 @@ _I_NOMI_CAMBIALI = re.compile(r"\b(?:nomi|cognomi|nominativi) (?:\w+ ){0,4}(?:so
 _CAMBIA_I_NOMI = re.compile(r"\b(?:sostitu|cambi|rimpiazz|trasform|ridu)\w* (?:\w+ ){0,3}?(?:nom[ei]|cognom[ei]|nominativi)\b")
 _COSA_CI_VA = re.compile(r"\binizial[ei]\b(?! (?:maiusc|minusc|in maiusc))|\b(?:inventat|di fantasia\b|fint[io]\b|pseudonim|sigl[ae]\b|codic[ei]\b|ruol[oi]\b|puntini\b|asterisc|omissis\b|x{2,5}\b)|\b(?:dei|i|un) numer[oi]\b(?! di tel)")
 _SOLO_INIZIALI = re.compile(r"\b(?:solo|soltanto|solamente|unicamente) (?:con )?(?:le |l'|la )?(?:loro |sue |sua )?inizial[ei]\b(?! (?:maiusc|minusc|in maiusc|del second))")
-_UNA_COPIA_SENZA = re.compile(r"\b(?:una (?:copia|versione)|fa\w* la (?:copia|versione)|dammel[oa]|ridammel[oa]|rifammel[oa]|fammel[oa]|rifall[oa]|mandamel[oa]|stampamel[oa]|me l[oa] (?:fai|dai|rifai|ridai|mandi|stampi)) (?:\w+ ){0,6}senza (?:piu )?(?:i |gli |tutti i |il |nessun |alcun )?(?=(?:nom[ei]|cognom[ei]|nominativ[oi]|dati personali)\b)|\bsenza (?:i |tutti i )?(?=(?:nomi|cognomi|dati personali)\b[^.;:!?]{0,40}\bfa\w* una (?:copia|versione)\b)")
+_UNA_COPIA_SENZA = re.compile(r"\b(?:una (?:copia|versione)|fa\w* la (?:copia|versione)|dammel[oa]|ridammel[oa]|rifammel[oa]|fammel[oa]|rifall[oa]|mandamel[oa]|stampamel[oa]|me l[oa] (?:fai|dai|rifai|ridai|mandi|stampi)) (?:\w+ ){0,6}senza (?:piu )?(?:i |gli |tutti i |il |nessun |alcun )?(?=(?:nom[ei]|cognom[ei]|nominativ[oi]|dati personali|dati (?:di|del|della|dei|degli|delle|dell'))\b)|\bsenza (?:i |tutti i )?(?=(?:nomi|cognomi|dati personali)\b[^.;:!?]{0,40}\bfa\w* una (?:copia|versione)\b)")
 _ALTRO = re.compile(r"\b(?:rinomin\w+|nom[ei] (?:del|dei|di tutti i|dei miei) (?:file|campo|campi)|colonn\w|excel)\b")
 _TANTI_FILE = re.compile(r"\brinomin\w+ (?:i|tutti i|quei|questi|tutti) |\bexcel\b")
 _ANCHE_IL_FILE = re.compile(r"\b(?:anche|e|pure) (?:il |nel |dal |sul )?nome (?:del|al) (?:file|documento)\b")
@@ -114,6 +114,8 @@ def _via_i_nomi(piano: str) -> bool:
     for m in [*_voluti(_TOGLIE, piano), *_voluti(_UNA_COPIA_SENZA, piano)]:
         frase = re.match(r"[^.;:!?]{0,110}", piano[m.end():])[0]
         copia = "senza" in m[0]
+        if copia and re.match(rf"dati (?:di|del|della|dei|degli|delle|dell') ?(?:\w+ )?{_PERSONE}\b", frase) or re.match(r"(?:oscur|censur|sbianchett)", m[0]) and re.match(r" (?:il |anche |pure )?(?:nom[ei]|cognom[ei])\b", frase) and _ALTRI_DATI.search(frase):   # «senza i dati del paziente», «oscura nome, indirizzo e telefono»
+            return True
         for d in _DATO.finditer(frase):
             prima, dopo = frase[:d.start()], frase[d.end():]
             if _IN_MEZZO.search(prima):

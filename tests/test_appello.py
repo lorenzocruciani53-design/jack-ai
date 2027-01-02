@@ -118,4 +118,7 @@ for chiede in ("Quali ragazzi non hanno ancora consegnato il tema?", "Fammi la l
                "Controlla se ci sono tutti e dimmi i nomi di quelli che mancano", "Dimmi chi ancora mi deve mandare la liberatoria", "Which students haven't submitted yet?"):
     ver(P2.serve(chiede), "chiesto in un altro modo", chiede)
 ver(not any(P2.serve(x) for x in ("Chi deve portare il dolce sabato?", "Quali sono i mesi più caldi?", "Chi ha mandato il file?", "Ho consegnato tutto", "Chi deve pagare di più?")), "e queste no")
+for chiede in ("A chi devo sollecitare la scheda? L'elenco è in iscritti.xlsx, le schede nella cartella schede", "A chi devo ancora ricordare di consegnare il modulo?"):   # 2/1/2027
+    ver(P2.serve(chiede), "chiesto in un altro modo ancora", chiede)
+ver(not any(P2.serve(x) for x in ("A chi devo chiedere il permesso?", "A chi devo mandare la scheda?", "A chi posso ricordare questa storia?")), "e queste nemmeno")
 fine()

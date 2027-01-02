@@ -108,4 +108,8 @@ for pagine, perche in ((ISCRITTI + [CERTO("Irma Salici"), CERTO("Maria Ines Verd
                        (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ines Verdolini")], "a uno due e a uno nessuno"),
                        ([MODULO("Verdolini Ines"), MODULO("Salici Irma"), "REGOLAMENTO\nLa presidente\nfirmato: Ines Verdolini", "Ringraziamenti\nPresidente: Irma Salici"], "chi firma non e' di chi parla")):
     ver(not U.gruppi(T(*pagine), False, OGNUNO), f"si tace: {perche}", U.gruppi(T(*pagine), False, OGNUNO))
+for chiede in ("Da questo pdf con le pagelle di tutta la classe fammi un file per alunno", "Nel pdf ci sono le fatture di tutti i clienti una dopo l'altra, me le separi?", "Dividi bollettini.pdf per famiglia"):   # 2/1/2027
+    ver(U.serve(chiede), "chiesto in un altro modo", chiede)
+for chiede in ("Nel pdf ci sono le fatture di tutti i clienti: me le separi da quelle dei fornitori?", "Fammi un pdf con le ricevute", "Un file per cortesia", "Dividi il pdf in due parti", "Mi fai un pdf per la cena di sabato?"):
+    ver(not U.serve(chiede), "e questa no", chiede)
 fine()

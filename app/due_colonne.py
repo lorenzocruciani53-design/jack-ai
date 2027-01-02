@@ -30,7 +30,7 @@ _DIVERSE = re.compile(
     rf"\bnon {_P}{{0,2}}?{_TORNA}|\bcont[oi] {_P}{{0,3}}?{_TORNA}|\b(?:se|cosa|quali|quale|dove|quanti|quante) {_P}{{0,4}}?{_TORNA}|\bche {_P}{{0,3}}?torn(?:i|ino|asse|assero)\b|\btutt[oiae] {_P}{{0,2}}?{_TORNA}|\btorna(?:no)? (?:tutt[oiae]|i conti|il conto|il totale|la cassa|le somme)\b|\bfa\w{{0,2}} tornare\b"
     rf"|\bcoincid\w+|\b(?:non|se|quali|quale|dove|chi) {_P}{{0,4}}?corrispond(?:e|ono|a|ano|esse|essero|eva|evano)\b|\bche {_P}{{0,3}}?corrispond(?:a|ano|esse|essero)\b|\bquadr(?:a|ano|ino|are|asse|assero|ava|avano)\b|\bcombaci\w+"
     rf"|\bdiscrepan\w+|\bdiscordan\w+|\bscostament\w+|\bammanc\w+|\bincongruen\w+|\bdifferenze\b|\b(?:dove|se|quale|quali|chi|che) {_P}{{0,4}}?differenza\b"
-    rf"|\b(?:dove|(?<!anche )se|quale|quali|chi) {_P}{{0,4}}?(?:divers[aeio]|ugual[ei])\b|\bquell[eio] (?:che (?:sono |risultano )?)?(?:divers[aeio]|ugual[ei])\b|\bche {_P}{{0,3}}?siano (?:divers[aei]|uguali)\b"
+    rf"|\b(?:dove|(?<!anche )se|quale|quali|chi) {_P}{{0,6}}?(?:divers[aeio]|ugual[ei])\b|\bquell[eio] (?:che (?:sono |risultano )?)?(?:divers[aeio]|ugual[ei])\b|\bche {_P}{{0,3}}?siano (?:divers[aei]|uguali)\b"
     rf"|\b(?:do|does|did|don'?t|doesn'?t|didn'?t|not|which|whether|if|that|where) {_P}{{0,4}}?(?:match\w*|tall(?:y|ies)|adds? up|agree|reconcil\w+|line up|differs?|different|equal|the same|off)\b|\bmismatch\w*|\bdiscrepanc\w+|\bdifferences\b|\bany difference\b"
     rf"|\b(?:nicht|ob|wo|welche\w?|was|dass) {_P}{{0,4}}?(?:uberein\w*|stimm\w+|gleich|pass(?:t|en))\b|\bstimm\w+ {_P}{{0,3}}?nicht\b|\babweich\w*|\bunterschied\w*|\bdifferenzen\b"
     rf"|\b(?:ne|si|ou) {_P}{{0,3}}?(?:correspond\w*|coincid\w*|colle\w{{0,2}}|tombe\w{{0,2}} juste)\b|\becarts?\b|\bles differences\b"

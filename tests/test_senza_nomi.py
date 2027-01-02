@@ -332,4 +332,8 @@ ver(time.time() - t0 < 4, "svelto", round(time.time() - t0, 2))
 from app import originale_resta as _O  # noqa: E402
 
 ver(_O.vuole("Cambia la data, non toccare proprio l'originale") and not _O.vuole("Cambia la data nel contratto"), "«non toccare proprio l'originale»")
+for chiede in ("Fammi una copia della relazione senza i dati del paziente", "Oscura nome, indirizzo e telefono nella lettera, la devo mandare al giornale"):   # 2/1/2027
+    ver(N.serve(chiede), "chiesto in un altro modo", chiede)
+for chiede in ("Fammi una copia del foglio senza i dati dell'anno scorso", "Fammi una copia della relazione senza i dati di vendita", "Togli i dati del cliente vecchio dal preventivo e metti quelli di Ugo", "Togli nome, indirizzo e telefono dall'ultima riga della rubrica"):
+    ver(not N.serve(chiede), "e questa no", chiede)
 fine()

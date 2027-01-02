@@ -16,7 +16,7 @@ from . import conti_a_programma, conti_dalla_richiesta, fila_giusta, programmino
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA, _LUNGO = 75, 2600, 2000, 14_000
-_FILA = re.compile(r"\b(?:scalett\w+|sequenz\w+|(?:in|l'|che|quale|un|altro|nuovo) ?ordine|ordine (?:di|dei|degli|delle|in cui|giusto)|in fila|programma|calendari\w+|turn[oi]|turnazion\w+|rotazion\w+|dispon\w+|dispos\w+|post[io] a (?:sedere|tavola)|a tavola|abbina\w+|"
+_FILA = re.compile(r"\b(?:scalett\w+|ordin(?:a|ami|ali|ale|ameli|amele|are)|sequenz\w+|(?:in|l'|che|quale|un|altro|nuovo) ?ordine|ordine (?:di|dei|degli|delle|in cui|giusto)|in fila|programma|calendari\w+|turn[oi]|turnazion\w+|rotazion\w+|dispon\w+|dispos\w+|post[io] a (?:sedere|tavola)|a tavola|abbina\w+|"
                    r"running order|line-?up|schedule|shifts?|rota|sequence|seating)\b")
 _DI_FILA = r"(?:di (?:seguito|fila)|consecutiv\w{1,4}|back[- ]to[- ]back|in a row|twice running)"
 _VICINI = rf"(?:un[oa']? ?(?:dietro|dopo|accanto|vicino|di fianco|di seguito) ?(?:a)?(?:ll')?(?:altr[oa])?|{_DI_FILA}|attaccat\w|vicin[oiae]\b|accanto|insieme|next to each other|consecutive)"

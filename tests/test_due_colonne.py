@@ -350,4 +350,5 @@ for detta, giusta in (("Viti, Rondelle e Chiodi tornano. Dadi, Bulloni e Tassell
                       ("Dadi, Bulloni e Tasselli tornano. Viti, Rondelle e Chiodi invece non tornano.", False), ("Viti, Rondelle e Dadi tornano. Bulloni, Tasselli e Chiodi invece no.", False)):
     s, _e = confronta(A, *sei, "Arrivati")
     ver((D.a_mente(s, A, detta) == "") is giusta, f"{'giusta: passa' if giusta else 'sbagliata: torna indietro'}: {detta[:80]}")
+ver(D.vuole("In quali righe Previsto ed Effettivo sono diversi?") == "diverse", "le due colonne dette per nome")   # 2/1/2027
 fine()
