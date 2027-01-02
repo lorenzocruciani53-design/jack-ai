@@ -890,4 +890,8 @@ DOC_ = {"documenti": {"uova.docx": "LUN | MAR\n13: via | 14: via"}}
 for a_, b_, si_ in ((uova_(None, iso=True), uova_("via", "Totale mese"), True), (uova_("via"), uova_(0), True), (uova_("via"), uova_("via", "Totale del mese"), True), (uova_(None), uova_(0), False), (uova_(0), uova_("via", val=90), False), (uova_(0), uova_("boh"), False)):
     r_ = CUP_.in_comune(a_, b_, DOC_, {"mese": 'tabella ("data";"uova") | un giorno per riga'}, "le uova di dicembre")
     ver(bool(r_) is si_ and (not si_ or r_["mese"][12]["uova"] == "via"), f"il giorno saltato: {a_['risultati']['mese'][12]['uova']!r} e {b_['risultati']['mese'][12]['uova']!r}", r_ and r_["mese"][12])
+# ---- «Paola Sarti» e «Sarti Paola» sono una persona sola
+for r_, due_ in (({"deve": {"Paola Sarti": 30, "Sarti Paola": 20}}, True), ({"deve": [{"nome": "Ada Pace", "euro": 3}, {"nome": "PACE ADA", "euro": 2}]}, True), ({"chi": ["Ugo Neri", "Ada Pace", "Neri Ugo"]}, True), ({"deve": {"Paola Sarti": 30, "Paolo Sarti": 20}}, False), ({"deve": {"Sarti": 30, "Paola Sarti": 20}}, False),
+                 ({"chi": [{"nome": "Ada Pace", "giorno": 1}, {"nome": "Ada Pace", "giorno": 2}, {"nome": "Pace Ada", "giorno": 3}]}, False), ({"orari": {"dalle 8 alle 9": 1, "alle 8 dalle 9": 2}}, False), ({"n": 3, "x": [], "y": {}, "z": [{}]}, False)):
+    ver(bool(CUP_._in_due(r_)) is due_, f"la stessa persona in due modi: {r_}"[:90], CUP_._in_due(r_))
 fine()

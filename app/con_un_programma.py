@@ -1095,6 +1095,29 @@ def _tutti_uguali(ris: dict) -> str:
     return ""
 
 
+def _in_due(ris: dict) -> str:
+    """«Paola Sarti» e «Sarti Paola» nello stesso elenco, una volta per uno: e' la stessa persona contata a meta' (le lettere della scuola di musica, 2/1/2027)."""
+    for k, v in ris.items():
+        if isinstance(v, dict):
+            nomi = [str(x) for x in v]
+        elif isinstance(v, list) and v and all(isinstance(r, dict) and r for r in v):
+            prima = next(iter(v[0]))
+            nomi = [str(r.get(prima) or "") for r in v]
+        else:
+            nomi = [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+        nomi = nomi[:2000]
+        if len(nomi) < 2 or len(set(nomi)) != len(nomi):   # uno torna piu' volte: e' un elenco di fatti, non di persone
+            continue
+        visti: dict[tuple, str] = {}
+        for n in nomi:
+            parole = re.findall(r"[^\W\d_]{2,}", liscio(n))
+            if not 2 <= len(parole) <= 4 or re.search(r"\d", n):
+                continue
+            if (gia := visti.setdefault(tuple(sorted(parole)), n)) != n:
+                return f"in risultati[{k!r}] «{gia}» e «{n}» sono la stessa persona scritta in due modi, e cosi' e' contata in due: mettile insieme con uguale(a, b){_SE_E_GIUSTO}"
+    return ""
+
+
 def _a_zero(ris: dict, dd: dict | None = None) -> str:
     """Una colonna tutta a zero, in mezzo a delle altre che non lo sono: di solito e' una cosa che non si e' riusciti a leggere. Se nei documenti gli zeri ci sono («assenze 0»), va bene."""
     zeri = sum(len(re.findall(r"(?<![\d.,])0(?:[.,]0+)?(?![\d.,]*\d)", t[:400_000])) for t in dd["documenti"].values()) + sum(type(x) in (int, float) and not x for ff in dd["fogli"].values() for righe in ff.values() for r in righe for x in r.values()) if dd else 0
@@ -1166,7 +1189,7 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd) or await asyncio.to_thread(_a_due, forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
                 raise programmino.Fermo(male)
-            if not detto and (male := _tutti_uguali(fatti["risultati"]) or _a_zero(fatti["risultati"], dd) or _spezzati(fatti["risultati"], dd) or _misti(fatti["risultati"]) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
+            if not detto and (male := _tutti_uguali(fatti["risultati"]) or _in_due(fatti["risultati"]) or _a_zero(fatti["risultati"], dd) or _spezzati(fatti["risultati"], dd) or _misti(fatti["risultati"]) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
                 detto = True
                 raise programmino.Fermo(male)
             return fatti
