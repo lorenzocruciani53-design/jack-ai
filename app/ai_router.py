@@ -8798,16 +8798,16 @@ async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
 
 async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple | None = None):
     """Il programma scritto o cambiato si rilegge (programma_intero.py): se cosi' non parte Jack lo sa subito. cambia = (vecchio, nuovo): prima di cambiarlo; torna (il pezzo vecchio, quello nuovo con la funzione che spariva per sbaglio, che cosa dire). () = solo com'era."""
-    async def leggi() -> str:
+    async def leggi(quale: str = percorso) -> str:
         senza_chat = {k: v for k, v in base.items() if k not in ("chat", "titolo")}   # e' l'app che guarda: se il file l'ha cambiato un'altra chat, questa non l'ha ancora visto (1/1/2027: le cancellava le modifiche)
-        e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": percorso, "da": 0, "a": 0})
+        e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": quale, "da": 0, "a": 0})
         return str(e.get("testo") or "") if e.get("ok") else ""
     try:
         if cambia:
             return await programma_intero.prepara(stato, percorso, *cambia, estranei.intera(stato), leggi)
         if cambia is not None:
             return await programma_intero.ricorda(stato, percorso, leggi)
-        return await programma_intero.dopo(stato, percorso, leggi)
+        return await programma_intero.dopo(stato, percorso, leggi, leggi)
     except Exception as exc:  # noqa: BLE001 - il file e' gia' scritto: un controllo che non riesce non lo rovina
         print(f"[programma] {percorso} non ricontrollato: {type(exc).__name__}: {exc}")
         return (*cambia, "") if cambia else ""

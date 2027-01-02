@@ -11,7 +11,7 @@ import ast
 import builtins
 import re
 
-from . import pagina_intera
+from . import pagina_intera, primo_che_trova
 
 ROTTI = "programmi_rotti"
 SPINTE = 2
@@ -318,6 +318,14 @@ def _si_rilegge(percorso) -> bool:
     return e_python(percorso) or pagina_intera.guarda(percorso)
 
 
+def _rubati(stato: dict, pagina: str) -> str:
+    """La casella nuova si e' messa davanti a quella che lo script del sito prendeva (primo_che_trova.py)."""
+    if not pagina.lower().endswith((".html", ".htm")) or (prima := (stato.get("programmi_com_erano") or {}).get(pagina)) is None:
+        return ""
+    erano = {p.replace("\\", "/"): t for p, t in ((stato.get("script_visti") or {}) | stato["programmi_com_erano"]).items()}
+    return primo_che_trova.rubati(pagina, prima, stato["pagine_adesso"].get(pagina), erano, erano | {p.replace("\\", "/"): t for p, t in stato["pagine_adesso"].items()})
+
+
 def _pagina(stato: dict, percorso: str, dopo: str | None, rotti: dict) -> str:
     """Una pagina, un JavaScript, un CSS, un JSON. Una funzione che adesso sta in un altro file scritto in questa richiesta non e' sparita."""
     adesso = stato.setdefault("pagine_adesso", {})
@@ -327,7 +335,7 @@ def _pagina(stato: dict, percorso: str, dopo: str | None, rotti: dict) -> str:
         return ""
     adesso[percorso] = dopo
     for p in [percorso, *(x for x in list(rotti) if x != percorso and x in adesso)]:   # «salva» e' passata in utili.js: anche quello che prima mancava adesso c'e'
-        perche = pagina_intera.rotto(p, adesso[p], (stato.get("programmi_com_erano") or {}).get(p), [t for x, t in adesso.items() if x != p])
+        perche = pagina_intera.rotto(p, adesso[p], (stato.get("programmi_com_erano") or {}).get(p), [t for x, t in adesso.items() if x != p]) or _rubati(stato, p)
         if perche:
             rotti[p] = perche
         else:
@@ -404,9 +412,17 @@ async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto,
     return vecchio, intero, f"\n(Col pezzo che hai sostituito spariva anche {nomi}, che il programma usa ancora: {'le ho rimesse io, com' + chr(39) + 'erano' if len(sparite) > 1 else 'l' + chr(39) + 'ho rimessa io, com' + chr(39) + 'era'}.)"
 
 
-async def dopo(stato: dict, percorso: str, leggi) -> str:
-    """Il programma appena scritto o cambiato si rilegge. Torna che cosa dire sotto all'esito."""
-    return segna(stato, percorso, senza_numeri(await leggi())) if _si_rilegge(percorso) else ""
+async def dopo(stato: dict, percorso: str, leggi, altro=None) -> str:
+    """Il programma appena scritto o cambiato si rilegge. Torna che cosa dire sotto all'esito. altro(percorso) -> un altro file della cartella: gli script che quella pagina usa."""
+    if not _si_rilegge(percorso):
+        return ""
+    testo, erano = senza_numeri(await leggi()), stato.get("programmi_com_erano") or {}
+    if altro and testo and percorso in erano and percorso.lower().endswith((".html", ".htm")):
+        visti = stato.setdefault("script_visti", {})
+        for p in primo_che_trova.suoi_script(percorso, testo)[:4]:
+            if p not in visti and p not in erano:
+                visti[p] = senza_numeri(await altro(p)) or ""
+    return segna(stato, percorso, testo)
 
 
 def nel_progetto(stato: dict, percorso: str, prima: str | None, dopo: str | None) -> str:
