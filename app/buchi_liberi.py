@@ -413,7 +413,15 @@ def _di_qualcuno(t: str, piano: str, m: re.Match) -> bool:
     return not _NON_PERSONE.search(piano[max(0, m.start() - 25):m.end()])
 
 
+# «Trova una sera per una cena con Ada e Ugo, i calendari sono nei Download» (2/1/2027): un giorno da scegliere insieme, e le agende di piu' d'uno
+_UN_GIORNO_PER = re.compile(r"\b(?:trov|cerc|sceg|propon|sugger|individu|serv|vorr|vogli|decid)\w{0,9}\s(?:[\w']{1,10}\s){0,2}?(?:un|una|il|la|quale)\s(?:[\w']{1,10}\s)?(?:ser(?:a|ata)|pomeriggio|mattin(?:a|ata)|giorn(?:o|ata)|data|ora|orario|moment[oi])\s(?:[\w']{1,10}\s){0,2}?"
+                          r"per\s(?:(?:un|una|il|la|le|i|fare|organizzare)\s|l'|un'){0,2}(?:cen|pranz|aperitiv|colazion|riunion|incontr|veder|trovar|assemble|chiamat|call|videochiamat|partit|prov|uscit|uscir|mangiar|pizz|ritrov|rimpatriat|sopralluog|allenament)")
+_LE_AGENDE = re.compile(r"\b(?:agende|calendari|impegni di (?:tutti|ognuno|ciascuno)|(?:agenda|calendario) (?:di|del|della)\s[^.;?!]{1,60}?\se\s(?:quell[oa]|di|del|della|il|la|l')\s?)")
+
+
 def _chiede(t: str, piano: str) -> bool:
+    if _UN_GIORNO_PER.search(piano) and _LE_AGENDE.search(piano):
+        return True
     if not _CERCA.search(piano):
         return False
     if any(_di_qualcuno(t, piano, m) for m in _LIBERI.finditer(piano)):

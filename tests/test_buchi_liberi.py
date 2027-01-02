@@ -200,4 +200,9 @@ ver("14 gennaio" in r["reply"], "e la risposta la dice", r["reply"])
 ver(B.fermo({}, {"testo": ICS % ("20270112T1400", "20270112T1600")}) == "", "senza il conto non si ferma niente")
 st = {"ore_libere": NOTA}
 ver([bool(B.fermo(st, {"testo": ICS % (x, y)})) for x, y in (("20270112T1400", "20270112T1600"), ("20270112T1400", "20270112T1600"), ("20270113T1400", "20270113T1600"), ("20270111T1400", "20270111T1600"))] == [True, False, True, False], "la stessa ripetuta passa, e dopo due volte basta")
+# ---- «trova una sera per una cena», coi calendari di tutti (2/1/2027)
+for q, si in (("Trova una sera per una cena con Ada e Ugo, i calendari sono nei Download", 1), ("trovaci una sera per cenare tutti insieme, le agende sono nella cartella agende", 1), ("troviamo un pomeriggio per vederci, i tre calendari sono sul desktop", 1), ("Trova un giorno per la riunione guardando le agende di tutti", 1),
+              ("ci serve una sera per la cena di classe: i calendari sono in agende, nei Documenti", 1), ("trova una data per la riunione: c'è il calendario di Ada e quello di Ugo nei Documenti", 1), ("trova una ricetta per una cena", 0), ("trova un ristorante per la sera di sabato", 0), ("trova una data per il matrimonio dei miei", 0),
+              ("guarda il mio calendario e dimmi che faccio sabato", 0), ("cerca una sera in cui c'è il concerto nel calendario", 0), ("trova una sera per una cena fuori", 0), ("stampa i calendari e trova una ricetta per la cena", 0)):
+    ver(bool(B.capisci(q, date(2027, 1, 2))) is bool(si), f"{'si cerca' if si else 'e un altra cosa'}: {q}")
 fine()
