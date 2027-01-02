@@ -55,6 +55,10 @@ ver(N.fermo(st(), aggiungi([riga(209, ("21/12/2026", "Ditta Scavi", "Fattura n. 
 ver(N.fermo(st(LETTO.replace("206 |", "12 |")), aggiungi(SUE), CHIEDE) == "", "numeri non in fila")
 ver(N.fermo(st("[Foglio: Spese]\nData | Cosa | Euro\n2026-12-01 | caffè | 1,2\n2026-12-02 | pane | 2\n2026-12-03 | caffè | 1,2\n"), aggiungi([{"Data": "03/12/2026", "Cosa": "caffè", "Euro": "1,2"}]), "segna il caffè") == "", "senza numeri decide il PC")
 ver(N.fermo({}, aggiungi(SUE), CHIEDE) == "" and N.fermo(st(), {"che": "compila", "righe": SUE}, CHIEDE) == "" and N.fermo(st(), aggiungi(["a"]), CHIEDE) == "" and N.fermo(st(), aggiungi([{}]), CHIEDE) == "", "foglio mai letto, altre azioni, righe strane")
+ver(N.fermo(st(), aggiungi(SUE[:2]), "Registra la 209 di Bruni del 18/12 e la 210 della Fonti del 16/12") == "", "i numeri li ha detti lui")
+ver(N.fermo({"documenti_letti": {**st()["documenti_letti"], "Download/a.pdf": "Prot. 209 - Cartoleria Bruni", "Download/b.pdf": "Prot. n. 210, Carla Fonti"}}, aggiungi(SUE[:2]), CHIEDE) == "", "i numeri stanno scritti sulle lettere")
+TAPPE = "[Foglio: Viaggio]\nTappa | Giorno | Dove | Cosa\n1 | 2026-05-01 | Lecco | treno\n2 | 2026-05-02 | Como | battello\n3 | 2026-05-03 | Erba | pullman\n"
+ver(N.fermo(st(TAPPE), aggiungi([{"Tappa": "4", "Giorno": "04/05/2026", "Dove": "Varese", "Cosa": "treno"}, {"Tappa": "4", "Giorno": "04/05/2026", "Dove": "Varese", "Cosa": "albergo"}]), "aggiungi la tappa di Varese") == "", "due righe con lo stesso numero, volute")
 MISTE = LETTO.replace("2026-12-09", "2026-11-09")
 ver("e' la n. 208" in (x := N.fermo(st(MISTE), aggiungi(SUE), CHIEDE)) and "vanno in ordine" not in x and x.index("Bruni") < x.index("Fonti"), "se il foglio non è in ordine di data, l'ordine resta il suo", x)
 t0 = time.time()

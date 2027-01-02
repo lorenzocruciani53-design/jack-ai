@@ -70,9 +70,13 @@ def _stessa(nuova: dict, vecchia: dict, colonne: list[str]) -> bool:
     return date > 0 and uguali >= 2
 
 
-def _tabella(stato: dict, a: dict) -> list[dict]:
+def _file(a: dict) -> str:
     file = a.get("file")
-    file = re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower()
+    return re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower()
+
+
+def _tabella(stato: dict, a: dict) -> list[dict]:
+    file = _file(a)
     testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     tt = conti_a_programma.tabelle(testo) if testo else {}
     if suo := _n(a.get("foglio")):
@@ -107,11 +111,14 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
     ultimo = _intero(righe[-1][numero])
     data = next((c for c in altre if len(gg := [_giorno(r.get(c)) for r in righe]) > 2 and None not in gg and gg == sorted(gg) and len(set(gg)) > 2), "")
     in_ordine, spostate = restano, False
-    if data and len(restano) > 1 and not _ALTRO_ORDINE.search(piano) and all(_giorno(r.get(data)) for r in restano):
+    suoi = {n for r in restano if (n := _intero(r.get(numero))) is not None}
+    altrove = " ".join([piano, *(str(t)[:20_000] for d, t in (stato.get("documenti_letti") or {}).items() if re.split(r"[\\/]", d)[-1].lower() != _file(a))])[:400_000]
+    decisi = bool(suoi) and suoi <= {int(x) for x in re.findall(r"(?<![\d.,/])\d{1,7}(?![\d/]|[.,]\d)", altrove)}   # i numeri li ha detti l'utente, o sono scritti sulle lettere
+    if data and not decisi and len(restano) > 1 and not _ALTRO_ORDINE.search(piano) and all(_giorno(r.get(data)) for r in restano):
         in_ordine = sorted(restano, key=lambda r: _giorno(r[data]))
         spostate = in_ordine != restano
     suoi = [_intero(r.get(numero)) for r in in_ordine]
-    sbagliati = any(suoi) and all(s is not None for s in suoi) and suoi != list(range(ultimo + 1, ultimo + 1 + len(suoi))) and sorted(suoi)[0] in range(ultimo + 1, ultimo + 2 + len(gia))
+    sbagliati = not decisi and len(set(suoi)) == len(suoi) and any(suoi) and all(s is not None for s in suoi) and suoi != list(range(ultimo + 1, ultimo + 1 + len(suoi))) and sorted(suoi)[0] in range(ultimo + 1, ultimo + 2 + len(gia))
     if not gia and not spostate and not sbagliati:
         return ""
     stato["registro_detto"] = True
