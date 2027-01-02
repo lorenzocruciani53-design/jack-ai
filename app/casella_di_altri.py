@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import conti_a_programma
+from . import conti_a_programma, dentro_i_documenti
 from .quale_riga import liscio
 
 
@@ -19,7 +19,7 @@ def _n(t) -> str:
 def _la_tabella(stato: dict, a: dict) -> list[dict]:
     file = a.get("file")
     file = re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower()
-    testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
+    testo = next((t for d, t in reversed(dentro_i_documenti.interi(stato).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     tt = conti_a_programma.tabelle(testo) if testo else {}
     suo = _n(a.get("foglio"))
     if suo and list(tt) != ["dati"]:   # un foglio solo, letto senza il suo nome
@@ -104,7 +104,7 @@ def posti_presi(stato: dict, a: dict, chiesto) -> str:
         return ""
     file = a.get("file")
     file = re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower()
-    testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
+    testo = next((t for d, t in reversed(dentro_i_documenti.interi(stato).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     if not testo:
         return ""
     c_e, male, quanti = _chi_c_e(testo, a.get("foglio")), [], 0

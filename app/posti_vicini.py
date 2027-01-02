@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import casella_di_altri
+from . import casella_di_altri, dentro_i_documenti
 from .quale_riga import liscio
 
 _VICINI = re.compile(r"\b(?:attaccat[ie]|vicin[ie]|accanto|affiancat[ie]|insieme|(?:tutti |uno )?di fila|stessa fila|uniti|next to each other|together|adjacent)\b")
@@ -113,15 +113,15 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
     if stato.get("posti_vicini_detti") or a.get("che") not in ("compila", "scrivi") or casella_di_altri._VUOLE_CAMBIARE.search(casella_di_altri._n(str(chiesto or "")[:6000])) or not quanti(chiesto):
         return ""
     file = a.get("file")
-    file = re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower()
-    testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
+    file = re.split(r"[\\/]", str(file[0] if isinstance(file, list) and file else file or ""))[-1].lower().strip('[]"\' ')
+    testo = next((t for d, t in reversed(dentro_i_documenti.interi(stato).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     if not testo or not (f := la_fila(testo, a.get("foglio"), chiesto)) or not f["fila"]:
         return ""
     if a["che"] == "scrivi":
         scritte = [(_piatto(a.get("quale")).strip(), str(a.get("colonna") or "").strip())] if a.get("valore") not in (None, "") else []
     else:
         scritte = [(_piatto(next(iter(r.values()), "")).strip(), str(k).strip()) for r in (a.get("righe") or [])[:60] if isinstance(r, dict) for k, v in list(r.items())[1:] if str(v or "").strip()]
-    scritte = [(r.removeprefix("fila "), c) for r, c in scritte if c.isdigit()]
+    scritte = [(re.sub(r"^fila[\s:=]{1,3}", "", r), c) for r, c in scritte if c.isdigit()]   # «quale»: «Fila: D» e' la D (2/1/2027)
     if not scritte:
         return ""
     righe = {r for r, _c in scritte}

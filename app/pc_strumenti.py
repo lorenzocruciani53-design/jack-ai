@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "29"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "30"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -70,6 +70,7 @@ VERSIONE = "29"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 29: la pagina 2027 uguale a quella del 2026, con le voci, le formule e le caselle vuote (foglio_uguale.py); una scritta
 #                     in cima o in fondo a un foglio, fuori dalla tabella (scritta_nel_foglio.py); righe, colonne e caselle
 #                     colorate (colori_nel_foglio.py); le foto dentro ai documenti (foto_per_documento.py)
+#                 30: il giorno e il punto dello scatto scritti dentro alle foto (file_pc.punto)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

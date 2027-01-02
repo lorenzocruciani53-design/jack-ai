@@ -90,6 +90,12 @@ _PROGETTO = "In Jack, on the page of one project (a folder with the user's files
 _TMP = "In Jack, about a temporary chat: it lives only on this device and deletes itself after a while. "
 _COPIA = "In Jack Code, a coding assistant: in a temporary session Jack works on a copy of the user's project, then the user applies the changes or throws the copy away. "
 NOTE = {
+    "Il grafico, dentro al tuo Excel": "title of a tip: Jack can put a chart inside the user's own Excel file",
+    "Un modello, un documento per ognuno": "title of a tip: from one Word template Jack makes one document for each person",
+    "Con il modello attestato.docx e il foglio iscritti.xlsx, che sono nei Documenti, preparami un attestato per ognuno": "a request the user says to Jack (informal imperative); keep the two file names as they are; 'Documenti' is the Documents folder of Windows",
+    "Metti in spese.xlsx, nei Documenti, un grafico a colonne delle spese mese per mese": "a request the user says to Jack (informal imperative); keep the file name as it is; 'Documenti' is the Documents folder of Windows",
+    "troppo lungo": "about a text: it is too long",
+    "Che cosa devo scriverci sopra?": "Jack asks the user which words to write on the photo or on the PDF",
     "Quando serve la tua mano, Jack ti aspetta": "Title of a short tip. «la tua mano» = your help: when a website needs the person (sign in, robot check), Jack waits for them. Say it naturally, not literally «hand».",
     "senza carta": "Small label under the word Free on the download page: no payment card needed. «carta» is a credit/debit card, never paper.",
     "Senza carta.": "Short note next to the sign-up button: no payment card needed. «carta» is a credit/debit card, never paper.",

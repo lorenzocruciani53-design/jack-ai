@@ -243,7 +243,7 @@ for percorso, testo, che in (("a.txt", "x", ""), ("Documenti/Scontrini.xlsx", "a
     ver((che == "" and not no and not N.si_compone(percorso, testo)) or che == "compone" and not no and N.si_compone(percorso, testo) or che not in ("", "compone") and che in no and no.startswith("NON SCRITTO"),
         f"{percorso}: {che or 'si scrive com e'}", no)
 ver(N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n") == [{"titolo": "Uno", "testo": "ciao"}, {"titolo": "Due", "testo": "- a\n- b"}], "i titoli segnati con # diventano le parti", N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n"))
-for detto, si in (("fammi un foglio Excel con la data e l'importo", True), ("Scrivi una lettera al condominio e mettila sul desktop", True), ("Apri Word e scrivi una lettera", False), ("Esporta i clienti in Excel", False), ("Fammi un PDF con le foto del mare", False),
+for detto, si in (("fammi un foglio Excel con la data e l'importo", True), ("Scrivi una lettera al condominio e mettila sul desktop", True), ("Apri Word e scrivi una lettera", False), ("Mi prepari la fattura per i lavori di dicembre? In Word, uguale a quelle di prima", True), ("Mi fai il listino nuovo? in Excel, come quello vecchio", True), ("Mi leggi la lettera? In Word è scritta male", False), ("Quello che mi serve l'ho scritto in pezzi vespa, un Excel nei Documenti. Scrivimelo nel foglio, pezzo per pezzo.", False), ("Quali vanno bene è spiegato in istruzioni caf, un Word nei Documenti. Mi dici quali?", False), ("Quali vanno bene è spiegato in istruzioni caf, un Word nei Documenti. Mi prepari l'elenco in Excel?", True), ("Mi serve tutto in ordine, un Excel nei Documenti", True), ("Esporta i clienti in Excel", False), ("Fammi un PDF con le foto del mare", False),
                   ("Make me a Word document with the agreement", True), ("Erstell mir ein Word-Dokument mit dem Vertrag", True), ("Crea una presentación sobre volcanes", True), ("Nel foglio Excel che ho aperto scrivi 30 in B7", False), ("Unisci i due PDF in uno", False),
                   ("Mettimi tutto in un foglio Excel nei Documenti", True), ("Metti in un Excel le spese che ho fatto a dicembre", True), ("Metti questi due in un Excel dei soci che ho sul desktop", False),   # 27/12/2026: «che ho» piu' in la'
                   ("Segna le ore di oggi in un file Excel, quello dei turni", False), ("Inseriscili in un foglio Excel che si chiama soci.xlsx, è sul desktop", False),
@@ -420,6 +420,14 @@ ver(N.dove(S, "Fammi un foglio Excel nella cartella Corsi")[0].endswith("Corsi")
 for detto, si in (("Su trattoria-verdolini.it disdici la mia prenotazione: il codice è TV-4790, il telefono 333 5550164.", True), ("Dov'è il mio pacco? Il codice è VR482913, il sito corriere-verdolini.it.", True),
                   ("Apri il gestionale e metti il codice fiscale nella scheda di Rossi", True), ("Il codice non funziona, correggi il bug in main.py", False), ("Scrivi il codice in Python per ordinare una lista", False), ("apri index.html, il codice è rotto", False)):
     ver(L.e_uso(detto) is si, f"{'un lavoro sul computer' if si else 'programmazione'}: «{detto[:80]}»")
+# ---- chi ha riletto, 2/1/2027: «Mi scrivi il prezzo nuovo? In Excel, nel file spese» non ne vuole uno nuovo
+for detto, si in (("Mi scrivi il prezzo nuovo del pane, 4 euro? In Excel, nel file spese.", False), ("Fammi una cortesia: nel contratto al posto di Ada ci va Ugo. In Word, nei Documenti.", False), ("Mi fai un favore? In Excel, nel foglio turni, segna Ugo.", False),
+                  ("Mi prepari la fattura per i lavori di dicembre? In Word, uguale a quelle di prima", True), ("Mi fai la lista degli invitati? In Excel, nei Documenti.", True), ("Mi scrivi una bella lettera di disdetta? In Word.", True), ("Mi prepari il verbale della riunione? In Word, è quello che c'è nei Documenti.", False)):
+    ver(N.da_creare(detto) is si, f"{'un documento nuovo' if si else 'quello che ha già'}: «{detto}»")
+ver("quell'" not in N.gli_esistenti("Ho messo le spese in casa, un Excel nei Documenti mi farebbe comodo") and "quell'Excel nei Documenti, c'è" in N.gli_esistenti("Le foto sono in ordine. Sta in elenco murales, un Excel nei Documenti, c'è tutto"), "«mi farebbe comodo» non è un file che c'è")
+
+for t_ in ("I nomi sono scritti in questa foto, un Word sul desktop con l'elenco grazie", "Ho tutto in testa, un file sul desktop con la lista mi basta", "Le ricevute sono in Download, un foglio nei Documenti con i totali"):
+    ver(N.gli_esistenti(t_) == t_, f"lo vuole nuovo: {t_}")
 
 print("TUTTO OK" if all(esiti) else f"CI SONO ERRORI: {esiti.count(False)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

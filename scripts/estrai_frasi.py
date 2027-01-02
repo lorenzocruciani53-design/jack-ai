@@ -187,7 +187,8 @@ DICONO_ALL_AI = ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_
                  "foglio.py", "foglio_nuovo.py", "foglio_uguale.py", "scritta_nel_foglio.py", "colori_nel_foglio.py", "foto_per_documento.py", "mail_salvata.py", "grafico_nel_foglio.py", "conti_foglio.py", "nel_foglio.py", "nel_documento.py", "pagine_pdf.py", "due_cartelle.py", "righe_intere.py", "stesso_aspetto.py",
                  "date_web.py", "campi_data_mac.py", "campi_data_linux.py", "finestra_file_mac.py", "finestra_file_linux.py", "senza_mouse.py", "senza_mouse_mac.py", "senza_mouse_linux.py",
                  "disegno_ovunque.py", "foglio_da_disegno.py", "linux_kde.py", "onde_wayland.py",
-                 "da_stampare.py", "file_allegati.py", "file_per_app.py", "codice_fiscale.py", "timer_detto.py", "abilita.py")   # fogli, allegati e abilita' in chat: l'AI legge l'errore e lo spiega
+                 "da_stampare.py", "file_allegati.py", "file_per_app.py", "codice_fiscale.py", "timer_detto.py", "abilita.py",
+                 "programmino.py", "da_modello.py", "righe_da_riempire.py", "senza_nomi.py", "revisioni_word.py")   # fogli, allegati e abilita' in chat: l'AI legge l'errore e lo spiega
 
 
 def frasi() -> list[str]:

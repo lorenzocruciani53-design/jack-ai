@@ -42,6 +42,12 @@ _UN_DOCUMENTO = (r"(?:(?:due|tre|quattro|cinque|sei|\d{1,2}|alcuni|altri|two|thr
                  r"(?:una?|la|a|the|einen?|une|uma)\s+(?:lettera|letter|brief|lettre|carta)\b|(?:un|a|ein|um)\s+(?:pdf|documento|document|dokument)\s+(?:con|with|mit|avec|com|per|for|su|on|about)\s+"
                  r"(?!(?:(?:le|i|gli|tutte|tutti|the|all|die|les|las|los|as|os)\s+){0,2}(?:foto|immagin|scansion|pagin|photo|picture|image|scan|page|bild|seite|imagen)))")
 _FAMMELO = re.compile(rf"\b{_CREA}\b[^.!?\n]{{0,80}}?\b{_UN_DOCUMENTO}", _I)
+# «Mi prepari la fattura per i lavori di dicembre? In Word, uguale a quelle di prima»: il formato detto nella frase dopo (2/1/2027: cercava Word, che li' non c'era, e si arrendeva)
+_COSA_DA_FARE = (r"(?:fattur|letter|contratt|verbal|ricevut|preventiv|cartell[oi]|volantin|invit|elenc|list[ae]|tabell|relazion|curriculum|modul|sched|programm|calendar|discors|tem[ai]|ricett|circolar|avvis|comunicat|richiest|domand|disdett|attestat|diplom|"
+                 r"certificat|bigliett|etichett|registr|prospett|riepilog|riassunt|men[uù]|scalett|deleg|dichiarazion|autocertificazion|locandin|manifest|brochure|quiz|verific|compit|test|guid|report|pian[oi]|turn[oi]|orari|not[ae]|bust[ae]|bilanc|cont[oi]|spes[ae]|"
+                 r"presentazion|document|articol|raccont|stori[ae]|questionari|appunt|procur|reclam|ordin[ei]|offert|catalog|listin|rubric|agend|copion|parcell|nota spese|distint|inventari|permess|convocazion|ringraziament|augur)")   # «mi scrivi il prezzo nuovo?», «fammi una cortesia» non sono documenti (2/1/2027)
+_E_POI_IL_FORMATO = re.compile(rf"\b{_CREA}\s(?:il\s|lo\s|la\s|l['’]|i\s|gli\s|le\s|una?\s|uno\s|un['’]|the\s|an?\s)(?:[^\W\d_]{{2,14}}\s)??{_COSA_DA_FARE}[^\W\d_]{{0,12}}\b[^.!?\n]{{0,220}}[.!?\n]\s{{0,3}}(?:(?:lo|la|li|le)\s(?:voglio|vorrei)\s)?(?:in|formato)\s(?:un\s)?(?:word|excel|pdf|power ?point)\b"
+                              r"(?!\s?,?\s(?:nel(?:lo|la|l['’])?\s(?:file|foglio|documento|tabella|elenco)|c['’][eè]|[eè]\s(?:quell|nei|nella|nel|sul)|dove\s|che\s(?:ho|sta|trovi)))", _I)
 # «Mettimi tutto in un foglio Excel nei Documenti, un cane per riga»: anche questo ne vuole uno nuovo (26/12/2026). «Nel foglio Excel», «in un foglio Excel che ho già» no: quello c'e'.
 _METTILO_IN_UNO = re.compile(
     r"\b(?:mett\w{1,8}|raccogl\w{1,7}|raccolg\w{1,5}|riport\w{1,7}|salv\w{1,7}|segn\w{1,7}|scriv\w{1,7}|elenc\w{1,7}|riassum\w{1,7}|copi\w{1,7}|trascriv\w{1,7}|organizz\w{1,7}|riun\w{2,8}|raggrupp\w{1,7}|inseri\w{1,7}|"
@@ -84,11 +90,21 @@ def _c_e_gia(t: str, m: re.Match) -> bool:
                 or (detta or _CON_LA_COSA.match(m.group()) and _NON_E_UN_FILE.match(t, m.end())) and _DEI_SUOI.match(t, m.end()))
 
 
+# «Quello che mi serve l'ho scritto in pezzi vespa, un Excel nei Documenti»: quell'Excel c'e' gia', e non ne vuole uno nuovo (2/1/2027: gli si e' detto sette volte che il suo foglio non andava toccato)
+_APPOSTO = re.compile(r"(\b(?:(?:scritt|segnat|spiegat|elencat|mess|indicat|riportat|salvat|raccolt)[oaie]|sta|stanno|sono|è|e['’]|c['’]è|trovi|ho)\b[^.!?\n,]{0,20}?\b(?:in|su|sotto|dentro)\s(?!un[ao'’]?\b|ordine|fila|tutto|modo|mezzo|testa|quest[aoie]\b|quell[aoie]?\b|(?:cartella\s)?downloads?\b|cartella|chat|mente)[^,.;!?\n]{2,60},\s)un(?:o|a)?\s"
+                      r"(?=(?:(?:file|foglio|documento)\s(?:di\s)?)?(?:excel|word|pdf|file|foglio|documento|power ?point)\b[^,.;!?\n]{0,12}?\b(?:nei|nella|nel|nelle|sul|sulla|che)\b(?![^.!?\n]{0,40}\b(?:farebbe|comod[oa]|servirebbe|vorrei|andrebbe)\b))", _I)
+
+
+def gli_esistenti(chiesto: str) -> str:
+    """Le sue parole, con «un Excel nei Documenti» detto di un file che c'e' gia' girato in «quell'Excel»: chi cerca un documento nuovo non si confonde."""
+    return _APPOSTO.sub(r"\1quell'", chiesto)
+
+
 def da_creare(chiesto) -> bool:
     """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
-    if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := lavoro_pc.il_formato(chiesto[:3000])):
+    if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := lavoro_pc.il_formato(gli_esistenti(chiesto[:3000]))):
         return False
-    return bool(_FAMMELO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
+    return bool(_FAMMELO.search(t) or _E_POI_IL_FORMATO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
 
 
 # ------------------------------------------------------------------ se, dove, con che nome

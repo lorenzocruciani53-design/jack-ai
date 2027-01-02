@@ -139,6 +139,8 @@ def _comandi(testo: str, italiano: bool | None = None):
         dopo = testo[m.end():m.end() + 40]
         if _LO_FA_UN_ALTRO.fullmatch(m[0]) and (_DI_LUI.search(davanti := testo[max(0, m.start() - 14):m.start()]) or m[0].lower() == "mette" and _CI_METTE.search(davanti)):
             continue
+        if m[0].lower() == "importa" and re.search(r"(?i)\b(?:mi|ti|ci|vi|gli|le|non|che|poco)\s{1,3}\Z", testo[max(0, m.start() - 14):m.start()]):   # «non mi importa se…» (2/1/2027)
+            continue
         if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
             continue
         if _RACCONTATO.fullmatch(m[0]) and not ((_LA_COSA_DOPO.match(dopo) or _DOVE_VA.match(dopo)) and _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
@@ -297,6 +299,25 @@ _SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls
 _LA_FIRMA = re.compile(r"^(?:[Ff]irma(?:l[oaei]|ti)?|[Ff]irmato)(?:\s*:)?\s+(?:(?:come|con|a\s+nome(?:\s+di)?|per|da\s+parte\s+di)\s+(?!il\s|la\s|lo\s|i\s|le\s|gli\s)|(?=[A-ZÀ-Ý][a-zà-ÿ])|"
                        r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion|domand|petizion|registr|consens|richiest|autorizz|dichiaraz|informativ|adesion|polizz|mandat|procur|accord|convenz|rinnov|disdett|quietanz|bolla|sched|certificat|proposta|offerta)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))(?![^\n.!?]{0,40}:\s)")   # «firma la maestra Ines»
 
+_NON_IMPORTA = re.compile(r"(?i)non\s(?:mi|ci)\s(?:importa|interessa|dispiace|preoccupa|cambia)\b")
+# «Mi dici da chi compro che cosa? Scrivimelo nel foglio, pezzo per pezzo», «i commenti però scrivimeli qui»: e' la stessa cosa, detta dove va (2/1/2027: in tre tappe, e l'ultima non trovava piu' il conto). «Scrivilo a Marta» e' un messaggio.
+_SCRIVIMELO_ = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,]){{0,12}}(?P<che>(?:(?:il|lo|la|i|gli|le)\s|l['’])[^,.;:!?\n]{{1,50}}?\s(?P<pero>(?:per[oò]|invece)\s)?)?(?P<v>(?:scriv|segn|riport|elenc|mett)[ia]mel[oaie]|(?:scriv|segn|riport)[ia]l[oaie])\b(?!\s+(?:a|ad)\s+(?!mano|parte|fianco|lato|destra|sinistra|penna)|\s+(?:al|alla|allo|all['’]|ai|agli|alle)\s?(?!posto|fianco|lato|inizio|fine|destra|interno))")
+_NEL_CANALE = re.compile(r"(?i)\b(?:whats\s?app|telegram|messenger|instagram|(?:per|via|in(?:\sun[ao']?)?|con|su|tramite)\s?(?:e-?)?mail|sms|per\sposta|messaggi[oa]?)\b")
+_E_ADESSO_COSA = re.compile(r"(?i)\s(?P<prima>[a-zà-ÿ]+)\s(?:(?:la|il|lo|le|gli|i)\s|l['’])[a-zà-ÿ]{4,}")   # «scrivila in un Word nuovo la lettera di disdetta»: e' un'altra cosa
+_CON_L_ARTICOLO = frozenset("con sotto sopra per tra fra dopo prima entro verso presso secondo senza durante contro e o che dove davanti dietro accanto come quando mentre tutto tutta tutti tutte anche solo".split())
+
+
+def _scrivimelo(detta: str) -> bool:
+    """La fine della domanda di prima, e non un lavoro suo: «scrivimelo su WhatsApp», «segnala le righe doppie» e «la lettera di disdetta scrivila in un Word nuovo» stanno per conto loro (2/1/2027)."""
+    m = _SCRIVIMELO_.match(detta)
+    if not m or not m["che"] and m["v"].lower() == "segnala":   # segnalare
+        return False
+    resto = detta[m.end():][:200]
+    if _NEL_CANALE.search(resto) or m["che"] and not m["pero"] and not re.match(r"(?i)\s+(?:qui|in\s+chat|nella\s+risposta|li|lì|accanto|a\s+(?:parte|fianco|lato)|sotto|in\s+(?:fondo|cima))\b", resto):
+        return False
+    return not any(x["prima"].lower() not in _CON_L_ARTICOLO for x in _E_ADESSO_COSA.finditer(resto.split(",")[0].split(".")[0].split(":")[0]))
+
+
 _DA_FIRMARE = re.compile(r"(?i)\b(?:scriv|prepar|fammi|fai|crea|butta)\w*\b[^.!?\n]{0,60}?\b(?:avvis|cartell[oi]\b|letter|comunica|invit|messaggi|mail\b|circolar|volantin|bigliett|annunc|richiest|disdett|discors|rispost)")
 
 
@@ -323,7 +344,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and not fetta.rstrip().endswith(":") and _LA_FIRMA.match(detta)
+            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or _scrivimelo(detta) or _NON_IMPORTA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and not fetta.rstrip().endswith(":") and _LA_FIRMA.match(detta)
             or _DOVE_LO_METTE.match(detta) and (any(_FA_USCIRE.match(_dal_comando(fette[j], it)) for j in (gruppi[-1] if _IL_PRONOME.match(detta) else [k - 1])) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta) or _PER_PRIMO.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not ((altro := _UN_ALTRO_FOGLIO.match(fetta)) and altro["d"].lower()[:5] not in "".join(fette[j] for j in gruppi[-1]).lower())
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
@@ -336,7 +357,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         prossima_voce = k + 1 < len(fette) and bool(_VOCE.match(fette[k + 1].lstrip("\n")))
         if prossima_voce and not voce:
             in_uno = bool(_IN_UNO.search(fetta))
-        aperto = not voce and (bool(_CON_DOPO.match(fetta) or _CON_DOPO.match(comando)) and not con_prima or aperto and con_prima and not _RISPOSTA.match(fetta) or fetta.rstrip().endswith(":") and not prossima_voce)
+        aperto = not voce and (bool(_CON_DOPO.match(fetta) or _CON_DOPO.match(comando)) and not con_prima or aperto and con_prima and not _RISPOSTA.match(fetta) and not _scrivimelo(detta) or fetta.rstrip().endswith(":") and not prossima_voce)
         documento = (documento or bool(_UN_DOCUMENTO.search(fetta))) and not _SALVA.match(fetta)
     return gruppi
 
@@ -479,9 +500,13 @@ def letto(stato: dict, call: dict, argomenti: dict, esito: str) -> bool:
         return cambiato
     firma = nome + json.dumps(argomenti, sort_keys=True, ensure_ascii=False, default=str)
     testo = esito.strip()[:_LETTI // 2]
+    testo = next((v["testo"] for v in t["letti"] if len(testo) > 200 and v["testo"].startswith(testo) and (v["testo"] == testo or _I_CONTI.match(v["testo"][len(testo):]))), testo)   # riletto uguale: i conti fatti la prima volta restano sotto (2/1/2027)
     prima = [v for v in t["letti"] if v["firma"] != firma and v["testo"] != testo]   # riletto: vale l'ultimo, anche se l'ha chiamato in un altro modo («Documenti/clienti.txt»)
     t["letti"] = [*prima, {"firma": firma, "nome": nome, "argomenti": argomenti, "testo": testo}][-8:]
     return cambiato
+
+
+_I_CONTI = re.compile(r"\s*\n\s*(?:\(Dall'app|\(?[A-ZÀ-Ý'’ ]{8,}[,:])")   # quello che sta in piu' sotto alla prima lettura lo ha scritto l'app, e non sono righe del foglio tolte nel frattempo
 
 
 def _come_messaggi(nome: str, argomenti: dict, testo: str, n: int) -> list[dict]:
@@ -701,9 +726,55 @@ def fin_qui(stato: dict) -> str:
     return racconto(t["tutte"][t.get("gia", 0):])
 
 
+_PAROLE = re.compile(r"[^\W\d_]{4,}|\d+(?:[.,]\d+)*")
+_ASPETTA_LUI = re.compile(r"(?i)\b(?:devi dirmi|dimmi tu|mi serve sapere|come (?:lo|la) chiamo|con (?:che|quale) nome|dove (?:lo|la) (?:salvo|metto))\b")
+
+
+def _parole(t: str) -> set[str]:
+    return {p.lower() if p[0].isdigit() else p.lower()[:5] for p in _PAROLE.findall(t[:20_000])}
+
+
+_NON_NOMI = frozenset("excel word pdf powerpoint desktop documenti download scrivania immagini whatsapp gmail jack euro foglio cartella file non".split())
+_TEMPO = frozenset("gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedì martedì mercoledì giovedì venerdì sabato domenica mattina pomeriggio sera".split())
+
+
+def _di_chi(t: str) -> set[str]:
+    """I nomi, i mesi e i giorni di un pezzo: «la mail a Marta» e «la mail a Luca» hanno le stesse parole, e sono due cose (2/1/2027)."""
+    fuori = set()
+    for m in re.finditer(r"[^\W\d_]{3,}", t[:20_000]):
+        prima = t[max(0, m.start() - 3):m.start()].rstrip(" «\"'(*")
+        if m[0].lower() in _TEMPO or m[0][0].isupper() and m.start() and not prima.endswith((".", "!", "?", ":", "\n")) and prima != "" and m[0].lower() not in _NON_NOMI:
+            fuori.add(m[0].lower())
+    return fuori
+
+
+def senza_ripetere(righe: list[tuple[bool, str]]) -> list[tuple[bool, str]]:
+    """Lo stesso lavoro raccontato da due tappe: resta l'ultima volta (2/1/2027). «✗ Ho creato il foglio, in tutto 263,14», «✓ … dimmi tu il nome del file», «✓ Ho scritto il foglio, in tutto 247,90»: chi legge non sa a chi credere.
+    righe: (riuscita, testo). Si toglie un pezzo solo se una tappa riuscita dopo dice le stesse cose; i pezzi coi file da scaricare restano."""
+    fuori, dopo = [], [(_parole(t), {p.lower() for p in re.findall(r"[^\W\d_]{3,}", t[:20_000])}) if ok else (set(), set()) for ok, t in righe]
+    for i, (ok, testo) in enumerate(righe):
+        insieme, tutte = [p for p, _t in dopo[i + 1:] if p], [t for p, t in dopo[i + 1:] if p]
+        pezzi = re.split(r"\n{2,}", testo.strip())
+        restano = []
+        for p in pezzi:
+            sue = _parole(p)
+            numeri, aspetta = {x for x in sue if x[0].isdigit()}, bool(_ASPETTA_LUI.search(p))
+            quanto, suo = max(((len(sue & d) / len(sue), k) for k, d in enumerate(insieme)), default=(0, 0)) if len(sue) >= 6 else (0, 0)
+            storti = numeri - insieme[suo] if quanto else set()   # «la riga di gennaio, 45,20» e «la riga di febbraio, 33,10» sono due cose: coi numeri diversi resta, a meno che tutti gli altri siano gli stessi
+            uguale = not storti or len(storti) == 1 and len(numeri) >= 4
+            if "](" in p or not ok and re.match(r"(?i)\W*non\s", p) or quanto < (0.4 if aspetta else 0.5 if not ok else 0.72) or ok and not aspetta and not uguale or _di_chi(p) - tutte[suo]:
+                restano.append(p)
+        if restano and restano != pezzi and all(re.match(r"(?:Attenzione|Nota|N\.B\.)\b", p) for p in restano):   # l'avviso di un pezzo che non c'e' piu'
+            restano = []
+        if restano:
+            fuori.append((ok, "\n\n".join(restano)))
+    return fuori or righe
+
+
 def racconto(tutte: list[dict]) -> str:
     """Una riga per ogni tappa chiusa, con le parole scritte appena finita. Una che risponde a una domanda puo' avere piu' righe: quella sta per conto suo."""
-    righe = [f"{'✓' if x['stato'] == FATTA else '✗'} {x['riga'].strip()}" for x in tutte if x["stato"] != APERTA and not (x.get("da_finire") and x["riga"] == x["fai"])]   # senza un perche' basta «Da fare»
+    chiuse_ = [(x["stato"] == FATTA, x["riga"].strip()) for x in tutte if x["stato"] != APERTA and not (x.get("da_finire") and x["riga"] == x["fai"])]   # senza un perche' basta «Da fare»
+    righe = [f"{'✓' if ok else '✗'} {riga}" for ok, riga in senza_ripetere(chiuse_)]
     return ("\n\n" if any("\n" in r for r in righe) else "\n").join(righe)
 
 

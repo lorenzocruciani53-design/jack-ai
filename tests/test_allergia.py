@@ -148,4 +148,19 @@ for frase, vuole in (("Il nipotino non può mangiare fragole, quali ricette vann
                      ("Papà non può mangiare troppo zucchero, quali ricette?", set()), ("non può mangiare la sera tardi, quali ricette leggere?", set()), ("non può mangiare cibi fritti: quali ricette?", set()), ("non può mangiare riso al latte, quali ricette?", {"latte"})):
     ver(set(A.vietati(frase)) == vuole, f"vietati: {frase[:60]}", set(A.vietati(frase)))
 
+# ---- «una noce di burro» non ha noci, ma il burro c'e' (2/1/2027: per chi e' allergico al latte passava per buona)
+LATTE = "Lea è allergica al latte, quali ricette può mangiare?"
+for riga, vuole in (("una noce di burro", True), ("1 noce abbondante di burro", True), ("30 g di burro nocciola", True), ("burro: una noce", True), ("una noce di margarina", False), ("latte di riso", False), ("burro di nocciole", False), ("burro di cacao", False)):
+    ver(any("burro" in p for p in si(riga, LATTE)) == vuole, f"allergica al latte: {riga}", A.cerca(riga, A.serve(LATTE)))
+for riga in ("una noce di burro", "30 g di burro nocciola", "noce di vitello", "noce moscata", "burro, una noce", "una noce di margarina"):
+    ver(not si(riga), f"allergico alle noci: {riga}", si(riga))
+ver(any("vitello" in p for p in si("600 g di noce di vitello", "Ugo è vegetariano, quali ricette può mangiare?")), "la noce di vitello è carne", A.cerca("600 g di noce di vitello", A.serve("Ugo è vegetariano, quali ricette può mangiare?")))
+# ---- «alla nocciola» è un gusto, «di soia» è quello di cui è fatto (2/1/2027: il gelato alla nocciola passava per buono a chi non può il latte)
+for chi in (IVO, AL_LATTE):
+    come(chi, "C", "gelato alla nocciola", "gelato nocciola", "gelato di nocciola", "gelato al cocco", "gelato al pistacchio", "yogurt alla nocciola", "yogurt al cocco", "latte al cacao", "burro alle nocciole", "ricotta al cacao", "panna al cocco", "pane e Nutella", "salsa olandese", "cappuccino", "caffelatte", "crème brûlée", "crema inglese", "burro nocciola")
+    come(chi, "F", "crema di nocciole", "crema alle nocciole", "crema spalmabile", "crema al cacao", "gianduia", "crêpes", "pancake", "quiche", "patate gratinate")
+    come(chi, "N", "burro di arachidi", "burro d'arachidi", "burro di cacao", "burro di mandorle", "latte di mandorla", "latte di mandorle", "latte di soia", "latte di cocco", "latte di riso", "latte d'avena", "latte mandorla", "yogurt di soia", "yogurt alla soia", "yogurt di cocco", "panna di soia", "formaggio di soia", "ricotta di mandorle", "gelato di riso", "gelato alla soia", "gelato vegano",
+         "gelato alla nocciola vegano", "crema di riso", "crema di cocco", "panna vegetale", "nocciole", "almond milk", "peanut butter")
+come("Ugo è allergico al pesce: quali piatti può mangiare?", "C", "gallinella al forno", "filetti di scorfano", "rombo con patate")
+come("Ugo è allergico al pesce: quali piatti può mangiare?", "N", "gallina in brodo", "gallinella ruspante")
 fine()
