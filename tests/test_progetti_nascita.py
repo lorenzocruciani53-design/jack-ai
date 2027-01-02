@@ -61,6 +61,8 @@ with TestClient(main.app) as c, TestClient(main.app) as altro:
     chk("cambiato intanto: non si tocca", d["nome"] == "Cambiato da me", d["nome"])
     r = c.post("/api/projects/nasce", json={"frase": FRASE}).json(); c.delete(f"/api/projects/{r['id']}"); time.sleep(0.4)
     chk("eliminato intanto: non rinasce", vivi.leggi(r["id"]) == {} and storage.ottieni_progetto("lia", r["id"]) is None, vivi.leggi(r["id"]))
+    vivi.cambia(r["id"], lambda x: x.update(_scheda={"cosa": "tardi"}))   # il lavoro che scrive un attimo dopo l'eliminazione
+    chk("e chi scrive un attimo dopo non lo fa rinascere", vivi.leggi(r["id"]) == {}, vivi.leggi(r["id"]))
     DICE["r"] = RuntimeError("ferme"); r = c.post("/api/projects/nasce", json={"frase": FRASE}).json(); d = aspetta(r["id"])
     chk("AI ferme: il progetto c'è lo stesso", d["nome"].startswith("Rifare il bagno") and d["scheda"] is None and not d["servono"], d)
     preferenze.aggiorna_interni("lia", lambda x: x.__setitem__("_nascite", [piani._oggi(), pn.AL_GIORNO])); n = len(chiamate); DICE["r"] = BUONA

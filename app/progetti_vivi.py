@@ -47,13 +47,20 @@ def leggi(pid: str) -> dict:
     return preferenze.interni(_riga(pid))
 
 
+_BUTTATI: dict[str, None] = {}   # eliminati da quando il server e' acceso: un lavoro gia' partito non ci scrive piu' (2/1/2027)
+
+
 def cambia(pid: str, funzione) -> None:
-    preferenze.aggiorna_interni(_riga(pid), funzione)
+    # Si guarda dentro la serratura della riga, la stessa di chi la elimina: o si scrive prima, e poi sparisce, o non si scrive.
+    preferenze.aggiorna_interni(_riga(pid), lambda dati: None if pid in _BUTTATI else funzione(dati))
 
 
 def butta(user: str, pid: str, anche_i_file: bool = True) -> None:
     """Il progetto e' stato eliminato: via anche i suoi file e quello che Jack ne sapeva."""
     file = [f["url"] for f in leggi(pid).get("_file") or []]
+    _BUTTATI[pid] = None
+    while len(_BUTTATI) > 5_000:
+        _BUTTATI.pop(next(iter(_BUTTATI)), None)
     preferenze.elimina_tutto(_riga(pid))
     preferenze.elimina_tutto(f"~progetto-frasi/{pid}")
     _separa(user, pid, False)
