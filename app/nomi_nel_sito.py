@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import posixpath
+from bisect import bisect_left
 import re
 from urllib.parse import quote, unquote
 
@@ -66,10 +67,10 @@ def riferimenti(nome: str, testo: str) -> list[tuple[int, str]]:
     if tipo in ("html", "htm", "js", "mjs"):
         script = t if tipo in ("js", "mjs") else _solo_gli_script(t)
         fuori += [(m.start(), m[2]) for m in _JS.finditer(script)]
-    visti, buoni = set(), []
+    visti, buoni, a_capo = set(), [], [m.start() for m in re.finditer("\n", t)]
     for dove, scritto in sorted(fuori):
         scritto = scritto.strip()
-        if not scritto or _FUORI.match(scritto) or re.search(r"[{}<>]|\$\{|<\?", scritto) or (chiave := (t.count("\n", 0, dove), scritto)) in visti:
+        if not scritto or _FUORI.match(scritto) or re.search(r"[{}<>]|\$\{|<\?", scritto) or (chiave := (bisect_left(a_capo, dove), scritto)) in visti:
             continue
         visti.add(chiave)
         buoni.append((chiave[0] + 1, scritto))
