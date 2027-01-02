@@ -1091,7 +1091,7 @@
   "sapere": "Di regola sì: ognuno può chiudere il suo terreno, e un muro di cinta isolato, alto fino a 3 metri, può stare proprio sul confine e non conta per le distanze. Oltre i 3 metri, o se è parte di una costruzione, vale la distanza di almeno 3 metri dalla casa del vicino. Il regolamento del Comune può chiedere altezze più basse e un permesso: chiedere all'ufficio tecnico. Se sta anche solo in parte sul terreno dell'altro, può essere chiesto di spostarlo: prima mappa e misura di un geometra, poi una lettera. Non aspettare 20 anni. Prima della causa serve tentare la mediazione. Mai abbatterlo da soli.",
   "fonte": "https://www.money.it/muro-confine-proprieta-altezza-massima-regole-sanzioni"},
  {"nome": "Qualcuno sta entrando in casa adesso",
-  "chiede": ["qualcuno sta entrando in casa", "ci sono i ladri in casa", "stanno forzando la porta", "sento qualcuno in casa"],
+  "chiede": ["qualcuno sta entrando in casa", "ci sono i ladri in casa", "stanno forzando la porta", "sento dei passi in casa di notte"],
   "anche": ["rumori in casa di notte", "un ladro in casa adesso"],
   "sapere": "Chiudersi in una stanza, possibilmente a chiave, con tutti quelli che sono in casa, e chiamare il 112: indirizzo, piano, quante persone ci sono. Se si può uscire senza incrociarli, uscire e chiamare da fuori. Se non si può parlare, tenere la chiamata aperta e dire piano solo l'indirizzo; c'è anche l'app Where Are U, che chiama il 112 senza parlare. Telefono in silenzioso. Se ce li si trova davanti: calma, niente gesti improvvisi, lasciarli andare via. Dopo non toccare niente finché non arrivano le forze dell'ordine.",
   "mai": "Mai affrontarli o bloccare loro l'uscita.",
