@@ -1,0 +1,70 @@
+name: Prova libre
+on:
+  push:
+    branches: [prova-libre]
+permissions:
+  contents: read
+concurrency:
+  group: prova-libre
+  cancel-in-progress: true
+jobs:
+  prove:
+    runs-on: ${{ matrix.pc }}
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nome: "libre", pc: ubuntu-latest, comando: "bash altri/libre/vai.sh"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          rm -f .github/workflows/prova-libre.yml
+          python -m pip install --quiet -r requirements.txt
+      - env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
+          PYTHONUNBUFFERED: "1"
+          SUPABASE_URL: ""
+          SUPABASE_KEY: ""
+          NOME: ${{ matrix.nome }}
+        run: |
+          mkdir -p uscita/foto
+          export JACK_COPIA="$(python -c 'import os;print(os.getcwd())')" FOTO_GUIDA="$(python -c 'import os;print(os.path.join(os.getcwd(),"uscita","foto"))')"
+          (${{ matrix.comando }}) > "uscita/$NOME.txt" 2>&1 || true
+          echo FINITO >> "uscita/$NOME.txt"
+          tail -c 3000 "uscita/$NOME.txt"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ${{ matrix.nome }}
+          path: uscita
+          retention-days: 2
+  esiti:
+    needs: [prove]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: esiti
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          find esiti -iname '.git*' -prune -exec rm -rf {} +
+          cd esiti && git init -q -b prova-libre-esiti && git add -A
+          git -c user.name=pc-finti -c user.email=pc-finti@users.noreply.github.com commit --allow-empty -qm "Esiti di ${{ github.sha }} [skip ci] [skip render]"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" prova-libre-esiti
