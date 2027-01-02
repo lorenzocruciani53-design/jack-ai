@@ -797,4 +797,16 @@ def somma_(testo):
 for testo_, giusto_ in (("Spesa per la festa (poi chiedere il rimborso a Lia)\n-6 uova\n-2 pacchi di farina\n-4 birre", 12), ("Gita al lago, uscita dalla scuola\n-3 panini\n-2 bottiglie", 5), ("Compleanno: entrata gratis\n-25 bambini\n-3 torte", 28), ("Incassi della pesca\n-12 biglietti\n-30 premi", 42),
                         ("Turni di Ada\n-3 ore\n-5 ore\nTelefono:\n+39 333 1112223", 47), ("In cassa 200 euro\n-6 uova\n-2 pacchi di farina", 208), ("Saldo 500\n-20 luce\n-30,50 gas", 449.5), ("+900 stipendio\n-20 luce\n-45 gas", 835), ("+900 stipendio\n     -20 luce\n\t-45 gas", 835), ("+1.200,50 stipendio\n- 20 luce\n-45 gas", 1175.5)):
     ver(somma_(testo_) == giusto_, f"{testo_[:40]!r} fa {giusto_}", somma_(testo_))
+# ---- testi per ognuno: ognuno li scrive con parole sue, ma due persone a cui uno dice la stessa cosa devono sentirsela dire uguale anche dall'altro (il revisore, 2/1/2027)
+SUE_ = G._righe_dei({"documenti": {"d.txt": "Iscritti\nAda Conti, classe 3A\nUgo Neri, classe 2A\nBea Pace, classe 1A"}, "fogli": {}}, "un biglietto per ognuno")
+CHI_ = {"Ada": "Ada Conti, classe 3A", "Ugo": "Ugo Neri, classe 2A", "Bea": "Bea Pace, classe 1A"}
+def due_(a, b):
+    return G._stesso(*({k: CHI_[k] + "\n" + v for k, v in x.items()} for x in (a, b)), SUE_)
+for perche_, a_, b_ in (("senza glutine", dict(Ada="Menu normale", Ugo="Menu normale", Bea="Menu di pesce"), dict(Ada="Menu normale senza glutine", Ugo="Menu normale", Bea="Menu di pesce")), ("il documento", dict(Ada="Porta scarpe", Ugo="Porta scarpe"), dict(Ada="Porta scarpe e documento", Ugo="Porta scarpe")),
+                       ("i soldi", dict(Ada="Porta i soldi", Ugo="Tutto a posto"), dict(Ada="Tutto a posto", Ugo="Tutto a posto")), ("il gruppo", dict(Ada="Gruppo A", Ugo="Gruppo B"), dict(Ada="Gruppo B", Ugo="Gruppo A")), ("prima e dopo", dict(Ada="Entri prima", Ugo="Entri dopo"), dict(Ada="Entri dopo", Ugo="Entri prima")),
+                       ("chi chiama", dict(Ada="Ada chiama Ugo", Ugo="Ugo chiama Ada"), dict(Ada="Ugo chiama Ada", Ugo="Ada chiama Ugo"))):
+    ver(not due_(a_, b_), f"due biglietti diversi: {perche_}")
+for perche_, a_, b_ in (("la squadra", dict(Ada="Ciao Ada! Giochi con i Rossi, buon divertimento", Ugo="Ciao Ugo! Giochi con i Blu, buon divertimento"), dict(Ada="Cara Ada, la tua squadra: Rossi", Ugo="Caro Ugo, la tua squadra: Blu")), ("l'esito", dict(Ada="Esito: promossa", Ugo="Esito: bocciato"), dict(Ada="Risultato finale: promossa", Ugo="Risultato finale: bocciato")),
+                       ("pronta e pronto", dict(Ada="Sei pronta", Ugo="Sei pronto"), dict(Ada="Tutto fatto", Ugo="Tutto fatto")), ("il saluto col nome", dict(Ada="Ciao Ada, a domani", Ugo="Ciao Ugo, a domani"), dict(Ada="A domani", Ugo="A domani"))):
+    ver(due_(a_, b_), f"lo stesso biglietto: {perche_}")
 fine()

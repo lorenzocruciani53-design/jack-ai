@@ -30,9 +30,9 @@ def pagina(v, prima: str, righe: list[list[str]], testata: bool, in_fila: str) -
     """v scritto in quel punto della pagina. righe: il risultato come tabella di parole; testata: la prima riga sono i nomi delle colonne; in_fila: su una riga sola."""
     dove = _dentro(prima)
     if dove == "script":
-        fra = re.search(r"""(["'`])[^"'`\n]{0,400}\Z""", prima.rpartition("\n")[2]) if not isinstance(v, (list, dict)) else None
+        fra = re.search(r"""(["'`])[^"'`\n]{0,400}\Z""", prima.rpartition("\n")[2])
         if fra and len(re.findall(re.escape(fra[1]), prima.rpartition("\n")[2])) % 2:   # const v = "{{chi}}": le virgolette le ha gia' messe lui
-            return json.dumps(in_fila, ensure_ascii=False)[1:-1].replace("</", "<\\/").replace("'" if fra[1] != '"' else "\0", "\\'").replace("`" if fra[1] == "`" else "\0", "\\`")
+            return json.dumps(json.dumps(v, ensure_ascii=False, default=str) if isinstance(v, (list, dict)) else in_fila, ensure_ascii=False)[1:-1].replace("</", "<\\/").replace("'" if fra[1] != '"' else "\0", "\\'").replace("`" if fra[1] == "`" else "\0", "\\`")
         return json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     if prima.rfind("<") > prima.rfind(">"):   # <input value="{{chi}}">
         return html.escape(in_fila, quote=True)
@@ -68,6 +68,17 @@ _COLONNA = re.compile(r"(?:chi|cosa|che cosa|quando|dove|quant[oaie]|nom[ei]|cog
                       r"bambin[oi]|alunn[oi]|prodott[oi]|articol[oi]|descrizione|motivo|perche|note|telefono|indirizzo|eta|vot[oi]|media|tempo|resta|mancano|email|deve|versato|pagato|saldo)\b")
 
 
+_DI_NUMERI = re.compile(r"(?:quant[oaie]|quantita|ann[oi]|or[ae]|punt[io]|punteggio|total[ei]|euro|import[oi]|prezz[oi]|cost[oi]|spes[ae]|numer[oi]|n|posto|posizione|rest[oi]|resta|quot[ae]|eta|vot[oi]|media|deve|versato|pagato|saldo|tempo|mancano)\b")
+_DI_PAROLE = re.compile(r"(?:chi|cosa|che cosa|dove|nom[ei]|cognome|person[ae]|categori[ae]|voc[ei]|squadr[ae]|tipo|stato|bambin[oi]|alunn[oi]|prodott[oi]|articol[oi]|descrizione|motivo|perche|note|indirizzo|email)\b")
+
+
+def _genere(valori: list[str]) -> str:
+    """Di che cosa e' piena una colonna: «n» numeri, «p» parole, "" = non si sa."""
+    pieni = [x for x in valori[:400] if x.strip()]
+    numeri = sum(bool(re.fullmatch(r"\s*[-−–]?(?:€ ?)?\d[\d.,:]*+ ?(?:€|euro|%|ore|h|punti)?\s*", x)) for x in pieni)
+    return "" if not pieni else "n" if numeri * 10 >= 9 * len(pieni) else "p" if numeri == 0 else ""
+
+
 def _ordine(scritte: list[str], righe: list[list[str]]) -> list[int] | None:
     """Le colonne che ha scritto l'AI nella testata, e quali sono delle nostre: [1, 0] = al contrario. None = non e' la nostra testata, o ne ha di piu': ci va anche la nostra."""
     nostre, sue = [_PIANO(x) for x in righe[0]], [_PIANO(x) for x in scritte]
@@ -80,8 +91,20 @@ def _ordine(scritte: list[str], righe: list[list[str]]) -> list[int] | None:
     dentro = {_PIANO(x) for r in righe[1:400] for x in r}
     if len(sue) < 2 or any(x in dentro or re.search(r"\d", x) for x in sue) or not all(x in nostre or _COLONNA.match(x) for x in sue):
         return None
-    libere = [i for i, x in enumerate(nostre) if x not in sue]
-    return [nostre.index(x) if x in nostre else libere.pop(0) for x in sue]
+    # «Quanti;Chi» al posto di «Nome;Punti»: quale va sotto quale lo dice quello che c'e' dentro, non il posto (il revisore, 2/1/2027)
+    libere, fuori = [i for i, x in enumerate(nostre) if x not in sue], []
+    di = {i: _genere([r[i] for r in righe[1:] if i < len(r)]) for i in libere}
+    for j, x in enumerate(sue):
+        if x in nostre:
+            fuori.append(nostre.index(x))
+            continue
+        vuole = "n" if _DI_NUMERI.match(x) else "p" if _DI_PAROLE.match(x) else ""
+        forse = [i for i in libere if not vuole or not di[i] or di[i] == vuole]
+        if not forse or len(forse) > 1 and j not in forse:
+            return None
+        fuori.append(forse[0] if len(forse) == 1 else j)
+        libere.remove(fuori[-1])
+    return fuori
 
 
 _PIANO = lambda x: " ".join(re.findall(r"[^\W_]+", liscio(str(x))))  # noqa: E731

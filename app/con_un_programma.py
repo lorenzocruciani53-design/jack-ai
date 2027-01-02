@@ -503,10 +503,45 @@ _CAMBIA_TUTTO = re.compile(r"\d|\b(?:non|no|senza|tranne|solo|manca\w*|esclus\w+
 _ESITO = re.compile(r"(?:vin(?:to|ta|ce)|vittoria|pers[oa]|perde|sconfitta|pari|pareggi\w*|si|no|ok|promoss\w|bocciat\w|present\w|assent\w|giust\w|sbagliat\w|pagat\w|da pagare|ver[oa]|fals[oa])\Z")
 
 
+_UNA_LETTERA = re.compile(r"\b[A-Z]\b(?![.'’]| [a-zà-ù])")
+
+
+def _per_chi(v: str, sue, nome: str, gente: list[str], turni: bool) -> tuple[frozenset, tuple, frozenset]:
+    """(quello che gli dice con parole sue, i nomi nell'ordine, le righe copiate dai documenti)"""
+    salvo = {*re.findall(r"[^\W_]+", liscio(str(nome)))}
+    sue_righe = [r for r in v.split("\n") if not _pezzi(r, sue)]
+    parole = {re.sub(r"[aeio]\Z", "", p)[:6] for r in sue_righe for p in re.findall(r"[^\W\d_]+", liscio(r)) if p not in salvo and (p not in _VUOTE or turni and p in ("prima", "dopo"))}
+    lettere = {m[0] for r in sue_righe for m in _UNA_LETTERA.finditer(r)}
+    return frozenset(parole | lettere), tuple(p for r in sue_righe for p in re.findall(r"[^\W\d_]+", liscio(r)) if p in gente), frozenset(liscio(r) for r in v.split("\n") if r.strip() and _pezzi(r, sue))
+
+
+def _a_chi_lo_dice(testi: list[tuple], sue) -> bool:
+    """«Menu normale senza glutine» solo ad Ada in un programma, e a nessuno nell'altro: le parole di ognuno possono essere diverse, ma due persone a cui uno dice la stessa cosa devono sentirsela dire uguale anche dall'altro (il revisore, 2/1/2027)."""
+    if len(testi) < 2 or len(testi) > 400 or not isinstance(sue, _Righe):
+        return False
+    gente = [p for n, _v, _w in testi for p in re.findall(r"[^\W_]+", liscio(str(n))) if len(p) > 2]
+    turni = all(re.search(rf"(?i)\b{p}\b", "\n".join(x[q] for x in testi)) for p in ("prima", "dopo") for q in (1, 2))
+    a, b = ([_per_chi(x[q], sue, x[0], gente, turni) for x in testi] for q in (1, 2))
+    if any(x[0] == y[0] and x[1] != y[1] and sorted(x[1]) == sorted(y[1]) for x, y in zip(a, b)):   # «Ada chiama Ugo» e «Ugo chiama Ada»
+        return True
+    comuni_a, comuni_b = (frozenset.intersection(*(x[0] for x in z)) for z in (a, b))
+    pari = [(x[0] - comuni_a, y[0] - comuni_b) for x, y in zip(a, b) if x[2] == y[2]]
+    di_a, di_b = {}, {}
+    for x, y in pari:
+        di_a.setdefault(x, set()).add(y)
+        di_b.setdefault(y, set()).add(x)
+    if any(len(v) > 1 for v in (*di_a.values(), *di_b.values())):
+        return True
+    corte = [(x, y) for x, y in pari if x and y and x != y]   # le stesse parole dette a persone scambiate
+    return any(x != y and x in di_b and y in di_a for x, y in corte)
+
+
 def _altro_a_qualcuno(ka: dict, kb: dict, sue) -> bool:
     testi = [(nome, v, kb[k][1]) for k, (nome, v) in ka.items() if k in kb and isinstance(v, str) and isinstance(kb[k][1], str) and v != kb[k][1] and "\n" in v + kb[k][1]]
     if not testi:
         return False
+    if _a_chi_lo_dice([(nome, v, kb[k][1]) for k, (nome, v) in ka.items() if k in kb and isinstance(v, str) and isinstance(kb[k][1], str)], sue):
+        return True
     sole_a, sole_b = (_che_cambiano({n: v for n, v in x.values()}, sue) for x in (ka, kb))
     return any(_dicono_altro(v, w, sue, nome, sole_a, sole_b) for nome, v, w in testi)
 

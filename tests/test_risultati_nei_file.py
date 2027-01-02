@@ -334,6 +334,19 @@ for q in (
 ):
     ver(N.sopra(q, ("Nome", "Ore", "Paga"), 'Documenti/turni bar.xlsx') is False, f"non ci si scrive: {q}")
 
+# ---- la testata con altri nomi, e girata: ogni valore sotto il nome giusto, o ci va anche la nostra testata (il revisore, 2/1/2027)
+DUE_ = [["Nome", "Punti"], ["Ada", "30"], ["Ugo", "20"]]
+TRE_ = [["Nome", "Ore", "Totale"], ["Ada", "10", "100"], ["Ugo", "5", "50"]]
+PARI_ = [["Alunno", "Compagno"], ["Ada", "Bea"], ["Ugo", "Ivo"]]
+for scritte_, righe_, giusto_ in ((["Quanti", "Chi"], DUE_, [1, 0]), (["Chi", "Quanti"], DUE_, [0, 1]), (["Totale", "Chi"], DUE_, [1, 0]), (["Euro", "Ore", "Chi"], TRE_, [2, 1, 0]), (["Persona", "Euro", "Ore"], TRE_, [0, 2, 1]), (["Punti", "Nome"], DUE_, [1, 0]),
+                                  (["Chi", "Cosa"], DUE_, None), (["Quanti", "Totale"], DUE_, None), (["Chi", "Persona"], PARI_, [0, 1]), (["Gara", "dei sacchi"], DUE_, None)):
+    ver(N._ordine(scritte_, righe_) == giusto_, f"la testata {scritte_} sopra a {righe_[0]}", N._ordine(scritte_, righe_))
+import json as _json  # noqa: E402
+for virgolette_ in ("'", '"'):
+    pagina_ = f"<html><body><script>const v = JSON.parse({virgolette_}"
+    messo_ = N.pagina([{"Nome": "Ada l'alta"}, {"Nome": 'Ugo "il rosso"'}], pagina_, [["Nome"], ["Ada l'alta"], ['Ugo "il rosso"']], True, "x")
+    ver(virgolette_ not in messo_.replace("\\" + virgolette_, "") and _json.loads(_json.loads('"' + messo_.replace("\\'", "'") + '"'))[0]["Nome"] == "Ada l'alta", f"un elenco fra {virgolette_} in uno script non rompe la riga", messo_)
+
 import time  # noqa: E402
 
 t0 = time.thread_time()
