@@ -766,7 +766,7 @@ class _Giro:
         if giusti := [x for x in tutti if self.f_uguale(x, nome)]:
             return giusti[0] if len(giusti) == 1 else nome if nome in giusti else None
         nome = re.sub(r"\([^()]{0,100}\)", " ", nome[:300]).strip() or nome[:300]   # «Moro Lidia (presidente)»
-        if (parole := parole_del_nome(nome)) is None:
+        if (parole := parole_del_nome(nome)) is None or nome.count(",") > 1 or "," in nome and all(len(p.split()) > 1 for p in nome.split(",")):   # «Tozzi, Villa, Fonti», «Ivo Tozzi, Renzo Villa»: piu' persone, non una
             return None
         parole = [p for p in parole if p not in _TITOLI] or parole
 

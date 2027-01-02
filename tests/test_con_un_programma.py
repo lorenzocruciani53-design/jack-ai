@@ -360,7 +360,7 @@ ver(G._punti_diversi(t1, t1, DC, ["voti"]) == "" and G._punti_diversi({"risultat
 es = lambda e, x=None: programmino.esegui("risultati = " + e, {"x": x})["risultati"]  # noqa: E731
 for nome, elenco, atteso in (("interno 1", ["interno 10", "interno 2"], None), ("classe 1 A", ["classe 10 A", "classe 1 B"], None), ("tavolo 1", ["tavolo 14"], None), ("Interno 3", ["interno 2", "interno 3"], "interno 3"), ("Luca", ["Anna De Luca"], None),
                              ("De Luca", ["Anna De Luca"], "Anna De Luca"), ("Maria", ["Ugo Di Maria"], None), ("Angelo", ["Ivo D'Angelo"], None), ("D'Angelo", ["Ivo D\u2019Angelo"], "Ivo D\u2019Angelo"), ("Mario Rossi jr", ["Mario Rossi"], None),
-                             ("latte", ["latte di mandorla"], None), ("farina integrale", ["farina"], None), ("la Volpe", ["Volpe", "Orso"], "Volpe"), ("La Rosa", ["Ugo La Rosa", "Rosa Neri"], "Ugo La Rosa"), ("M. Di Maria", ["Mario Di Maria", "Ugo Di Maria"], "Mario Di Maria"),
+                             ("Tozzi, Villa, Fonti", ["Tozzi", "Serra"], None), ("Ivo Tozzi, Renzo Villa", ["Tozzi"], None), ("Tozzi, Ivo", ["Tozzi"], "Tozzi"), ("latte", ["latte di mandorla"], None), ("farina integrale", ["farina"], None), ("la Volpe", ["Volpe", "Orso"], "Volpe"), ("La Rosa", ["Ugo La Rosa", "Rosa Neri"], "Ugo La Rosa"), ("M. Di Maria", ["Mario Di Maria", "Ugo Di Maria"], "Mario Di Maria"),
                              ("Moro Lidia (presidente)", ["Lidia Moro", "Ada Pace"], "Lidia Moro"), ("Rossi Anna", ["Rossi", "Neri"], "Rossi"), ("anna", ["anna de luca"], "anna de luca")):
     ver(es(f"trova({nome!r}, x)", elenco) == atteso, f"trova «{nome}» in {elenco}", es(f"trova({nome!r}, x)", elenco))
 try:
@@ -395,6 +395,7 @@ ver(ic(["Ada", "Ivo", "Ugo"], ["Ada", "Ugo", "Ivo"], "elenco (parole): chi manca
 ver(ic(P_(("Ada", 9), ("Ugo", 7), ("Ivo", 7)), P_(("Ada", 9), ("Ivo", 7), ("Ugo", 7)), COL) != "no" and ic(P_(("Ada", 9), ("Zoe", 3), ("Ugo", 7)), P_(("Ada", 9), ("Ugo", 7), ("Zoe", 3)), COL) == "no", "in classifica chi e' a pari puo' stare prima o dopo, gli altri no")
 ver(ic([{"Nome": "Ada", "Ore": 3, "Paga": 30}], [{"Nome": "Ada", "Ore": 3}], 'tabella con le colonne "Nome", "Ore": x') == [{"Nome": "Ada", "Ore": 3}], "una colonna messa da uno solo non l'ha ricontrollata nessuno: resta fuori")
 ver(ic([{"Nome": "Ada", "Ore": 3, "Paga": 30}], [{"Nome": "Ada", "Ore": 3}], 'tabella con le colonne "Nome", "Ore", "Paga": x') == "no", "e se era una di quelle chieste, non si e' d'accordo")
+ver(ic("Ada; Ugo; Ivo Neri", "Ivo Neri\nAda\nUgo") == "Ada; Ugo; Ivo Neri" and ic("Ada, Ugo", "Ada, Ugo, Ivo") == "no" and ic("Ada, Ugo", "Ugo, Ada", "testo: i nomi in ordine di arrivo") == "no" and ic("viene, paga", "paga, non viene") == "no" and ic("scena 1, scena 2", "scena 2, scena 1") == "no", "gli stessi nomi scritti in fila, con le virgole o uno per riga")
 ver(ic([], []) == [] and ic([], ["Ada"]) == "no" and ic({}, {}) == {}, "nessuno, detto da tutti e due")
 ver("mancano le colonne 'Paga (euro)'" in G._forma_sbagliata({"k": 'tabella con le colonne "Nome", "Paga (euro)": x'}, {"k": [{"Nome": "Ada", "Soldi": 3}]}) and not G._forma_sbagliata({"k": 'tabella con le colonne "Nome", "Paga (euro)": x'}, {"k": [{"Nome": "Ada", "Paga": 3}]}), "le colonne chieste devono esserci")
 D3 = {"documenti": {"a.txt": "Ada 3\nUgo 5\nBea 7"}, "fogli": {}}

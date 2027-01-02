@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import cambia_discorso, da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, il_documento_c_e, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
+from . import cambia_discorso, da_un_file, documenti_nominati, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, il_documento_c_e, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -277,7 +277,7 @@ def parole_sue(stato: dict) -> str:
 def _detti_per_nome(chiesto: str, visti: set[str]) -> list[str]:
     """«Si chiama delega ritiro, è un word», a voce: senza «.docx» (1/1/2027). Solo se di quello che c'e' dentro ha bisogno, e non l'ha gia' visto."""
     fuori = []
-    for f in il_documento_c_e.nominato(chiesto):
+    for f in dict.fromkeys([*documenti_nominati.detti(chiesto), *il_documento_c_e.nominato(chiesto)]):
         nome = f.partition("/")[2]
         i = chiesto.find(nome)
         if i >= 0 and _serve_dentro(chiesto[:6000], i, i + len(nome)) and not any(v.rpartition(".")[0] == nome.lower() or v == nome.lower() for v in visti):
@@ -295,7 +295,12 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         visti = set()
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
-    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or _detti_per_nome(chiesto, visti) or ripresi(stato) or _a_parole(estranei._richiesta(stato))
+    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)]
+    if len(file) < MASSIMO:   # tutti quelli nominati insieme, e la cartella con loro: uno alla volta erano quattro giri, e si cominciava a contare con meta' dei fogli (2/1/2027)
+        file = [*file, *(f for f in _detti_per_nome(chiesto, visti) if f not in file)][:MASSIMO]
+        if file and len(file) < MASSIMO and (li := nella_cartella.da_guardare(chiesto)) and re.match(r"(?:Documenti|Download|Desktop)/", li) and li not in file and not any(f.startswith(li + "/") for f in file) and not stesse_cartelle.chiamata(chiesto):
+            file.append(li)
+    file = file or ripresi(stato) or _a_parole(estranei._richiesta(stato))
     if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
     if not file and not stesse_cartelle.chiamata(chiesto) and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)

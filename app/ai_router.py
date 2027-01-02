@@ -254,6 +254,8 @@ from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinet
 from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import documenti_nominati  # «sono in candidati, un Excel nei Documenti»: tutti quelli detti per nome (2/1/2027)
+from . import foto_di_chi  # «solo foto fatte da voi»: quelle che un biglietto dice prese da internet restano fuori (2/1/2027)
 from . import diapositive_contate  # «non piu' di 30 parole per diapositiva», «almeno tre foto» (2/1/2027)
 from . import foto_nei_documenti  # le foto del computer dentro a un Word o a un PDF (2/1/2027)
 from . import parti_in_ordine  # «dalla più vecchia alla più nuova, ognuna su una pagina sua»: le parti di un Word (2/1/2027)
@@ -8008,6 +8010,9 @@ async def _con_un_programma(stato: dict, letti: dict[str, str], gia: bool) -> st
         c["altri"] = True
     if c.get("altri") or not con_un_programma.serve(stato, chiesto, letti):
         return ""
+    if not c.get("aspettati") and (no := documenti_nominati.mancano(chiesto, {**letti, **(stato.get("documenti_letti") or {})})):   # «i candidati sono in candidati»: con meta' dei fogli si conta il falso
+        c["aspettati"] = no
+        return f"\n\n(Dall'app, non dall'utente) Prima di contare o di scrivere apri anche, tutto insieme: {', '.join(no)}. L'utente l'ha nominato: quando ci sono tutti, i conti li faccio io."
     try:
         _passo(stato, _STATO_STRUMENTI["calcola"])
         detto, chiamate = await con_un_programma.pronta(stato, chiesto, dict(letti), oggi_per_jack(), lambda m, calore=0, gettoni=0, pensa=0: _una_riga(
@@ -11376,7 +11381,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(no)
     elif nome == "crea_presentazione":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        if no := no or await _prima_si_legge(stato, None, nome, argomenti) or diapositive_contate.fermo(stato, argomenti, estranei.intera(stato)):
+        if no := no or await _prima_si_legge(stato, None, nome, argomenti) or foto_di_chi.fermo(stato, argomenti, estranei.intera(stato)) or diapositive_contate.fermo(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         pc_foto = _pc_scelto(stato, argomenti.get("pc"))
         argomenti, con_foto, no = await foto_nei_documenti.prepara(stato, argomenti, "presentazione", pc_foto, lambda x: collegamento_pc.chiedi(username, pc_foto["id"], "file_pc", x, attesa=90))
@@ -11447,7 +11452,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += sue
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
-        if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)) or righe_adatte.nel_file(stato, argomenti, estranei.intera(stato)):
+        if no := no or foto_di_chi.fermo(stato, argomenti, estranei.intera(stato)) or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)) or righe_adatte.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         tolto += colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)

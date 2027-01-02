@@ -508,12 +508,23 @@ def _colonne_dette(forma: str) -> list[str]:
     return re.findall(r'"([^"]{1,60})"', forma.split(": ")[0]) if re.match(r"(?:una )?(?:tabella|disposizione)", forma) else []
 
 
+def _nomi_in_fila(t) -> list[str]:
+    """«Ada; Ugo; Ivo» e «Ivo, Ada, Ugo», o uno per riga: lo stesso elenco scritto come testo."""
+    pezzi = [p.strip(" .-•*") for p in re.split(r"[;,\n]", t[:4000])] if isinstance(t, str) else []
+    pezzi = [p for p in pezzi if p]
+    return [liscio(p) for p in pezzi] if len(pezzi) >= 2 and all(len(p) <= 40 and len(p.split()) <= 4 and not re.search(r"\d", p) and not _CAMBIA_TUTTO.search(liscio(p)) for p in pezzi) else []
+
+
 def in_comune(a: dict, b: dict, dd: dict, forma: dict | None = None, chiesto="") -> dict:
     """I risultati che hanno trovato tutti e due, uguali. Un elenco vuoto in tutti e due vuol dire «nessuno»."""
     sue, fuori, forma = _righe_dei(dd), {}, forma or {}
     in_fila = {k for k, f in forma.items() if _IN_ORDINE.search(liscio(f))} or ({k for k, f in forma.items() if re.match(r"(?:una? |l')?(?:tabella|elenco|lista)", f)} if _IN_ORDINE.search(" ".join(liscio(str(chiesto or "")[:6000]).split())) else set())
     for k, v in a["risultati"].items():
         if (w := b["risultati"].get(k)) in (None, "") or v in (None, ""):
+            continue
+        if (nomi := _nomi_in_fila(v)) and sorted(nomi) == sorted(altri := _nomi_in_fila(w)):
+            if nomi == altri or k not in in_fila and not _IN_ORDINE.search(" ".join(liscio(str(chiesto or "")[:6000]).split())):
+                fuori[k] = v
             continue
         for uno, due in ((v, w), (w, v)):   # un testo col totale in fondo, e uno senza: vale quello senza
             if _stesso(uno, due, sue, 0, bool(_SOLDI.search(k))) and (k not in in_fila or _stessa_fila(uno, due, sue)):
@@ -882,10 +893,12 @@ async def ricava(chiesto, dd: dict, oggi: str, forma: dict, chiedi) -> dict | No
     await in_parte()   # quando cambiano solo le parole, un terzo programma non serve
     if any(k not in sicuri for k in contano):
         dubbio = await asyncio.to_thread(_punti_diversi, *fatti, dd, [k for k in contano if k not in sicuri]) if len(fatti) == 2 else ""
-        if time.monotonic() - da < TARDI and (terzo := await _uno(chiesto, dd, oggi, forma, chiedi, .3, dubbio, tempo=45)):
+        for quando, calore in ((TARDI, .3), (TARDI * .7, .7)):   # il quarto solo se l'AI e' svelta
+            if all(k in sicuri for k in contano) or time.monotonic() - da > quando or not (altro := await _uno(chiesto, dd, oggi, forma, chiedi, calore, dubbio, tempo=45)):
+                break
             for f in fatti:
-                sicuri = {**await asyncio.to_thread(in_comune, f, terzo, dd, forma, chiesto), **sicuri}
-            fatti.append(terzo)
+                sicuri = {**await asyncio.to_thread(in_comune, f, altro, dd, forma, chiesto), **sicuri}
+            fatti.append(altro)
             for k in contano:
                 if k not in sicuri and (v := await asyncio.to_thread(_uno_per_uno, fatti, k, dd)):
                     sicuri[k] = v
