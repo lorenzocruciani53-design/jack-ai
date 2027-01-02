@@ -8881,15 +8881,18 @@ async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percors
         if cambia is not None:
             return await programma_intero.ricorda(stato, percorso, leggi)
         testo = await programma_intero.dopo(stato, percorso, leggi, leggi)
-        if str(percorso).lower().endswith((".js", ".mjs", ".html", ".htm")) and not testo:   # lo script e' di tutte le pagine, la casella nuova di una sola (pagine_sorelle.py, 2/1/2027)
-            async def elenca(quale: str) -> str:
-                e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "elenca", {**{k: v for k, v in base.items() if k not in ("chat", "titolo")}, "percorso": quale})
-                return str(e.get("testo") or "") if e.get("ok") else ""
 
-            async def intera(quale: str) -> str:
-                return programma_intero.senza_numeri(await leggi(quale)) or ""
+        async def elenca(quale: str) -> str:
+            e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "elenca", {**{k: v for k, v in base.items() if k not in ("chat", "titolo")}, "percorso": quale})
+            return str(e.get("testo") or "") if e.get("ok") else ""
+
+        async def intera(quale: str) -> str:
+            return programma_intero.senza_numeri(await leggi(quale)) or ""
+        if str(percorso).lower().endswith((".js", ".mjs", ".html", ".htm")) and not testo:   # lo script e' di tutte le pagine, la casella nuova di una sola (pagine_sorelle.py, 2/1/2027)
             await pagine_sorelle.leggi_le_altre(stato, elenca, intera)
             testo += pagine_sorelle.nota(stato)
+        if not testo and seconda_lettura._CODICE.search(str(percorso)):   # le regole e i prezzi stanno nei file accanto, letti un messaggio prima (2/1/2027)
+            await seconda_lettura.leggi_i_vicini(stato, percorso, elenca, intera)
         return testo
     except Exception as exc:  # noqa: BLE001 - il file e' gia' scritto: un controllo che non riesce non lo rovina
         print(f"[programma] {percorso} non ricontrollato: {type(exc).__name__}: {exc}")

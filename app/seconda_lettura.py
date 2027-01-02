@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import posixpath
 import re
 
 from . import mai_provato
@@ -47,7 +48,60 @@ def _nome(p: str) -> str:
 
 
 def _file(stato: dict) -> dict[str, str]:
-    return {_nome(p): t for p, t in mai_provato._testi(mai_provato._passi(stato)).items() if t.strip() and not _SEGRETO.search(_nome(p))}
+    suoi = {_nome(p): t for p, t in mai_provato._testi(mai_provato._passi(stato)).items() if t.strip()}
+    return {p: t for p, t in {**suoi, **{p: t for p, t in (stato.get("file_vicini") or {}).items() if p not in suoi}}.items() if not _SEGRETO.search(p)}
+
+
+_UNO_SCRIPT = re.compile(r"(?i)<script\b[^<>]{0,300}?\bsrc\s{0,3}=\s{0,3}[\"']?([^\"'<>\s?#]{1,200})")
+_IMPORTA = re.compile(r"(?m)^[ \t]{0,12}(?:from[ \t]+\.?(\w{1,60})[ \t]+import\b|import[ \t]+(\w{1,60}))")
+_LEGGIMI = re.compile(r"(?i)^(?:leggimi|readme|istruzioni|regole)[^/]{0,20}\.(?:txt|md)$")
+
+
+async def leggi_i_vicini(stato: dict, percorso: str, elenca, leggi) -> None:
+    """«Sì, correggilo tu»: in questa richiesta l'AI ha riletto solo lo script, e le regole stanno nella pagina, i prezzi in un altro file letti un messaggio prima (2/1/2027, AI vera: la seconda lettura ha detto «le costanti non
+    sono definite» e non ha visto la spedizione contata prima dello sconto). Qui si leggono: la pagina che usa lo script, gli altri suoi script, i moduli accanto, il LEGGIMI. Una volta per file cambiato."""
+    p, fatti = _nome(percorso), stato.setdefault("vicini_di", [])
+    if p in fatti or not _CODICE.search(p) or len(fatti) >= 4:
+        return
+    fatti.append(p)
+    vicini, cartella = stato.setdefault("file_vicini", {}), posixpath.dirname(p)
+
+    async def prendi(quale: str, gia="") -> str:
+        quale = posixpath.normpath(quale)
+        if quale.startswith("..") or _SEGRETO.search(quale):
+            return ""
+        if t := _file(stato).get(quale):
+            return t
+        if len(vicini) >= 8 or not (t := gia or await leggi(quale)) or len(t) > 60_000:
+            return ""
+        vicini[quale] = t
+        return t
+
+    from . import nomi_nel_sito   # solo qui: lo importa chi importa questo
+    qui = (nomi_nel_sito.voci(await elenca(cartella)) or ([], []))[0]
+    accanto = lambda nome: f"{cartella}/{nome}".lstrip("/")  # noqa: E731
+    for nome in [n for n in qui if _LEGGIMI.search(n)][:1]:
+        await prendi(accanto(nome))
+    if p.endswith(".py"):
+        for m in list(_IMPORTA.finditer(_file(stato).get(p, "")))[:60]:
+            if f"{m[1] or m[2]}.py" in qui:
+                await prendi(accanto(f"{m[1] or m[2]}.py"))
+        return
+    pagine = {p: _file(stato).get(p, "")} if _PAGINA.search(p) else {}
+    if not pagine:
+        sopra = posixpath.dirname(cartella) if cartella else None   # «js/preventivo.js», e la pagina sta sopra
+        dove = [accanto(n) for n in qui if _PAGINA.search(n)]
+        if sopra is not None:
+            dove += [f"{sopra}/{n}".lstrip("/") for n in (nomi_nel_sito.voci(await elenca(sopra)) or ([], []))[0] if _PAGINA.search(n)]
+        for quale in dove[:12]:
+            t = _file(stato).get(quale) or await leggi(quale)
+            if any(posixpath.normpath(posixpath.join(posixpath.dirname(quale), s)) == p for s in _UNO_SCRIPT.findall(t[:200_000])):
+                pagine[quale] = await prendi(quale, t)
+                break
+    for pagina, t in pagine.items():
+        for s in _UNO_SCRIPT.findall(t[:200_000])[:6]:
+            if not re.match(r"(?i)[a-z]+:|//", s):
+                await prendi(s.lstrip("/") if s.startswith("/") else posixpath.join(posixpath.dirname(pagina), s))
 
 
 def _prima(stato: dict) -> dict[str, str]:

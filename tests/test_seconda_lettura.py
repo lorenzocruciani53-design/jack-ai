@@ -132,5 +132,51 @@ finally:
     RIGA[0] = None
 ver("quante >= 3" in (qui / "preventivo.js").read_text("utf-8") and "due cose" in r["reply"] and "Vuoi che provi" not in r["reply"] and len(chieste) == 2, "Jack corregge anche il secondo errore prima di rispondere", (r["reply"], len(chieste)))
 
+# ---- «Sì, correggilo tu»: in questa richiesta ha riletto solo lo script. Le regole stanno nella pagina, i prezzi in un altro file (2/1/2027, AI vera)
+def sito(file):
+    """Un progetto finto: (elenca, leggi, che cosa e' stato letto)."""
+    letti = []
+
+    async def elenca(dove):
+        qui_ = {p[len(dove):].lstrip("/") for p in file if p.startswith(f"{dove}/" if dove else "")}
+        return f"Cartella {dove or '.'}:\n" + "\n".join(sorted({f"{x.split('/')[0]}/" if "/" in x else f"{x}  1 KB" for x in qui_}))
+
+    async def leggi(quale):
+        letti.append(quale)
+        return file.get(quale, "")
+    return elenca, leggi, letti
+
+
+def vicini(cambiato, file, passi=None):
+    st = stato(passi or [letto(cambiato, file[cambiato])], "Sì, correggilo tu.")
+    e, l_, letti = sito(file)
+    asyncio.run(L.leggi_i_vicini(st, cambiato, e, l_))
+    asyncio.run(L.leggi_i_vicini(st, cambiato, e, l_))
+    return sorted(st.get("file_vicini") or {}), letti, st
+
+
+PREZZI = "const SCONTO_DA = 3;\nconst SPEDIZIONE = 7.5;\n"
+DUE = PAGINA.replace('<script src="p', '<script src="prezzi.js"></script>\n<script src="https://fuori.it/a.js"></script>\n<script src="p')
+SITO = {"index.html": "<h1>Ciao</h1>", "preventivo.html": DUE, "preventivo.js": JS, "prezzi.js": PREZZI, "foto/a.jpg": "x"}
+nomi, letti, st = vicini("preventivo.js", SITO)
+ver(nomi == ["preventivo.html", "prezzi.js"] and "index.html" not in nomi and len(letti) == len(set(letti)), "lo script cambiato: la pagina che lo usa e i prezzi, ognuno letto una volta", (nomi, letti))
+ver("10% di sconto" in str(L.domanda(st, DETTO)) and "SCONTO_DA = 3" in str(L.domanda(st, DETTO)), "l'altra lettura li riceve")
+ver(vicini("js/preventivo.js", {"preventivo.html": DUE.replace('src="p', 'src="js/p'), "js/preventivo.js": JS, "js/prezzi.js": PREZZI, "altra.html": "<script src='js/altro.js'></script>"})[0] == ["js/prezzi.js", "preventivo.html"], "gli script in una cartella, la pagina sopra")
+ver(vicini("preventivo.html", SITO)[0] == ["preventivo.js", "prezzi.js"], "cambiata la pagina: i suoi script")
+ver(vicini("cassa.py", {"cassa.py": "import csv\nfrom prezzi import LISTINO\nimport conti\n", "prezzi.py": "LISTINO = 1", "conti.py": "x = 2", "altro.py": "y", "LEGGIMI.txt": "Oltre 10 pezzi c'è lo sconto.", ".env": "CHIAVE=1"})[0] == ["LEGGIMI.txt", "conti.py", "prezzi.py"], "un programma: i moduli accanto e il LEGGIMI, mai le chiavi")
+ver(vicini("note.txt", {"note.txt": "ciao", "LEGGIMI.txt": "x"})[0] == [] and vicini("a.js", {"a.js": "let a;"})[0] == [], "un testo, o uno script senza pagina: niente")
+st = stato([letto("preventivo.html", DUE), letto("preventivo.js", JS)], CHIEDE); e_, l_, letti = sito(SITO)
+asyncio.run(L.leggi_i_vicini(st, "preventivo.js", e_, l_))
+ver(sorted(st["file_vicini"]) == ["prezzi.js"] and "preventivo.html" not in letti, "quello che ha gia' letto non si rilegge", letti)
+# dentro a Jack
+pulita(); qui.mkdir(parents=True, exist_ok=True); chieste.clear()
+(qui / "preventivo.html").write_text(DUE, "utf-8"); (qui / "preventivo.js").write_text(JS, "utf-8"); (qui / "prezzi.js").write_text(PREZZI, "utf-8")
+RIGA[0] = legge
+try:
+    r, volte = jack("Correggi il vetro in preventivo.js.", [("leggi_file", {"percorso": "preventivo.js"})], [VETRO], DETTO, [("modifica_file", {"percorso": "preventivo.js", "vecchio": "quante > 3", "nuovo": "quante >= 3"})], "Ho corretto il vetro e lo sconto.", cartella=str(qui))
+finally:
+    RIGA[0] = None
+ver(chieste and "10% di sconto" in str(chieste[0]) and "SPEDIZIONE = 7.5" in str(chieste[0]) and "quante >= 3" in (qui / "preventivo.js").read_text("utf-8"), "in Jack: l'altra lettura ha la pagina e i prezzi, anche se l'AI ha letto solo lo script", str(chieste[:1])[:600])
+
 if __name__ == "__main__":
     fine()
