@@ -40,4 +40,10 @@ t0 = time.thread_time()
 for x in ("solo foto ", "stemma presa da internet ", "non voglio foto prese da ", "foto " * 50, "solo " * 50, "a" * 300 + " "):
     prova(["stemma.png"] * 40, x * 4000, {"a.txt": x * 20000, "b.txt": (x + "\n") * 20000})
 ver(time.thread_time() - t0 < 5, "testi enormi", time.thread_time() - t0)
+# ---- elenchi sotto un titolo, tabelle, «prima era…» (il revisore, 2/1/2027)
+SOPRA_ = "Prese da internet:\n- stemma\n- torre\n\nFatte da noi:\n- cortile"
+for nome, testo_, si in (("torre.jpg", "torre: presa da Ada col telefono, stemma: presa da internet", 0), ("stemma.jpg", "torre: presa da Ada col telefono, stemma: presa da internet", 1), ("torre.jpg", "torre | nostra | stemma | internet", 0), ("stemma.jpg", "torre | nostra | stemma | internet", 1),
+                         ("torre.jpg", "torre: prima era presa da internet, adesso è di Ada", 0), ("torre.jpg", SOPRA_, 1), ("cortile.jpg", SOPRA_, 0), ("cortile.jpg", SOPRA_.replace("\n\n", "\n").replace("- ", ""), 0), ("torre.jpg", "torre. Presa da internet.", 1),
+                         ("torre.jpg", "torre, piazza e stemma: prese da internet", 1), ("torre.jpg", "Nome | Da dove viene\ntorre | internet", 1), ("torre.jpg", "torre | scattata da noi | da internet la descrizione", 0)):
+    ver(bool(F._di_rete(nome, {"a.txt": testo_})) is bool(si), f"{nome} {'viene' if si else 'non viene'} da internet: {testo_!r}", F._di_rete(nome, {"a.txt": testo_}))
 fine()

@@ -90,4 +90,15 @@ for x in ("diapositiva non più di ", "ogni diapositiva ", "[foto: ", "a", "paro
     D.regole(x * 30_000, {"a": x * 30_000})
     D.fermo(pronto(), {"titolo": x, "diapositive": [{"titolo": x * 1000, "punti": [x * 30_000]}]}, CHIEDE)
 ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+# ---- le fonti nell'ultima diapositiva sono quelle scritte nella tesina, non il nome di chi l'ha scritta (AI vera, 2/1/2027)
+TESINA_ = "La rocca\nTesina di Agata Fonti, classe terza B\n\nDove si trova\nIn cima alla collina.\n\n%s\nEttore Salani, La rocca e il suo ponte, 1988\nIntervista al custode, signor Piero Longo, 14 novembre 2026\n"
+for capo in ("Le mie fonti", "# Le mie fonti", "FONTI:", "Bibliografia"):
+    ver(len(D.le_fonti({"a": TESINA_ % capo})) == 2, f"due fonti sotto «{capo}»", D.le_fonti({"a": TESINA_ % capo}))
+ver(D.le_fonti({"a": "Agata Fonti\nclasse terza\n", "b": "Le fonti della collina sono tre\nacqua", "c": None}) == [], "un cognome, una sorgente: non sono fonti")
+CON_ = {"regole.pdf": "Le diapositive\n6. Nell'ultima ci sono le fonti.", "t.docx": TESINA_ % "Le mie fonti"}
+ULTIMA = lambda titolo, *punti: {"diapositive": [{"titolo": "Dove", "punti": ["collina"]}, {"titolo": titolo, "punti": list(punti)}]}  # noqa: E731
+for a, documenti_, parola in ((ULTIMA("Le mie fonti", "Agata Fonti, classe terza B"), CON_, "Salani"), (ULTIMA("La rocca oggi", "museo"), CON_, "Salani"), (ULTIMA("Le mie fonti", "Salani 1988"), CON_, "Longo"), (ULTIMA("Le mie fonti", "Salani, La rocca, 1988", "custode Longo, 2026"), CON_, ""),
+                              (ULTIMA("La rocca oggi", "museo"), {"t.docx": CON_["t.docx"]}, ""), (ULTIMA("Fonti", "il web"), {"t.docx": "Una tesina senza fonti"}, "")):
+    detto = D.fermo({"documenti_letti": documenti_}, a, "mi fai le diapositive della tesina?")
+    ver((parola in detto and detto.startswith("NON CREATO ANCORA")) if parola else detto == "", f"fonti: {a['diapositive'][1]}", detto)
 fine()

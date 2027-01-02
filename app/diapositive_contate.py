@@ -40,10 +40,44 @@ def regole(chiesto, testi: dict) -> dict:
     return {k: v for k, v in fuori.items() if v}
 
 
+_FONTI = re.compile(r"(?im)^[ \t#*_\d.)-]{0,8}(?:(?:le )?(?:mie |nostre )?fonti(?: usate| consultate)?|bibliografia|sitografia|sources|bibliography)[ \t*_]{0,4}(?::(?P<li>[^\n]{0,300}))?\n(?P<sotto>(?:[^\n]{1,300}(?:\n|\Z)){0,15})")
+_LE_VUOLE = re.compile(r"\b(?:ci (?:sono|vanno|devono essere)|mett\w+|con|scriv\w+|cit\w+|indic\w+|riport\w+)\b[^.;\n]{0,40}\b(?:fonti|bibliografia)\b|\b(?:fonti|bibliografia)\b[^.;\n]{0,40}\b(?:in fondo|alla fine|ultima)\b")
+
+
+def le_fonti(testi: dict) -> list[str]:
+    """Le fonti scritte nel documento dell'utente sotto al loro titolo: «Le mie fonti», e poi una per riga."""
+    fuori = []
+    for t in testi.values():
+        for m in _FONTI.finditer(str(t)[:400_000]) if isinstance(t, str) else ():
+            for r in ([m["li"]] if (m["li"] or "").strip() else []) + m["sotto"].split("\n"):
+                r = r.strip(" \t-•*·")
+                if not r or r.startswith(("#", "«", "[", "(")):
+                    break
+                if re.search(r"[^\W\d_]{4}", r):
+                    fuori.append(r)
+    return list(dict.fromkeys(fuori))[:20]
+
+
+def _manca_una_fonte(dd: list[dict], chiesto, testi: dict) -> str:
+    """«Nell'ultima ci sono le fonti», e ci aveva messo il nome di chi ha scritto la tesina (AI vera, 2/1/2027)."""
+    detto = lambda d: " ".join([str(d.get("titolo") or ""), json.dumps(d.get("punti") or "", ensure_ascii=False), json.dumps(d.get("tabella") or "", ensure_ascii=False)])  # noqa: E731
+    sue = [d for d in dd if re.search(r"\b(?:fonti|bibliografia|sitografia)\b", _piano(d.get("titolo")))]
+    if not sue and not any(_LE_VUOLE.search(_piano(t)[:200_000]) for t in (chiesto, *testi.values())):
+        return ""
+    fonti, scritto = le_fonti(testi), _piano(" ".join(map(detto, sue or dd[-1:])))
+    parole = lambda f: {_piano(p) for p in re.findall(r"\b[A-ZÀ-Þ][^\W\d_]{3,}", f)} or {_piano(p) for p in re.findall(r"[^\W\d_]{5,}", f)}  # noqa: E731
+    mancano = [f for f in fonti if not any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", scritto) for p in parole(f))]
+    return f"{'le fonti' if len(mancano) == len(fonti) else 'queste fonti'} non ci sono, e nel suo documento sono scritte: {'; '.join(f'«{f[:160]}»' for f in mancano[:12])}. Mettile nell'ultima diapositiva, accorciate se serve (chi, che cosa, quando)" if mancano else ""
+
+
 def fermo(stato: dict, a: dict, chiesto) -> str:
     dd = [d for d in a.get("diapositive") or [] if isinstance(d, dict)] if isinstance(a, dict) and isinstance(a.get("diapositive"), list) else []
     firma = json.dumps(a, ensure_ascii=False, sort_keys=True, default=str)[:60_000] if dd else ""
-    if not dd or len(stato.get("diapositive_contate") or ()) >= 2 or firma in (stato.get("diapositive_contate") or ()) or not (r := regole(chiesto, dentro_i_documenti.interi(stato))):
+    if not dd or len(stato.get("diapositive_contate") or ()) >= 2 or firma in (stato.get("diapositive_contate") or ()):
+        return ""
+    testi = dentro_i_documenti.interi(stato)
+    r, fonti = regole(chiesto, testi), _manca_una_fonte(dd, chiesto, testi)
+    if not r and not fonti:
         return ""
     guai, foto = [], 0
     lunghe = []
@@ -60,6 +94,8 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
         guai.append(f"con la copertina sono {len(dd) + 1}, e il massimo e' {r['diapositive']}: metti insieme quelle che dicono cose vicine, senza perdere nessuna parte")
     if r.get("foto") and foto < r["foto"] and stato.get("cartelle_di_foto"):
         guai.append(f"ci vogliono almeno {r['foto']} foto e ce ne sono {foto}: fra i «punti» delle diapositive giuste metti [foto: cartella/nome.jpg], ognuna dove si parla di quella cosa")
+    if fonti:
+        guai.append(fonti)
     if not guai:
         return ""
     stato.setdefault("diapositive_contate", []).append(firma)

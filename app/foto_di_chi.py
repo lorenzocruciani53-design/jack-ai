@@ -61,18 +61,32 @@ def _di_rete(nome: str, testi: dict) -> str:
     io = re.compile(r"(?<!\w)" + r"[ _-]{1,3}".join(re.escape(x) for x in re.split(r"[ _-]+", chi) if x) + r"(?!\w)")
     trovata = ""
     for t in list(testi.values())[:30]:
+        sopra = ""   # «Prese da internet:», e sotto l'elenco
         for riga in str(t)[:40_000].split("\n"):
             r = _piano(riga)[:600]
+            if not r.strip() or r.rstrip(" *_").endswith(":"):
+                sopra = r if r.strip() else ""
+                continue
             mio = next((m for m in io.finditer(r) if _DOPO_IL_NOME.match(r, m.end())), None)
             if not mio:
                 continue
-            prima, dopo = r[:mio.start()], r[mio.end():]
+            prima, dopo = r[:mio.start()], re.sub(r"\A((?:\.\w{2,5})?)\. (?=(?:pres|trovat|scaricat|copiat|fatt|scattat)[aeio]\b)", r"\1 ", r[mio.end():])   # «torre. Presa da internet.»
+            if sopra and len(r) < 120 and not _VIENE_DA.search(r) and not _E_SUA.search(r) and _della_foto(sopra):
+                trovata = trovata or f"{sopra.strip()} {riga.strip()}"[:200]
+                continue
+            if re.search(r"\b(?:prima|all'inizio|una volta) (?:era|erano|l'avevo|le avevo)\b", dopo) and re.search(r"\b(?:adesso|ora|poi|invece|dopo)\b", dopo):   # «prima era presa da internet, adesso e' di Ada»
+                return ""
             # «prese da internet: stemma, veduta»: vale per tutto l'elenco
             if (testa := re.search(r"(?:\A|[;.|] ?)([^;.|:]{3,120}): ?[^;.:|]{0,300}\Z", prima)) and not re.match(r"\s?(?:\.\w{2,5})?\s?[:(]", dopo) and _della_foto(testa[1]):
                 trovata = trovata or riga.strip()[:200]
                 continue
             if "|" in r:   # una tabella: la casella che dice solo da dove viene
                 caselle = [x.strip() for x in r.split("|")]
+                dove = next((i for i, x in enumerate(caselle) if io.search(x)), 0)
+                if sua := next((x for x in caselle[dove + 1:] if _COMINCIA_COL_VERBO.match(x) or _E_SUA.search(x) or re.fullmatch(r"(?:la |le |e' |foto )?(?:mi[ae]|nostr[ae]|su[ae])", x)), ""):   # «torre | nostra | stemma | internet»: vale quella accanto al suo nome
+                    caselle = [sua]
+                    if not _COMINCIA_COL_VERBO.match(sua):
+                        return ""
                 if any(_COMINCIA_COL_VERBO.match(x) for x in caselle):
                     trovata = trovata or riga.strip()[:200]
                 elif any(_E_SUA.search(x) for x in caselle):
@@ -85,6 +99,8 @@ def _di_rete(nome: str, testi: dict) -> str:
             pezzi = suo.split(", ")   # «torre scattata dalla zia Ada, veduta trovata su internet»: la virgola comincia un'altra foto, se non comincia col verbo
             suo = pezzi[0]
             for p in pezzi[1:]:
+                if ":" in suo and re.match(r"(?:e )?(?:la |lo |il |l')?[\w' ]{2,40}: ?", p):   # «torre: presa da Ada, stemma: presa da internet»
+                    break
                 if not _COMINCIA_COL_VERBO.match(p) and not re.match(r"(?:e )?[\w' ]{2,40}: ?", p):
                     if _VIENE_DA.search(p) or _E_SUA.search(p):
                         if not (_VIENE_DA.search(suo) or _E_SUA.search(suo) or re.search(r"[:]|fatt|scattat", suo)):   # «torre, piazza e stemma: prese da internet»
