@@ -73,10 +73,12 @@ def _piano(t) -> str:
     return " ".join(re.findall(r"[^\W_]+", liscio(re.sub(r"\.\w{2,5}$", "", str(t)))))
 
 
-def mancano(chiesto, letti) -> list[str]:
-    """Dei documenti detti per nome e della cartella, quelli che non s'e' ancora letto. letti: «Documenti/seggi/seggio 1.docx»…"""
+def mancano(chiesto, letti, coi_tipi=()) -> list[str]:
+    """Dei documenti detti per nome e della cartella, quelli che non s'e' ancora letto. letti: «Documenti/seggi/seggio 1.docx»… coi_tipi: «Documenti/*gennaio.docx», come li da' documento_detto.nominati()."""
     nomi = {_piano(re.split(r"[\\/]", str(d))[-1]) for d in letti}
     fuori = [f for f in detti(chiesto) if _piano(f.partition("/")[2]) not in nomi]
-    if (li := nella_cartella.da_guardare(chiesto)) and not any(_piano(li.rpartition("/")[2]) in {_piano(x) for x in re.split(r"[\\/]", str(d))[:-1]} for d in letti):
+    suoi = [re.split(r"[\\/]", str(d))[-1].lower() for d in letti]
+    fuori += [f.replace("*", "") for f in coi_tipi if (n := re.split(r"[\\/]", str(f))[-1].lstrip("*").lower()) and not any(s.endswith(n) for s in suoi)]
+    if (li := nella_cartella.da_guardare(chiesto)) and not re.match(r"(?:Immagini|Musica|Video)/", li) and not any(_piano(li.rpartition("/")[2]) in {_piano(x) for x in re.split(r"[\\/]", str(d))[:-1]} for d in letti):
         fuori.append("la cartella " + li)
     return fuori

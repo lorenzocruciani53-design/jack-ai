@@ -23,6 +23,8 @@ for frase in ("Fammi un Excel, nei Documenti, con le spese di casa", "scrivimelo
 SPOGLIO = "I candidati sono in candidati, un Excel nei Documenti, e nella cartella seggi, nei Documenti, ci sono i voti dei tre seggi."
 ver(N.mancano(SPOGLIO, ["Documenti/seggi/uno.txt"]) == ["Documenti/candidati"] and N.mancano(SPOGLIO, ["Documenti/candidati.xlsx"]) == ["la cartella Documenti/seggi"] and N.mancano(SPOGLIO, ["Documenti/Candidati.xlsx", "Documenti/Seggi/uno.txt"]) == [], "di quelli nominati, chi manca",
     (N.mancano(SPOGLIO, ["Documenti/seggi/uno.txt"]), N.mancano(SPOGLIO, ["Documenti/candidati.xlsx"])))
+ver(N.mancano("in mio.xlsx c'e' il magazzino e in venduto.txt quello che ho venduto: quanto resta?", ["Documenti/venduto.txt"], ["*mio.xlsx", "*venduto.txt"]) == ["mio.xlsx"] and N.mancano("x", ["Documenti/ore di gennaio.docx"], ["Documenti/*gennaio.docx"]) == [] and N.mancano("nella cartella murales, nelle Immagini, ci sono le foto", ["a.xlsx"]) == [], "anche quelli con «.xlsx», e le cartelle di foto non si aspettano",
+    (N.mancano("x", ["Documenti/venduto.txt"], ["*mio.xlsx", "*venduto.txt"]), N.mancano("nella cartella murales, nelle Immagini, ci sono le foto", ["a.xlsx"])))
 ver(N.mancano("quanto fa in tutto?", ["a.txt"]) == [], "se non ne nomina, non manca niente")
 
 # dal vero: un giro solo, e l'AI li ha tutti davanti
