@@ -28,7 +28,7 @@ import jwt
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, dispositivi, posti, users
+from . import config, dispositivi, porta, posti, users
 
 COOKIE_STATO = "jack_oauth"
 VALIDITA_STATO = 10 * 60  # secondi per completare l'accesso su Google/Apple
@@ -220,14 +220,20 @@ def account_per(fornitore: str, sub: str, email: str, collegato=lambda username:
     if gia:
         if users.e_bloccato(gia):
             raise AccessoErrore("sospeso")
+        if not porta.puo_entrare(gia["username"]):
+            raise AccessoErrore("non-ancora")
         return gia["username"], False
     esistente = users.trova_da_email(email) if email else None
     if esistente:
         if users.e_bloccato(esistente):
             raise AccessoErrore("sospeso")
+        if not porta.puo_entrare(esistente["username"]):
+            raise AccessoErrore("non-ancora")
         _unisci(esistente, fornitore, sub)
         collegato(esistente["username"])
         return esistente["username"], False
+    if porta.chiusa():  # nessun account nuovo
+        raise AccessoErrore("non-ancora")
     if not posti.puo_entrare(email):   # finiti i posti: in lista, e l'email arriva appena se ne libera uno
         raise AccessoErrore("in-lista" if email and posti.metti_in_lista(email) else "posti-finiti")
     try:

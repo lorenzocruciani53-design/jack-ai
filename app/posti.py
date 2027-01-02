@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import config, email_limiti, email_sender, preferenze, uso_gratis, users
+from . import config, email_limiti, email_sender, porta, preferenze, uso_gratis, users
 
 MESSAGGI_A_PERSONA = uso_gratis.MESSAGGI_A_PERSONA
 MARGINE = 0.7           # si riempiono fino al 70% delle quote: il resto e' per i giorni in cui tutti scrivono di piu'
@@ -108,6 +108,8 @@ async def chiama() -> int:
     """Dal giro di ogni ora: i posti liberi a chi aspetta da piu' tempo. Quante email sono partite."""
     import asyncio
 
+    if porta.chiusa():  # «C'è un posto per te» porterebbe a una porta chiusa: chi aspetta resta in lista
+        return 0
     n = await asyncio.to_thread(liberi)
     if not n or not email_sender.servizio_configurato():
         return 0

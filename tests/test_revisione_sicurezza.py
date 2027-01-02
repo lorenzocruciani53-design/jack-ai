@@ -2,7 +2,7 @@
 ridato a uno nuovo (con la prova Plus di nuovo), link del cambio email che faceva entrare, account confermati senza
 email sul server, amministratore per un'email non confermata, Team che continuava a pagare. Niente servizi veri."""
 import os, sys, pathlib
-os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="",
+os.environ.update(JACK_APERTO="1", OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="",
                   NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
                   BREVO_API_KEY="", RESEND_API_KEY="", STRIPE_SECRET_KEY="", JACK_PERSONALE="", AMMINISTRATORI="",
                   RENDER_EXTERNAL_URL="")

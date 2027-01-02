@@ -7,6 +7,7 @@ import os, pathlib, re, sys
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
 # Vuoti, non tolti: tolti, il file .env li rimetterebbe. I numeri invece si tolgono: vuoti non si leggono.
+os.environ["JACK_APERTO"] = "1"
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 import dotenv
 dotenv.load_dotenv = lambda *a, **k: False
