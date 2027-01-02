@@ -809,4 +809,8 @@ for perche_, a_, b_ in (("senza glutine", dict(Ada="Menu normale", Ugo="Menu nor
 for perche_, a_, b_ in (("la squadra", dict(Ada="Ciao Ada! Giochi con i Rossi, buon divertimento", Ugo="Ciao Ugo! Giochi con i Blu, buon divertimento"), dict(Ada="Cara Ada, la tua squadra: Rossi", Ugo="Caro Ugo, la tua squadra: Blu")), ("l'esito", dict(Ada="Esito: promossa", Ugo="Esito: bocciato"), dict(Ada="Risultato finale: promossa", Ugo="Risultato finale: bocciato")),
                        ("pronta e pronto", dict(Ada="Sei pronta", Ugo="Sei pronto"), dict(Ada="Tutto fatto", Ugo="Tutto fatto")), ("il saluto col nome", dict(Ada="Ciao Ada, a domani", Ugo="Ciao Ugo, a domani"), dict(Ada="A domani", Ugo="A domani"))):
     ver(due_(a_, b_), f"lo stesso biglietto: {perche_}")
+# ---- «l'ho gia' detto» vale solo se parla di quel conto (il revisore, 2/1/2027)
+for frase_, detto_ in (("Mancano 60 euro. Se vuoi, dai un'occhiata anche alle spese del mese.", False), ("Mancano 60 euro. Ho controllato bene, è giusto.", False), ("Mancano 60 euro. Non sono sicuro che Ada abbia già pagato la mensa.", False), ("Mancano 60 euro. L'ho ricontrollato due volte.", False),
+                       ("Mancano 60 euro: dacci un'occhiata prima di usarlo.", True), ("Mancano 60 euro, ma non sono sicuro.", True), ("Mancano 60 euro. Ricontrollalo tu, l'ho fatto una volta sola.", True), ("Mancano 60 euro. Dai un'occhiata al conto prima di mandarlo.", True), ("Mancano 60 euro; non sono del tutto sicuro di questo totale.", True), ("Questo conto merita un'occhiata.", True)):
+    ver(bool(G._GIA_DETTO.search(G.liscio(frase_))) is detto_, f"{'gia detto' if detto_ else 'da dire'}: {frase_}")
 fine()

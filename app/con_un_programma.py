@@ -1764,7 +1764,7 @@ def nella_risposta(stato: dict, testo: str, gia: str = "") -> str:
     return _POSTO.sub(uno, testo)
 
 
-_GIA_DETTO = re.compile(r"\b(?:occhiat|ricontroll|controll\w* (?:prima|tu|bene|che)|da controllare|da verificare|verific\w* (?:prima|tu|che)|non (?:sono|e') (?:del tutto )?sicur|double[- ]check|check (?:it|them)|have a look|merita)")
+_GIA_DETTO = re.compile(r"\b(?:occhiat\w*+(?! (?:anche |pure )?(?:a|al|alla|alle|ai|agli|nel|nella|sul|sulla)\b(?! (?:quest|cont|risultat|numer|total|cifr|somm)))|(?<!ho )(?<!gia )ricontroll(?!at)|(?<!ho )controll(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|da (?:ri)?controllare|da verificare|(?<!ho )verific(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|non (?:sono|e'?) (?:del tutto |proprio |al cento per cento )?sicur\w*+(?= ?(?:[.,;:!]|\Z)| (?:di|del|dei|che) (?:quest|cont|risultat|numer|total|cifr|somm|torn|sia giust))|double[- ]check|check (?:it|them)|have a look|merita)")
 
 
 def verita(stato: dict, risposta: str) -> str:
