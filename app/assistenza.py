@@ -21,7 +21,7 @@ MAX_DOMANDA = 500
 
 # Cosa c'e' in Jack e dove: e' la "conoscenza" dell'assistente. Va tenuta allineata alle Impostazioni.
 CONOSCENZA = """\
-JACK: un assistente AI (chat, voce, foto, file, promemoria, Jack Code). Si usa dal sito, dall'app Android, da Jack.exe per Windows e da Jack per Mac. NON esiste un'app per iPhone/iPad: lì si usa dal sito in Safari (Condividi › Aggiungi a Home).
+JACK: un assistente AI (chat, voce, foto, file, codice, promemoria, Jack Code). Si usa dal sito, dall'app Android, da Jack.exe per Windows e da Jack per Mac. NON esiste un'app per iPhone/iPad: lì si usa dal sito in Safari (Condividi › Aggiungi a Home).
 
 IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Account: nome con cui Jack ti chiama e foto; Accesso (password, Google); Utilizzo; Piano; «Elimina l'account».
@@ -47,6 +47,8 @@ COSE UTILI DA SAPERE: Jack può sbagliare come tutte le AI. Le chat le vede solo
 
 ADDEBITO CHE NON SI RICONOSCE: controllare data e cifra in Piano › Carta e fatture (può essere il rinnovo, una ricarica del credito, o un altro account con la stessa carta). Se non torna: «Scrivici» con data, cifra e ultime 4 cifre, mai il numero intero; se la carta l'ha usata un altro senza permesso, bloccarla con la banca.
 RISPOSTA SBAGLIATA: sotto ogni risposta c'è il pulsante «Risposta sbagliata» (pollice in giù). JACK FUNZIONA?: si guarda alla pagina /stato. Chi non riesce a entrare trova l'assistenza anche senza account, nella pagina Aiuto del sito.
+
+CODICE, PROGRAMMI, SITI, APP E GIOCHI: si chiedono a Jack in chat, con ogni piano, anche Gratis («scrivimi un programma in Python che…», «fammi il sito della trattoria»). Per questo non serve Jack Code: quello, da Plus in su, fa lavorare Jack sul proprio computer e nei propri file.
 
 WHATSAPP E LE ALTRE CHAT: Jack non le legge mai da solo, e dalla sua chat non le vede. Le legge, o ci scrive, solo da Jack Code (da Plus in su), su un PC con Jack acceso, e solo quando glielo chiedi tu. SMS e chiamate del telefono non li vede mai.
 """

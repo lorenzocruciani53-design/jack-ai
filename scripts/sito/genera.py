@@ -456,7 +456,7 @@ p = '''<section class="testata-pag">
 ''' + card("Gratis", "0 €", "0 €<em>&nbsp;</em>", "Per conoscere Jack", False, [
     o_se("gradini", "Circa 75 messaggi semplici a settimana, fino a 25 ogni 6 ore", "Fino a 50 messaggi al giorno, i primi 20 al meglio"),
     ("gradini", "Un sito a settimana con una modifica, finché c'è disponibilità nel mese"), "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
-    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "15 foto al giorno", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
+    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "15 foto al giorno", "Scrive e corregge codice e programmi", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
   + card("Plus", M("20 €"), A("220 €", "18,33 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",

@@ -2206,11 +2206,11 @@
   // «foto» e «video» si riempiono coi numeri del server (account.media), sempre allineati ai limiti veri.
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
-      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "sito", "Siti, app e giochi: tre bozze gratis ogni volta", "foto", "allegati", "Memoria, promemoria e voce"] },
+      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "sito", "Scrive e corregge codice e programmi", "Siti, app e giochi: tre bozze gratis ogni volta", "foto", "allegati", "Memoria, promemoria e voce"] },
     // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
       aFondo: ["Ragiona a fondo sulle domande difficili"],
-      funzioni: ["Jack Code: crei siti, giochi e programmi", "La squadra di Jack: 4 mani che lavorano insieme",
+      funzioni: ["Jack Code: lavora sul tuo computer, nei tuoi file", "La squadra di Jack: 4 mani che lavorano insieme",
         "Collega le tue app: social, cose da fare, file e tante altre", "Siti, app e giochi compresi, e un sito sempre online"] },
     // I vantaggi di Pro e Max (21/12/2026): gli stessi numeri di ragionamento.SOGLIA_PIANO, lavori.MAX_ATTIVI_PIANO e squadra.MANI.
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
@@ -2312,6 +2312,7 @@
       ["Chat, ricerca sul web e lettura di file", 1, 1, 1, 1],
       ["Memoria e promemoria", 1, 1, 1, 1],
       ["Parla con Jack a voce", 1, 1, 1, 1],
+      ["Scrive e corregge codice e programmi", 1, 1, 1, 1],
       ...(profondo ? [["Ragionamento profondo", 0, 1, 1, 1]] : []),
       ["Jack Code", 0, 1, 1, 1],
       ["App collegate", 0, 1, 1, 1],
@@ -3083,8 +3084,11 @@
       { id: "siti", domanda: "Fare un sito, un'app o un gioco", parole: ["creare un sito", "creare un app", "sito", "siti", "gioco", "giochi", "videogioc", "volantin", "invito"],
         risposta: "Scrivi «fammi il sito della trattoria»: Jack ti mostra tre bozze gratis, ne scegli una e la finisce. Poi lo accendi con un tocco, e le prenotazioni ti arrivano sul telefono.",
         azioni: [], poi: ["credito"] },
-      { id: "code", domanda: "Cos'è Jack Code?", parole: ["jack code", "programm", "sviluppa"],
-        risposta: "Uno spazio per creare siti, giochi e programmi insieme a Jack: scrive i file e li provi subito. È compreso dal piano Plus in su.", azioni: [["Vedi i piani", apri("abbonamento")]] },
+      { id: "code", domanda: "Cos'è Jack Code?", parole: ["jack code"],
+        risposta: "Jack che lavora sul tuo computer, nei tuoi file, anche quando gli scrivi dal telefono. È compreso dal piano Plus in su. Per avere codice, siti e programmi basta la chat, con ogni piano.", azioni: [["Vedi i piani", apri("abbonamento")]] },
+      // Il codice si scrive in chat, con ogni piano: prima chi cercava «programmare» leggeva che serviva Jack Code, da Plus in su (2/1/2027).
+      { id: "programmare", domanda: "Jack può scrivere codice?", parole: ["programm", "sviluppa", "scrivere codice", "scrive codice", "scrivere il codice", "scrivermi un codice", "html", "python", "javascript"],
+        risposta: "Sì, in chat e con ogni piano, anche Gratis: chiedigli il programma che ti serve, oppure incolla il tuo codice e digli cosa non va.", azioni: [] },
       { id: "sbaglia", domanda: "Jack può sbagliare?", parole: ["sbagli", "inventa", "affidabil", "falso", "bugi"],
         risposta: "Sì, come tutte le intelligenze artificiali. Sulle cose importanti (salute, soldi, leggi) controlla le fonti che ti indica.", azioni: [] },
       { id: "privacy", domanda: "Chi vede i miei dati?", parole: ["privacy", "dati personali", "chi vede", "gdpr", "vendete", "pubblicit", "sicuri i miei"],
