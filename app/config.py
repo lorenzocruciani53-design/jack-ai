@@ -185,6 +185,9 @@ POLLINATIONS_IMAGE_URL = os.environ.get("POLLINATIONS_IMAGE_URL", "https://image
 # Senza chiave Jack usa comunque il servizio anonimo (immagini 768px con piccolo logo).
 POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "")
 POLLINATIONS_GEN_URL = os.environ.get("POLLINATIONS_GEN_URL", "https://gen.pollinations.ai/image/")
+# Le foto top, A PAGAMENTO (foto_top.py): ognuna accende la sua parte, e senza nessuna delle due le foto restano gratuite.
+BFL_API_KEY = os.environ.get("BFL_API_KEY", "")        # dashboard.bfl.ai: FLUX 3.1, le foto di tutti i giorni
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")  # platform.openai.com: GPT Image, il massimo e le modifiche alle foto
 # Modello per le immagini con chiave; vuoto = predefinito del servizio.
 POLLINATIONS_MODEL = os.environ.get("POLLINATIONS_MODEL", "")
 # Video animato da immagini: quante inquadrature usare. 1 (predefinito) = una sola

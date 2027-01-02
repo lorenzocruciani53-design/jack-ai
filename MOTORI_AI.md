@@ -60,8 +60,8 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 | **Leggere una foto** | Gemma 4 26B su Cloudflare, poi Nemotron 3.5 Super VL su NVIDIA (per lo schermo del PC al contrario); di riserva Gemma 4 31B e Particle-1. Senza strumenti | Claude Haiku 5.5, senza strumenti |
 | **PDF e documenti** | Il testo lo estrae il programma di Jack; lo legge il modello della chat | Uguale, col modello della chat di chi paga |
 | **Ricerca sul web e notizie** | Ricerca gratuita di Jack + il modello della chat | Uguale, col modello della chat di chi paga |
-| **Creare immagini** | FLUX.2 klein 4B e FLUX.1 schnell su Cloudflare, fino a un tetto al giorno per tutto Jack; poi Pollinations (flux) | Uguale. Le foto migliori ci sono solo se sul server c'è un modello a pagamento (`FOTO_MODELLO_TOP` e la chiave Pollinations: vedi `app/piani.py`) |
-| **Modificare foto** | FLUX.2 klein 4B su Cloudflare | Uguale |
+| **Creare immagini** | FLUX.2 klein 4B e FLUX.1 schnell su Cloudflare, fino a un tetto al giorno per tutto Jack; poi Pollinations (flux) | FLUX 3.1 per le foto di tutti i giorni, GPT Image 2.6 per scritte, loghi e «fammela al massimo»: vedi «Foto top» qui sotto. Senza le chiavi, uguale a Gratis |
+| **Modificare foto** | FLUX.2 klein 4B su Cloudflare | GPT Image 2.5, o 2.6 quando serve il massimo; senza la chiave, uguale a Gratis |
 | **Creare video** | Spenti (vedi più sotto) | Spenti |
 | **Voce che parla** | 8 voci di Google (Gemini TTS); di riserva le voci gratuite di Edge (edge-tts) | Uguale |
 | **Voce che ascolta** (dettatura) | Whisper su Groq; di riserva Whisper su Cloudflare | Uguale |
@@ -179,7 +179,21 @@ si spegne con `JACK_DIETA=0` su Render, senza toccare il codice.
 
 **Quando sono pieni tutti.** Il messaggio non è più «riprova domani» (vero solo per OpenRouter) ma «i servizi sono tutti pieni: riprova tra qualche minuto».
 
-**Foto top in fila.** `FOTO_MODELLO_TOP` può essere una fila separata da virgole (per esempio `nanobanana,seedream`): se il primo modello non risponde si prova il successivo, e se non risponde nessuno la foto è standard e non si paga. In fila solo modelli che costano uguale o meno del primo: i crediti sono gli stessi.
+**Foto top: FLUX e ChatGPT insieme (2/1/2027, `app/foto_top.py`).** Il cervello della chat scrive la descrizione e sceglie fra «normale» e «massima» (campo `qualita` dello strumento); se non lo dice, lo decide il programma dalle parole della richiesta (volantino, logo, «al massimo»…).
+
+| Cosa si chiede | Chi la fa, in ordine | Crediti |
+|---|---|---|
+| Foto di tutti i giorni | FLUX 3.1 «fast», poi GPT Image 2.5 «medium» | circa 15 |
+| Scritte, loghi, il massimo | GPT Image 2.6 «high», poi come sopra | circa 45-55 |
+| Modificare una foto | GPT Image 2.5 «medium» (2.6 «high» per il massimo) | da misurare con la chiave vera: si paga anche la foto mandata |
+
+- **Si accendono da sole** mettendo sul server `BFL_API_KEY` (FLUX) e `OPENAI_API_KEY` (ChatGPT). Ne basta una. Senza, tutto resta com'era.
+- **Si pagano i crediti che la foto è costata davvero** (lo dice la risposta del servizio), solo se è riuscita. Non riesce nessuno: foto gratuita, zero crediti.
+- **Privacy:** FLUX può addestrarsi con quello che riceve. Gli arrivano solo descrizioni, mai le foto dell'utente e mai niente da chat con allegati, PIN, temporanee, posta o Team: quelle vanno a GPT Image, che non addestra. La pagina della privacy lo dice da sola quando le chiavi ci sono.
+- **Rifiuto per sicurezza:** se un servizio dice no a un'immagine, Jack non la chiede a un altro.
+- **Chiave rifiutata o credito finito:** quel servizio si salta per 10 minuti e la pagina Gestione dice perché. OpenAI può chiedere la verifica dell'organizzazione prima di lasciare usare le foto.
+
+**Foto top in fila (Pollinations, di riserva).** `FOTO_MODELLO_TOP` può essere una fila separata da virgole (per esempio `nanobanana,seedream`): se il primo modello non risponde si prova il successivo, e se non risponde nessuno la foto è standard e non si paga. In fila solo modelli che costano uguale o meno del primo: i crediti sono gli stessi.
 
 Coi dati riservati (posta e altre app collegate, documenti del Team) OpenRouter usa solo fornitori che non
 conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
@@ -253,7 +267,7 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 | | Gratis | Plus (20 €) | Pro (100 €) | Max (200 €) |
 |---|---|---|---|---|
 | **Foto al giorno** | 15 | 100 | 300 | 1000 |
-| **Foto top** (modello a pagamento) | no | 20 crediti l'una, dall'uso del piano | uguale | uguale |
+| **Foto top** (modello a pagamento) | no | circa 15 crediti l'una, fino a 55 col massimo, dall'uso del piano | uguale | uguale |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
 | **Crediti** (ore / settimana) | 50 al giorno, nessun limite della settimana, solo modelli gratuiti (i primi 20 del giorno col modello principale, poi prima le riserve) | 360 ogni 6 ore / 1.800 | 1.700 ogni 4 ore / 8.500 | solo la settimana: 17.000 |
 | **Costo vero nel caso peggiore** (tutto l'uso in Claude o in foto top, ogni settimana) | 0 € | circa 8 $ al mese | circa 37 $ al mese | circa 74 $ al mese |
@@ -518,7 +532,7 @@ server ci sono la chiave Pollinations e un modello video (`VIDEO_MODELLO_PLUS`, 
 Come funziona:
 
 - **Le foto ripartono ogni giorno** a mezzanotte, ora italiana. **I video ripartono ogni lunedì.**
-- Le foto top usano 20 crediti l'una (`FOTO_CREDITI_TOP`). Quando l'uso non basta Jack **continua in qualità standard**
+- Le foto top usano i crediti che sono costate davvero (circa 15, fino a 55 col massimo). Quando l'uso non basta Jack **continua in qualità standard**
   (gratuita) fino al limite del giorno, e lo dice una volta. Così chi paga non resta mai a secco, ma il costo ha un tetto.
 - Finite foto o video, Jack lo dice e **propone il piano sopra** con i suoi numeri.
 - Gratis non ha video: se li chiede, Jack propone Plus e intanto offre un'immagine.
@@ -538,7 +552,7 @@ Come funziona:
 - chat con modelli gratuiti; per chi ha un piano, Claude Haiku 5.5 per i messaggi normali e Claude Opus 5.6 per
   le domande difficili (scelti in base alla difficoltà, uguali per Plus, Pro e Max);
 - immagini con Pollinations e coi modelli gratuiti di Cloudflare (FLUX);
-- modifica delle foto (FLUX.2 klein su Cloudflare, `app/modifica_foto.py`);
+- modifica delle foto (`app/modifica_foto.py`: FLUX.2 klein su Cloudflare, GPT Image per chi paga);
 - voce che parla (voci di Google, di riserva edge-tts) e che ascolta (Whisper);
 - ricerca web e ricerca approfondita;
 - memoria per significato;
@@ -549,7 +563,7 @@ Come funziona:
 
 1. **Modelli diversi per piano: fatto** il 27/12/2026 (sezione 3a, «Modelli per piano»). Da provare con la chiave vera prima
    di vendere.
-2. **Immagini migliori per chi paga** (Muse Image o Nano Banana 2.1), con un fornitore a pagamento.
+2. **Immagini migliori per chi paga: fatto** il 2/1/2027 (FLUX 3.1 e GPT Image). Mancano le chiavi sul server e la prova vera.
 3. **Consiglio dei modelli** (più AI che rispondono insieme): nel codice non c'è.
 4. **Video** per Pro e Max: c'è già la parte di codice, ma è spenta; serve un fornitore e un tetto in crediti.
 5. **Musica** per Max.
