@@ -100,6 +100,7 @@ DOC.mkdir(parents=True, exist_ok=True)
 con_parti = verifica(DOC / "p.docx", in_mezzo=(4, "Seconda parte: i calcoli"))
 x, _b, parti = F._letta(con_parti, "p.docx")
 ver([len(p) for p in parti] == [3, 4], "due parti", [len(p) for p in parti])
+ver(all(f.index(4) < f.index(6) for s in range(60) for f in [F.piano(parti, {"domande": True, "risposte": True}, s, {})["fila"]]), "«Guarda la domanda 5» viene sempre dopo di lei")
 p = F.piano(parti, {"domande": True, "risposte": True}, 3, {})
 nuovo = F.fatta(con_parti, "p.docx", "B", p)
 rr = [r for r in righe(nuovo) if r.strip()]

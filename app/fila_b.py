@@ -116,6 +116,7 @@ def piano(parti: list[list[dict]], che: dict, seme: int, giuste: dict[int, int],
     """{"ordine": [[domande di ogni parte]], "risposte": {domanda: l'ordine}}. giuste: {posto della domanda nella fila A: quale risposta}. gia: i piani delle altre file."""
     caso, tutte = random.Random(seme), [q for p in parti for q in p]
     posto = {id(q): i for i, q in enumerate(tutte)}
+    chiama = [(i, tutte.index(r)) for i, q in enumerate(tutte) for m in _NUMERO_DI_UN_ALTRA.finditer(q["testo"][:2000]) for r in next((p for p in parti if any(x is q for x in p)), []) if r["n"] == int(m[3]) and tutte.index(r) < i]   # «Guarda la domanda 5»: nella fila B la 5 deve stare prima
     meglio = None
     for _ in range(300 if che["domande"] else 1):
         ordine = []
@@ -126,6 +127,7 @@ def piano(parti: list[list[dict]], che: dict, seme: int, giuste: dict[int, int],
             ordine.append([q for g in gruppi for q in g])
         fila = [posto[id(q)] for p in ordine for q in p]
         voto = sum(3 * (k == i) + (0.5 * (k and fila[k - 1] == i - 1)) for k, i in enumerate(fila)) + sum(2 * (a == b) for g in gia for a, b in zip(fila, g["fila"]))
+        voto += sum(50 * (fila.index(i) < fila.index(r)) for i, r in chiama[:40])
         if giuste and len(giuste) > 2:
             voto += sum(giuste.get(k) is not None and giuste.get(k) == giuste.get(i) for k, i in enumerate(fila))
         if meglio is None or voto < meglio[0]:
