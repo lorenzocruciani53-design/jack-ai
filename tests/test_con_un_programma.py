@@ -2,6 +2,7 @@
 import asyncio
 import datetime
 import json
+import re
 
 from casa_finta import CASA, DOC, RIGA, R, fine, jack, pulita, ver
 
@@ -32,7 +33,6 @@ ver(f["risultati"]["mancano"] == [14, 21, 28, 35, 42, 49, 56], "il programma leg
 f = G.fai(BUONO + 'assert len(risultati["mancano"]) == 9, "devono essere 9"\n', dd, "quali mancano?")
 ver(len(f["risultati"]["mancano"]) == 7, "un controllo con un numero fatto a mente non ferma un programma giusto", f)
 for prog, perche in ((BUONO + 'assert len(risultati["mancano"]) == 0, "zero"\n', "un controllo vero ferma"), ("x = 1\n", "senza «risultati» non va"),
-                     ('risultati = {"parti": {n: "TUTTI: la luna, la luna, anche noi vogliamo la luna stasera nel bosco!" for n in ("Ada", "Ugo", "Ivo")}}\n', "a tutti la stessa cosa: non ha trovato le parti di ognuno"),
                      ("import os\nrisultati = {'a': os.name}\n", "fuori dal recinto non si esce")):
     try:
         G.fai(prog, dd)
@@ -41,12 +41,14 @@ for prog, perche in ((BUONO + 'assert len(risultati["mancano"]) == 0, "zero"\n',
         ver(True, perche)
 ver(programmino.esegui('a = uguale("VOLPE", "Volpe")\nb = uguale("Nicolò", "nicolo\'")\nc = uguale("Ada", "Ugo")\nd = uguale(3, 3)\n', {}) | {} == {"a": True, "b": True, "c": False, "d": True}, "lo stesso nome scritto in due modi")
 
+ver("tutti identici" in G._tutti_uguali({"parti": {n: "TUTTI: la luna, la luna, anche noi vogliamo la luna stasera nel bosco!" for n in ("Ada", "Ugo", "Ivo")}}), "a tutti la stessa cosa: non ha trovato le parti di ognuno, o e' un invito uguale per tutti: si chiede una volta")
+
 # ---- due programmi, scritti ognuno per conto suo
 uno = lambda a, b, dd=dd: list(G.in_comune({"risultati": {"x": a}}, {"risultati": {"x": b}}, dd)) == ["x"]  # noqa: E731
 for a, b in (([3, 11, 18], [18, 3, 11]), (15.98, 16.0), ("Ada Pace", "ada pace"), ([{"Nome": "Ada", "Totale": 41}, {"Nome": "Ugo", "Totale": 30}], [{"totale": 30.0, "nome": "UGO"}, {"totale": 41, "nome": "Ada", "Note": "prima"}]),
              ({"Ada": "sì", "Ugo": "no"}, {"ADA": True, "ugo": False}), (D(2026, 12, 5), "05/12/2026"), ("1.250,50 euro", 1250.5)):
     ver(uno(a, b), f"sono la stessa cosa: {a!r} e {b!r}")
-for a, b in (([3, 11, 18], [3, 11]), (16, 16.4), (41, 42), ("Ada Pace", "Ugo Pace"), ([{"Nome": "Ada", "Totale": 41}], [{"Nome": "Ada", "Totale": 40}]), ({"Ada": "sì"}, {"Ada": "no"}), (True, False), ("Scheda 1", "Scheda 2"), ([], [])):
+for a, b in (([3, 11, 18], [3, 11]), (16, 16.4), (41, 42), ("Ada Pace", "Ugo Pace"), ([{"Nome": "Ada", "Totale": 41}], [{"Nome": "Ada", "Totale": 40}]), ({"Ada": "sì"}, {"Ada": "no"}), (True, False), ("Scheda 1", "Scheda 2"), ([], None)):
     ver(not uno(a, b), f"non sono la stessa cosa: {a!r} e {b!r}")
 righe = G.dati({"copione.docx": "VOLPE: Signore e signori, oggi vendo la luna!\nORSO: Nel secchio? Ma ci sta tutta?\nVOLPE: Ci sta, ci sta, e' una luna pieghevole."})
 ver(uno("SCENA 1\nPrima: niente\nVOLPE: Signore e signori, oggi vendo la luna!", "scena prima\nVOLPE: Signore e signori, oggi vendo la luna!", righe), "due testi con le stesse righe del copione, e i titoli scritti a modo loro")
@@ -239,7 +241,7 @@ for scritto, male in (("Trovate: 135. Mancano {{mancano}}", True), ("Mancano {{m
 
 # ---- nella risposta scritta
 CON = {"programma": {"risultati": {"classifica": [{"Posto": 1, "Nome": "Ada | Bea", "Tempo": "39,80"}, {"Posto": 2, "Nome": "Ugo", "Tempo": "1:01,20"}], "mancano": [3, 7, 12], "totale": 126, "parti": {"Ivo": "due battute", "Olga": "una"}}}}
-TAB = "| Posto | Nome | Tempo |\n| --- | --- | --- |\n| 1 | Ada \\| Bea | 39,80 |\n| 2 | Ugo | 1:01,20 |"
+TAB = "| Posto | Nome | Tempo |\n| --- | --- | --- |\n| 1 | Ada / Bea | 39,80 |\n| 2 | Ugo | 1:01,20 |"
 for scritto, atteso in (("Ecco:\n\n{{classifica}}\n\nFatto.", f"Ecco:\n\n{TAB}\n\nFatto."), ("I voti sono {{totale}} in tutto.", "I voti sono 126 in tutto."), ("Mancano {{ mancano }}.", "Mancano 3, 7, 12."), ("{{mancano}}", "- 3\n- 7\n- 12"),
                         ("La classifica: {{classifica}} ecco", f"La classifica: \n\n{TAB}\n\n ecco"), ("Caro {{nome}}, {{totale}}", "Caro {{nome}}, 126"), ("{{parti}}", "- **Ivo**: due battute\n- **Olga**: una"), ("{{parti.Ivo}}", "due battute"), ("niente { qui }", "niente { qui }")):
     ver(G.nella_risposta(CON, scritto) == atteso, f"nella risposta: {scritto[:30]!r}", G.nella_risposta(CON, scritto))
@@ -286,7 +288,7 @@ SERVE = {"Documenti/album.docx": TESTI["Documenti/album.docx"]}
 ver(G.serve({}, "mi dici quali figurine mi mancano?", SERVE), "c'e' da contare")
 ver(not G.serve({"modo": "piano"}, "mi dici quali figurine mi mancano?", SERVE), "in Pianificazione no")
 ver(not G.serve({}, "mi dici quali figurine mi mancano?", {"a.txt": "Ciao Ines"}), "non c'e' da dove contare")
-ver(not G.serve({"programma": {"volte": 1, "visti": list(SERVE)}}, "mi dici quali figurine mi mancano?", SERVE), "sugli stessi documenti una volta sola")
+ver(not G.serve({"programma": {"volte": 1, "visti": G._impronta(SERVE)}}, "mi dici quali figurine mi mancano?", SERVE), "sugli stessi documenti una volta sola")
 ver(not G.serve({"programma": {"volte": 3}}, "mi dici quali figurine mi mancano?", SERVE), "tre domande corte al massimo")
 
 # ---- in Jack, dall'inizio alla fine
@@ -330,4 +332,181 @@ r, volte = jack("le figurine che ho sono in album, nei Documenti. L'album va dal
                 [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/album.txt"})], "Te ne mancano sette: {{mancano}}.")
 RIGA[0] = None
 ver("sette: 14, 21, 28, 35, 42, 49, 56." in r["reply"] and "{{" not in r["reply"], "nella risposta i numeri veri, mai le graffe", r["reply"])
+
+# ---- «un foglio per ogni bambino»: il titolo scritto piu' corto non e' una differenza, di ognuno vale quello che hanno detto in due, e il terzo sa dove guardare (AI vera, 2/1/2027)
+COPIONE = "SCENA PRIMA - La piazza del bosco\nVOLPE: Signore e signori, oggi vendo la luna!\nORSO: Nel secchio? Ma ci sta tutta?\nTUTTI: Anche noi vogliamo la luna!\nSCENA SECONDA - La casa dell'Orso\nRICCIO: Forse ha paura di noi, poverina.\nORSO: Una luna paurosa? Mai sentita."
+DC = G.dati({"Documenti/copione.docx": COPIONE})
+SUE = G._righe_dei(DC)
+lungo = "=== SCENA PRIMA - La piazza del bosco ===\nPrima di te: VOLPE: Signore e signori, oggi vendo la luna!\nORSO: Nel secchio? Ma ci sta tutta?\nTUTTI: Anche noi vogliamo la luna!"
+corto = "SCENA PRIMA\nVOLPE: Signore e signori, oggi vendo la luna!\nORSO: Nel secchio? Ma ci sta tutta?\nTUTTI: Anche noi vogliamo la luna!"
+ver(G._stesso(lungo, corto, SUE), "«SCENA PRIMA» e il titolo intero sono lo stesso titolo")
+ver(not G._stesso(lungo, corto.replace("TUTTI: Anche noi vogliamo la luna!", "Fine"), SUE) and not G._stesso(lungo, corto + "\nRICCIO: Forse ha paura di noi, poverina.", SUE), "una battuta in meno o in più è una differenza")
+ver(not G._stesso(lungo.replace("SCENA PRIMA - La piazza del bosco", "SCENA SECONDA - La casa dell'Orso"), lungo, SUE), "la scena sbagliata è una differenza")
+p_ = lambda **v: {"risultati": {"fogli": v}, "note": []}  # noqa: E731
+riccio = "SCENA SECONDA\nRICCIO: Forse ha paura di noi, poverina."
+uno, due, tre = p_(Tobia=lungo, Elio=riccio), p_(Tobia=corto, Elio=corto), p_(Tobia=riccio, Elio=riccio)
+ver(G._uno_per_uno([uno, due, tre], "fogli", DC) == {"Tobia": lungo, "Elio": riccio}, "di ognuno vale quello che hanno detto in due", G._uno_per_uno([uno, due, tre], "fogli", DC))
+ver(G._uno_per_uno([uno, due], "fogli", DC) is None and G._uno_per_uno([uno, due, p_(Tobia=riccio, Elio="SCENA PRIMA\nORSO: Nel secchio? Ma ci sta tutta?")], "fogli", DC) is None and G._uno_per_uno([uno, due, p_(Tobia=lungo, Elio=riccio, Ugo=riccio)], "fogli", DC) is None,
+    "se su uno non vanno d'accordo in due, niente")
+ver(G._uno_per_uno([{"risultati": {"fogli": [1]}, "note": []}] * 3, "fogli", DC) is None, "solo per le cose divise per persona")
+d_ = G._punti_diversi(uno, due, DC, ["fogli"])
+ver("«Elio»: la riga «RICCIO: Forse ha paura di noi, poverina.» ci va o no?" in d_ and "Tobia" not in d_, "il terzo sa dove guardare, con la riga com'è scritta", d_)
+t1, t2 = ({"risultati": {"voti": [{"Nome": "Ugo", "Voti": 5}, {"Nome": "Ada", "Voti": v}, *altre], "quanti": q}, "note": []} for v, q, altre in ((7, 3, []), (8, 4, [{"Nome": "Ivo", "Voti": 1}])))
+d_ = G._punti_diversi(t1, t2, DC, ["voti", "quanti"])
+ver("«Ada», colonna «Voti»" in d_ and "«Ivo» ci va o no?" in d_ and "quanti: quali righe contano" in d_ and not re.search(r"\b[78]\b", d_), "i punti, mai le risposte", d_)
+ver(G._punti_diversi(t1, t1, DC, ["voti"]) == "" and G._punti_diversi({"risultati": {}}, t1, DC, ["voti"]) == "", "niente di diverso, niente da dire")
+
+# ---- i venticinque errori trovati da chi l'ha riguardato da capo (2/1/2027)
+es = lambda e, x=None: programmino.esegui("risultati = " + e, {"x": x})["risultati"]  # noqa: E731
+for nome, elenco, atteso in (("interno 1", ["interno 10", "interno 2"], None), ("classe 1 A", ["classe 10 A", "classe 1 B"], None), ("tavolo 1", ["tavolo 14"], None), ("Interno 3", ["interno 2", "interno 3"], "interno 3"), ("Luca", ["Anna De Luca"], None),
+                             ("De Luca", ["Anna De Luca"], "Anna De Luca"), ("Maria", ["Ugo Di Maria"], None), ("Angelo", ["Ivo D'Angelo"], None), ("D'Angelo", ["Ivo D\u2019Angelo"], "Ivo D\u2019Angelo"), ("Mario Rossi jr", ["Mario Rossi"], None),
+                             ("latte", ["latte di mandorla"], None), ("farina integrale", ["farina"], None), ("la Volpe", ["Volpe", "Orso"], "Volpe"), ("La Rosa", ["Ugo La Rosa", "Rosa Neri"], "Ugo La Rosa"), ("M. Di Maria", ["Mario Di Maria", "Ugo Di Maria"], "Mario Di Maria"),
+                             ("Moro Lidia (presidente)", ["Lidia Moro", "Ada Pace"], "Lidia Moro"), ("Rossi Anna", ["Rossi", "Neri"], "Rossi"), ("anna", ["anna de luca"], "anna de luca")):
+    ver(es(f"trova({nome!r}, x)", elenco) == atteso, f"trova «{nome}» in {elenco}", es(f"trova({nome!r}, x)", elenco))
+try:
+    ver(False, "due persone diverse sullo stesso «Rossi»", es('[trova("Rossi Anna", x), trova("Rossi Marco", x)]', ["Rossi", "Neri"]))
+except programmino.Fermo as exc:
+    ver("Rossi Marco" in str(exc), "due persone diverse sullo stesso «Rossi»: si ferma e lo dice", exc)
+for testo, atteso in (("+1.450,00 / \u221284,30 / -62,10", [1450, -84.3, -62.1]), ("mi mancano 3,7,12,15,20", [3, 7, 12, 15, 20]), ("101,102,205", [101, 102, 205]), ("n.5 sedie a €.12,50", [5, 12.5]), ("pag.12", [12]), ("0.500 kg", [.5]), ("km 49.214, 12 litri, 21,48 euro", [49214, 12, 21.48]),
+                      ("-3 uova\n-12 mele\n-84,30", [3, 12, -84.3]), ("dal 5-10 al 2026-01-05", [5, 10, 2026, 1, 5]), ("1.234.567,89 e 1,234.50", [1234567.89, 1234.5]), ("(-30 €)", [-30])):
+    ver(es("numeri(x)", testo) == atteso, f"i numeri di «{testo[:30]}»", es("numeri(x)", testo))
+for testo, atteso in (("Ada;12,50;3", ["Ada", "12,50", "3"]), ("Ugo Neri,1980,347 1234567", ["Ugo Neri", "1980", "347 1234567"]), ("via Roma 12,20100 Milano", ["via Roma 12", "20100 Milano"]), ("12 litri, 21,48 euro", ["12 litri", "21,48 euro"]), ("farina 1,250 kg, uova 3", ["farina 1,250 kg", "uova 3"]), ("3,7,12", ["3", "7", "12"])):
+    ver(es("pezzi(x)", testo) == atteso, f"i pezzi di «{testo}»", es("pezzi(x)", testo))
+for a, b, si in (("Milano - Roma", "Roma - Milano", 0), ("Inter-Juve", "Juve-Inter", 0), ("0+", "0-", 0), ("C", "C++", 0), ("Ada batte Ugo", "Ugo batte Ada", 0), ("Conti, Dario", "dario conti", 1), ("Rossi Anna-Maria", "Anna-Maria Rossi", 1), ("A+", "a +", 1), ("De Luca Anna", "Anna De Luca", 1)):
+    ver(es(f"uguale({a!r}, {b!r})") is bool(si), f"uguale({a}, {b})")
+for x, atteso in (("3 maggio 2026", D(2026, 5, 3)), ("1° marzo 2027", D(2027, 3, 1)), ("lunedì 4 maggio 2026", D(2026, 5, 4)), ("martedì 5/5/2026", D(2026, 5, 5)), ("31 febbraio 2026", None), ("3 marmellate 2026", None)):
+    ver(programmino.data(x) == atteso, f"la data «{x}»", programmino.data(x))
+
+st_ = lambda a, b: (G._stesso(a, b, set()), G._stesso(b, a, set()))  # noqa: E731
+for a, b in (("Ada Pace", "Ada Pace (Montalto)"), ("sì", True), ("X", True), ("5 ore", 5), ("5 ore", "5h"), ("€ 12,50", 12.5), (15.98, 16.0), ({"a": [], "b": [1]}, {"a": [], "b": [1]}), ({"Ada": 3, "Bea": 0}, {"Ada": 3}), ("a\n\nb c", "a\nb c"), ([{"N": "Ada", "Paga (euro)": 12.5}], [{"N": "Ada", "Paga": 12.5}]),
+             ([{"Nome": "Ada", "Tot": 3}, {"Nome": "Ugo", "Tot": 4}], [{"Nome": "Ada", "Da dare": 3}, {"Nome": "Ugo", "Da dare": 4}]), ("3 maggio 2026", D(2026, 5, 3))):
+    ver(st_(a, b) == (True, True), f"lo stesso risultato: {a} e {b}", st_(a, b))
+for a, b in (("ha pagato tutto", "non ha pagato tutto"), ("Ada Pace", "Ada Pace, Ugo Neri"), ("Ada, Ugo", "Ada, Ugo, Ivo"), ("Ada Pace", "Ada Pace (non viene)"), ("X", 1), ("N", 0), ("S", "X"), ("A+", "A-"), ("6+", "6-"), ("2-1", "1-2"), ("5 ore", "5 euro"), ("5 €", "5 %"), (1250, 1249.95), (10, 10.05), ("-12", "12"),
+             ({"Totale (euro)": 12.5}, {"Totale (euro)": 12.46}), ([{"N": "Ada", "Costo": 12.5}], [{"N": "Ada", "Costo": 12.46}]), ([], None), ("Rossi", "Rossi Anna")):
+    ver(st_(a, b) == (False, False), f"due risultati diversi: {a} e {b}", st_(a, b))
+DS = {"documenti": {"a.txt": "Ada: luce bimestre 42,00\nUgo: gas di marzo 30,00"}, "fogli": {}}
+ic = lambda v, w, f="", ch="": G.in_comune({"risultati": {"k": v}}, {"risultati": {"k": w}}, DS, {"k": f} if f else None, ch).get("k", "no")  # noqa: E731
+P_ = lambda *r: [{"Nome": n, "Punti": p} for n, p in r]  # noqa: E731
+COL = 'tabella con le colonne "Nome", "Punti": la classifica'
+ver(ic("luce bimestre 42,00\nDa pagare: 82,00", "luce bimestre 42,00\nDa pagare: 42,00") == "no", "il totale in fondo al foglietto, diverso")
+ver(ic("luce bimestre 42,00\nDa pagare: 42,00", "luce bimestre 42,00") == "luce bimestre 42,00", "il totale messo da uno solo non passa")
+ver(ic(["Ada", "Ivo", "Ugo"], ["Ada", "Ugo", "Ivo"], "elenco (parole): i corridori in ordine di arrivo") == "no" and ic(["Ada", "Ivo"], ["Ivo", "Ada"], "elenco: i corridori", "mettimeli in ordine di arrivo") == "no", "l'ordine di arrivo si guarda posto per posto")
+ver(ic(["Ada", "Ivo", "Ugo"], ["Ada", "Ugo", "Ivo"], "elenco (parole): chi manca") == ["Ada", "Ivo", "Ugo"], "un elenco di chi manca va bene in ogni ordine")
+ver(ic(P_(("Ada", 9), ("Ugo", 7), ("Ivo", 7)), P_(("Ada", 9), ("Ivo", 7), ("Ugo", 7)), COL) != "no" and ic(P_(("Ada", 9), ("Zoe", 3), ("Ugo", 7)), P_(("Ada", 9), ("Ugo", 7), ("Zoe", 3)), COL) == "no", "in classifica chi e' a pari puo' stare prima o dopo, gli altri no")
+ver(ic([{"Nome": "Ada", "Ore": 3, "Paga": 30}], [{"Nome": "Ada", "Ore": 3}], 'tabella con le colonne "Nome", "Ore": x') == [{"Nome": "Ada", "Ore": 3}], "una colonna messa da uno solo non l'ha ricontrollata nessuno: resta fuori")
+ver(ic([{"Nome": "Ada", "Ore": 3, "Paga": 30}], [{"Nome": "Ada", "Ore": 3}], 'tabella con le colonne "Nome", "Ore", "Paga": x') == "no", "e se era una di quelle chieste, non si e' d'accordo")
+ver(ic([], []) == [] and ic([], ["Ada"]) == "no" and ic({}, {}) == {}, "nessuno, detto da tutti e due")
+ver("mancano le colonne 'Paga (euro)'" in G._forma_sbagliata({"k": 'tabella con le colonne "Nome", "Paga (euro)": x'}, {"k": [{"Nome": "Ada", "Soldi": 3}]}) and not G._forma_sbagliata({"k": 'tabella con le colonne "Nome", "Paga (euro)": x'}, {"k": [{"Nome": "Ada", "Paga": 3}]}), "le colonne chieste devono esserci")
+D3 = {"documenti": {"a.txt": "Ada 3\nUgo 5\nBea 7"}, "fogli": {}}
+ver(G.fai('v=[1,2,3]\nx = 108\nassert round(x,2)==109.5, "no"\nassert x == 108 and sum(v) == 77, "che"\nrisultati={"x":x}', D3)["risultati"] == {"x": 108}, "via solo i confronti coi numeri fatti a mente")
+for prog, frase, perche in (("v=[numeri(r)[0] for r in documenti['a.txt'].split('\\n')]\nrisultati={'x':sum(v[:2])}\nassert len(v[:2]) == 2, 'due'\nassert sum(v[:2]) <= 6, 'al massimo sei'", "somma, al massimo sei", "il limite detto a parole resta"),
+                            ("g = data(2026, 5, 3)\nrisultati = {'x': g}\nassert g.weekday() < 5, 'mai di domenica'", "quando?", "il 5 di weekday() non e' un conto fatto a mente"),
+                            ("x = 3.14159\ny = numeri(documenti['a.txt'])[0]\nrisultati = {'x': x}\nassert round(x, 2) == y, 'non torna'", "quanto?", "nemmeno il 2 di round(x, 2)")):
+    try:
+        ver(False, perche, G.fai(prog, D3, frase))
+    except programmino.Fermo as exc:
+        ver("AssertionError" in str(exc), perche, exc)
+
+# nessuno, trovato davvero
+SOCI_ = {"D/soci.txt": "\n".join(f"{n}: 20" for n in "Ada Ugo Bea Ivo Zoe Lia".split())}
+p_zero = "risultati = {'chi_manca': [r for r in documenti['soci.txt'].split(chr(10)) if numeri(r)[0] < 20]}\nassert documenti, 'vuoto'"
+chiedi, viste_ = ai(*[p_zero] * 4, che="chi_manca | elenco (parole) | chi non ha pagato")
+stato = {}
+detto_, _ch = asyncio.run(G.pronta(stato, "chi deve ancora pagare la quota?", SOCI_, OGGI, chiedi))
+ver(stato["programma"].get("risultati") == {"chi_manca": []} and "nessuno" in detto_, "non manca nessuno: cercato due volte da tutti e due, e si dice", detto_[:300])
+ver(G.nella_risposta(stato, "Devono pagare: {{chi_manca}}.") == "Devono pagare: nessuno.", "nessuno, nella risposta", G.nella_risposta(stato, "Devono pagare: {{chi_manca}}."))
+
+# due classifiche dello stesso foglio restano due; la firma la mette lui
+VEND = G.dati({"D/vendite.xlsx": "[Foglio: Gen]\nVenditore | Pezzi | Incasso | Firma\n" + "\n".join(f"V{i} | {i} | {i * 10} | (vuota)" for i in range(1, 7))})
+due_c = {"per_pezzi": 'tabella con le colonne "Venditore", "Pezzi": classifica per pezzi', "per_incasso": 'tabella con le colonne "Venditore", "Incasso": classifica per incasso'}
+ver(G._unite(due_c, VEND, "fammi due classifiche, una per pezzi e una per incasso") == due_c, "due classifiche restano due")
+ORE_ = G.dati({"D/ore.xlsx": "[Foglio: Ore]\nNome | Ore | Totale | Firma\nAda | 3 | (vuota) | (vuota)\nUgo | 4 | (vuota) | (vuota)"})
+PAGHE = {"paghe": 'tabella con le colonne "Nome", "Ore", "Totale": la paga'}
+ver(G._unite(PAGHE, ORE_, "riempimi il totale, 9 euro l'ora") == PAGHE, "la colonna della firma non la riempie nessuno")
+suo = G._nel_suo_foglio([{"Nome": "Ada", "Ore": 3, "Totale": 27}, {"Nome": "Ugo", "Ore": 4, "Totale": 36}], ORE_)
+ver(suo and suo["riempite"] == [{"Nome": "Ada", "Totale": 27}, {"Nome": "Ugo", "Totale": 36}] and not suo["sopra"], "il suo foglio si riempie anche senza la colonna della firma", suo)
+QUOTE = G.dati({"D/soci.xlsx": "[Foglio: Soci]\nNome | Quota | Versato\nAda | 20 | 20\nUgo | 20 | 5\nBea | 20 | 0"})
+RESTO = {"risultati": {"resto": [{"Nome": "Ada", "Quota": 0, "Versato": 20}, {"Nome": "Ugo", "Quota": 15, "Versato": 5}, {"Nome": "Bea", "Quota": 20, "Versato": 0}]}, "note": []}
+for frase, quante in (("fammi vedere quanto deve ancora ciascuno", 0), ("aggiorna il foglio con quello che resta", 1)):
+    detto_, ch_ = G.nota({}, {**RESTO}, QUOTE, None, frase)
+    ver(len(ch_) == quante, f"sopra a quello che c'e' scritto: «{frase}»", ch_)
+import time  # noqa: E402
+GRANDE = G.dati({"D/mille.xlsx": "[Foglio: A]\nCodice | Nome | Prezzo | Nuovo\n" + "\n".join(f"C{i} | articolo {i} | {i % 90},50 | (vuota)" for i in range(1000))})
+righe_ = [{"Codice": f"C{i}", "Nome": f"articolo {i}", "Prezzo": i % 90 + .5, "Nuovo": round((i % 90 + .5) * 1.1, 2)} for i in range(999, -1, -1)]
+da_ = time.perf_counter()
+suo = G._nel_suo_foglio(righe_, GRANDE)
+ver(suo and len(suo["riempite"]) == 1000 and time.perf_counter() - da_ < 6, "mille righe nel suo foglio, in un altro ordine, senza tenere fermo nessuno", time.perf_counter() - da_)
+
+# due programmi con gli stessi numeri, e una colonna a parole detta in due modi
+PRE = lambda quanto, *m: [{"Chi": n, "Totale": t, "Inizio": i, "Mobili": x} for (n, t, i), x in zip((("Alberti", 1920, "lunedì 1 febbraio 2027"), ("Nuova Tinta", quanto, "15/02/2027"), ("Sarti", 2040, "25/01/2027")), m)]  # noqa: E731
+r_ = lambda v: {"risultati": {"t": v}, "note": []}  # noqa: E731
+ver(G._per_colonne(r_(PRE(1969, "Sposta lui", "Tocca a noi", "lui")), r_([{**r, "Inizio": str(r["Inizio"]).replace("lunedì ", "")} for r in reversed(PRE(1969, "li sposta lui", "noi", "li sposta lui"))]), DS, "t") == ([{"Chi": n, "Totale": t, "Inizio": i} for n, t, i in (("Alberti", 1920, "lunedì 1 febbraio 2027"), ("Nuova Tinta", 1969, "15/02/2027"), ("Sarti", 2040, "25/01/2027"))], ["Mobili"]),
+    "i prezzi restano, e la colonna a parole la legge l'AI", G._per_colonne(r_(PRE(1969, "Sposta lui", "Tocca a noi", "lui")), r_(PRE(1969, "li sposta lui", "noi", "li sposta lui")), DS, "t"))
+ver(G._per_colonne(r_(PRE(1969, "a b", "c d", "e")), r_(PRE(1970, "f g", "h", "i")), DS, "t") is None and G._per_colonne(r_(PRE(1969, "a", "b", "c")), r_(PRE(1969, "a", "b", "c")[:2]), DS, "t") is None and G._per_colonne(r_(PRE(1969, "3", "4", "5")), r_(PRE(1969, "3", "4", "6")), DS, "t") is None, "un prezzo, una riga o un numero diverso: niente")
+chiedi, viste_ = ai(*(f"risultati = {{'t': {PRE(1969, *m)!r}}}\nassert documenti, 'x'" for m in (("Sposta lui", "Tocca a noi", "lui"), ("li sposta lui", "noi", "li sposta lui"))), che='t | tabella ("Chi", "Totale", "Inizio", "Mobili") | i preventivi a confronto')
+stato = {}
+detto_, _ch = asyncio.run(G.pronta(stato, "confronta i tre preventivi: quanto si spende, e chi sposta i mobili?", SOCI_, OGGI, chiedi))
+ver(len(viste_) == 3 and [*stato["programma"]["risultati"]["t"][0]] == ["Chi", "Totale", "Inizio"] and "mancano le colonne «Mobili»" in detto_, "basta in due, e si dice quale colonna leggere", detto_[:500])
+
+# nei file
+RIS = {"programma": {"risultati": {"totale": 126, "prezzo": 1250.5, "nomi": ["Ada", "Ugo"], "punti": [3, 5], "vuoto": [], "per_citta": {"Aci Trezza": {"voti": 3}}, "parti": {"D'Angelo Ivo": "ciao"}, "mancano": {"Ugo": []}, "classifica": [{"Nome": "Ada", "Tempo": "39,80"}, {"Nome": "Ugo; jr", "Tempo": "41,05"}], "conto": [{"Chi": "Ada", "Euro": 1250.5}, {"Chi": "Ugo", "Euro": 30.0}]}, "pezzi": {}}}
+m_ = lambda a, s="crea_file": G.metti(json.loads(json.dumps(RIS)), s, a)  # noqa: E731
+for a, atteso in (({"righe": [["Numero"], ["{{vuoto}}"]]}, {"righe": [["Numero"], ["nessuno"]]}), ({"testo": "Ugo, ti mancano: {{mancano.Ugo}}."}, {"testo": "Ugo, ti mancano: nessuno."}), ({"righe": [["Mancano", "{{nomi}}"]]}, {"righe": [["Mancano", "Ada, Ugo"]]}),
+                  ({"righe": [{"Nome": "{{nomi}}", "Presente": ""}]}, {"righe": [{"Nome": "Ada", "Presente": ""}, {"Nome": "Ugo", "Presente": ""}]}), ({"righe": [{"Nome": "{{nomi}}", "Punti": "{{punti}}"}]}, {"righe": [{"Nome": "Ada", "Punti": 3}, {"Nome": "Ugo", "Punti": 5}]}),
+                  ({"righe": [["Nome", "Firma"], ["{{nomi}}", ""]]}, {"righe": [["Nome", "Firma"], ["Ada", ""], ["Ugo", ""]]}), ({"testo": "{{parti['D'Angelo Ivo']}} {{per_citta.Aci Trezza.voti}}"}, {"testo": "ciao 3"}), ({"testo": "costa {{prezzo}} euro"}, {"testo": "costa 1.250,50 euro"}),
+                  ({"valori": "{{classifica.Tempo}}"}, {"valori": ["39,80", "41,05"]})):
+    ver(m_(a) == atteso, f"al suo posto: {str(a)[:60]}", m_(a))
+ver(m_({"file": "Documenti/c.csv", "testo": "{{classifica}}"}, "pc_file_cambia")["testo"] == 'Nome;Tempo\nAda;39,80\n"Ugo; jr";41,05', "in un .csv coi punti e virgola", m_({"file": "Documenti/c.csv", "testo": "{{classifica}}"}, "pc_file_cambia"))
+ver(json.loads(m_({"file": "c.json", "testo": '{"c": {{classifica}}, "t": {{totale}}, "n": "{{nomi}}"}'}, "pc_file_cambia")["testo"]) == {"c": RIS["programma"]["risultati"]["classifica"], "t": 126, "n": "Ada, Ugo"}, "in un .json un JSON che si legge")
+ver(m_({"diapositive": [{"titolo": "C", "punti": ["{{classifica}}"]}, {"titolo": "N", "punti": "{{nomi}}"}]}, "crea_presentazione") == {"diapositive": [{"titolo": "C", "punti": ["Ada: 39,80", "Ugo; jr: 41,05"]}, {"titolo": "N", "punti": ["Ada", "Ugo"]}]}, "nelle diapositive un punto per riga")
+for a in ({"file": "pagina.html", "testo": "<li v-for='n in nomi'>{{ nomi }}</li>"}, {"file": "lettera.tex", "testo": "{{totale}}"}, {"file": "a.html", "testo": "{% for n in nomi %}{{nomi}}{% endfor %}"}):
+    ver(m_(a, "pc_file_cambia") == a and not G.rimasta(json.loads(json.dumps(RIS)), a), f"le doppie graffe di un suo modello restano sue: {a['file']}")
+s_ = {}
+G.nota(s_, {"risultati": {"nome": "Ada", "totale": 3}, "note": []}, {"documenti": {"modello.docx": "Gentile {{nome}},"}, "fogli": {}}, None, "quanto fa in tutto?")
+ver(sorted(s_["programma"]["risultati"]) == ["nome_trovato", "totale"], "un nome che nel suo modello c'e' gia' fra le graffe, da noi si chiama in un altro modo", s_)
+s_ = json.loads(json.dumps(RIS))
+ver([bool(G.rimasta(s_, {"testo": "{{totale.altro}}"})) for _ in range(4)] == [True, True, False, False], "un nome sbagliato si rimanda due volte al massimo")
+
+# gli allarmi falsi
+REG = {"documenti": {"r.txt": "Ada: presenze 20, assenze 0\nUgo: presenze 19, assenze 0\nBea: presenze 18, assenze 0"}, "fogli": {}}
+T0 = {"t": [{"Nome": n, "Presenze": p, "Assenze": 0} for n, p in (("Ada", 20), ("Ugo", 19), ("Bea", 18))]}
+ver(not G._a_zero(T0, REG) and "tutta zero" in G._a_zero(T0, {"documenti": {"r.txt": "Ada: presenze 20, assenze 3"}, "fogli": {}}), "le assenze a zero ci sono davvero")
+LIS = {"documenti": {"l.txt": "Primi: gnocchi 3,50\nPrimi: zuppa 4,80\nDolci: torta 21,48\nDolci: budino 7,48"}, "fogli": {}}
+ver(not G._spezzati({"q": [{"Tipo": "Primi", "Piatti": 3}, {"Tipo": "Dolci", "Piatti": 4}]}, LIS) and G._spezzati({"q": [{"Tipo": "a", "Prezzo": 48}, {"Tipo": "b", "Prezzo": 21}]}, LIS), "quanti piatti non e' un prezzo spezzato")
+def s_mente(t, ris=None):  # noqa: E302
+    s = {"programma": {"risultati": ris or {"totale": 126}}, "testi_per_il_file": {"a": "Incasso 300\n45 | 80\nalle 20:45"}, "richiesta_intera": ""}
+    return G._a_mente(s, {"testo": t})
+for t in ("IVA 22%, totale {{totale}}", "art. 1136, totale {{totale}}", "Ore 20.45: {{totale}}", "45 e 80, {{totale}}", "via Roma 18: {{totale}}"):
+    ver(not s_mente(t), f"un numero che si puo' dire: {t}", s_mente(t))
+ver(not s_mente("in media 63 e -126 {{v}}", {"v": [126, 0]}) and s_mente("sono 777 {{totale}}"), "la media dei risultati si', un numero inventato no", s_mente("in media 63 e -126 {{v}}", {"v": [126, 0]}))
+s_ = {"programma": {"risultati": {"totale": 126}}, "testi_per_il_file": {}}
+G.metti(s_, "crea_file", {"testo": "sono 777 {{totale}}"})
+G.metti(s_, "crea_file", {"testo": "tutto qui"})
+ver(not s_["programma"].get("a_mente"), "quello trovato nella chiamata di prima non resta addosso a questa", s_)
+V_ = {"programma": {"risultati": {"v": [1250, 300, 4500, 80, 75], "n": ["Ada", "Ugo", "Bea", "Ivo", "Zoe"]}}}
+ver(not G.fermo(json.loads(json.dumps(V_)), {"testo": "1.250, 300, 4.500, 80 e 75"}) and not G.fermo(json.loads(json.dumps(V_)), {"testo": "I primi tre: Ada, Ugo, Bea"}) and G.fermo(json.loads(json.dumps(V_)), {"testo": "Ada, Ugo, Bea"}), "i numeri coi punti, e «i primi tre»")
+
+# nella chat, mentre arriva
+SC_ = {"programma": {"risultati": {"mancano": [3, 5], "voti": {"Ada": 3}, "prezzo": 1250.5, "t": [{"Chi": "a|b", "Euro": 30.0}, {"Chi": "c", "Euro": 2.5}]}, "pezzi": {}}}
+for frase, atteso in (("{{mancano}} sono quelle che ti mancano.", "3, 5 sono quelle che ti mancano."), ("Ecco:\n{{mancano}}\nFine", "Ecco:\n- 3\n- 5\nFine"), ("Voti: {{voti}} in tutto", "Voti: Ada 3 in tutto"), ("Sono {{prezzo}} euro in tutto", "Sono 1.250,50 euro in tutto"), ("Sono {{prezzo}}", "Sono 1250,5"),
+                      ("{{t}}", "| Chi | Euro |\n| --- | --- |\n| a/b | 30,00 |\n| c | 2,50 |")):
+    ver(G.nella_risposta(SC_, frase) == atteso, f"in chat: {frase}", G.nella_risposta(SC_, frase))
+    for quanto in (1, 2, 3, 7, 50):
+        scorre = G.Scorre(SC_)
+        arrivato = "".join(scorre.passa("testo", frase[i:i + quanto]) for i in range(0, len(frase), quanto)) + scorre.fine()
+        ver(arrivato == atteso, f"a pezzi da {quanto}: {frase}", arrivato)
+
+# quando parte, e quando i dati cambiano
+ORE2 = {"D/ore.txt": "\n".join(f"{n}: {o} ore il {g}/12/2026" for n, o, g in (("Ada", 3, 1), ("Ugo", 5, 2), ("Bea", 4, 3), ("Ivo", 6, 4), ("Zoe", 2, 5), ("Lia", 7, 6), ("Olga", 1, 7), ("Dino", 8, 8)))}
+for frase in ("fammi due squadre equilibrate", "fammi i gruppi da tre", "estrai a sorte tre nomi", "raddoppiami le dosi", "ci sono nomi ripetuti?", "mettimeli in ordine dal piu' alto al piu' basso", "qual e' la spesa piu' grossa?", "chi e' stato assente?", "controlla se i conti tornano", "a chi tocca domenica?", "mi bastano i soldi?", "quanti siamo?", "il totale?",
+              "tira fuori quelli sopra le otto ore", "elencami quelli che hanno fatto piu' di 5 ore", "come verrebbero coi prezzi del dieci per cento in piu'?"):
+    ver(G.serve({}, frase, ORE2), f"parte: {frase}")
+for frase in ("riscrivi la lettera all'amministratore un po' piu' gentile, che sembra che lo sto sgridando, e aggiungi che vorrei una risposta entro la settimana", "rispondi a questa lettera dicendo che l'elettricista viene martedi' e che mi scuso per il disagio, firmata dall'amministratore Dario Conti",
+              "scrivi un tema sulla luce partendo da questa lettera, di almeno due pagine, con parole tue, per la scuola media", "mi spieghi che cosa vuol dire, che non ho mai fatto una torta? dimmi dove si puo' sbagliare di piu'", "che giorno hanno fatto la riunione?", "quanto costa rifare le suole?", "metti in ordine alfabetico"):
+    ver(not G.serve({}, frase, ORE2), f"non parte: {frase[:60]}")
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}}}
+ver(not G.serve(s_, "quante ore in tutto?", ORE2) and s_["programma"]["risultati"], "gli stessi documenti non si ricontano")
+ver(G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nRita: 50 ore il 9/12/2026"}) and "risultati" not in s_["programma"], "il foglio e' cambiato: i risultati di prima non valgono piu'", s_["programma"])
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": True}}
+ver(not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}) and s_["programma"]["risultati"] == {"ore": 36} and not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}), "se i risultati ce li abbiamo scritti noi, non si rifa' tutto", s_["programma"])
 fine()

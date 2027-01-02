@@ -225,20 +225,8 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
     def illustra(p: Paragraph, foto: tuple, largo: float, alto: float) -> None:
         w, h = _misura(foto, largo, alto)
         p.add_run().add_picture(io.BytesIO(foto[0]), width=Cm(w), height=Cm(h))
-    for quale, (nome, testo) in enumerate(_sezioni(sezioni)):
-        prima = len(corpo)
-        if nome:
-            d.add_heading(nome, level=1)
-        for tipo, riga in _righe_di(testo):
-            for pezzo, foto in _pezzi(riga) if tipo != "vuota" else ():
-                if foto:
-                    illustra(d.add_paragraph(), foto, 14, 10)
-                else:
-                    paragrafo(re.sub(r"^\d+[.)]\s+", "", pezzo) if tipo == "numero" else pezzo, stili.get(tipo, ""))
-        if quale and A_PAGINA.get() and len(corpo) > prima:
-            Paragraph(corpo[prima - 1], d._body).paragraph_format.page_break_before = True   # l'ultimo del corpo e' sempre la pagina (sectPr)
-    righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
-    if righe:
+
+    def tavola(righe: list[list]) -> None:
         colonne = max(len(r) for r in righe)
         t = d.add_table(rows=len(righe), cols=colonne)
         t.style = "Light Grid Accent 1"
@@ -256,6 +244,26 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
             for p in c.paragraphs:
                 for run in p.runs:
                     run.font.bold = True
+    for quale, (nome, testo) in enumerate(_sezioni(sezioni)):
+        prima = len(corpo)
+        if nome:
+            d.add_heading(nome, level=1)
+        for che, blocco in tabelle_scritte.blocchi(testo):
+            if che == "tabella":
+                tavola(_fogli([{"righe": blocco}])[0][1])
+                paragrafo("")   # senza una riga in mezzo due tabelle diventano una
+                continue
+            for tipo, riga in _righe_di(blocco):
+                for pezzo, foto in _pezzi(riga) if tipo != "vuota" else ():
+                    if foto:
+                        illustra(d.add_paragraph(), foto, 14, 10)
+                    else:
+                        paragrafo(re.sub(r"^\d+[.)]\s+", "", pezzo) if tipo == "numero" else pezzo, stili.get(tipo, ""))
+        if quale and A_PAGINA.get() and len(corpo) > prima:
+            Paragraph(corpo[prima - 1], d._body).paragraph_format.page_break_before = True   # l'ultimo del corpo e' sempre la pagina (sectPr)
+    righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
+    if righe:
+        tavola(righe)
     out = io.BytesIO()
     d.save(out)
     return out.getvalue()
@@ -411,7 +419,12 @@ def _testo(titolo: str, sezioni, tabella) -> bytes:
     for nome, testo in _sezioni(sezioni):
         if nome:
             parti += [nome, "-" * min(len(nome), 80)]
-        parti += [testo, ""]
+        for che, blocco in tabelle_scritte.blocchi(testo):
+            if che == "tabella":   # in un testo le colonne si vedono dritte
+                larghe = [min(40, max(len(r[j]) for r in blocco)) for j in range(len(blocco[0]))]
+                blocco = "\n".join("  ".join(x.ljust(n) for x, n in zip(r, larghe)).rstrip() for r in blocco)
+            parti.append(blocco)
+        parti.append("")
     for r in (_fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []):
         parti.append("\t".join(str(c) for c in r))
     return ("\r\n".join(parti).strip() + "\r\n").encode("utf-8-sig")
@@ -585,26 +598,7 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
             pagine[-1].append(f"BT /{font} {corpo:g} Tf {M + rientro:.1f} {y[0]:.1f} Td {_pdf_str(r)} Tj ET")
         y[0] -= dopo
 
-    if titolo:
-        scrivi(titolo, 20 if grande <= 1 else 28, True, dopo=10)
-    for quale, (nome, testo) in enumerate(parti):
-        if quale and A_PAGINA.get() and pagine[-1]:
-            pagine.append([])
-            y[0] = A - M
-        if nome:
-            scrivi(nome, 14 if grande <= 1 else 24, True, prima=6, dopo=4)
-        n = 0
-        for tipo, riga in _righe_di(testo):
-            if tipo == "vuota":
-                y[0] -= 6
-            elif tipo == "punto":
-                scrivi("- " + riga, 11 * grande, rientro=12, dopo=1)
-            elif tipo == "numero":
-                n += 1
-                scrivi(riga, 11 * grande, rientro=12, dopo=1)
-            else:
-                scrivi(riga, 11 * grande)
-    if righe:
+    def tavola(righe: list[list[str]]) -> None:
         colonne = max(len(r) for r in righe)
         larghe = _colonne_larghe(righe, utile, 160) or [utile / colonne] * colonne
         corpo = 9.5 * (grande if colonne <= 4 else min(grande, 1.3))   # una tabella larga, coi caratteri grandi, andrebbe a capo a ogni parola
@@ -631,6 +625,29 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
                         pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} {corpo:g} Tf {x + 3:.1f} {y[0] - passo - k * passo:.1f} Td "
                                           f"{_pdf_str(pezzo)} Tj ET")
                 y[0] -= alta
+
+    if titolo:
+        scrivi(titolo, 20 if grande <= 1 else 28, True, dopo=10)
+    for quale, (nome, testo) in enumerate(parti):
+        if quale and A_PAGINA.get() and pagine[-1]:
+            pagine.append([])
+            y[0] = A - M
+        if nome:
+            scrivi(nome, 14 if grande <= 1 else 24, True, prima=6, dopo=4)
+        for che, blocco in tabelle_scritte.blocchi(testo):
+            if che == "tabella":
+                tavola(blocco)
+                y[0] -= 8
+                continue
+            for tipo, riga in _righe_di(blocco):
+                if tipo == "vuota":
+                    y[0] -= 6
+                elif tipo in ("punto", "numero"):
+                    scrivi("- " * (tipo == "punto") + riga, 11 * grande, rientro=12, dopo=1)
+                else:
+                    scrivi(riga, 11 * grande)
+    if righe:
+        tavola(righe)
 
     oggetti: list[bytes] = []
 

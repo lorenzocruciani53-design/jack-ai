@@ -378,5 +378,20 @@ T_ = lambda testa, *righe: T.sistemati({"formato": "excel", "titolo": "Preventiv
 chk("i titoli scritti a parte vanno in cima al foglio", T_(["Ditta", "Prezzo"], ("Pontelungo", "1551.0"), ("Tre Querce", "1859.0"))[0] == ["Ditta", "Prezzo"])
 chk("se la testata c'e' gia' non se ne mette un'altra", T_(["Ditta", "Prezzo"], ("ditta", "prezzo"), ("Tre Querce", "1859.0"))[0] == ["ditta", "prezzo"])
 chk("se le colonne non tornano resta com'e'", len(T_(["Ditta", "Prezzo", "Scade"], ("Pontelungo", "1551.0"))) == 1)
+# ---- una tabella dentro a un capitolo: nel Word e nel PDF si vedevano le barrette (2/1/2027)
+CAPITOLI = [{"titolo": "Classifica", "testo": "Ecco com'è andata:\n| Nome | Punti |\n| --- | ---: |\n| **Ada** | 3 |\n| Ugo | 1.250,50 |\nBrava Ada!"}, {"titolo": "Turni", "righe": [["Giorno", "Chi"], ["lunedì", "Ada"]]}, {"titolo": "Note", "testo": "Il prezzo è 3 | 4, a scelta.\n| una riga sola |"}]
+_ext, grezzo, _tipo = documenti.crea("word", "Gara", sezioni=CAPITOLI)
+d = docx.Document(io.BytesIO(grezzo))
+chk("nel Word due tabelle vere, al loro posto", [[[c.text for c in r.cells] for r in t.rows] for t in d.tables] == [[["Nome", "Punti"], ["Ada", "3"], ["Ugo", "1.250,50"]], [["Giorno", "Chi"], ["lunedì", "Ada"]]], [[[c.text for c in r.cells] for r in t.rows] for t in d.tables])
+corpo = [x.tag.rsplit("}", 1)[1] for x in d.element.body]
+chk("fra il testo di prima e quello di dopo", corpo.index("tbl") > 1 and "Brava Ada!" in [p.text for p in d.paragraphs] and not any("|" in p.text and "a scelta" not in p.text and "una riga" not in p.text for p in d.paragraphs), [p.text for p in d.paragraphs])
+chk("una barra in mezzo a una frase, e una riga sola, restano testo", {"Il prezzo è 3 | 4, a scelta.", "| una riga sola |"} <= {p.text for p in d.paragraphs}, [p.text for p in d.paragraphs])
+import pypdf
+pdf = "\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(documenti.crea("pdf", "Gara", sezioni=CAPITOLI)[1])).pages)
+chk("anche nel PDF", "---" not in pdf and "| Ada" not in pdf and "1.250,50" in pdf and pdf.index("Ecco com") < pdf.index("1.250,50") < pdf.index("Brava Ada"), pdf)
+testo = documenti.crea("testo", "Gara", sezioni=CAPITOLI)[1].decode("utf-8-sig")
+chk("in un file di testo le colonne dritte", "Nome  Punti\r\nAda   3" in testo.replace("\r\n", "\n").replace("\n", "\r\n") and "---:" not in testo, testo)
+chk("i blocchi: tutto il testo resta", T.blocchi("a\n\n| x | y |\n| 1 | 2 |\n| 3 | 4 |\nb") == [("testo", "a\n"), ("tabella", [["x", "y"], ["1", "2"], ["3", "4"]]), ("testo", "b")] and T.blocchi("") == [("testo", "")] and T.blocchi("| a | b |") == [("testo", "| a | b |")], T.blocchi("a\n\n| x | y |\n| 1 | 2 |\n| 3 | 4 |\nb"))
+chk("righe che non sono una tabella restano com'erano", T.a_barre(["Ada", "Ugo"]) == "" and T.a_barre([["Ada"], ["Ugo"]]) == "" and T.a_barre([{"testo": "a", "voci": ["b"]}, {"testo": "c", "voci": []}]) == "")
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

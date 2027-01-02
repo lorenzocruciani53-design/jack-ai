@@ -287,6 +287,50 @@ def _a_parole(valore, punti: bool = False) -> str:
     return "" if valore is None else str(valore)
 
 
+def a_barre(v) -> str:
+    """Delle righe ([[…], […]] o [{…}, {…}]) scritte come «| Nome | Punti |»: dentro a un capitolo diventano una tabella vera (documenti.py). "" = non sono righe di una tabella (2/1/2027)."""
+    if not (isinstance(v, list) and len(v) >= 2 and (all(isinstance(r, (list, tuple)) for r in v) or all(isinstance(r, dict) for r in v))):
+        return ""
+    nomi = list(dict.fromkeys(str(k) for r in v for k in r)) if isinstance(v[0], dict) else None
+    righe = [nomi, *([r.get(k) for k in nomi] for r in ({str(k): x for k, x in r.items()} for r in v))] if nomi else [list(r) for r in v]
+    if max(map(len, righe)) < 2 or any(isinstance(x, (list, dict, tuple)) for r in righe for x in r):
+        return ""
+    dentro = lambda x: "" if x is None else " ".join(str(x).replace("|", "/").split())  # noqa: E731
+    righe = [[dentro(x) for x in r] + [""] * (max(map(len, righe)) - len(r)) for r in righe]
+    return "\n".join("| " + " | ".join(r) + " |" for r in (righe[0], ["---"] * len(righe[0]), *righe[1:]))
+
+
+_BARRE = re.compile(r"\|(?:[^|\n]*+\|){2,40}")
+
+
+def blocchi(testo: str) -> list[tuple[str, object]]:
+    """Il testo di un capitolo diviso in («testo», parole) e («tabella», righe): «| Ada | 3 |» scritto riga sotto riga e' una tabella, e nel Word si vedevano le barrette (2/1/2027)."""
+    fuori, sciolte, barre = [], [], []
+
+    def chiudi():
+        righe = [_spezza(r, "|") for r in barre if not _LINEA.match(r[:300])]
+        if len(righe) >= 2 or righe and len(barre) >= 2:
+            if sciolte:
+                fuori.append(("testo", "\n".join(sciolte)))
+                sciolte.clear()
+            larga = max(map(len, righe))
+            fuori.append(("tabella", [r + [""] * (larga - len(r)) for r in righe]))
+        else:
+            sciolte.extend(barre)
+        barre.clear()
+    for r in str(testo).split("\n"):
+        if len(s := r.strip()) < 20_000 and s[:1] == "|" and (_BARRE.fullmatch(s) or _LINEA.match(s[:300])):
+            barre.append(s)
+            continue
+        if barre:
+            chiudi()
+        sciolte.append(r)
+    chiudi()
+    if any(x.strip() for x in sciolte) or not fuori:
+        fuori.append(("testo", "\n".join(sciolte)))
+    return fuori
+
+
 def parti(dato) -> list[dict]:
     """[{"titolo", "testo"}]: le parti di un documento, anche se sono un testo solo o hanno i nomi di un'altra lingua."""
     dato = _aperto(dato)
@@ -294,7 +338,7 @@ def parti(dato) -> list[dict]:
     for s in dato if isinstance(dato, list) else [dato] if isinstance(dato, (str, dict)) and dato else []:
         if isinstance(s, dict):
             titolo = next((k for k in ("titolo", *_NOMI) if isinstance(s.get(k), str)), "")
-            pezzi = [_a_parole(s[k], k in _PUNTI) for k in (*_TESTI, *_PUNTI) if _pieno(s.get(k))]
+            pezzi = [a_barre(s[k]) or _a_parole(s[k], k in _PUNTI) for k in dict.fromkeys((*_TESTI, *_PUNTI, *_SOLO_RIGHE)) if _pieno(s.get(k))]
             if not pezzi:
                 pezzi = [_a_parole(v) for k, v in s.items() if k != titolo and _pieno(v)]
             fuori.append({"titolo": s.get(titolo) or "", "testo": "\n".join(pezzi)})

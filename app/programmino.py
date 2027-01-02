@@ -80,9 +80,52 @@ def numero(x, punto: bool = False) -> float | None:
     t = m[2]
     if "," in t and "." in t:   # l'ultimo dei due segni e' quello dei decimali
         t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
-    elif t.count(".") > 1 or not punto and re.fullmatch(r"\d{1,3}\.\d{3}", t):
+    elif t.count(".") > 1 or not punto and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t):   # «0.500 kg» e' mezzo chilo
         t = t.replace(".", "")
     return float(m[1] + t.replace(",", "."))
+
+
+_MUCCHIO = re.compile(r"(?<!\d)(?<!\d[.,])(?:(?<![^\s(|;:=€])(?P<meno>[-−–]) {0,1}(?:€ {0,2})?(?=\d))?(?P<n>\d++(?:[.,]\d++)*+)")
+_COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
+
+
+def numeri(testo: str, punto: bool = False) -> list[float]:
+    """Tutti i numeri di un testo, in fila. «−84,30» e' meno; «-3 uova» in cima alla riga e' un trattino di un elenco; «3,7,12,15» sono quattro numeri; «n.5», «€.12,50» si leggono (2/1/2027)."""
+    fuori = []
+    for m in _MUCCHIO.finditer(testo[:200_000]):
+        t, segno = m["n"], 1
+        if m["meno"]:
+            in_cima = m.start() == 0 or testo[m.start() - 1] == "\n"
+            staccato = testo[m.end("meno")] == " "
+            segno = 1 if staccato or in_cima and _COSE.match(testo[m.end():m.end() + 12]) else -1
+        if t.count(",") >= 2 and not re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,6}", t) or t.count(".") >= 2 and not re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?", t):   # un elenco attaccato, una data
+            vv = [numero(x, punto) for x in (re.split(r"[.,]", t) if "." in t else t.split(","))]
+        else:
+            vv = [numero(t, punto)]
+        fuori += [v * (segno if i == 0 else 1) for i, v in enumerate(vv) if v is not None]
+    return fuori
+
+
+def pezzi(riga: str) -> list[str]:
+    """La riga divisa ai punti e virgola e alle virgole, senza rompere i numeri coi decimali: «12 litri, 21,48 euro», «Ada;12,50;3» (2/1/2027)."""
+    def decimale(t: str, i: int) -> bool:
+        prima, dopo = re.search(r"(?<![\d,])\d{1,9}\Z", t[max(0, i - 11):i]), re.match(r"\d{1,7}(?![\d]|,\d)", t[i + 1:i + 10])
+        return bool(prima and dopo) and (len(dopo[0]) <= 2 or len(dopo[0]) == 3 and len(prima[0]) <= 2 and bool(re.match(r" ?(?:kg|g|gr|hg|l|lt|ml|cl|m|km|mq|mc|litr[io]|chil[io]|metr[io]|grammi)\b|\s*(?:[,;]|\Z)", t[i + 1 + len(dopo[0]):i + 14], re.I)))
+    t, da, fuori = riga[:200_000], 0, []
+    for m in re.finditer(r"[,;]", t):
+        if m[0] == ";" or not decimale(t, m.start()):
+            fuori.append(t[da:m.start()])
+            da = m.end()
+    return [p.strip() for p in [*fuori, t[da:]] if p.strip()]
+
+
+def arrotondati(a: float, b: float) -> bool:
+    """Lo stesso numero, salvo il mezzo centesimo; o uno dei due e' l'altro arrotondato: 15,98 e 16,0. «12,50» e «12,40» no, e con le centinaia 1.250 e 1.249,95 sono cinque centesimi di differenza."""
+    if abs(a - b) <= .0051:
+        return True
+    cifre = lambda x: 0 if "e" in (r := repr(float(x))) else len(r.partition(".")[2].rstrip("0"))  # noqa: E731
+    (n, corto), (_m, lungo) = sorted(((cifre(a), a), (cifre(b), b)), key=lambda x: x[0])
+    return max(abs(a), abs(b)) < 100 and _m > max(n, 1) and abs(tondo(lungo, max(n, 1)) - corto) < 1e-9
 
 
 def ore(x) -> float | None:
@@ -138,19 +181,25 @@ def festivo(x) -> bool:
     return d is not None and (d.weekday() == 6 or d in feste(d.year))
 
 
+_IN_PAROLE = re.compile(r"\s*(?:(?:lun|mar|mer|gio|ven|sab|dom)[a-zìi']{0,7},?\s{1,3})?(\d{1,2})[°º]?\s{1,3}(?:di\s{1,3})?(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]{0,6}\.?,?\s{1,3}(?:del\s{1,3})?(\d{4})\s*\Z", re.I)
+_TRE_LETTERE = "gen feb mar apr mag giu lug ago set ott nov dic".split()
+
+
 def data(x, *resto) -> datetime.date | None:
-    """«12/12/2026», «2026-12-12» → la data; data(2026, 12, 25) anche."""
+    """«12/12/2026», «2026-12-12», «sabato 12 dicembre 2026» → la data; data(2026, 12, 25) anche."""
     if resto:
         return datetime.date(int(x), *map(int, resto[:2]))
     if isinstance(x, datetime.datetime):
         return x.date()
     if isinstance(x, datetime.date):
         return x
-    t = x[:30] if isinstance(x, str) else ""
+    t = x[:40] if isinstance(x, str) else ""
     try:
+        if m := _IN_PAROLE.match(t):
+            return datetime.date(int(m[3]), _TRE_LETTERE.index(m[2].lower()) + 1, int(m[1]))
         if m := re.match(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)", t):
             return datetime.date(int(m[1]), int(m[2]), int(m[3]))
-        if m := re.match(r"\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\s*$", t):
+        if m := re.match(r"\s*(?:(?:lun|mar|mer|gio|ven|sab|dom)[a-zìi']{0,7},?\s{1,3})?(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\s*$", t):
             return datetime.date(int(m[3]) + (2000 if len(m[3]) < 3 else 0), int(m[2]), int(m[1]))
     except ValueError:
         pass
@@ -196,6 +245,40 @@ _VIAGGIO = {"a", "ad", "al", "alla", "da", "dal", "dalla", "per", "in", "contro"
 def _il_nome(x: str) -> str:
     piano = "".join(c for c in unicodedata.normalize("NFD", x[:2000].casefold()) if not unicodedata.combining(c))
     return " ".join(re.findall(r"[^\W_]+", piano)) or " ".join(x[:2000].split())
+
+
+_CODA = re.compile(r"\w\s?([+\-−#*]{1,3})\s*\Z")
+
+
+def stesso_nome(a: str, b: str) -> bool:
+    """«Conti, Dario» e «Dario Conti». Non «Milano - Roma» e «Roma - Milano», ne' «0+» e «0-» (2/1/2027)."""
+    code = [(m[1].replace("−", "-") if (m := _CODA.search(x)) else "") if len(x) <= 8 else "" for x in (a, b)]
+    x, y = _il_nome(a), _il_nome(b)
+    if code[0] != code[1] or any(re.search(r"(?<!\w)[^\W\d_a-zà-ÿ]", z) and any(p[:1].islower() and _il_nome(p) not in _PRIMA_DEL_COGNOME for p in z[:200].split()) for z in (a, b)) and x != y:   # «Ada batte Ugo»
+        return False
+    if x == y:
+        return True
+    pa, pb = ([_il_nome(p) if re.search(r"\w", p) else "" for p in z[:200].split()] for z in (a, b))
+    return 2 <= len(pa) <= 4 and sorted(pa) == sorted(pb) and all(p and all(q.isalpha() for q in p.split()) for p in pa) and not _VIAGGIO & {*x.split()}
+
+
+_PRIMA_DEL_COGNOME = frozenset("de di del della dello dei degli d da dal dalla dalle lo la li van von".split())
+_UN_ALTRO = frozenset("jr junior sr senior figlio figlia padre madre nipote bis ter ii iii iv nuovo nuova vecchio vecchia".split())
+
+
+def parole_del_nome(x: str) -> list[str] | None:
+    """Le parole di un nome, col «De Luca» e il «D'Angelo» tutti d'un pezzo: «Luca» non e' «Anna De Luca». None = non e' un nome di persona: «latte di mandorla»."""
+    fuori, attesa = [], ""
+    for p in re.findall(r"[^\W_]+(?:['’][^\W\d_]{2,})?\.?", x[:200]):
+        piano = _il_nome(p).replace(" ", "")
+        if not attesa and len(piano) > 0 and piano in _PRIMA_DEL_COGNOME and not p.endswith("."):
+            attesa, minuscola = piano, p.islower()
+            continue
+        if attesa and minuscola and p[:1].islower() and (not x.islower() or attesa in ("di", "del", "della", "dello", "dei", "degli")):
+            return None
+        fuori.append(attesa + piano)
+        attesa = ""
+    return fuori + ([attesa] if attesa else [])
 
 
 def sesso(x) -> str | None:
@@ -275,7 +358,7 @@ class _Giro:
     def __init__(self, nomi: dict, passi: int, punto: bool):
         self.passi, self.prossimo, self.fine, self.spazio, self.punto = passi, passi, time.thread_time() + TEMPO, SPAZIO, punto
         self.fondo, self.profonde, self.mondo, self.come = 0, 0, dict(nomi), {}
-        self.persi, self.ultimo, self.file = {}, "", []
+        self.persi, self.ultimo, self.file, self.accorciati = {}, "", [], {}
         fogli = nomi.get("fogli")
         self.celle = {id(v) for righe in (fogli.values() if isinstance(fogli, dict) else ()) if isinstance(righe, list) for r in righe if isinstance(r, dict) for v in r.values() if isinstance(v, str)}
         self.sue = {n[2:]: getattr(self, n) for n in dir(type(self)) if n.startswith("f_")}
@@ -566,13 +649,13 @@ class _Giro:
         """Tutti i numeri di un testo, scritti all'italiana: «km 49.214, 12 litri, 21,48 euro» → [49214, 12, 21.48]. Un'AI spezzava 49.214 in 49 e 214 (2/1/2027)."""
         t = x if isinstance(x, str) else ""
         self._paga(len(t) // 20 + 2)
-        return self._nato([int(v) if v == int(v) else v for m in _NUMERI.finditer(t[:200_000]) if (v := numero(m[0], self.punto)) is not None], 40)
+        return self._nato([int(v) if v == int(v) else v for v in numeri(t, self.punto)], 40)
 
     def f_pezzi(self, x):
         """La riga divisa alle virgole, senza rompere i numeri: «12 litri, 21,48 euro» → ["12 litri", "21,48 euro"] (2/1/2027)."""
         t = x if isinstance(x, str) else ""
         self._paga(len(t) // 20 + 2)
-        return self._nato([p.strip() for p in re.split(r"[,;](?!\d)|(?<!\d),", t[:200_000]) if p.strip()], 60)
+        return self._nato(pezzi(t), 60)
 
     def f_mescola(self, x):
         """Le stesse cose in un ordine tirato a sorte: per un sorteggio un'AI provava con hash() e id() (2/1/2027)."""
@@ -666,31 +749,46 @@ class _Giro:
             self._costa(a, b)
             return a == b
         self._paga((len(a) + len(b)) // 20 + 2)
-        a, b = _il_nome(a), _il_nome(b)
-        return a == b or 2 <= len(x := a.split()) <= 4 and sorted(x) == sorted(b.split()) and all(y.isalpha() for y in x) and not _VIAGGIO & {*x}   # «Conti Dario» e «Dario Conti»
+        return stesso_nome(a, b)
 
     def f_trova(self, nome, nomi):
+        nomi = self._fila(nomi)
+        if (v := self._trova(nome, nomi)) is None and isinstance(nome, str) and (m := re.match(r"\s{0,3}(?:(?:il|lo|la|i|gli|le|the)\s{1,3}|l['’]\s?)(?=\w)", nome[:200], re.I)):   # «la Volpe», «L'Orso»: l'articolo non e' il nome. «La Rosa» prima si cerca intero
+            return self._trova(nome[m.end():], nomi)
+        return v
+
+    def _trova(self, nome, nomi):
         """Il nome com'e' scritto nell'elenco: «Conti Dario», «CONTI», «D. Conti» → «Dario Conti». None se non c'e', o se possono essere due (2/1/2027)."""
-        tutti = list(dict.fromkeys(x for x in self._fila(nomi) if isinstance(x, str)))
+        tutti = list(dict.fromkeys(x for x in nomi if isinstance(x, str)))
         self._paga(len(tutti) + 2)
         if not isinstance(nome, str) or not (suo := _il_nome(nome)) or len(suo) > 200:
             return None
         if giusti := [x for x in tutti if self.f_uguale(x, nome)]:
             return giusti[0] if len(giusti) == 1 else nome if nome in giusti else None
-        parole = [p for p in suo.split() if p not in _TITOLI] or suo.split()
+        nome = re.sub(r"\([^()]{0,100}\)", " ", nome[:300]).strip() or nome[:300]   # «Moro Lidia (presidente)»
+        if (parole := parole_del_nome(nome)) is None:
+            return None
+        parole = [p for p in parole if p not in _TITOLI] or parole
 
-        def dentro(corte, lunghe) -> bool:   # ogni parola dell'uno sta nell'altro, e almeno una e' intera: «D. Conti» in «Dario Conti»
+        def dentro(corte, lunghe) -> bool:   # ogni parola dell'uno sta nell'altro, e almeno una e' intera: «D. Conti» in «Dario Conti». «interno 1» non e' «interno 10»
             lunghe = list(lunghe)
             for p in sorted(corte, key=len, reverse=True):
-                if not (q := next((q for q in lunghe if q == p or len(p) == 1 and q.startswith(p) and len(corte) > 1), None)):
+                if not (q := next((q for q in lunghe if q == p), None) or next((q for q in lunghe if len(p) == 1 and p.isalpha() and q.isalpha() and q.startswith(p) and len(corte) > 1), None)):
                     return False
                 lunghe.remove(q)
-            return any(len(p) > 1 for p in corte)
-        suoi = {x: _il_nome(x).split() for x in tutti if len(x) < 200}
-        for prova in (lambda q: dentro(parole, q), lambda q: q and dentro(q, parole)):
-            if giusti := [x for x, q in suoi.items() if prova(q)]:
-                return giusti[0] if len(giusti) == 1 else None
-        return None
+            return any(len(p) > 1 and p.isalpha() for p in corte) and not _UN_ALTRO & {*lunghe}
+        suoi = {x: q for x in tutti if len(x) < 200 and (q := parole_del_nome(x))}
+        if giusti := [x for x, q in suoi.items() if dentro(parole, q)]:
+            return giusti[0] if len(giusti) == 1 else None
+        # nell'elenco c'e' solo «Rossi»: vale per chi si chiama cosi', se e' uno solo. «Farina integrale» non e' «farina»
+        in_piu = lambda q: any(p[:1].islower() for p in re.findall(r"[^\W\d_]+", nome) if _il_nome(p) not in {*q, *_TITOLI, *_PRIMA_DEL_COGNOME})  # noqa: E731
+        giusti = [x for x, q in suoi.items() if q and dentro(q, parole) and (len(re.findall(r"(?<!\w)[^\W\d_a-zà-ÿ]", x)) >= 2 or not in_piu(q))]   # «Lidia Moro presidente» e' Lidia Moro
+        if len(giusti) != 1:
+            return None
+        gia = self.accorciati.setdefault(giusti[0], nome)
+        if not stesso_nome(gia, nome):
+            raise Fermo(f"trova: nell'elenco c'e' solo «{giusti[0][:60]}», e nei documenti ci sono «{gia[:60]}» e «{nome[:60]}»: non si puo' sapere chi dei due e'. Lasciali fuori tutti e due e scrivilo in note")
+        return giusti[0]
 
     def f_oggi(self, *_x):
         return oggi()
@@ -966,8 +1064,7 @@ class _Giro:
         a, b = self.vale(t.left, qui), self.vale(t.comparators[0], qui)
         if not all(type(x) in (int, float) for x in (a, b)) or float not in (type(a), type(b)):
             return False
-        cifre = min(0 if "e" in (r := repr(float(x))) else len(r.partition(".")[2].rstrip("0")) for x in (a, b))
-        return abs(a - b) <= (.5 * 10 ** -cifre if cifre else .005) + 1e-9
+        return arrotondati(a, b)
 
     def i_Global(self, n, qui):
         qui["__globali__"] = {*qui.get("__globali__", ()), *n.names}
