@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sys import getsizeof
 from zoneinfo import ZoneInfo
 
-from . import fila_giusta, girone, scadenze_contate, scorte
+from . import chi_ha_scritto, fila_giusta, girone, scadenze_contate, scorte
 
 PASSI, TEMPO, SPAZIO, GRANDE, FONDO = 4_000_000, 2.5, 120_000_000, 60_000, 24
 _INTERO = 1 << 200
@@ -171,6 +171,11 @@ _PARTE_DEL_TESTO = re.compile(r"\s{0,8}(?:scena|atto|quadro|parte|capitolo|prolo
 
 def battute(testo: str) -> list[dict]:
     """Un copione, un'intervista, una chat salvata: una riga per ogni «NOME: quello che dice», con la parte in cui sta e quella che viene subito prima. Le indicazioni fra parentesi restano fuori (2/1/2027)."""
+    if chat := chi_ha_scritto.whatsapp(testo):   # coi numeri senza nome e coi nomi con le faccine, che finivano in coda a chi aveva scritto prima
+        fuori = [{"parte": "", **m, "prima_chi": "", "prima_testo": ""} for m in chat if m["chi"]]
+        for prima, b in zip(fuori, fuori[1:]):
+            b["prima_chi"], b["prima_testo"] = prima["chi"], prima["testo"]
+        return fuori
     fuori, parte = [], ""
     for riga in testo[:400_000].split("\n"):
         r = riga.strip()
@@ -188,27 +193,7 @@ def battute(testo: str) -> list[dict]:
     return fuori
 
 
-# «Ugo Verdi, 28 dicembre» e sotto quello che ha scritto: i messaggi ricopiati in un file
-_CHI_SCRIVE = re.compile(r"\s{0,8}(?:da: ?|from: ?)?\*{0,2}(?P<chi>[^\W\d_][\w'’.]{0,24}(?: [\w'’.&]{1,24}){0,3})\*{0,2}(?:,| [-–]| ?\() ?(?P<quando>(?:(?:lun|mar|mer|gio|ven|sab|dom)[a-zì]{0,6},? )?(?:il )?\d{1,2}°?(?:[/.-]\d{1,2}(?:[/.-]\d{2,4})?| (?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]{0,8}(?: \d{4})?)"
-                         r"(?:,? (?:ore |alle |h )?\d{1,2}[:.]\d\d)?)\)?\*{0,2}(?: ?: ?(?P<testo>\S.*))?\s*", re.I)
-
-
-def messaggi(testo: str) -> list[dict]:
-    """[{"chi", "quando", "testo"}]: ogni messaggio intero, con chi l'ha scritto sopra. I programmi cercavano il nome nella riga che dice «ci ritiriamo», e li' c'e' solo «io e Piero» (il torneo di briscola, 2/1/2027)."""
-    fuori = []
-    for riga in testo[:400_000].split("\n"):
-        r = riga.strip()
-        if (m := _CHI_SCRIVE.fullmatch(r[:2000])) and all(p[0].isupper() or p in ("di", "de", "del", "della", "dello", "da", "la", "e") for p in m["chi"].split()):
-            fuori.append({"chi": m["chi"].strip(), "quando": m["quando"], "testo": m["testo"] or ""})
-        elif r and fuori:
-            fuori[-1]["testo"] = f"{fuori[-1]['testo']}\n{r}".strip()
-    return fuori
-
-
-def sono_messaggi(testo) -> bool:
-    """Almeno due, e sotto ogni nome c'e' scritto qualcosa."""
-    mm = messaggi(testo) if isinstance(testo, str) else []
-    return len(mm) >= 2 and sum(len(m["testo"]) >= 8 for m in mm) >= len(mm) * .8
+messaggi, sono_messaggi = chi_ha_scritto.messaggi, chi_ha_scritto.sono   # «Ugo Verdi, 28 dicembre» e sotto quello che ha scritto
 
 
 def e_un_dialogo(testo) -> bool:
@@ -801,12 +786,12 @@ class _Giro:
     def f_girone(self, squadre, giorni, campi=1, non_puo=None):
         """Il calendario di un torneo tutti contro tutti (girone.py)."""
         squadre, giorni = self._fila(squadre), [data(g) if isinstance(g, str) and data(g) else g for g in self._fila(giorni)]
-        non_puo = {k: [data(g) if isinstance(g, str) and data(g) else g for g in (v if isinstance(v, (list, tuple, set, frozenset)) else [v])] for k, v in dict(non_puo or {}).items()}
+        non_puo = dict(non_puo or {})   # le date le legge girone.py, che conosce i giorni in cui si gioca: «29 gennaio», «venerdì 29/1»
         self._costa(squadre, giorni, non_puo)
         self._paga(20_000)
         try:
             fatto = girone.calendario(squadre, giorni, campi, non_puo)
-            self.file.append({"girone": girone.messo_dentro(squadre, giorni, campi, non_puo)})
+            self.file.append({"girone": girone.messo_dentro(squadre, giorni, campi, non_puo, fatto)})
         except girone.Impossibile as exc:
             raise Fermo(f"girone: {exc}") from exc
         except TypeError as exc:

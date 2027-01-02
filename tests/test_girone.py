@@ -107,4 +107,31 @@ ver(time.thread_time() - da < 3, "testi enormi", round(time.thread_time() - da, 
 da = time.thread_time()
 non_va([f"S{i}" for i in range(24)], giorni(24), 12, {f"S{i}": [giorni(24)[3]] for i in range(0, 24, 3)})
 ver(time.thread_time() - da < 12, "ventiquattro squadre, quasi impossibile: si arrende presto", round(time.thread_time() - da, 2))
+# ---- gli impegni scritti a parole: o si leggono, o si dice; mai la squadra in campo la sera in cui non c'e' (2/1/2027)
+SERE, QUATTRO = [datetime.date(2027, 1, 22) + datetime.timedelta(days=7 * i) for i in range(8)], ["Ada e Ugo", "Bea e Ivo", "Lia e Zoe", "Pia e Teo"]
+for impegni, quali in (("29 gennaio", [29]), (["venerdì 29 gennaio"], [29]), (["29/1"], [29]), ("29/01", [29]), (["29/01/2027"], [29]), ("29 gennaio 2027", [29]), ("2027-01-29", [29]), ("5 e 12 febbraio", [5, 12]), ([["29 gennaio", "5 febbraio"]], [29, 5]), ("29/1, 5/2", [29, 5]),
+                       ("3 marzo", []), ([], []), (None, [])):
+    fatto = T.calendario(QUATTRO, SERE, 2, {"Ada e Ugo": impegni})
+    ver(len(fatto) == 6 and not any(g.day in quali and "Ada e Ugo" in (a, b) for g, _c, a, b in fatto), f"gli impegni: {impegni!r}", fatto)
+for storto in ("tutti i venerdì di febbraio", "dal 29 gennaio al 5 febbraio", "la seconda sera", ["boh"], 29, "40 giorni", "fino al 5 febbraio"):
+    try:
+        T.calendario(QUATTRO, SERE, 2, {"Ada e Ugo": storto})
+        ver(False, f"non si legge, e si dice: {storto!r}")
+    except T.Impossibile as exc:
+        ver("non_puo" in str(exc), f"non si legge, e si dice: {storto!r}", str(exc))
+TRE = """date = [data(2027, 1, 22) + timedelta(days=7 * i) for i in range(3)]
+g = girone(['Ada', 'Bea', 'Lia'], date, 1, {})
+risultati = {'calendario': [{'Data': d, 'Squadra 1': a, 'Squadra 2': b} for d, t, a, b in g]}"""
+TD = {"documenti": {"regole.txt": "Torneo a tre squadre: Ada, Bea, Lia."}, "fogli": {}}
+tre = lambda *cambi: G.fai(__import__("functools").reduce(lambda p, c: p.replace(*c), cambi, TRE), TD, "fammi il calendario")  # noqa: E731
+ALTRO = ("['Ada', 'Bea', 'Lia']", "['Lia', 'Ada', 'Bea']")
+ver(bool(G.in_comune(tre(), tre(ALTRO), TD)) and bool(G.in_comune(tre(("'Data': d", "'Data': d, 'Ora': '20:30'")), tre(ALTRO, ("'Data': d", "'Data': d, 'Ora': '20:30'")), TD)), "le stesse partite, e la stessa ora")
+for nome, cambi in (("le ore diverse", [("'Data': d", "'Data': d, 'Ora': '21:00'")]), ("le date di un giorno dopo", [("'Data': d", "'Data': d + timedelta(days=1)")]), ("la stessa squadra due volte", [("'Squadra 2': b", "'Squadra 2': a")])):
+    ver(not G.in_comune(tre(("'Data': d", "'Data': d, 'Ora': '20:30'")) if "ore" in nome else tre(), tre(ALTRO, *cambi), TD) and not G.in_comune(tre(ALTRO, *cambi), tre(), TD), f"non vanno d'accordo: {nome}")
+# ---- un torneo stretto che una soluzione ce l'ha
+np_ = {"S0": [3, 4, 5], "S1": [4], "S2": [2, 3, 5], "S3": [0], "S4": [2, 3, 7], "S5": [1, 7], "S6": [0, 6, 8], "S7": [2, 3, 9]}
+stretto = T.calendario([f"S{i}" for i in range(8)], list(range(10)), 3, np_)
+ver(len({frozenset(x[2:]) for x in stretto}) == 28 and not any(g in np_[s] for g, _c, a, b in stretto for s in (a, b)), "stretto, ma possibile")
+lungo = T.calendario([f"S{i}" for i in range(8)], list(range(30)), 4, {"S0": list(range(6))})
+ver(max(x[0] for x in lungo) == 12, "chi arriva dopo un mese e mezzo: si finisce appena si puo'", max(x[0] for x in lungo))
 fine()

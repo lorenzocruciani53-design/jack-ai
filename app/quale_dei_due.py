@@ -382,7 +382,7 @@ def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto:
     return con[0] if len(con) == 1 else None
 
 
-def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
+def _omonimi(stato: dict, testo, tutto: str, per_trovare_la_riga: bool = False) -> tuple[set[str], list[str]]:
     """L'AI sta per scrivere «Conti Sara», e l'utente ha detto «Conti»: ({"conti"}, ["Conti Sara", "Conti Paolo"]) se fra le cose lette ce n'e' un altro. Solo nomi propri: 2-5 parole, quelle in piu' con la maiuscola."""
     testo = " ".join(str(testo or "").split()) if isinstance(testo, str) else ""
     parole = _in_fila(testo)
@@ -404,7 +404,8 @@ def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     if frozenset(suo) not in trovati:
         return set(), []
     altri = [k for k in trovati if not suo <= k and not any(x < k and x != nome for x in trovati)]   # «Conti Paolo ha versato» e' ancora Conti Paolo
-    altri = [k for k in altri if not _stessa_riga(stato, frozenset(suo), k)]
+    if per_trovare_la_riga:   # il nome serve solo a trovare la riga: se ci sono tutti e due, la riga e' quella. Per togliere o cambiare proprio quel nome no: «Lunedì | Ada Verdi | Ugo Verdi» sono due persone
+        altri = [k for k in altri if not _stessa_riga(stato, frozenset(suo), k)]
     if not altri or len(altri) > MASSIMO - 1:
         return set(), []
     if giusto := _della_sua_riga(stato, [frozenset(suo), *altri], nome, tutto):
@@ -490,7 +491,7 @@ def nel_file(stato: dict, a: dict, chiesto, tutto) -> str:
     if len(righe) > 2:
         return ""   # tante righe insieme: non ha scelto uno
     for testo in (a.get("quale"), a.get("cerca"), *(v for r in righe for v in list(r.values())[:3])):
-        nome, belle = _omonimi(stato, testo, tutto)
+        nome, belle = _omonimi(stato, testo, tutto, testo is a.get("quale") and bool(a.get("colonna")) and not a.get("cerca") and not righe)
         if testo and not belle:
             _risolto(stato, [str(testo)[:300]])
         if sua := stato.pop("sua_riga", ""):   # dice lui quale, e l'AI ha preso l'altro

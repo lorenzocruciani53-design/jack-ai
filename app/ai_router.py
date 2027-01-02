@@ -8698,6 +8698,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return "Strumento sconosciuto."
     if nome == "scrivi_file" and (no := nella_cartella.non_e_un_testo(percorso)):
         return no
+    if no := non_toccarlo.nel_progetto(stato, nome, str(percorso or ""), argomenti, estranei.intera(stato)):   # «prezzi.csv non toccarlo» (2/1/2027)
+        return no
     azione, a = azioni[nome]
     if nome == "esegui_comando" and argomenti.get("sottofondo") in (True, "true") and stato.get("conv_id"):
         if not collegamento_pc.sa_attivita(utente, luogo["pc"]):

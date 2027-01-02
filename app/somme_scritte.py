@@ -148,15 +148,51 @@ def _torna(scritto: float, k: int, sopra: list[list], testa: list[str], r: list)
 
 
 _PERIODO = re.compile(r"(?:mese|mensile|anno|annuale|settimana|settimanale|periodo|stagione|viaggio|vacanza|gita|festa|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|(?:19|20)\d\d)")
-_DATA_SCRITTA = re.compile(r"\b(?:(\d{4})-(\d{1,2})-\d{1,2}|\d{1,2}[/.-](\d{1,2})[/.-](\d{2,4}))\b")
+_MESI = "gen feb mar apr mag giu lug ago set ott nov dic".split()
+_MESE_A_PAROLE = r"(gen(?:naio)?|feb(?:braio)?|mar(?:zo)?|apr(?:ile)?|mag(?:gio)?|giu(?:gno)?|lug(?:lio)?|ago(?:sto)?|sett?(?:embre)?|ott(?:obre)?|nov(?:embre)?|dic(?:embre)?)\b\.?"
+# (anno, mese, giorno): «2026-12-01», «2026-12», «01/12/2026», «12/2026», «28/11», «28 novembre 2026», «15 dic 25», «Novembre 2025», «novembre»
+_DATE = [(re.compile(r"\b(\d{4})-(\d{1,2})(?:-(\d{1,2}))?\b"), "amg"), (re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b"), "gma"), (re.compile(r"\b(\d{1,2})[/.-](\d{4})\b"), "ma"), (re.compile(r"\b(\d{1,2})/(\d{1,2})\b"), "gm"),
+         (re.compile(rf"\b(\d{{1,2}})°?\s{{1,3}}(?:di\s)?{_MESE_A_PAROLE}(?:\s{{1,3}}'?(\d{{4}}|\d{{2}})\b)?"), "gma"), (re.compile(rf"\b{_MESE_A_PAROLE}(?:\s{{1,3}}'?(\d{{4}}|\d{{2}})\b)?"), "ma")]
+_PER_OGNUNO = re.compile(r"\b(?:mensil\w*|annu\w+|settimanal\w*|giornalier\w*|al (?:mese|giorno)|alla settimana|all'anno|l'anno|a (?:persona|testa|coppia|famiglia|bambino|notte|ora)|per (?:persona|bambin\w|ospite|notte|ognun\w|ciascun\w|famiglia|coppia|uno|una)|pro capite|ciascun\w|cadaun\w|cad)\b|^a testa$")
 
 
-def _di_quel_periodo(parole: list[str], testi: list[str]) -> bool:
-    """«Totale mese», «Totale dicembre» in fondo a tutti i giorni di quel mese: e' il totale di tutto (le uova di dicembre, 2/1/2027). Se le righe sono di due mesi non si sa quale conta."""
+def _quando(casella: str) -> tuple[int | None, int, int | None] | None:
+    """La data scritta in una casella: (anno, mese, giorno), con None dove non c'e'."""
+    for come, ordine in _DATE:
+        if m := come.search(casella):
+            pezzi = {"a": None, "m": None, "g": None}
+            for lettera, v in zip(ordine, m.groups()):
+                pezzi[lettera] = None if v is None else int(v) if v.isdigit() else _MESI.index(v[:3]) + 1
+            if pezzi["m"] and 1 <= pezzi["m"] <= 12 and (pezzi["g"] is None or 1 <= pezzi["g"] <= 31):
+                return (pezzi["a"] + 2000 if pezzi["a"] is not None and pezzi["a"] < 100 else pezzi["a"]), pezzi["m"], pezzi["g"]
+    return None
+
+
+def _di_quel_periodo(parole: list[str], righe: list[list]) -> bool:
+    """«Totale mese», «Totale dicembre» in fondo a tutti i giorni di quel mese: e' il totale di tutto (le uova di dicembre, 2/1/2027). Solo se OGNI riga ha la sua data, e cade li' dentro: le voci senza data («Affitto», «Volo»), i giorni
+    di due mesi e gli ultimi tre mesi dell'anno possono essere una parte sola, e il totale giusto veniva detto sbagliato."""
     if not parole or not all(map(_PERIODO.fullmatch, parole)):
         return False
-    mesi = {(m[1] or m[4][-2:], int(m[2] or m[3])) for t in testi for m in _DATA_SCRITTA.finditer(t)}
-    return len(mesi) <= 1 or not any(re.match(r"mes|men|sett|[a-z]+(?:aio|zo|ile|gio|gno|lio|sto|bre)$", p) for p in parole) and len({a[-2:] for a, _m in mesi}) == 1
+    if any(p.startswith("settiman") for p in parole):   # «lunedì», «martedì»… una volta sola ciascuno
+        giorni = [re.match(r"\W*(lun|mar|mer|gio|ven|sab|dom)(?:edi|tedi|coledi|vedi|erdi|ato|enica)?\b\W*(\d{0,2})\W*$", liscio(str(next((c for c in r if c is not None and str(c).strip()), "")))) for r in righe]
+        if all(giorni):
+            return len({m[1] for m in giorni}) == len(giorni)
+    date = [next((q for c in r[:3] if c is not None and (q := _quando(liscio(str(c))))), None) for r in righe]
+    if not date or None in date:
+        return False
+    anni, mesi = {a for a, _m, _g in date}, {m for _a, m, _g in date}
+    detto = next((int(p) for p in parole if p.isdigit()), None)
+    mese = next((_MESI.index(p[:3]) + 1 for p in parole if re.match(r"[a-z]+(?:aio|zo|ile|gio|gno|lio|sto|bre)$", p)), None)
+    if detto and anni != {detto} or len(anni) > 1:
+        return False
+    if mese or any(re.match(r"mes|men", p) for p in parole):   # un mese: coi giorni
+        return len(mesi) == 1 and (not mese or mesi == {mese}) and all(g for _a, _m, g in date)
+    if any(p.startswith("settiman") for p in parole):
+        giorni = [m * 31 + (g or 0) for _a, m, g in date]
+        return all(g for _a, _m, g in date) and max(giorni) - min(giorni) <= 6
+    if detto or any(p.startswith("ann") for p in parole):   # un anno: tutti i mesi, o i giorni uno per uno
+        return len(date) == 12 == len(mesi) or all(g for _a, _m, g in date) and None not in anni
+    return all(g for _a, _m, g in date)
 
 
 def _nella_tabella(righe: list[list]) -> list[tuple[str, str, str, str]]:
@@ -174,7 +210,8 @@ def _nella_tabella(righe: list[list]) -> list[tuple[str, str, str, str]]:
         sopra, primo = righe[da:i], da == 1
         da = i + 1
         parole = [p for p in re.findall(r"[a-z]{2,}|\d+", _TOTALE.sub("", nomi[i])) if not _NIENTE_DI_NUOVO.match(p) and not any(_radice(p) == _radice(q) for c in testa for q in c.split())]
-        if primo and len(dei_totali) == 1 and _di_quel_periodo(parole, [scritta(s) for s in sopra]):
+        del_periodo = primo and len(dei_totali) == 1 and _di_quel_periodo(parole, sopra)
+        if del_periodo:
             parole = []
         # «Totale alimentari» e «Totale bollette» sono due pezzi della stessa tabella; un «Totale previsto» da solo e' un'altra cosa
         if len(sopra) < 2 or _ALTRO_DENTRO.search(nomi[i]) or _NON_SOLO_SOMMA.search(nomi[i]) or _ALTRO_TOTALE.search(re.sub(r"\b(?:anno|(?:19|20)\d\d)\b", "", nomi[i]) if not parole else nomi[i]) or parole and (len(dei_totali) < 2 or not primo and i == dei_totali[-1] and len(parole) > 2) or not primo and not parole:
@@ -188,7 +225,7 @@ def _nella_tabella(righe: list[list]) -> list[tuple[str, str, str, str]]:
         r = righe[i]
         for k in range(1, min(len(r), len(testa))):
             scritto = _numero(r[k])
-            if scritto is None or _COLONNA_NO.search(testa[k]) or a_pezzi and _UN_PREZZO.search(testa[k]):
+            if scritto is None or _COLONNA_NO.search(testa[k]) or del_periodo and _PER_OGNUNO.search(testa[k]) or a_pezzi and _UN_PREZZO.search(testa[k]):
                 continue
             celle = [s[k] if k < len(s) else "" for s in sopra]
             numeri = [_numero(c) for c in celle]

@@ -393,5 +393,21 @@ for letto, ferma in ((SCUOLA, False), (SCUOLA + "\nElsa Verdi | Elsa Verdi | no"
     s["letti_pc"].insert(0, letto)
     ver(bool(no := Q.nel_file(s, {"che": "scrivi", "quale": "Bruno Verdi", "colonna": "Pagato", "valore": "sì"}, VERSATO, VERSATO)) is ferma, f"{'sono due: si chiede' if ferma else 'e la stessa riga: si fa'}", no)
 
+# ---- due persone con lo stesso cognome nella stessa riga, e il nome e' proprio quello da togliere, cambiare o aggiungere: li' si chiede (2/1/2027)
+TURNI = "Giorno | Mattina | Pomeriggio\nLunedì | Ada Verdi | Ugo Verdi\nMartedì | Bea Moro | Ivo Conti\nMercoledì |  | "
+COPPIE = "Coppia | Giocatore 1 | Giocatore 2 | Quota\n1 | Ada Verdi | Ugo Verdi | no\n2 | Bea Moro | Ivo Conti | no"
+FAMIGLIE = "Allievo | Genitore | Telefono genitore\nIrene Verdi | Elsa Verdi | 333\nSara Conti | Paolo Conti | 334"
+for letto, frase, a, si_chiede in (
+        (TURNI, "Nel foglio dei turni togli Verdi da lunedì", {"azione": "cambia_testo", "cerca": "Ada Verdi", "testo": ""}, True),
+        (TURNI, "Lunedì Verdi non c'è, al suo posto mettici Bea Moro", {"azione": "cambia_testo", "cerca": "Ada Verdi", "testo": "Bea Moro"}, True),
+        (TURNI, "Mercoledì mattina ci va Verdi, segnalo nei turni", {"che": "compila", "righe": [{"Giorno": "Mercoledì", "Mattina": "Ada Verdi"}]}, True),
+        (COPPIE, "Verdi si ritira dal torneo, al suo posto metti Leo Riva", {"azione": "cambia_testo", "cerca": "Ugo Verdi", "testo": "Leo Riva"}, True),
+        (FAMIGLIE, "Nel foglio cambia Verdi in Verdolini", {"azione": "cambia_testo", "cerca": "Irene Verdi", "testo": "Irene Verdolini"}, True),
+        (FAMIGLIE, "Aggiungi Verdi all'elenco della gita", {"che": "aggiungi", "righe": [{"Nome": "Elsa Verdi"}]}, True),
+        (COPPIE, "Nel foglio segna che Verdi ha pagato", {"che": "scrivi", "quale": "Ada Verdi", "colonna": "Quota", "valore": "sì"}, False)):
+    s = stato("Documenti/foglio.xlsx", frase)
+    s["letti_pc"], s["documenti_letti"] = ["«Documenti/foglio.xlsx»\n" + letto], {"Documenti/foglio.xlsx": letto}
+    ver(bool(no := Q.nel_file(s, {"file": ["Documenti/foglio.xlsx"], **a}, frase, frase)) is si_chiede, f"{'si chiede' if si_chiede else 'la riga e una sola'}: {frase}", no)
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

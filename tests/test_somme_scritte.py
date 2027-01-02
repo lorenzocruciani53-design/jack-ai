@@ -75,8 +75,44 @@ ver("9, non 10" in S.manca(st, "- Ines: 3 vasi\n- Rita: 2 vasi\n- Ugo: 4 vasi\n\
 UOVA_ = [6, 7, 5, 7, 8, 6, 7, 9, 6, 7, 8, 7, 5, 6]
 def mese_(nome, tot, mesi=(12,)):
     return {"formato": "excel", "titolo": "uova", "fogli": [{"nome": "Uova", "righe": [["Data", "Uova", "Note"], *[[f"{i:02}/{mesi[i % len(mesi)]:02}/2026", u, ""] for i, u in enumerate(UOVA_, 1)], ["15/12/2026", "", "via"], [nome, tot, "su 14 giorni contati"]]}]}
-for nome_ in ("Totale mese", "Totale del mese", "Totale dicembre", "Totale dicembre 2026", "Totale 2026", "Totale settimana", "Totale"):
+for nome_ in ("Totale mese", "Totale del mese", "Totale dicembre", "Totale dicembre 2026", "Totale 2026", "Totale"):
     ver([x[1:] for x in S.nel_documento(mese_(nome_, 90))] == [("uova", "90", "94")] and not S.nel_documento(mese_(nome_, 94)), f"si rifa' la somma: {nome_}", S.nel_documento(mese_(nome_, 90)))
-for nome_, mesi_ in (("Totale dicembre", (11, 12)), ("Totale mese", (11, 12)), ("Totale pulcini", (12,)), ("Totale mese scorso", (12,)), ("Totale previsto mese", (12,))):
+for nome_, mesi_ in (("Totale dicembre", (11, 12)), ("Totale settimana", (12,)), ("Totale mese", (11, 12)), ("Totale pulcini", (12,)), ("Totale mese scorso", (12,)), ("Totale previsto mese", (12,))):
     ver(not S.nel_documento(mese_(nome_, 90, mesi_)), f"non si sa, e si tace: {nome_} {mesi_}", S.nel_documento(mese_(nome_, 90, mesi_)))
+# ---- il totale di un mese, di un anno, di un viaggio sotto righe che non sono tutte li' dentro: era giusto, e veniva detto sbagliato (2/1/2027)
+GIUSTE = [  # tutti GIUSTI, o diversi apposta: non devono dare niente
+("giorni senza anno, di due mesi",["Giorno","Uova"],[["28/11",10],["30/11",12],["02/12",15],["05/12",11],["Totale dicembre",26]]),
+("giorni in parole, di due mesi",["Giorno","Uova"],[["28 novembre",10],["30 novembre",12],["2 dicembre",15],["5 dicembre",11],["Totale dicembre",26]]),
+("mesi in parole, di due anni",["Mese","Incasso"],[["Novembre 2025",100],["Dicembre 2025",120],["Gennaio 2026",90],["Febbraio 2026",80],["Totale 2026",170]]),
+("voci al mese, totale anno",["Voce","Al mese"],[["Affitto","500,00"],["Luce","80,00"],["Internet","30,00"],["Totale anno","7.320,00"]]),
+("voci al mese, totale annuale",["Voce","Importo mensile"],[["Affitto","500,00"],["Luce","80,00"],["Totale annuale","6.960,00"]]),
+("abbonamenti, totale anno",["Abbonamento","Costo mensile"],[["Palestra","40,00"],["Giornale","10,00"],["Musica","11,00"],["Totale anno","732,00"]]),
+("voci all'anno, totale mese",["Voce","All'anno"],[["Assicurazione","600,00"],["Bollo","240,00"],["Totale mese","70,00"]]),
+("ultimi tre mesi e totale anno",["Mese","Spesa"],[["Ottobre",100],["Novembre",120],["Dicembre",90],["Totale anno",1250]]),
+("le tre spese piu grosse e il totale del mese",["Spesa","Euro"],[["Affitto",500],["Auto",320],["Dentista",180],["Totale mese",1420]]),
+("le spese piu grosse, totale dicembre",["Spesa","Euro"],[["Affitto",500],["Auto",320],["Dentista",180],["Totale dicembre",1420]]),
+("settimana per settimana: totale settimana di due",["Giorno","Ore"],[["Lunedì 4",8],["Martedì 5",7],["Lunedì 11",6],["Martedì 12",5],["Totale settimana",11]]),
+("progressivo del mese",["Data","Totale del giorno","Da inizio mese"],[["01/12/2026",10,10],["02/12/2026",12,22],["03/12/2026",15,37],["Totale mese",37,37]]),
+("viaggio, a testa",["Voce","A persona"],[["Volo",120],["Albergo",200],["Totale viaggio",1280]]),
+("viaggio per quattro",["Voce","Costo a persona"],[["Volo",120],["Albergo",200],["Totale viaggio",1280]]),
+("festa, costo per bambino",["Voce","Per bambino"],[["Pizza",8],["Torta",3],["Totale festa",220]]),
+("trimestri",["Trimestre","IVA"],[["I",300],["II",200],["III",250],["Totale anno",1000]]),
+("settimane e il mese",["Settimana","Ore"],[["1",20],["2",22],["3",18],["Totale mese",80]]),
+("iscritti per mese",["Mese","Soci"],[["Ottobre",40],["Novembre",42],["Dicembre",45],["Totale anno",45]]),
+("presenti per incontro, persone diverse",["Incontro","Presenti"],[["Primo",20],["Secondo",25],["Terzo",18],["Totale stagione",31]]),
+("anni diversi con data",["Data","Litri"],[["15/12/2025",30],["10/01/2026",20],["12/02/2026",25],["Totale 2026",45]]),
+("date col giorno e il mese breve",["Data","Litri"],[["15 dic 25",30],["10 gen 26",20],["12 feb 26",25],["Totale 2026",45]]),
+("date 2026-11",["Mese","Euro"],[["2025-12",30],["2026-01",20],["2026-02",25],["Totale 2026",45]]),
+("date 12/2025",["Mese","Euro"],[["12/2025",30],["01/2026",20],["02/2026",25],["Totale 2026",45]]),
+("totale anno con ore e minuti",["Mese","Ore"],[["Gennaio","10:30"],["Febbraio","9:40"],["Totale anno","20:10"]]),
+("vacanza con rimborso",["Voce","Euro"],[["Albergo",300],["Treno",80],["Rimborso treno",-20],["Totale vacanza",360]]),
+]
+for nome, testa, righe in GIUSTE:
+    tabella = "\n".join(["| " + " | ".join(testa) + " |", "|" + "---|" * len(testa), *("| " + " | ".join(map(str, r)) + " |" for r in righe)])
+    ver(not S.sbagliate(tabella) and not S.nel_documento({"fogli": [{"righe": [testa, *righe]}]}), f"non si tocca: {nome}", S.sbagliate(tabella))
+for nome, testa, righe in (("la settimana", ["Giorno", "Ore"], [["Lunedì", 8], ["Martedì", 7], ["Mercoledì", 6], ["Totale settimana", 25]]), ("le uova di dicembre", ["Giorno", "Uova"], [["01/12/2026", 10], ["02/12/2026", 12], ["03/12/2026", 15], ["Totale mese", 38]]), ("senza l'anno", ["Giorno", "Uova"], [["1 dicembre", 10], ["2 dicembre", 12], ["3 dicembre", 15], ["Totale dicembre", 38]]),
+                           ("i dodici mesi", ["Mese", "Euro"], [*([m, 10] for m in "Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre".split()), ["Totale anno", 130]]),
+                           ("i pieni dell'anno", ["Data", "Litri"], [["10/01/2026", 20], ["12/02/2026", 25], ["15/03/2026", 30], ["Totale 2026", 85]])):
+    ver(bool(S.nel_documento({"fogli": [{"righe": [testa, *righe]}]})), f"questo e' sbagliato davvero: {nome}")
+
 fine()

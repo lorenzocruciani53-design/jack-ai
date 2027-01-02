@@ -157,7 +157,7 @@ def _messaggi(dd: dict, chiesto="") -> str:
     """Le funzioni pronte che servono solo qualche volta: i messaggi con sopra chi li ha scritti, e il calendario di un torneo (la briscola al circolo, 2/1/2027)."""
     quali = [d for d, t in (dd.get("documenti") or {}).items() if programmino.sono_messaggi(t) and not programmino.e_un_dialogo(t)][:3]
     tutto = liscio(" ".join([str(chiesto or "")[:6000], *(t[:20_000] for t in (dd.get("documenti") or {}).values())]))
-    return ((f"- messaggi(documenti[{quali[0]!r}]): quel testo e' fatto di messaggi, con sopra chi l'ha scritto, e cosi' e' gia' letto: una lista di dizionari con 'chi', 'quando' e 'testo' (il messaggio intero, anche se e' di piu' righe). Chi dice «noi», «io e il mio compagno» parla per se' e per la sua coppia, squadra o famiglia: "
+    return ((f"- messaggi(documenti[{quali[0]!r}]): quel testo e' fatto di messaggi, con sopra chi l'ha scritto, e cosi' e' gia' letto: una lista di dizionari con 'chi', 'quando' e 'testo' (il messaggio intero, anche se e' di piu' righe; 'chi' vuoto = non c'e' scritto chi, per esempio una nota in fondo). Chi dice «noi», «io e il mio compagno» parla per se' e per la sua coppia, squadra o famiglia: "
              "quale sia si trova da 'chi', con trova() o uguale(). Usa questa, non dividerlo a mano;\n" if quali else "")
             + ("- girone(squadre, giorni, campi=1, non_puo={squadra: [giorni]}): il calendario di un torneo tutti contro tutti, gia' combinato bene: ognuna incontra tutte le altre una volta, mai due partite nello stesso giorno, mai nei giorni di non_puo, al massimo «campi» partite per giorno, usando i primi giorni buoni. "
                "«giorni» sono le date in cui si puo' giocare (togli tu quelle chiuse). Torna una lista di (giorno, campo, squadra, squadra), in ordine: i campi, o i tavoli, sono numerati da 1. Le combinazioni non farle mai a mano. Il ritorno: chiamala un'altra volta coi giorni dopo, e scambia le due squadre;\n" if _TORNEO.search(tutto) else ""))
@@ -806,7 +806,8 @@ def in_comune(a: dict, b: dict, dd: dict, forma: dict | None = None, chiesto="")
     if girone.uguali(a.get("girone"), b.get("girone")):   # le stesse squadre, gli stessi giorni, gli stessi impegni: le partite le ha combinate girone(), e in che ordine sono uscite non conta
         quante = len(a["girone"]["squadre"]) * (len(a["girone"]["squadre"]) - 1) // 2
         for k, v in a["risultati"].items():
-            if k not in fuori and isinstance(v, list) and len(v) == quante and all(isinstance(r, dict) for r in v) and isinstance(w := b["risultati"].get(k), list) and len(w) == quante:
+            if k not in fuori and isinstance(v, list) and len(v) == quante and all(isinstance(r, dict) for r in v) and isinstance(w := b["risultati"].get(k), list) and len(w) == quante and all(isinstance(r, dict) for r in w) \
+                    and (suo := girone.resto_delle_righe(v, a["girone"])) is not None and suo == girone.resto_delle_righe(w, b["girone"]):
                 fuori[k] = v
     return fuori
 

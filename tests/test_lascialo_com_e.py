@@ -48,6 +48,24 @@ for frase, cambia in (("Dimmi quanto deve ancora ognuno. Il foglio lascialo com'
     pulita(); foglio(); prima = (DOC / "rate musica.xlsx").read_bytes()
     jack("Le rate sono in rate musica.xlsx nei Documenti. Elsa Verdi mi ha scritto che ha pagato 50 euro per Bruno. " + frase, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/rate musica.xlsx"]})], [SCRIVE], "Elsa Verdi deve ancora 50 euro.")
     ver(((DOC / "rate musica.xlsx").read_bytes() != prima) is cambia, f"il foglio {'cambia' if cambia else 'resta'}: {frase}")
+# ---- la stessa chiamata, ripetuta uguale dopo aver riletto le parole dell'utente, passa: fermare per sempre era peggio
+st, a = {"documenti_letti": LETTI}, {"file": "Documenti/rate musica.xlsx", "che": "scrivi", "riga": 2}
+ver(N.fermo(st, "foglio", a, "Il foglio lascialo com'è.").startswith("NON FATTO") and not N.fermo(st, "foglio", dict(a), "Il foglio lascialo com'è.") and N.fermo(st, "foglio", {**a, "riga": 3}, "Il foglio lascialo com'è."), "una volta per ogni modifica")
+ver(all(ferma("Il foglio delle rate non toccarlo.", azione=x) for x in ("cestina", "sposta", "rinomina", "riscrivi")) and ferma("Il foglio non toccarlo.", "rate musica"), "cestinato, spostato, o detto senza «.xlsx»")
+M_ = lambda *detti: {"documenti_letti": LETTI, "user_message": detti[-1][1], "messages": [{"role": r, "content": c} for r, c in detti]}  # noqa: E731
+SUO = {"file": "Documenti/rate musica.xlsx", "che": "scrivi"}
+for detti, ferma_ in (((("user", "Chi deve pagare? Il foglio lascialo com'è."), ("assistant", "Bruno ha pagato 50 euro. Vuoi che li segni nel foglio?"), ("user", "sì, grazie")), False),
+                      ((("user", "Chi deve pagare? Il foglio lascialo com'è."), ("assistant", "Bruno deve 50 euro. Ti serve altro?"), ("user", "ok")), True)):
+    ver(bool(N.fermo(M_(*detti), "foglio", dict(SUO), "Chi deve pagare? Il foglio lascialo com'è.\n" + detti[-1][1])) is ferma_, f"dopo «{detti[1][1][-34:]}» e «{detti[-1][1]}»")
+MAI = (("user", "Il foglio delle rate non lo devi toccare mai."), ("assistant", "Va bene."))
+ver(N.fermo(M_(*MAI, ("user", "Bruno mi ha dato 50 euro")), "foglio", dict(SUO), "Bruno mi ha dato 50 euro") and not N.fermo(M_(*MAI, ("user", "Segna 50 euro a Bruno nel foglio delle rate")), "foglio", dict(SUO), "Segna 50 euro a Bruno nel foglio delle rate"), "«mai» vale anche dopo, finche' non lo chiede lui")
+ver(not N.fermo({"documenti_letti": LETTI, "copie_fatte": {"lettera soci.docx": "Documenti/Lettera soci (copia).docx"}}, "cambia_testo", {"file": "Documenti/Lettera soci (copia).docx", "testo": "x"}, "L'originale lascialo com'è, fanne una copia."), "la copia si cambia")
+# ---- in Jack Code: il file chiamato per nome, e i comandi che lo riscrivono
+for nome, percorso, arg, frase, ferma_ in (("modifica_file", "dati/prezzi.csv", {}, "Correggi il totale, prezzi.csv non toccarlo.", True), ("modifica_file", "cassa.py", {}, "Correggi il totale, prezzi.csv non toccarlo.", False), ("scrivi_file", "prezzi.csv", {}, "Non modificare prezzi.csv.", True),
+                                           ("elimina_file", "prezzi.csv", {}, "Non modificare prezzi.csv.", True), ("esegui_comando", "", {"comando": "python cassa.py prezzi.csv"}, "Non modificare prezzi.csv.", False), ("esegui_comando", "", {"comando": "echo ciao > prezzi.csv"}, "Non modificare prezzi.csv.", True),
+                                           ("esegui_comando", "", {"comando": "Remove-Item dati\\prezzi.csv"}, "Non modificare prezzi.csv.", True), ("esegui_comando", "", {"comando": "python a.py > fuori.txt; type prezzi.csv"}, "Non modificare prezzi.csv.", False),
+                                           ("modifica_file", "prezzi.csv", {}, "Aggiorna prezzi.csv con i nuovi, non toccare altro.", False), ("modifica_file", "stile.css", {}, "Il file non si apre, sistemalo", False)):
+    ver(bool(N.nel_progetto({}, nome, percorso, arg, frase)) is ferma_, f"{nome} {percorso or arg['comando']}: {frase}")
 for s in ("il foglio " * 9000, "non toccare " * 8000, "lascia il foglio e " * 6000, "aggiungi " * 9000, "il foglio della " * 6000, "a" * 90000):
     ini = time.time(); N.vietati(s); ver(time.time() - ini < 1, f"un testo enorme non blocca: {s[:12]!r}", round(time.time() - ini, 2))
 fine()

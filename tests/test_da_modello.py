@@ -495,5 +495,46 @@ for q_, si_ in (("mi prepari le lettere col modello, una per file?", True), ("fa
                 ("fammi una lettera dal modello", False), ("fammi un riassunto del modello, una pagina per file", False), ("unisci le lettere in un file solo", False)):
     ver(M.vuole(q_, "modello.docx") is si_, f"{'uno per ognuno' if si_ else 'no'}: {q_}")
 M._col_posto("a", "a nei " * 2000), M._UNO_PER.search("un per " * 20_000), M._UNO_PER.search("un'" * 30_000)
+# ---- la cartella giusta, uno solo o uno per ognuno, il modello col punto nel nome (2/1/2027)
+CARTELLE = [  # quello che scrive il programma, la richiesta, dove devono finire
+("lettere","Fammi le lettere, sul Desktop ci sono i modelli, mettile in una cartella lettere nei Documenti.","Documenti/lettere"),
+("lettere","preparami le lettere nei documenti trovi i modelli e il foglio poi salvale in una cartella lettere sul desktop","Desktop/lettere"),
+("solleciti","Prepara i solleciti. I modelli stanno nella cartella solleciti nei Download, tu mettili in una cartella solleciti nei Documenti.","Documenti/solleciti"),
+("avvisi","Mi servono gli avvisi: nei Documenti c'è il foglio. Mettili sul Desktop in una cartella avvisi.","Desktop/avvisi"),
+("avvisi","Mi servono gli avvisi, nei Documenti c'è il foglio. Mettili sul Desktop in una cartella avvisi.","Desktop/avvisi"),
+("contratti","Dal foglio dei contratti nei Documenti prepara un contratto per ogni persona e mettili in una cartella contratti sul Desktop.","Desktop/contratti"),
+("attestati","Ho il modello degli attestati nei Download. Fanne uno per ognuno, in una cartella attestati sul Desktop.","Desktop/attestati"),
+("attestati","Il modello degli attestati nei Download è quello giusto. Uno per ognuno nella cartella attestati.","Documenti/scuola/modelli/attestati"),
+("solleciti pronti","mettili in una cartella solleciti pronti sul desktop","Desktop/solleciti pronti"),
+("avvisi gennaio","mettili nella cartella avvisi gennaio dentro i Documenti","Documenti/avvisi gennaio"),
+("avvisi","mettili nella cartella avvisi che sta nei Documenti","Documenti/avvisi"),
+("avvisi","mettili nella cartella «avvisi» dei Documenti","Documenti/avvisi"),
+("avvisi","mettili in Documenti/avvisi","Documenti/avvisi"),
+("avvisi","mettili nei documenti, cartella avvisi","Documenti/avvisi"),
+("avvisi","nei Documenti fai una cartella avvisi e mettili lì","Documenti/avvisi"),
+("avvisi","crea nei Documenti la cartella avvisi e mettili lì","Documenti/avvisi"),
+("avvisi","crea sul desktop una cartella che si chiama avvisi","Desktop/avvisi"),
+("avvisi","Mettili in una nuova cartella sul Desktop chiamata avvisi","Desktop/avvisi"),
+("avvisi","Mettili in una cartella sul Desktop, chiamala avvisi","Desktop/avvisi"),
+("avvisi","mettili sul Desktop, nella cartella avvisi","Desktop/avvisi"),
+("avvisi","mettili sul mio desktop in avvisi","Desktop/avvisi"),
+("avvisi","mettili nella cartella avvisi della scrivania","Desktop/avvisi"),
+("avvisi","Gli avvisi dei Documenti sono vecchi. Mettili nella cartella avvisi accanto ai modelli.","Documenti/scuola/modelli/avvisi"),
+]
+for detta, chiede, giusta in CARTELLE:
+    ver((dove := M.dove_metterli({"dove": "Documenti/scuola/modelli/lettera.docx"}, M._col_posto(detta, chiede))) == giusta, f"la cartella: {chiede[:70]}", dove)
+UNO_SOLO = ["I dati stanno in due file diversi. Prepara il contratto per Ada Neri dal modello.","compila il modello per Ada Neri, i dati sono in due documenti separati","Fammi un documento a nome di Ada Neri col modello","Prepara una ricevuta a nome di Ada Neri dal modello","fammi una lettera per persona di fiducia dal modello, è per Ada Neri","Compila il modello della delega a nome mio","Fammi dal modello un contratto a cliente nuovo, Ada Neri","Scrivi una lettera a famiglia Neri usando il modello","Prepara la lettera alla famiglia Neri dal modello","Compila il modello con i dati di Ada Neri","Fammi dal modello una lettera per cliente Ada Neri","Dal modello fai il contratto di Ada Neri, i due file separati dell'anno scorso lasciali stare"]
+for chiede in UNO_SOLO:
+    ver(not M.vuole(chiede, "modello contratto.docx"), f"uno solo: {chiede[:70]}")
+for chiede in ("compila il modello per ogni socio", "fammi un contratto per cliente", "prepara le lettere in file separati dal modello", "fammi una ricevuta a persona", "fai un attestato per alunno col modello", "prepara i contratti dal modello, uno per ognuno di quelli di Latina", "fanne un file per nome"):
+    ver(M.vuole(chiede, "modello contratto.docx"), f"uno per ognuno: {chiede}")
+mk_ = lambda dove: {"dove": dove, "testo": "[NOME] [X]", "posti": {"NOME": "nome", "X": "nome"}, "righe": [], "tipo": ".txt", "famiglia": ""}  # noqa: E731
+tre_ = M.insieme([mk_("D/sollecito.bis.docx"), mk_("D/avviso n.uno.docx"), mk_("D/sollecito.docx")])
+ver([(M.il_suo(tre_, q) or {}).get("dove") for q in ("sollecito.bis", "avviso n.uno", "«Sollecito»", "sollecito.bis.docx", " sollecito.docx", None, 5)] == ["D/sollecito.bis.docx", "D/avviso n.uno.docx", "D/sollecito.docx", "D/sollecito.bis.docx", "D/sollecito.docx", None, None], "il modello col punto nel nome")
+
+DUE_ = {"Documenti/m/sollecito.docx": "Gentile [NOME], deve [IMPORTO]", "Documenti/m/secondo sollecito.docx": "Gentile [NOME], deve ancora [IMPORTO] e [PENALE]", "Documenti/rate.csv": "Nome;Importo;Giorni\nAda Neri;50;10\nIvo Conti;30;70"}
+for chiede, quanti in (("Prepara i solleciti dai modelli, uno per ognuno: dopo 60 giorni il secondo sollecito, prima quello normale.", 2), ("Prepara i solleciti per tutti. Chi è oltre 60 giorni deve avere il secondo sollecito.", 2), ("prepara i solleciti dai modelli, uno per ognuno", 2),
+                       ("prepara il secondo sollecito per tutti", 1)):
+    ver(len((M.serve({}, chiede, DUE_) or ([],))[0]) == quanti, f"quanti modelli: {chiede}", M.serve({}, chiede, DUE_))
 RIGA[0] = None
 fine()

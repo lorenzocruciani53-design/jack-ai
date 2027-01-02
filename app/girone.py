@@ -8,17 +8,22 @@ e mai piu' partite dei campi che ci sono. Si usano i primi giorni buoni, e se no
 - uguali(): due programmi che hanno messo dentro le stesse squadre, gli stessi giorni e gli stessi impegni vanno d'accordo, anche se le partite sono uscite in un altro ordine."""
 from __future__ import annotations
 
+import datetime
 import random
 import re
 
 from .quale_riga import liscio
 
 SQUADRE, GIORNI, CAMPI = 24, 120, 40
-GIRI = 60_000      # quanti scambi si provano, in tutto
+GIRI = 60_000      # quanti scambi si provano per accorciare, e poi per trovarne uno qualunque
 
 
 class Impossibile(ValueError):
-    """Con questi giorni e questi impegni non ci si sta."""
+    """Con questi giorni e questi impegni non ci si sta: e' sicuro."""
+
+
+class NonTrovato(Impossibile):
+    """Non si e' trovato, ma non vuol dire che non ci sia: «impossibile» era falso in 70 tornei stretti su 1.548 (2/1/2027)."""
 
 
 def _cerchio(n: int) -> list[list[tuple[int, int]]]:
@@ -65,7 +70,7 @@ def _a_scambi(n: int, giorni: list[set[int]], campi: int, caso: random.Random, g
     puo = [[g for g, no in enumerate(giorni) if a not in no and b not in no] for a, b in partite]
     if not all(puo):
         return None
-    for _ripresa in range(6):
+    for _ripresa in range(40):
         gioca = [[0] * len(giorni) for _ in range(n)]
         quante, dove, vietato = [0] * len(giorni), [-1] * len(partite), {}
 
@@ -96,12 +101,17 @@ def _a_scambi(n: int, giorni: list[set[int]], campi: int, caso: random.Random, g
             giri[0] -= 1
             if giri[0] < 0:
                 return None
-            p = caso.choice(storte)
-            libere = [g for g in puo[p] if g != dove[p] and vietato.get((p, g), 0) <= giro] or [g for g in puo[p] if g != dove[p]]
-            if not libere:
+            meglio = None
+            for p in (storte if len(storte) < 5 else caso.sample(storte, 4)):   # fra poche partite storte, lo scambio che ne lascia di meno
+                qui = pesa(p, dove[p]) - 2 - (quante[dove[p]] <= campi and max(0, quante[dove[p]] - campi + 1))
+                for g in puo[p]:
+                    if g != dove[p] and (vietato.get((p, g), 0) <= giro) and (meglio is None or (v := (pesa(p, g) - qui, caso.random())) < meglio[0]):
+                        meglio = ((pesa(p, g) - qui, caso.random()), p, g)
+            if meglio is None:
                 continue
-            vietato[p, dove[p]] = giro + 6 + caso.randrange(8)
-            sposta(p, min(libere, key=lambda g: (pesa(p, g), caso.random())))
+            _, p, g = meglio
+            vietato[p, dove[p]] = giro + 5 + caso.randrange(9)
+            sposta(p, g)
     return None
 
 
@@ -112,6 +122,42 @@ def _chi(x, squadre: list) -> int | None:
     suo = set(re.findall(r"\w+", liscio(str(x))))
     trovate = [i for i, s in enumerate(squadre) if suo and suo <= set(re.findall(r"\w+", liscio(str(s))))]
     return trovate[0] if len(trovate) == 1 else None
+
+
+_MESI = "gen feb mar apr mag giu lug ago set ott nov dic".split()
+
+
+def _i_giorni(quali, giorni: list, chi) -> list:
+    """Le date in cui uno non puo'. «29 gennaio», «venerdì 29/1», «5 e 12 febbraio» si cercano fra i giorni in cui si gioca; quello che non si capisce si dice, e non si salta: la squadra giocava la sera in cui non c'era (2/1/2027)."""
+    fuori: list = []
+    for q in quali if isinstance(quali, (list, tuple, set, frozenset)) else [quali]:
+        if isinstance(q, (list, tuple, set, frozenset)):
+            fuori += _i_giorni(q, giorni, chi)
+        elif q is None or q == "":
+            continue
+        elif isinstance(q, str) and giorni and isinstance(giorni[0], datetime.date):
+            t, trovate = liscio(q), []
+            for m in re.finditer(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)", t):
+                trovate.append((int(m[3]), int(m[2]), int(m[1])))
+            t = re.sub(r"\d{4}-\d{1,2}-\d{1,2}", " ", t)
+            for m in re.finditer(r"(?<!\d)(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?(?!\d)", t):
+                trovate.append((int(m[1]), int(m[2]), int(m[3]) + (2000 if len(m[3]) < 4 else 0) if m[3] else None))
+            t = re.sub(r"(?<!\d)\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?(?!\d)", " ", t)
+            for m in re.finditer(r"((?:(?<!\d)\d{1,2}(?:°)?(?:\s*,\s*|\s+e(?:d)?\s+(?:il |l')?|\s*-\s*(?=\d)))*(?<!\d)\d{1,2})°?\s+(?:di )?(" + "|".join(_MESI) + r")[a-z]*(?:\s+(\d{4}))?", t):
+                trovate += [(int(x), _MESI.index(m[2]) + 1, int(m[3]) if m[3] else None) for x in re.findall(r"\d{1,2}", m[1])]
+            resto = re.sub(r"\d{1,2}(?:°)?(?:\s*,\s*|\s+e(?:d)?\s+(?:il |l')?)?(?=[\d\s,e]*\s(?:di )?(?:" + "|".join(_MESI) + r"))|(?<= )\d{4}|\d{1,2}°?\s+(?:di )?(?:" + "|".join(_MESI) + r")", " ", t)
+            if not trovate or re.search(r"\d", resto) or re.search(r"\b(?:dal|dall'|fino|tutt[iaeo]|ogni|prima|dopo|da)\b", t):
+                raise Impossibile(f"in «non_puo» per {str(chi)[:60]!r} c'e' {q[:60]!r}, che non si legge come una data: mettici le date, una per una, con data(...)")
+            for g, mese, anno in trovate:
+                stessi = [x for x in giorni if (x.day, x.month) == (g, mese) and anno in (None, x.year)]
+                fuori += stessi   # fuori dai giorni in cui si gioca non conta
+        elif isinstance(q, datetime.datetime):
+            fuori.append(q.date() if giorni and not isinstance(giorni[0], datetime.datetime) else q)
+        elif giorni and type(q) is not type(giorni[0]) and q not in giorni:
+            raise Impossibile(f"in «non_puo» per {str(chi)[:60]!r} c'e' {str(q)[:60]!r}, che non e' dello stesso tipo dei giorni: servono date, come in «giorni»")
+        else:
+            fuori.append(q)
+    return fuori
 
 
 def calendario(squadre: list, giorni: list, campi: int = 1, non_puo: dict | None = None) -> list[tuple]:
@@ -127,7 +173,7 @@ def calendario(squadre: list, giorni: list, campi: int = 1, non_puo: dict | None
     for chi, quali in (non_puo or {}).items():
         if (i := _chi(chi, squadre)) is None:
             raise Impossibile(f"in «non_puo» c'e' {str(chi)[:60]!r}, che non e' fra le squadre: i nomi devono essere gli stessi")
-        for g in quali if isinstance(quali, (list, tuple, set, frozenset)) else [quali]:
+        for g in _i_giorni(quali, giorni, chi):
             if g in giorni:   # un giorno in cui non si gioca comunque non conta
                 mancano[giorni.index(g)].add(i)
     tutte, insieme = n * (n - 1) // 2, min(campi, n // 2)
@@ -137,20 +183,40 @@ def calendario(squadre: list, giorni: list, campi: int = 1, non_puo: dict | None
     servono = -(-tutte // insieme)
     if servono > len(giorni):
         raise Impossibile(f"le partite sono {tutte} e al massimo {insieme} per giorno: servono almeno {servono} giorni, e ce ne sono {len(giorni)}")
-    caso, giri, trovato = random.Random(7), [GIRI], None
-    for quanti in range(max(servono, n - 1 + n % 2 if insieme == n // 2 else servono), len(giorni) + 1):
-        primi = mancano[:quanti]
-        trovato = _a_turni(n, primi, caso) if insieme == n // 2 else None
-        trovato = trovato or _a_scambi(n, primi, insieme, caso, parte := [min(giri[0], GIRI // 3)])
-        if trovato:
+    ci_stanno = [min(insieme, (n - len(m)) // 2) for m in mancano]   # se mancano in sei su otto, quella sera si gioca una partita sola
+    if sum(ci_stanno) < tutte:
+        raise Impossibile(f"le partite sono {tutte}, e contando chi manca ogni giorno se ne possono giocare al massimo {sum(ci_stanno)}: servono altri giorni, o piu' campi")
+    for a in range(n):
+        for b in range(a + 1, n):
+            if all(a in m or b in m for m in mancano):
+                raise Impossibile(f"{str(squadre[a])[:60]!r} e {str(squadre[b])[:60]!r} non ci sono mai lo stesso giorno, e devono giocare fra loro")
+    # il primo numero di giorni con cui ci si potrebbe stare: con meno non si prova nemmeno
+    minimo = next(q for q in range(1, len(giorni) + 1) if sum(ci_stanno[:q]) >= tutte and all(sum(i not in m for m in mancano[:q]) >= n - 1 for i in range(n))
+                  and all(any(a not in m and b not in m for m in mancano[:q]) for a in range(n) for b in range(a + 1, n)))
+    caso, trovato = random.Random(7), None
+
+    def prova(quanti: int, giri: int):
+        return (_a_turni(n, mancano[:quanti], caso) if insieme == n // 2 else None) or _a_scambi(n, mancano[:quanti], insieme, caso, [giri])
+    for quanti in range(minimo, min(len(giorni), minimo + 3) + 1):
+        if trovato := prova(quanti, GIRI // 6):
             break
-        giri[0] -= GIRI // 3 - max(parte[0], 0)
-        if giri[0] <= 0:
+    if not trovato and len(giorni) > minimo + 3:   # con tutti i giorni che ci sono e' piu' facile; poi si accorcia
+        alto, basso = len(giorni), minimo + 4
+        if trovato := prova(alto, GIRI // 2):
+            alto = max(i for i, pp in enumerate(trovato) if pp) + 1
+            while basso < alto:
+                mezzo = (basso + alto) // 2
+                if altro := prova(mezzo, GIRI // 8):
+                    trovato, alto = altro, max(i for i, pp in enumerate(altro) if pp) + 1
+                else:
+                    basso = mezzo + 1
+    for quanti in (len(giorni), *range(minimo, len(giorni))) if not trovato else ():   # un'ultima volta, con calma
+        if trovato := prova(quanti, GIRI):
             break
-    if not trovato and giri[0] < GIRI:   # con tutti i giorni che ci sono e' piu' facile
-        trovato = _a_scambi(n, mancano, insieme, caso, [GIRI])
+        if quanti != len(giorni):
+            break
     if not trovato:
-        raise Impossibile("con questi giorni e questi impegni non si riesce a farle stare tutte: servono altri giorni, o piu' campi")
+        raise NonTrovato("non ho trovato un calendario in cui ci stiano tutte; non e' detto che sia impossibile, ma con un giorno in piu' o un campo in piu' sarebbe piu' facile")
     casa, usati, fuori = [0] * n, [[0] * (insieme + 1) for _ in range(n)], []
     for g, pp in zip(giorni, trovato):
         liberi = list(range(1, len(pp) + 1))
@@ -167,9 +233,9 @@ def calendario(squadre: list, giorni: list, campi: int = 1, non_puo: dict | None
     return sorted(fuori, key=lambda x: (giorni.index(x[0]), x[1]))
 
 
-def messo_dentro(squadre: list, giorni: list, campi: int, non_puo: dict | None) -> dict:
-    """Quello che il programma ha deciso lui: chi gioca, quando, e chi manca."""
-    return {"squadre": [str(s) for s in squadre], "giorni": sorted(map(str, giorni)), "campi": campi, "mancano": sorted((i, str(g)) for chi, quali in (non_puo or {}).items() if (i := _chi(chi, squadre)) is not None for g in (quali if isinstance(quali, (list, tuple, set, frozenset)) else [quali]) if g in giorni)}
+def messo_dentro(squadre: list, giorni: list, campi: int, non_puo: dict | None, partite=()) -> dict:
+    """Quello che il programma ha deciso lui: chi gioca, quando, e chi manca; e le partite che sono uscite."""
+    return {"partite": [(str(g), squadre.index(a), squadre.index(b)) for g, _campo, a, b in partite], "squadre": [str(s) for s in squadre], "giorni": sorted(map(str, giorni)), "campi": campi, "mancano": sorted((i, str(g)) for chi, quali in (non_puo or {}).items() if (i := _chi(chi, squadre)) is not None for g in _i_giorni(quali, sorted(giorni), chi) if g in giorni)}
 
 
 def uguali(a: dict, b: dict) -> bool:
@@ -184,3 +250,30 @@ def uguali(a: dict, b: dict) -> bool:
             return False
         posto[i] = quali[0]
     return len(set(posto.values())) == len(posto) and sorted((posto[i], g) for i, g in a["mancano"]) == [tuple(x) for x in b["mancano"]]
+
+
+def _quel_giorno(cella, giorno: str) -> bool:
+    """La cella e' quel giorno: la data, o «venerdì 22 gennaio», «22/1»."""
+    if str(cella) == giorno or str(cella)[:10] == giorno:
+        return True
+    if not isinstance(cella, str) or not (m := re.fullmatch(r"\d{4}-(\d\d)-(\d\d)", giorno)):
+        return False
+    c, g, mese = liscio(cella[:80]), int(m[2]), int(m[1])
+    return bool(re.search(rf"(?<!\d)0?{g}(?:°)? (?:di )?{_MESI[mese - 1]}|(?<!\d)0?{g}[/.-]0?{mese}(?!\d)", c))
+
+
+def resto_delle_righe(righe: list[dict], messo: dict) -> set | None:
+    """Ogni riga e' una delle partite combinate, ognuna una volta sola: allora quello che c'e' in piu' nelle righe (l'ora, il posto). None = non sono quelle: le date spostate di un giorno, la stessa squadra scritta due volte (2/1/2027)."""
+    parole = lambda s: set(re.findall(r"\w+", liscio(str(s))))  # noqa: E731
+    nomi, libere, in_piu = [parole(s) for s in messo.get("squadre") or ()], list(messo.get("partite") or ()), set()
+    if len(libere) != len(righe):
+        return None
+    for r in righe:
+        celle = [(k, c, {i for i, n in enumerate(nomi) if n and n <= parole(c)}) for k, c in r.items()]
+        ci_sono = [x for _k, _c, q in celle for x in q]
+        sua = [p for p in libere if ci_sono.count(p[1]) == 1 == ci_sono.count(p[2]) and any(_quel_giorno(c, p[0]) for _k, c, _q in celle)]
+        if len(sua) != 1:
+            return None
+        libere.remove(sua[0])
+        in_piu |= {(liscio(str(k)), liscio(str(c)).strip()) for k, c, q in celle if not q and not _quel_giorno(c, sua[0][0]) and not isinstance(c, (int, float)) and c not in (None, "") and not re.fullmatch(r"(?:\w+ )?\d{1,3}|(?:lun|mar|mer|gio|ven|sab|dom)\w*", liscio(str(c)).strip())}
+    return in_piu
