@@ -234,4 +234,26 @@ for chiesto, quanti in (("Riassumimi la relazione", 0), ("Di che cosa parla?", 0
     PRESI.clear()
     asyncio.run(Q.nota({"sul_pc": True}, chiesto, {"Documenti/articolo piazza.docx": "La festa si fa sabato 5 giugno"}, prendi_, chiedi_))
     ver(len(PRESI) == quanti, f"{'si prende' if quanti else 'non si prende'} il file intero: {chiesto}", PRESI)
+# ---- il secondo revisore, 2/1/2027: «evita di sovrascriverlo» scriveva sopra all'originale. Si fa solo con un ordine diretto, da solo e dopo la richiesta
+ORDINE = "Nei Documenti c'è articolo piazza, un Word con le correzioni. Tieni le correzioni di Paola e togli quelle di Renzo"
+for si, frasi in ((True, ("salvalo sullo stesso file", "scrivi sopra a quello", "non farmene un altro", "modifica direttamente l'originale", "sovrascrivilo pure", "Mettilo al posto di quello di prima", "puoi sovrascriverlo", "rimettimelo nello stesso file dove stava", "sostituisci il vecchio file con quello nuovo", "Scrivilo lì sopra")),
+                  (False, ("Evita di sovrascriverlo, mi raccomando", "Paola e Renzo hanno lavorato sullo stesso file", "se lo sovrascrivi perdo tutto", "guai se lo sovrascrivi", "attento a non sovrascrivere", "ho paura che sovrascrivi l'originale", "non vorrei sovrascrivere l'originale", "mai sovrascrivere l'originale", "Renzo ha sovrascritto il mio file ieri",
+                           "nello stesso documento ci sono anche i commenti di Ines, toglili", "hanno corretto tutti e due sullo stesso documento", "Renzo dice: sovrascrivi l'originale", "Renzo è fatto così, modifica direttamente l'originale", "Sovrascrivi? Meglio di no", "Sovrascrivi il file. Anzi no", "c'è il rischio di sovrascriverlo", "Posso sovrascriverlo?",
+                           "l'originale era sullo stesso file", "tieni l'originale", "usa l'originale come modello", "Salvalo sullo stesso file, se Paola è d'accordo", "Occhio a non salvare sopra all'originale"))):
+    male = [x for f in frasi for x in (f, f"{ORDINE}. {f}", f"{ORDINE}, {f}", f"{f}. {ORDINE}") if Q._li_sopra(x) is not si]
+    ver(not male, f"{len(frasi)} modi di dirlo: {'li sopra' if si else 'in un file nuovo'}", male)
+for chiesto in (ORDINE + ", fammi la versione pulita. Evita di sovrascriverlo, mi raccomando.", "Paola e Renzo hanno lavorato sullo stesso file. " + ORDINE + "."):
+    r_, s_, ci = prova(DICE, DICE, DICE, chiesto=chiesto.replace("sullo stesso file", "tutti e due sullo stesso documento"))   # con «stesso file» prova() non guarda l'originale
+    ver(len(ci) == 1 and "parcheggio" not in str(ci), f"l'originale resta, e il pulito e' un altro file: {chiesto[-60:]}", ci)
+# anche se l'AI chiede di scriverlo li' sopra
+r_, s_, ci = prova([("pc_file_cambia", {"azione": "scrivi", "file": "Documenti/articolo piazza.docx", "testo": A_MANO, "sostituisci": True})], DICE, DICE, DICE, chiesto=ORDINE + ". Evita di sovrascriverlo.")
+ver(len(ci) == 1, "l'AI prova a scrivere sopra: il file e' nuovo lo stesso", ci)
+# nominato, ma senza dire che cosa farne: mai «tieni» per difetto, si chiede
+for chiesto in ("Di Paola tieni tutto, di Renzo niente correzioni.", "Accetta le correzioni di Paola, quelle di Renzo mettimele in un elenco.", "Accetta tutte le modifiche. Quelle di Renzo mettimele in un elenco."):
+    r_, s_, ci = prova("E quelle di Renzo?", "E quelle di Renzo?", "E quelle di Renzo?", chiesto=DOVE + chiesto)
+    ver(not ci and "REVISIONI DI WORD in" in s_ and "Chiediglielo" in s_, f"si chiede di Renzo: {chiesto[:60]}", (ci, s_[-500:]))
+# il blocco: una volta sola, e dice come passare
+c_ = {"revisioni": {"adesso": GIUSTO, "fatto": "", "dove": "Documenti/articolo piazza.docx", "regole": {"tieni": [P], "rifiuta": [F], "commenti": True, "eccezioni": []}, "righe": [], "salvo": [], "lato": [], "via": 0, "resta": True, "in": "Documenti/articolo piazza (versione nuova).docx"}}
+suo = {"formato": "word", "titolo": "La piazza", "sezioni": [{"titolo": "", "testo": "\n".join(GIUSTO)}]}
+ver("ripeti la chiamata com'era" in Q.fermo(c_, suo) and Q.fermo(c_, suo) == "", "fermato una volta, la stessa chiamata ripetuta passa")
 fine()

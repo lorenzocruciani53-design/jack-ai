@@ -131,6 +131,24 @@ _IN_TUTTO = re.compile(r"\b(?:total[ei]|in tutto|quanto (?:pag|dev|vien|spend|co
 _DI_TUTTI = re.compile(r"\b(?:mese|mesi|anno|finora|fino a (?:oggi|ora|qui)|foglio|colonna|complessiv\w|cassa|saldo|incass\w+|elenco|lista|tutt[ie] (?:gli|le|i)|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b")
 
 
+# Il conto e' quello di chi sta nella riga solo se la risposta lo fa vedere pezzo per pezzo, o se dice «pagano 39 euro» e la casella e' quella di quanto paga. «Il totale ora e' 1.450» e «la cena costa 480» sono altre cifre (2/1/2027)
+_QUANTO_PAGA = re.compile(r"\b(?:da (?:pagare|versare)|dovut[oi]|total[ei]|conto|paga|pagano)\b")
+_PAGA_LUI = re.compile(r"(?<!altri )(?<!altre )\b(?:pagano|paga|pagate|deve pagare|devono pagare|il conto (?:viene|e'?|fa|sono))\b(?! (?:tutti|il gruppo|gli altri))")
+
+
+def _si_vede(detto: float, sua: float, dette: list[float], testo: str) -> bool:
+    """I pezzi del conto stanno nella risposta: «24 € + 9 € + 6 €», «due adulti da 15 e un bambino da 6»."""
+    pezzi = sorted({x for x in dette if abs(x - detto) > 0.005 and x > 0})[:10]
+    volte = {1, *(int(x) for x in re.findall(r"(?<![\d.,])\d{1,2}(?![\d.,]*\d)", testo)), *(n for p, n in _QUANTI_SONO.items() if re.search(rf"\b{p}\b", testo))}
+    volte = sorted(v for v in volte if 0 < v <= 60)[:10]
+    somme = {(0.0, 0)}
+    for x in pezzi:
+        somme |= {(round(s + x * v, 2), q + 1) for s, q in somme for v in volte if s + x * v < detto + 0.005}
+        if len(somme) > 4000:
+            return False
+    return any(q >= 2 and abs(s - detto) < 0.005 for s, q in somme)
+
+
 # «deve ancora 150 euro», «con l'IVA sono 244», «con questo hai speso 42»: un'altra cifra, e non quella della riga
 _NON_E_LA_RIGA = re.compile(r"\b(?:ancora|rest\w{1,5}|manc\w{1,5}|iva|sconto|con questo|con quest[ae]|adesso|ormai|hai speso|avete speso|abbiamo speso|ho speso|speso|conto corrente|banca|a testa|ciascun\w|l['’]uno|acconto|caparra|total[ei] (?:dell[ea]|de[il]|degli) \w+ (?:e|e'|sono|sale|arriva|diventa))\b")
 _QUANTI_SONO = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "dodici": 12}
@@ -193,6 +211,9 @@ def casella(stato: dict, risposta) -> str:
         return ""
     conti = {max(s) for r in re.split(r"\n|(?<=[.!?;])\s", risposta[:20_000]) if (s := _soldi(r)) and _IN_TUTTO.search(p := liscio(re.sub(r"[*_`]", "", r))) and not _DI_TUTTI.search(p) and not _NON_E_LA_RIGA.search(p)}
     if len(conti) != 1 or (detto := conti.pop()) != max(dette) or _per_quanti(sua, detto, liscio(f"{risposta[:3000]} {stato.get('riga_scritta') or ''}")):
+        return ""
+    frasi, numeri = liscio(re.sub(r"[*_`]", "", risposta[:20_000])), _soldi(risposta[:20_000]) + [float((x or y).replace(",", ".")) for x, y in re.findall(r"\bda (\d{1,4}(?:,\d{1,2})?)\b|(?<![\d.,])(\d{1,4},\d\d)(?![\d,])", risposta[:20_000])]
+    if not _si_vede(detto, sua, numeri, frasi[:3000]) and not (_QUANTO_PAGA.search(liscio(colonna)) and _PAGA_LUI.search(frasi)):
         return ""
     stato["casella_e_risposta"] = True
     bello = lambda v: f"{v:.2f}".replace(".", ",").removesuffix(",00")  # noqa: E731

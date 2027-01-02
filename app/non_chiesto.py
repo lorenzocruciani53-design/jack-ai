@@ -15,6 +15,7 @@ import json
 import re
 
 from . import da_lasciare, lavoro_pc, per_favore, per_intero, quale_fatto, voce
+from .quale_riga import liscio as _liscio
 
 _I = re.IGNORECASE
 
@@ -278,6 +279,27 @@ def nome_nuovo(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
     return "NON RINOMINATO: l'utente non ha chiesto di cambiare nome a niente, e quel file si chiama come prima. Fai quello che ha chiesto, sul file col suo nome."
 
 
+# Convertire ha senso anche quando non lo dice: «non si apre», «e' troppo pesante per la mail», «mandala su WhatsApp». Il regolamento in PDF letto per fare le diapositive e' finito in foto sul Desktop: non serviva a nessuno (2/1/2027)
+_PUO_SERVIRE_CONVERTITO = re.compile(r"\b(?:format[oi]|estension\w+|non (?:si |me l[oaie] |l[oaie] |riesc\w+ (?:a |ad )?)?(?:apr|legg|ved|caric|accett)\w+|apribil\w+|leggibil\w+|compatibil\w+|pesant\w*|pes(?:a|ano|i)|legger[oaie]|(?:piu|meno|troppo) (?:piccol|grand|legger)\w+|\d ?[mk]b|mega\w*|"
+                                     r"come (?:una |un'|delle )?(?:foto|immagin[ei])|in (?:foto|immagine)|(?:fa|fai|fare|fammi|fammene|falla|fallo) (?:una |un'|delle )(?:foto|immagin[ei])|pagin[ae]|scansion\w*|screenshot|anteprim\w+|whatsapp|telegram|instagram|facebook|post|mail|mand\w+|invi\w+|sped\w+|condivid\w+|caric\w+|allegh?\w+|upload|send|attach|"
+                                     r"as (?:a |an )?(?:photo|picture|image)s?|open|smaller)\b")
+_UNA_FOTO = re.compile(r"(?i)\.(?:png|jpe?g|webp|gif|bmp|tiff?|ico|heic|heif|avif)\Z")
+
+
+def conversione(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """Un documento trasformato in foto che nessuno ha chiesto. "" = si puo' fare. Una volta sola: se gli serve davvero per il lavoro, la stessa chiamata ripetuta passa."""
+    if azione != "converti" or not _FORMATO.search(str(argomenti.get("formato") or "")) or stato.get("conversione_detta") or not si_capisce(chiesto) or _CONVERTE.search(chiesto) or _FORMATO.search(chiesto) or _PIU_PICCOLE.search(chiesto):
+        return ""
+    piano = _liscio(str(chiesto)[:6000])
+    file = argomenti.get("file")
+    file = [str(x) for x in (file if isinstance(file, list) else [file]) if x]
+    if not file or any(_UNA_FOTO.search(x.strip()) for x in file) or _PUO_SERVIRE_CONVERTITO.search(piano):
+        return ""
+    stato["conversione_detta"] = True
+    return (f"NON FATTO: l'utente non ha chiesto di trasformare in immagini «{re.split(r'[/]', file[0])[-1][:80]}», e un file in piu' sul suo computer non lo vuole. Vai avanti con quello che ha chiesto. "
+            "Se per farlo ti serve proprio questo, ripeti la chiamata com'era.")
+
+
 def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     """Il rifiuto per un'azione sui file che nella richiesta non c'e', con quella giusta. "" = si puo' fare."""
     if not si_capisce(chiesto):
@@ -518,11 +540,16 @@ _PARLA_DEL_PROGRAMMA = re.compile(r"\b(?:riapr\w{1,5}|c['’]?\s?[eè]|ho|hai|ab
                                   r"\b(?:word|excel|power ?point|writer|calc|pages|numbers|keynote)\s(?:(?:non|mi|si|ci)\s){0,3}(?:apre|aprono|parte|va\b|funziona|[eè]\s(?:installat|aggiornat)|c['’]?\s?[eè])", _I)
 
 
+# «in Word», «un Excel», «con word»: vuole un documento. «Mi serve Word», «Excel è sparito», «mettimi Word in italiano»: vuole il programma
+_E_UN_FORMATO = re.compile(r"(?:\b(?:in|su|con|una?|uno|quel|file|fogli[oa]?|document[oi]|presentazion[ei]|tabell[ae]|letter[ae]|formato|formati)\s|\b(?:un|quell|nell|dell|sull|l)['’]\s?)(?:microsoft\s)?(?:word|excel|power ?point|writer|calc|pages|numbers|keynote)\b", _I)
+_COME_SI_USA = re.compile(r"\b(?:come (?:si|faccio|posso|devo|mai)|insegna\w{0,2}|imparare|spiegami|apr(?:i|imi|irmi|ire)\b[^.?!\n]{0,30}\bnuov[oa])\b", _I)
+
+
 def non_serve(cosa, esito, chiesto) -> str:
     """«Mi prepari la fattura? In Word»: Word li' non c'e', ma il documento Jack lo fa da solo. "" = voleva proprio quel programma (2/1/2027: «Word sul tuo computer non c'e', vuoi che la faccia col Blocco note?»)."""
     m = _CON_NOME.search(str(cosa or ""))
     formato = _PER_I_DOCUMENTI.get(_piatto(m[0]), "") if m else ""
-    if not formato or not _NON_C_E.search(esito or "") or _APRI_QUELLO.search(str(chiesto or "")[:6000]) or _PARLA_DEL_PROGRAMMA.search(str(chiesto or "")[:6000]):
+    if not formato or not _NON_C_E.search(esito or "") or _APRI_QUELLO.search(str(chiesto or "")[:6000]) or _PARLA_DEL_PROGRAMMA.search(str(chiesto or "")[:6000]) or not _E_UN_FORMATO.search(str(chiesto or "")[:6000]) or _COME_SI_USA.search(str(chiesto or "")[:6000]):
         return ""
     fa = "crea_presentazione" if formato == "powerpoint" else f"crea_file (formato «{formato}»)"
     return (f"«{m[0]}» su questo PC non c'e', e per questo lavoro non serve: il file lo fai tu, senza aprire programmi. Uno nuovo con {fa}, che lo salva anche nella cartella detta dall'utente; "

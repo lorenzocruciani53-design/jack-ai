@@ -910,6 +910,7 @@ _DOC = (r"(?:documento|file|word|docx|testo|contratto|relazione|lettera|verbale|
 # Davanti a queste non si decide: sono domande, cose gia' fatte o da fare dopo, un pezzo solo del documento, un tipo solo di correzioni, o le modifiche di Jack e non quelle del file.
 _FERMA = re.compile("|".join((
     r"\b(?:come|dove|quando) (?:si (?:fa|fanno|accett|rifiut|tolg|elimin)\w*|faccio|posso|devo|dovrei|potrei|mai)\b", r"\b(?:che|cosa|che cosa) (?:succede|vuol dire|significa|differenza|cambia se|fa)\b",
+    r"\banzi\b",   # «toglile, anzi no, tienile»: ci ha ripensato, e quale delle due valga non lo dice una regola
     r"\b(?:posso|possiamo) (?!aver)", r"\b(?:devo|dovrei|dovremmo|potrei|conviene|converrebbe|meglio se|si puo|si possono|possibile|spieg\w+|secondo te|secondo voi|ti sembra\w*|ne pensi|e' vero)\b",
     r"\bse (?!puoi\b|riesci\b|possibile\b|ti va\b|ce la fai\b)", r"\b(?:prima di|dopo aver|senza) (?:accett|rifiut|togli|tocc|tener|elimin)\w*", r"\bnon \w+ ancora\b", r"\b(?:per ora|per adesso|per il momento|aspett\w+|nel dubbio|eventualmente|forse)\b",
     r"\b(?:ho|hai|ha|abbiamo|avete|hanno|avevo|aveva|avevamo|avevano) (?:gia )?(?:accettat|rifiutat|approvat|tolt|tenut|scartat|eliminat)\w*",
@@ -1002,11 +1003,11 @@ def _nomi(chi: list[str]) -> dict[str, str | None]:
 
 class _Pezzo:
     """Un pezzo della richiesta. che: verbo, chi (una persona), tutti, altri, commenti, solo, stacco («,», «e»), muro (parole che non si conoscono, o la fine della frase)."""
-    __slots__ = ("che", "verso", "dove", "forte", "nomi", "da", "a", "testo", "solo", "legato", "staccato", "negato", "retto")
+    __slots__ = ("che", "verso", "dove", "forte", "nomi", "da", "a", "testo", "solo", "legato", "staccato", "negato", "retto", "altro")
 
     def __init__(self, che: str, da: int = 0, a: int = 0, testo: str = "", verso: int = 0, dove: str = "", forte: bool = True, nomi: tuple = (), negato: bool = False):
         self.che, self.da, self.a, self.testo, self.verso, self.dove, self.forte, self.nomi, self.solo, self.legato, self.staccato = che, da, a, testo, verso, dove, forte, nomi, False, False, False
-        self.negato, self.retto = negato, False   # «NON vanno tolte»; «ADORO le correzioni di Paola»: davanti ha parole che non si conoscono
+        self.negato, self.retto, self.altro = negato, False, False   # «NON vanno tolte»; «ADORO le correzioni di Paola»: davanti ha parole che non si conoscono; «quelle di Renzo METTIMELE in un elenco»: le ha dietro
 
 
 _COSA = ("chi", "tutti", "altri", "commenti")
@@ -1126,6 +1127,8 @@ def _in_pezzi(t: str, chi: list[str]) -> list[_Pezzo] | None:
                 return None
             if m[0].startswith(("i ", "gli ", "quei ", "le ", "tutti", "ogni")) or pezzi and pezzi[-1].che in ("verbo", "stacco", "solo") and not fra:
                 pezzi.append(_Pezzo("commenti", *qui))
+            elif pezzi and pezzi[-1].che == "verbo":   # «su quelle di Renzo metti un commento»: e' il commento, non le sue
+                pezzi.append(_Pezzo("muro", ultimo, ultimo, m[0]))
         else:
             pezzi.append(_Pezzo(next(k for k in ("altri", "tutti", "solo", "stacco", "muro", "narra") if g[k]), *qui))
     return pezzi
@@ -1201,6 +1204,8 @@ def _gruppi(fila: list[_Pezzo], muri: set[int]):
             return None
         if k > 1 and pezzi[0].retto:   # «adoro le correzioni di Paola, quelle di Renzo toglile»: la prima ha un verbo suo, che qui non si conosce
             return None
+        if any(p.altro for p in pezzi[k + 2:]) or k and pezzi[k - 1].altro:   # «accetta quelle di Paola, quelle di Renzo mettimele in un elenco»: per Renzo ha detto un'altra cosa, e «accetta» non vale anche per lui (2/1/2027)
+            return None
         if 0 < k < len(pezzi) - 1:
             return 1 if all(p.che == "tutti" for p in pezzi[k + 1:]) else None
         return 3 if k and v.dove == "prima" else 1 if not k and v.dove == "dopo" else 0
@@ -1275,6 +1280,34 @@ def _deciso(fila: list[_Pezzo], gruppi: list[tuple[int, int]], chi: list[str], p
     return (tuple(fatto.values()), next(iter(commenti), 0)) if all(fatto.values()) else None
 
 
+_HA_FATTO = r"(?:(?:ci|me|mi|ce) )?(?:(?:lo|la|li|le) |l')?(?:ha|hanno|aveva|avevano|abbiamo) (?:gia |anche |solo |entrambi |tutti e due )?\w+"
+_NIENTE = re.compile(r"\b(?:niente|nulla|nessun\w*|zero|no|non|ma|pero|invece|mentre|tranne|solo|qxno)\b")
+
+
+def _nominati_senza_risposta(t: str, come: dict[str, str | None], pezzi: list[_Pezzo], fila: list[_Pezzo]) -> bool:
+    """«Di Paola tieni tutto, di Renzo niente correzioni»: Renzo e' nominato, e di lui non si e' capito niente. Allora non si decide per nessuno: mai «tieni» per difetto (2/1/2027). Il racconto («l'hanno riletto Paola e Renzo») e «mandalo a Renzo» non contano."""
+    if not come:
+        return False
+    detti, nomi = {n for p in fila for n in p.nomi}, _uno_di(come)
+    for m in re.finditer(rf"(?<![\w'])(?:{nomi})(?!\w)", t):
+        chi = come.get(m[0].replace("'", " "))
+        if chi in detti:
+            continue
+        da, a = max(t.rfind(x, 0, m.start()) for x in ";?") + 1, next((k for k in range(m.end(), len(t)) if t[k] in ";?"), len(t))
+        if not any(da <= p.da < a and p.che in (*_COSA, "verbo") for p in fila):   # un'altra frase, dove non si ordina niente
+            continue
+        da, a = max(da, t.rfind(",", da, m.start()) + 1), (k if (k := t.find(",", m.end(), a)) >= 0 else a)
+        qui, prima = t[da:a], t[da:m.start()]
+        if re.search(rf"\b{_DOC} (?:di |del |della |dell'){_TITOLO}{{0,3}}$", prima) and not _NIENTE.search(prima):   # «nel contratto di Paola»
+            continue
+        if re.fullmatch(rf"(?:(?:sia|di|da|del|della|e|ed|che|quelle|le|sue|{nomi})(?: |$))+", qui.strip()) and set(come.values()) <= {come.get(x.replace("'", " ")) for x in re.findall(rf"(?<![\w'])(?:{nomi})(?!\w)", qui)}:   # «accetta tutte le modifiche, di Paola e di Renzo»
+            continue
+        if not _NIENTE.search(qui) and (re.search(rf"\b(?:a|ad|al|alla|ai|da|dal|dalla|con) {_TITOLO}{{0,3}}$", prima) or re.search(rf"\b(?:{nomi})(?: {_HA_FATTO})|\b{_HA_FATTO} (?:(?:il|la|l'|un) ?\w+ )?(?:{nomi}|{_TITOLO})", qui)):
+            continue
+        return True
+    return False
+
+
 def _capisci(chiesto: str, chi: list[str]) -> dict | None:
     """capisci(), senza guardare se in mezzo c'e' un altro lavoro."""
     if not isinstance(chiesto, str) or not 0 < len(chiesto) <= _LUNGA or len(chi) > 100:
@@ -1335,6 +1368,7 @@ def _capisci(chiesto: str, chi: list[str]) -> dict | None:
         elif p.che != "stacco":
             p.solo, p.staccato = p.solo or solo and p.che == "chi", bool(i) and pezzi[i - 1].che in ("stacco", "solo")
             p.retto = p.che == "chi" and bool(i) and pezzi[i - 1].che == "muro" and pezzi[i - 1].testo not in (";", "?")
+            p.altro = p.che in ("chi", "altri") and (poi := next((x for x in pezzi[i + 1:i + 3] if x.che != "solo"), None)) is not None and (poi.che == "muro" and poi.testo not in (";", "?") or poi.che == "commenti" and pezzi[i + 1].che == "solo")
             solo = False
             fila.append(p)
     if not 0 < len(fila) <= 14 or not _risposte(fila):
@@ -1347,6 +1381,8 @@ def _capisci(chiesto: str, chi: list[str]) -> dict | None:
         muri, fila = {m - sum(d < m for d in doppi) for m in muri}, [p for i, p in enumerate(fila) if i not in doppi]
         modi = list(_gruppi(fila, muri))
     if not modi:
+        return None
+    if _nominati_senza_risposta(t, come, pezzi, fila):
         return None
     meno = min(c for _, c in modi)
     esiti = {_deciso(fila, g, chi, pulita) for g, c in modi if c == meno}

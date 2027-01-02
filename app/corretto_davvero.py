@@ -22,7 +22,38 @@ _FILE = re.compile(rf"\b{_UN_FILE}\b")
 _ALTRO = re.compile(r"\b(?:risposta|messaggio qui|conto qui|riassunto qui|qui sopra|qui sotto)\b")
 
 
-_RIFATTO = re.compile(r"corrett|rifatt|sistemat|rimess|riscrit|risalva|ricreat|rigener|(?:salvat|creat|mess)[oaie]\b")
+_RIFATTO = re.compile(r"corrett|rifatt|sistema|rimess|riscrit|risalva|ricreat|rigener|(?:salvat|creat|mess)[oaie]\b")
+
+
+_TOGLIE = re.compile(r"tolt|rimoss|elimina")
+_UN_NOME = re.compile(r"(?<![\w'’])[A-ZÀ-Ý][a-zà-ÿ]{2,}\s[A-ZÀ-Ý][a-zà-ÿ]{2,}|(?<![.!?:\n]\s)(?<!\A)(?<![\w'’])[A-ZÀ-Ý][a-zà-ÿ]{2,}|[«\"“][^«»\"“”\n]{2,60}[»\"”]")
+_UN_NUMERO = re.compile(r"(?<![\d.,])\d+(?:\.\d{3})*(?:,\d+)?(?![\d.,]*\d)")
+_NON_E_UN_NOME = re.compile(r"\b(?:excel|word|pdf|foglio|documenti|desktop|download|file|scrivania|jack)\b|\.\w{2,4}\W*\Z|\A\W*(?:il|la|lo|i|gli|le|ora|adesso|ho|mancava|una?)\W*\Z", re.IGNORECASE)
+
+
+def _gia_fatto(frasi: list[tuple[str, str]], scritto: str, crea: bool) -> list[str]:
+    """Le correzioni raccontate che nel file non ci sono. Un nome o una cifra che stanno gia' in quello che ha scritto dicono il vero: «era 20, adesso e' 30», e il 30 l'ha scritto lui (2/1/2027). Senza niente da confrontare crede a chi dice «corretto», e solo per un file creato da Jack."""
+    dentro, restano = liscio(scritto), []
+    file = " ".join(liscio(x) for x in re.findall(r'"(?:titolo|file|nome|nome_file|cartella|documento)": ?\[?"([^"]{1,200})"', scritto))   # il nome del file non dice niente di quello che c'e' dentro
+    numeri = {x.replace(".", "").removesuffix(",00").removesuffix(",0") for x in _UN_NUMERO.findall(scritto)} | {x.replace(".", ",").removesuffix(",0").removesuffix(",00") for x in re.findall(r"\d+\.\d{1,2}\b", scritto)}
+    for verbo, frase in frasi:
+        nomi = [liscio(n.strip("«»\"“” ")) for n in _UN_NOME.findall(re.sub(r"[*_`]", "", frase)) if not _NON_E_UN_NOME.search(n) and liscio(n.strip("«»\"“” ")) not in file]
+        cifre = [n.replace(".", "").removesuffix(",00") for n in _UN_NUMERO.findall(frase)]
+        corregge = bool(_RIFATTO.match(verbo))
+        if _TOGLIE.match(verbo):
+            if crea and nomi and all(n in dentro for n in nomi):   # dice di averla tolta, e c'e' ancora
+                restano.append(frase)
+        elif nomi or cifre and corregge:
+            if not any(n in dentro for n in nomi) and not (corregge and any(x in numeri for x in cifre)):
+                restano.append(frase)
+        elif crea and corregge:
+            restano.append(frase)
+    return restano
+
+
+def _scritto(mm: list) -> str:
+    """Tutto quello che ha messo nei file in questa richiesta."""
+    return "\n".join(str(((c or {}).get("function") or {}).get("arguments") or "") for m in mm if isinstance(m, dict) for c in m.get("tool_calls") or [] if _SCRIVE.match(str(((c or {}).get("function") or {}).get("name") or "")))[:200_000]
 
 
 def _scritture(mm: list) -> tuple[int, str]:
@@ -79,7 +110,7 @@ def manca(stato: dict, risposta) -> str:
     if not nome.startswith("crea_"):   # «ho aggiunto il latte» racconta il pc_foglio di prima: non dice di averlo rifatto (2/1/2027: il latte finiva due volte nel foglio)
         racconta = [(v, f) for v, f in racconta if _RIFATTO.match(v)]
     gia = {v for b in bozze[:1] for v, _f in dette(b)}   # quello che diceva gia' subito dopo averlo scritto e' vero
-    nuove = [f for v, f in racconta if v not in gia]
+    nuove = _gia_fatto([(v, f) for v, f in racconta if v not in gia], _scritto(mm), nome.startswith("crea_"))
     if not nuove:
         return ""
     stato["corretto_davvero"] = stato.get("corretto_davvero", 0) + 1

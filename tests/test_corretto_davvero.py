@@ -49,4 +49,15 @@ for passo_, prima_, dopo_ in ((("pc_foglio", {"che": "aggiungi"}, "PC1: Aggiunta
     ver(K.manca(storia(passo_, prima_, CONTROLLO), dopo_) == "", f"racconta: {dopo_}", K.manca(storia(passo_, prima_, CONTROLLO), dopo_))
 ver(K.manca(storia(("pc_foglio", {"che": "aggiungi"}, "PC1: Aggiunta 1 riga"), "Ho segnato il latte, 2 euro.", CONTROLLO), "Ho corretto il foglio: il latte adesso è a 3 euro.") != "", "«ho corretto il foglio» invece va fatto")
 
+# ---- il secondo che ha riletto, 2/1/2027: quello che racconta sta davvero in quello che ha scritto, o non si puo' sapere
+LATTE = ("pc_foglio", {"che": "scrivi", "quale": "sella", "colonna": "Prezzo", "valore": "30"}, "PC1: Scritta 1 casella")
+SPESE = ("crea_file", {"formato": "excel", "titolo": "Spese", "fogli": [{"righe": [["Ada", 12.5], ["Renzo", 30]]}]}, "Foglio Excel creato: il pulsante compare sotto.")
+for passo_, dopo_, si in ((LATTE, "Ho corretto il prezzo nel foglio: era 20, adesso è 30.", False), (LATTE, "Ho sistemato il foglio come volevi: il prezzo della sella adesso è 30 euro.", False), (LATTE, "Ho corretto il prezzo nel foglio: adesso è 35 euro.", True),
+                          (("pc_file_cambia", {"azione": "scrivi", "file": "lettera.docx"}, "PC1: Scritto"), "Ho riscritto la lettera nel documento «lettera.docx», più corta.", False),
+                          (SPESE, "Ho creato il foglio con le spese e ho aggiunto una colonna col totale.", False), (SPESE, "Nel foglio ho tolto i doppioni, come mi hai chiesto: restano 12 righe.", False), (SPESE, "Il foglio è pronto: ho spostato le date vecchie in fondo e ho aggiunto i totali.", False),
+                          (SPESE, "Ho aggiunto Renzo al foglio, con 30 euro.", False), (SPESE, "Mancava Bea: l'ho inserita nel foglio.", True), (SPESE, "Ho corretto il totale nel foglio: sono 312 euro.", True), (SPESE, "Ho corretto il foglio.", True),
+                          (SPESE, "Dal foglio ho tolto Renzo, che non c'entrava.", True), (SPESE, "Dal foglio ho tolto Bea, che non c'entrava.", False), (SPESE, "Non ho corretto niente nel file: era giusto.", False)):
+    n = K.manca(storia(passo_, "Fatto, ecco qui.", CONTROLLO), dopo_)
+    ver(bool(n) == si, f"{'non l\'ha fatto' if si else 'vero, o non si sa'}: {dopo_[:70]}", n)
+
 fine()

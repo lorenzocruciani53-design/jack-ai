@@ -1,0 +1,93 @@
+"""Le diapositive: le foto vere accanto al testo, e le regole («non piu' di 30 parole», «almeno tre foto») contate dal programma. 2/1/2027, nomi inventati."""
+import io
+import shutil
+import time
+
+from casa_finta import CASA, DOC, SC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import docx
+from PIL import Image
+from pptx import Presentation
+
+from app import diapositive_contate as D, documenti, file_pc, presentazioni as PR
+
+REGOLE = ("Scuola media di Borgo Nuovo - Storia\nLe diapositive per presentare la tesina\n1. Al massimo sei diapositive, comprese la prima e l'ultima.\n2. Nella prima: il titolo, il vostro nome e la classe.\n"
+          "3. Ogni diapositiva ha un titolo e non più di 12 parole (il titolo non si conta).\n4. Almeno due foto. Solo foto fatte da voi.\n5. Nell'ultima ci sono le fonti.")
+CHIEDE = "Lunedì presento la tesina e mi servono le diapositive da far vedere con PowerPoint. È mulino, un Word nei Documenti. Le regole della prof stanno in regole, nei Documenti. Le foto le ho nelle Immagini, cartella mulino. Mettile sul desktop."
+
+# ---- le regole
+ver(D.regole("", {"a": REGOLE}) == {"parole": 12, "diapositive": 6, "foto": 2}, "lette dal foglio della prof", D.regole("", {"a": REGOLE}))
+for t, r in (("Mi fai una presentazione sui vulcani? Massimo 20 parole per diapositiva", {"parole": 20}), ("Fammi le slide sul progetto: ogni slide al massimo venticinque parole, e non più di 10 slide", {"parole": 25, "diapositive": 10}), ("Una presentazione di 8 diapositive sui vulcani", {}),
+             ("Preparami una presentazione con almeno 3 immagini in ogni diapositiva", {"foto": 3}), ("Scrivi un tema di non più di 300 parole", {}), ("Le diapositive devono avere non più di trenta parole l'una", {"parole": 30}), ("Scrivi un riassunto di massimo 100 parole e poi le diapositive", {})):
+    ver(D.regole(t, {}) == r, f"{t[:60]}", D.regole(t, {}))
+ver(D.regole("Massimo 20 parole per diapositiva", {"a": REGOLE})["parole"] == 20, "quello che dice lui vale di più")
+ver(D.regole("", {"a": "Il tema: non più di 12 parole nel titolo, almeno due foto."}) == {}, "un documento che non parla di diapositive")
+
+
+def pronto(**x):
+    return {"documenti_letti": {"Documenti/regole.docx": REGOLE}, "cartelle_di_foto": {"Immagini/mulino": {"ruota.jpg", "macina.jpg"}}, **x}
+
+
+LUNGA = {"titolo": "La ruota", "punti": ["La ruota del mulino la costruì nel 1786 il falegname del paese con il legno di quercia", "Gira ancora"]}
+CORTA = {"titolo": "La ruota", "punti": ["Del 1786, in quercia", "Gira ancora", "[foto: Immagini/mulino/ruota.jpg]"]}
+s = pronto()
+n = D.fermo(s, {"titolo": "Il mulino", "diapositive": [LUNGA, CORTA]}, CHIEDE)
+ver(n.startswith("NON CREATO ANCORA") and "«La ruota» 19" in n and "almeno 2 foto e ce ne sono 1" in n and "12 parole" in n, "troppe parole e poche foto", n)
+ver(D.fermo(s, {"titolo": "Il mulino", "diapositive": [LUNGA, CORTA]}, CHIEDE) == "", "la stessa chiamata passa")
+ver(D.fermo(pronto(), {"titolo": "Il mulino", "diapositive": [CORTA, CORTA]}, CHIEDE) == "", "quella giusta passa")
+ver("sono 7, e il massimo e' 6" in D.fermo(pronto(), {"titolo": "x", "diapositive": [CORTA] * 6}, CHIEDE), "troppe diapositive")
+ver(D.fermo({}, {"titolo": "x", "diapositive": [LUNGA]}, "Fammi una presentazione sui mulini") == "" and D.fermo(pronto(), {"diapositive": "x"}, CHIEDE) == "" and D.fermo(pronto(), {}, None) == "", "niente regole, o dati storti")
+ver("foto" not in D.fermo({"documenti_letti": {"a": REGOLE}}, {"titolo": "x", "diapositive": [{"titolo": "a", "punti": ["b"]}]}, CHIEDE), "senza una cartella di foto non le chiede")
+s = pronto()
+ver([bool(D.fermo(s, {"titolo": str(k), "diapositive": [LUNGA]}, CHIEDE)) for k in range(4)] == [True, True, False, False], "due volte al massimo")
+
+
+# ---- il disegno
+def jpeg(w, h):
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), "navy").save(b, "JPEG")
+    return b.getvalue(), w, h
+
+
+documenti.FOTO.set({"1": jpeg(1200, 800), "2": jpeg(600, 1200), "3": jpeg(900, 900)})
+p = Presentation(io.BytesIO(PR.crea("Il mulino", [{"titolo": "La ruota", "punti": ["Del 1786", "[foto:1]"]}, {"titolo": "Le foto", "punti": ["[foto:1] [foto:2]", "[foto:3]"]}, {"titolo": "Senza", "punti": ["Testo e [foto:9]"]}], "Ines, terza B")))
+foto = [[x for x in s.shapes if x.shape_type == 13] for s in p.slides]
+testi = ["\n".join(x.text_frame.text for x in s.shapes if x.has_text_frame) for s in p.slides]
+ver([len(x) for x in foto] == [0, 1, 3, 0], "le foto vere al loro posto", [len(x) for x in foto])
+ver(all("[foto" not in t for t in testi) and "Del 1786" in testi[1], "i segni non si vedono", testi)
+ver(all(x.left >= 0 and x.top > 1500000 and x.left + x.width <= p.slide_width and x.top + x.height <= p.slide_height for f in foto for x in f), "tutte dentro alla diapositiva")
+ver(all(abs(x.width / x.height - w / h) < 0.02 for x, (w, h) in zip([*foto[1], *foto[2]], ((1200, 800), (1200, 800), (600, 1200), (900, 900)))), "non deformate")
+testo = next(x for x in p.slides[1].shapes if x.has_text_frame and "Del 1786" in x.text_frame.text)
+ver(testo.left + testo.width <= foto[1][0].left, "il testo non va sotto alla foto", (testo.left + testo.width, foto[1][0].left))
+documenti.FOTO.set({})
+ver(len(Presentation(io.BytesIO(PR.crea("x", [{"titolo": "a", "punti": ["b"]}]))).slides) == 2, "senza foto come prima")
+
+# ---- una richiesta intera: la prima volta troppo lunga, poi giusta, con le foto del computer
+pulita()
+DOC.mkdir(parents=True, exist_ok=True)
+SC.mkdir(parents=True, exist_ok=True)
+li = CASA / "Immagini" / "mulino"
+shutil.rmtree(li, ignore_errors=True)
+li.mkdir(parents=True, exist_ok=True)
+file_pc._VERE["immagini"] = CASA / "Immagini"   # di questa casa finta
+for nome, misura in (("ruota.jpg", (1600, 1000)), ("macina.jpg", (900, 1400))):
+    Image.new("RGB", misura, "brown").save(li / nome)
+for nome, testo_ in (("regole", REGOLE), ("mulino", "Il mulino\nTesina di Ines Verdolini, terza B\nLa ruota è del 1786.")):
+    d = docx.Document()
+    for r in testo_.split("\n"):
+        d.add_paragraph(r)
+    d.save(DOC / f"{nome}.docx")
+GIUSTA = {"titolo": "Il mulino", "sottotitolo": "Ines Verdolini, terza B", "diapositive": [CORTA, {"titolo": "La macina", "punti": ["Di pietra"], "foto": ["Immagini/mulino/macina.jpg"]}]}
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "elenca", "cartella": "Immagini/mulino"})], [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/mulino.docx"}), ("pc_file_leggi", {"azione": "leggi", "file": "Documenti/regole.docx"})],
+                [("crea_presentazione", {"titolo": "Il mulino", "diapositive": [LUNGA]})], [("crea_presentazione", GIUSTA)], "Le diapositive sono pronte, sul desktop.")
+ver("fra i «punti» di quella diapositiva scrivi [foto: Immagini/mulino/" in str(volte), "l'AI sa come si mettono", str(volte)[:300])
+fatte = list(SC.glob("*.pptx"))
+ver(len(fatte) == 1 and sum(x.shape_type == 13 for s_ in Presentation(fatte[0]).slides for x in s_.shapes) == 2, "sul desktop, con le due foto vere", [x.name for x in SC.iterdir()])
+ver("NON CREATO ANCORA" in str(volte) and "Dentro ci sono 2 foto vere" in str(volte), "quella lunga si ferma, quella giusta no", str(volte)[-900:])
+
+t0 = time.time()
+for x in ("diapositiva non più di ", "ogni diapositiva ", "[foto: ", "a", "parole ", "massimo ", "(", " "):
+    D.regole(x * 30_000, {"a": x * 30_000})
+    D.fermo(pronto(), {"titolo": x, "diapositive": [{"titolo": x * 1000, "punti": [x * 30_000]}]}, CHIEDE)
+ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+fine()

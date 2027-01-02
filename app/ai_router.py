@@ -254,6 +254,7 @@ from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinet
 from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import diapositive_contate  # «non piu' di 30 parole per diapositiva», «almeno tre foto» (2/1/2027)
 from . import foto_nei_documenti  # le foto del computer dentro a un Word o a un PDF (2/1/2027)
 from . import parti_in_ordine  # «dalla più vecchia alla più nuova, ognuna su una pagina sua»: le parti di un Word (2/1/2027)
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
@@ -6805,7 +6806,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), a) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), a):
                 return no
             in_piu += stato.pop("nota_della_lettera", "")
-        no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
+        no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or non_chiesto.conversione(stato, azione, a, estranei.intera(stato)) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
         if azione == "stampa":
@@ -11322,8 +11323,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(no)
     elif nome == "crea_presentazione":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        if no := no or await _prima_si_legge(stato, None, nome, argomenti):
+        if no := no or await _prima_si_legge(stato, None, nome, argomenti) or diapositive_contate.fermo(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
+        pc_foto = _pc_scelto(stato, argomenti.get("pc"))
+        argomenti, con_foto, no = await foto_nei_documenti.prepara(stato, argomenti, "presentazione", pc_foto, lambda x: collegamento_pc.chiedi(username, pc_foto["id"], "file_pc", x, attesa=90))
+        if no:
+            return risposta(no)
+        tolto += con_foto
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))

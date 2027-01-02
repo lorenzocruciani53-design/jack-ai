@@ -47,6 +47,7 @@ _COSA_DA_FARE = (r"(?:fattur|letter|contratt|verbal|ricevut|preventiv|cartell[oi
                  r"certificat|bigliett|etichett|registr|prospett|riepilog|riassunt|men[uù]|scalett|deleg|dichiarazion|autocertificazion|locandin|manifest|brochure|quiz|verific|compit|test|guid|report|pian[oi]|turn[oi]|orari|not[ae]|bust[ae]|bilanc|cont[oi]|spes[ae]|"
                  r"presentazion|document|articol|raccont|stori[ae]|questionari|appunt|procur|reclam|ordin[ei]|offert|catalog|listin|rubric|agend|copion|parcell|nota spese|distint|inventari|permess|convocazion|ringraziament|augur)")   # «mi scrivi il prezzo nuovo?», «fammi una cortesia» non sono documenti (2/1/2027)
 _E_POI_IL_FORMATO = re.compile(rf"\b{_CREA}\s(?:il\s|lo\s|la\s|l['’]|i\s|gli\s|le\s|una?\s|uno\s|un['’]|the\s|an?\s)(?:[^\W\d_]{{2,14}}\s)??{_COSA_DA_FARE}[^\W\d_]{{0,12}}\b[^.!?\n]{{0,220}}[.!?\n]\s{{0,3}}(?:(?:lo|la|li|le)\s(?:voglio|vorrei)\s)?(?:in|formato)\s(?:un\s)?(?:word|excel|pdf|power ?point)\b"
+                              r"(?=\s{0,3}(?:[.,;:!?)\n]|\Z)|\s{1,3}(?:ugual\w{1,2}|come|con|per|che\s(?:l[oaie]|poi|cos[iì]|si)\b|l[oaie]\b|grazie|cos[iì]|da|d['’]|se|e|ma|n[ei]i?l?|nell[aeo]|negli|sul|sulla|su|accanto|stess\w|possibilmente|magari|perch[eé]|pronto|semplice|bell\w)\b)"   # «In Excel ci sono tutte», «in PDF è troppo lunga»: parla di quello che c'e' gia'
                               r"(?!\s?,?\s(?:nel(?:lo|la|l['’])?\s(?:file|foglio|documento|tabella|elenco)|c['’][eè]|[eè]\s(?:quell|nei|nella|nel|sul)|dove\s|che\s(?:ho|sta|trovi)))", _I)
 # «Mettimi tutto in un foglio Excel nei Documenti, un cane per riga»: anche questo ne vuole uno nuovo (26/12/2026). «Nel foglio Excel», «in un foglio Excel che ho già» no: quello c'e'.
 _METTILO_IN_UNO = re.compile(
@@ -91,7 +92,7 @@ def _c_e_gia(t: str, m: re.Match) -> bool:
 
 
 # «Quello che mi serve l'ho scritto in pezzi vespa, un Excel nei Documenti»: quell'Excel c'e' gia', e non ne vuole uno nuovo (2/1/2027: gli si e' detto sette volte che il suo foglio non andava toccato)
-_APPOSTO = re.compile(r"(\b(?:(?:scritt|segnat|spiegat|elencat|mess|indicat|riportat|salvat|raccolt)[oaie]|sta|stanno|sono|è|e['’]|c['’]è|trovi|ho)\b[^.!?\n,]{0,20}?\b(?:in|su|sotto|dentro)\s(?!un[ao'’]?\b|ordine|fila|tutto|modo|mezzo|testa|quest[aoie]\b|quell[aoie]?\b|(?:cartella\s)?downloads?\b|cartella|chat|mente)[^,.;!?\n]{2,60},\s)un(?:o|a)?\s"
+_APPOSTO = re.compile(r"(\b(?:(?:scritt|segnat|spiegat|elencat|indicat|riportat|salvat|raccolt)[oaie]|sta|stanno|trovi|trovate|(?:è|e['’]|ho|ho messo|c['’]è|sono|ho mess[oaie])\s(?:tutt[oaie]|scritt[oaie]))\b[^.!?\n,]{0,20}?\b(?:in|su|sotto|dentro)\s(?!un[ao'’]?\b|ordine|disordine|fila|tutto|modo|mezzo|testa|cassa|banca|casa|ufficio|negozio|ritardo|corso|sospeso|giro|quest[aoie]\b|quell[aoie]?\b|(?:cartella\s)?downloads?\b|cartella|chat|mente)[^,.;!?\n]{2,60},\s)un(?:o|a)?\s"
                       r"(?=(?:(?:file|foglio|documento)\s(?:di\s)?)?(?:excel|word|pdf|file|foglio|documento|power ?point)\b[^,.;!?\n]{0,12}?\b(?:nei|nella|nel|nelle|sul|sulla|che)\b(?![^.!?\n]{0,40}\b(?:farebbe|comod[oa]|servirebbe|vorrei|andrebbe)\b))", _I)
 
 
@@ -104,6 +105,7 @@ def da_creare(chiesto) -> bool:
     """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
     if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := lavoro_pc.il_formato(gli_esistenti(chiesto[:3000]))):
         return False
+    t = re.sub(r"(?i)\bfa(?:mmi|i|rmi|re|cci)\s(?:vedere|sapere|capire|leggere|sentire)\b", "mostra", t)
     return bool(_FAMMELO.search(t) or _E_POI_IL_FORMATO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
 
 

@@ -429,5 +429,14 @@ ver("quell'" not in N.gli_esistenti("Ho messo le spese in casa, un Excel nei Doc
 for t_ in ("I nomi sono scritti in questa foto, un Word sul desktop con l'elenco grazie", "Ho tutto in testa, un file sul desktop con la lista mi basta", "Le ricevute sono in Download, un foglio nei Documenti con i totali"):
     ver(N.gli_esistenti(t_) == t_, f"lo vuole nuovo: {t_}")
 
+# ---- il secondo che ha riletto, 2/1/2027: «sono in ritardo, un Excel nei Documenti» lo vuole nuovo; «In Excel ci sono tutte» parla di quello che c'e'
+for t_ in ("Fammi un favore che sono in ritardo, un Excel nei Documenti con le spese di dicembre", "Vorrei una mano, sono in cinque a cena, un Word nei Documenti con il menù e i nomi", "Mi serve per domani che sono in riunione, un Word nei Documenti con il discorso",
+           "È tutto in disordine qui, un Word nei Documenti con l'elenco delle cose da fare", "Ho messo i soldi in cassa, un Excel nei Documenti che dica quanto c'è"):
+    ver(N.gli_esistenti(t_) == t_, f"ne vuole uno nuovo: {t_[:60]}", N.gli_esistenti(t_))
+for t_, si in (("Fammi il conto delle ore. In Excel ci sono tutte", False), ("Mi fai il riepilogo delle spese? In Excel trovi tutto", False), ("mi fai un elenco dei clienti? in Excel ho i nomi", False), ("Fammi un riassunto della relazione. In pdf è troppo lunga da leggere", False), ("Fammi vedere un documento Word che ho sul desktop", False),
+               ("Mi fai la fattura per Ugo? In Word", True), ("mi prepari la lista della spesa? In PDF che la stampo", True), ("Mi fai la fattura per Ugo? In Word, uguale a quelle di prima", True), ("Mi scrivi la lettera per il comune? In Word nei Documenti", True), ("Mi fai un elenco dei soci? In Excel con i telefoni", True)):
+    ver(N.da_creare(t_) == si, f"{'nuovo' if si else 'parla di uno che c\'e\''}: {t_[:60]}")
+ver(L.cartella_chiesta("Crea una presentazione sul desktop publishing") == "" and L.cartella_chiesta("Crea una presentazione sul desktop") == "Desktop", "«desktop publishing» non è la scrivania")
+
 print("TUTTO OK" if all(esiti) else f"CI SONO ERRORI: {esiti.count(False)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

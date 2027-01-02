@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from . import revisioni_pronte
 from .quale_riga import liscio
 
 _ITA, _ING = ("Do", "Re", "Mi", "Fa", "Sol", "La", "Si"), ("C", "D", "E", "F", "G", "A", "B")
@@ -33,8 +34,8 @@ _PARENTESI = re.compile(r"\[([^\[\]\s]{1,16})\]")
 _TABLATURA = re.compile(r"^\s{0,6}(?:[eEBGDAbgda]|Mi|Si|Sol|Re|La)?\s{0,2}\|[-\dhpbx/\\~|() ]{8,}|[\s:=(][xX0-9]{6}(?:\)|\s|$)")
 
 _N = r"(mezzo tono|(?:un |mezzo |\d{1,2} |due |tre |quattro |cinque |sei )?semiton[oi]|(?:un|due|tre|1|2|3) ton[oi](?: e mezzo)?|(?:a |one |two |three |half a |a half |a whole |half |whole )?(?:half |whole )?(?:steps?|semitones?|tones?))"
-_GIU = re.compile(rf"\b(?:abbass\w*|cal(?:a|i|o|are|ala|ami|amela|iamo|iamola)\b|scend(?!e\b|ono\b|a\b|ano\b|eva|ev)\w*|(?:port|tir|mett|trasport|spost)\w* (?:\w+ )?(?:piu )?(?:giu|sotto|in basso)|lower\w*|(?:bring|take|move|transpos)\w* (?:\w+ ){{0,3}}down)\b[^.!?\n]{{0,60}}?\b{_N}\b|\b{_N} (?:piu )?(?:sotto|bass[ao]|giu|in meno|in basso|down|lower|below)\b")
-_SU = re.compile(rf"\b(?:alz\w*|sal(?:i|ire|iamo|ila|ga)\b|(?:port|tir|mett|trasport|spost)\w* (?:\w+ )?(?:piu )?(?:su|sopra|in alto)|raise\w*|(?:bring|take|move|transpos)\w* (?:\w+ ){{0,3}}up)\b[^.!?\n]{{0,60}}?\b{_N}\b|\b{_N} (?:piu )?(?:sopra|alt[ao]|su|in piu|in alto|up|higher|above)\b")
+_GIU = re.compile(rf"\b(?:abbass\w*|cal(?:a|i|o|are|ala|ami|amela|iamo|iamola)\b|scend(?!e\b|ono\b|a\b|ano\b|eva|ev)\w*|(?:port|tir|mett|trasport|spost)\w* (?:\w+ )?(?:piu )?(?:giu|sotto|in basso)|lower\w*|(?:bring|take|move|transpos)\w* (?:\w+ ){{0,3}}down)\b[^.!?\n]{{0,60}}?\b{_N}\b|\b{_N} (?:piu )?(?:sotto|bass[aoie]|giu|in meno|in basso|down|lower|below)\b")
+_SU = re.compile(rf"\b(?:alz\w*|sal(?:i|ire|iamo|ila|ga)\b|(?:port|tir|mett|trasport|spost)\w* (?:\w+ )?(?:piu )?(?:su|sopra|in alto)|raise\w*|(?:bring|take|move|transpos)\w* (?:\w+ ){{0,3}}up)\b[^.!?\n]{{0,60}}?\b{_N}\b|\b{_N} (?:piu )?(?:sopra|alt[aoie]|su|in piu|in alto|up|higher|above)\b")
 _IN_NOTA = re.compile(r"\b(?:trasport\w*|traspon\w*|port\w*|mett\w*|cambi\w*|riscriv\w*|pass\w*|transpos\w*|vorrei|voglio|serve|far\w*)\b[^.!?\n]{0,60}?\b(?:in|nella tonalita di|to|a) (do|re|mi|fa|sol|la|si|[a-g])(#|b| diesis| bemolle| sharp| flat)?(?: (maggiore|minore|major|minor))?(?=\s?[.,;:!?\n]|$| (?:che|perche|cosi|con|e|per|invece|al posto)\b)")
 _PARLA = re.compile(r"\b(?:accord[oi]|canzon[ei]|tonalita|chitarra|pianoforte|canto|voce|brano|brani|spartit\w+|chords?|songs?|transpos\w+|traspon\w+|strofa|ritornell\w+)\b")
 _SOLO_UN_PEZZO = re.compile(r"\b(?:solo|soltanto|only) (?!(?:gli |i |le |the )?(?:accord|chord|not[ae]\b|quell|se\b|che\b|un |mezzo|due))|\b(?:dal(?:la|l'ultimo)?|from the) [^.!?\n]{1,30}\bin poi\b|\bcapotast\w*|\bcapo\b|\b(?:tranne|eccetto|except)\b")
@@ -47,6 +48,12 @@ _GIA_FATTO = re.compile(r"\b(?:ho|hai|ha|abbiamo|avete|hanno|avevo|aveva|avevamo
 _COM_E_ORA = re.compile(r"\b(?:e'|e|era|sta|suona|is|was) (?:\w+ ){0,1}?$")
 _CHI_LO_FA = re.compile(r"\b(?:canzone|brano|pezzo|melodia|voce|musica|chitarra|basso|tonalita|che|si|song|it) $")
 _SI_DOMANDA = re.compile(r"(?:^|[,:;] ?)(?:(?:ma|e|jack|scusa|senti|dimmi|allora|ciao),? )?(?:(?:come|quando|dove|chi|cosa|che (?:accord|not[ae]|tonalit|effett|succed|differenz|tast|cos)\w*|in che|quant\w|quale|quali|e' (?:giust|ver|normal|possibil|meglio)\w*|e (?:giusto|vero|normale|possibile|meglio)|conviene|serve|secondo te|what|which|when|does|is it)\b.*\?|(?:perche|come mai|why)\b)")
+# «Un tono sotto» senza «abbassa»: e' una richiesta solo se la vuole («la vorrei un tono sotto») o se dice soltanto quello («la canzone un tono sotto, grazie»). «Quella un tono sotto che abbiamo fatto ieri», «la versione un tono sotto l'ho gia' stampata»,
+# «Marco la canta un tono sopra» raccontano di un'altra (2/1/2027)
+_LA_VUOLE = re.compile(r"\b(?:vogli\w+|vorre\w+|preferi(?:rei|sco|amo|remmo)|serv(?:e|ono|irebbe)|(?:ri)?fa(?:i|mm(?:i|el[aeoi])|ll[aeoi])|da(?:mm(?:i|el[aeoi])|i)|(?:prepara|metti|scrivi|riscrivi|trascrivi)(?:mi|mel[aeoi]|l[aeoi])?|(?:mi|me l[aeoi]|ce l[aeoi]|ci) (?:fai|dai|metti|prepari|scrivi|riscrivi|rifai|trascrivi|porti|passi)|bisogno|(?<!gia )(?:trasport|port|spost|pass|tir|cal|abbass|alz)(?:i|ami|al[aeoi]|amel[aeoi]|are|arl[aeoi]|armel[aeoi]|iamo|iamola)|trasporta|traspon(?:i|imi|ila|ere)|(?:va|vanno|andrebbe) \w+at[aeoi]|make|want|need|give|write)\b")
+_CHE_C_E_GIA = re.compile(r"\b(?:quell[aeo]|che (?:ho|hai|abbiamo|ha|hanno|c'e|era|e)|dic[eo]|dicono|secondo|ieri|gia|canta|cantano|cantava|suona|suonano|fa la)\b")
+_SOLO_QUESTO = re.compile(r"(?:(?:ciao|jack|ok|allora|senti|ecco|per favore|e|la|le|il|lo|gli|i|l'|mia|mio|di|tutt[aoi]|stess[ao]|canzon[ei]|accordi|brano|pezzo|melodia|tonalita|version[ei]|trasposta|spostat[aoi]|portat[aoi]|abbassat[aoi]|alzat[aoi]|the|song|chords) ?|[,:] ?)*")
+_E_POI_BASTA = re.compile(r" ?(?:$|[.,;!?\n:)]|(?:e|ed|per|cosi|in|con|senza|rispetto|di|del|della|dell'|grazie|se|perche|che (?:non|cosi|poi)|ma|sul|sulla|and|please|so|for) ?)")
 MASSIMO = 400_000
 
 
@@ -176,6 +183,12 @@ def _tonica(righe: list[str], lingua: str) -> tuple[str, str, bool] | None:
     return a[1], a[2] or "", bool(re.match(r"m(?!aj)|-|min", a[3] or ""))
 
 
+def _solo_il_titolo(davanti: str) -> bool:
+    """«La canzone barche un tono sotto»: davanti c'e' solo di che canzone si parla."""
+    m = _SOLO_QUESTO.match(davanti)
+    return len(davanti[m.end():].split()) <= (3 if re.search(r"\b(?:canzon[ei]|accordi|brano|pezzo|song|chords)\b", m[0]) and not re.search(r"(?:\b(?:la|lo|li|le|l'|mi|ti|si|ci) \w+|ndo|\b(?:ha|ho|e'|viene|va|sta|sembra|suona|canta|\w+ava|\w+eva))\b", davanti[m.end():]) else 0)
+
+
 def _lo_chiede(piano: str, m: re.Match) -> bool | None:
     """Questo «abbassa di un tono» e' una richiesta? None = si', ma per un pezzo solo della canzone."""
     da, a = m.start(), m.end()
@@ -184,8 +197,14 @@ def _lo_chiede(piano: str, m: re.Match) -> bool | None:
     frase = prima[inizio + 1:].strip() + " " + detto + re.split(r"(?<=[.!?\n])", piano[a:a + 200], maxsplit=1)[0]
     fatto = re.match(rf"{_VERBI_CHE_MUOVONO}\w*(?:at|ut|it|es|ost|ess|ed)[oaie]?\b", detto)
     if _NON_ADESSO.search(prima) or fatto and _GIA_FATTO.search(prima) or not re.match(_VERBI_CHE_MUOVONO, detto) and _COM_E_ORA.search(prima) \
-            or re.match(r"(?:cala|abbassa|alza|porta|sposta|trasporta|passa|cambia)\b", detto) and _CHI_LO_FA.search(prima) or _SI_DOMANDA.search(frase.strip()):
+            or re.match(r"(?:cala|abbassa|alza|porta|sposta|trasporta|passa|cambia)\b", detto) and _CHI_LO_FA.search(prima) or _SI_DOMANDA.search(frase.strip()) \
+            or fatto and re.match(r" (?:l'|la |le |li )?(?:ho|hai|ha|abbiamo|hanno|e'|era) ", piano[a:a + 20]):   # «la canzone abbassata di un tono l'ho buttata»
         return False
+    if not re.match(_VERBI_CHE_MUOVONO, detto):
+        davanti = re.split(r"[;:.!?\n]", prima)[-1]
+        dietro = re.split(r"[;:.!?\n]", piano[a:a + 120])[0]
+        if _CHE_C_E_GIA.search(davanti) or not (_E_POI_BASTA.match(piano[a:a + 40]) and (_LA_VUOLE.search(davanti) or _solo_il_titolo(davanti)) or re.search(r", (?:me la (?:fai|prepari|scrivi)|fammela|la vorrei|la voglio)\b", dietro)):
+            return False
     vicino = re.split(r"[,;:.!?\n(]| (?:ma|pero|perche|cosi|siccome|visto|dato|tanto|e poi) ", prima)[-1] + detto + re.split(r"[,;:.!?\n(]| (?:ma|pero|perche|cosi|siccome|visto|dato|tanto|e poi) ", piano[a:a + 120], maxsplit=1)[0]
     return None if re.search(rf"\b{_UNA_PARTE}\b", vicino) else True
 
@@ -194,7 +213,7 @@ def di_quanto(chiesto, testo="") -> tuple[int, int] | None:
     """(i semitoni, di quante lettere si sposta il nome): «un tono sotto» da Re → (-2, -1). None = non si capisce, o non e' per tutta la canzone."""
     piano = re.sub(r"\s+", " ", liscio(str(chiesto or "")[:6000])).replace("piu'", "piu").replace("tonalita'", "tonalita").replace("giu'", "giu").replace("’", "'")
     righe = str(testo or "")[:MASSIMO].replace("\r\n", "\n").split("\n")
-    if not _PARLA.search(piano) or _SOLO_UN_PEZZO.search(piano) or _LASCIA_UNA_PARTE.search(piano) or not (lingua := _che_lingua(righe)) or not (tonica := _tonica(righe, lingua)):
+    if re.search(r"\b(?:alz|abbass|cal)\w+ di (?:mezzo|poco|un po'?)(?! ton| semi)(?!\w)", piano) or not _PARLA.search(piano) or _SOLO_UN_PEZZO.search(piano) or _LASCIA_UNA_PARTE.search(piano) or not (lingua := _che_lingua(righe)) or not (tonica := _tonica(righe, lingua)):
         return None
     lettera, suono = _nota(tonica[0], tonica[1])
     giu_, su_, in_ = ([(m, _lo_chiede(piano, m)) for m in cerca.finditer(piano)] for cerca in (_GIU, _SU, _IN_NOTA))
@@ -285,9 +304,9 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
         return ""
     dove, _t, di = buoni[0]
     nome, _p, tipo = re.split(r"[\\/]", dove)[-1].rpartition(".")
+    lo_stesso = revisioni_pronte._li_sopra(chiesto)   # solo con un ordine chiaro: «evita di sovrascriverla» scriveva sopra all'originale (2/1/2027)
     stato["tonalita_pronta"] = _accordi(c["testo"])
-    piano = liscio(str(chiesto or "")[:6000])
-    lo_stesso = re.search(r"\b(?:stesso file|su quello|sovrascriv\w+|al posto (?:di quello|del vecchio))\b", piano) and not re.search(r"\b(?:altro file|nuovo|copia)\b", piano)
+    stato["tonalita_di"] = {"nome": liscio(re.split(r"[\\/]", dove)[-1]).replace("_", " "), "capo": liscio(" ".join([r for r in _t[:2000].split("\n") if r.strip()][:5])), "testo": _t, "arrivo": c["tonalita"][1].split(" ")[0], "li_sopra": lo_stesso}
     testa = (f"\n\nCANZONE GIA' SPOSTATA da Jack con un programma: {dove}, {_come(di[0])} (da {c['tonalita'][0]} a {c['tonalita'][1]}), {c['quanti']} accordi uno per uno, ognuno sopra alla sua sillaba; le parole sono identiche. Gli accordi non rifarli tu."
              + (f" Queste righe invece un programma non le sa spostare (tablature, diteggiature, accordi in mezzo alle parole): sono rimaste com'erano, nella tonalita' di prima. Dillo all'utente: {'; '.join(c['a_mano'][:5])}{' …' if len(c['a_mano']) > 5 else ''}." if c["a_mano"] else ""))
     if tipo.lower() in ("txt", "md", "cho", "chordpro", "pro", "crd"):
@@ -298,14 +317,51 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
     return f"{testa} Copiala com'e', riga per riga, con gli spazi davanti agli accordi (in un Word serve un carattere a larghezza fissa, se no gli accordi si spostano):\n{c['testo'][:12_000]}"
 
 
+_DICE_SPOSTATA = re.compile(r"\b(?:ton[oi]|semiton[oi]|sotto|sopra|bass[aoe]|alt[aoe]|abbassat\w|alzat\w|trasport\w+|traspost\w|spostat\w|cal(?:ata|ato)|piu (?:giu|su)|lower|higher|down|up|transposed|in (?:do|re|mi|fa|sol|la|si|[a-g])(?:[#b]| diesis| bemolle| minore| maggiore|m)?)\b")
+_DICE_DI_PRIMA = re.compile(r"\b(?:original\w*|di prima|vecchi[ao]|copia|backup|com'era)\b")
+
+
+def _nomi_del_file(a: dict) -> list[str]:
+    detti = [x for k in ("file", "nome", "titolo") for x in (a.get(k) if isinstance(a.get(k), list) else [a.get(k)]) if isinstance(x, str) and x.strip()]
+    return [liscio(re.split(r"[\\/]", x.strip())[-1]).replace("_", " ") for x in detti]
+
+
+def _si_dice_spostata(nomi: list[str], testo: str, di: dict) -> bool:
+    """Il file dice di essere la versione spostata: nel nome («barche bassa», «un tono sotto»), nel titolo, nella tonalita' scritta, o perche' va al posto dell'originale che si doveva spostare."""
+    suo = set(re.findall(r"\w+", di["nome"] + " " + di["capo"]))   # «Bassa marea»: quel «bassa» e' della canzone
+    titolo = [liscio(r) for r in testo[:2000].split("\n") if r.strip()][:3]
+    if any(_DICE_DI_PRIMA.search(x) for x in nomi):
+        return False
+    if di["li_sopra"] and di["nome"] in nomi:
+        return True
+    for x in [*nomi, *(t for t in titolo if len(t) < 80)]:
+        x = re.sub(r"\.\w{2,8}$", "", x)
+        if any(m[0] not in suo for m in _DICE_SPOSTATA.finditer(x)):
+            return True
+    m = next((m for r in testo[:4000].split("\n") if (m := _TONALITA.match(r))), None)
+    return bool(m) and re.sub(r"[m-]$", "", liscio(m[2])) == liscio(di["arrivo"])
+
 def fermo(stato: dict, a: dict) -> str:
-    """Gli accordi li ha riscritti a mano, e uno non torna."""
-    giusti = stato.get("tonalita_pronta")
-    if not giusti or stato.get("tonalita_detta") or not isinstance(a, dict) or not isinstance(testo := a.get("testo"), str) or "FILE PREPARATO" in testo or len(suoi := _accordi(testo)) < 2 or suoi == giusti:
+    """Il file dice di essere la canzone spostata, e gli accordi sono ancora quelli vecchi, o uno non torna. La copia dell'originale, un ritornello in piu', il foglietto con gli accordi da sapere passano. Una volta sola per documento: la stessa chiamata ripetuta passa (2/1/2027)."""
+    giusti, di = stato.get("tonalita_pronta"), stato.get("tonalita_di")
+    if not giusti or not di or not isinstance(a, dict) or not isinstance(testo := a.get("testo"), str) or "FILE PREPARATO" in testo or len(suoi := _accordi(testo)) < 2 or suoi == giusti:
         return ""
-    if abs(len(suoi) - len(giusti)) > len(giusti) // 2:
+    nomi, detti = _nomi_del_file(a), stato.setdefault("tonalita_detta", [])
+    quale = nomi[0] if nomi else ""
+    if quale in detti or not _si_dice_spostata(nomi, testo, di):
         return ""
-    stato["tonalita_detta"] = True
-    diversi = [f"«{s}» invece di «{g}»" for s, g in zip(suoi, giusti) if s != g][:4] if len(suoi) == len(giusti) else [f"gli accordi sono {len(suoi)} invece di {len(giusti)}"]
+    if len(suoi) == len(giusti):
+        diversi = [f"«{s}» invece di «{g}»" for s, g in zip(suoi, giusti) if s != g][:4]
+    elif not _ci_sono(giusti, suoi) and _ci_sono(_accordi(di["testo"]), suoi):
+        diversi = ["sono ancora quelli di prima"]
+    else:   # una strofa in meno, un ritornello in piu': lo ha chiesto l'utente
+        return ""
+    detti.append(quale)
     return ("NON SCRITTO ANCORA: gli accordi non sono quelli calcolati dal programma (" + "; ".join(diversi) + ")." + (" Rifai la stessa chiamata con \"testo\": \"FILE PREPARATO\": Jack ci mette tutta la canzone, con gli accordi giusti e al loro posto."
-            if stato.get("file_preparato") else " Copiali da quelli gia' pronti."))
+            if stato.get("file_preparato") else " Copiali da quelli gia' pronti.") + " Se l'utente ha chiesto proprio cosi', ripeti la chiamata com'era.")
+
+
+def _ci_sono(quali: list[str], dove: list[str]) -> bool:
+    """La stessa fila di accordi, dentro a una piu' lunga, o almeno i primi due terzi."""
+    fila, n = "\0" + "\0".join(dove) + "\0", max(2, len(quali) * 2 // 3)
+    return "\0" + "\0".join(quali[:n]) + "\0" in fila

@@ -117,4 +117,28 @@ n = T.nota({}, CHIEDE, {"barche.txt": CANZONE + "\nRe, Sol e poi La\n"})
 ver("Re, Sol e poi La" in n and "Dillo all'utente" in n, "la riga rimasta da fare a mano si dice", n[-600:])
 male = [(x, t) for x, attesa in (("{key: D}", "{key: C}"), ("{key:D}", "{key:C}"), ("{Key: F#m}", "{Key: Em}"), ("{meta: key D}", "{meta: key C}"), ("Key: D", "Key: C"), ("{title: In D}", "{title: In D}"), ("{capo: 2}", "{capo: 2}")) if (t := T.sposta("[D]La sera [G]scende [A]\n" + x, (-2, 6))["testo"].split("\n")[1]) != attesa]
 ver(not male, "la tonalità scritta in ChordPro", male)
+# ---- il secondo revisore, 2/1/2027: «un tono sotto» raccontato non e' una richiesta
+male = [q for q in ("Mi togli gli accordi dalla canzone? La versione un tono sotto l'ho già stampata", "Stampami la canzone, quella un tono sotto che abbiamo fatto ieri", "La cantante dice che la canzone un tono sotto viene meglio, tu che dici?", "Marco la canta un tono sopra, io tengo la mia. Mi metti la canzone in PDF?", "Ines la canzone la fa un tono sopra, a me va bene così: stampala",
+                    "Renzo preferisce la canzone un tono sotto, io no: lasciala così", "La canzone abbassata di un tono l'ho buttata, stampami questa", "Ieri mi hai fatto la canzone un tono sotto, adesso scrivimi gli accordi di questa", "abbassa la canzone di un tono e poi alzala di mezzo") if T.nota({}, q, {"barche.txt": CANZONE})]
+ver(not male, "la versione di prima, quella di un altro: niente", male)
+male = [q for q in ("Mi prepari la canzone un tono sotto?", "La canzone un tono sotto per favore", "Gli accordi un tono sotto, grazie", "La stessa canzone un tono sotto in un file nuovo", "Ciao Jack, la canzone barche la vorrei un tono sotto", "la canzone va trasportata un tono sotto", "Dammi gli accordi un tono più bassi") if (T.di_quanto(q, CANZONE) or (0,))[0] != -2]
+ver(not male, "chi la vuole un tono sotto la riceve", male)
+male = [q for q, si in (("Abbassa la canzone di un tono. Evita di sovrascriverla", False), ("Ada e Ines hanno lavorato sullo stesso file. Abbassa la canzone di un tono", False), ("Abbassa la canzone di un tono, non sovrascrivere l'originale", False), ("Abbassa la canzone di un tono e salvala sullo stesso file", True)) if ("sostituisci" in T.nota({}, q, {"barche.txt": CANZONE})) is not si]
+ver(not male, "sopra alla canzone di prima solo con un ordine chiaro", male)
+
+
+def blocca(a, chiede="Abbassa la canzone di un tono"):
+    """(la prima volta, la stessa chiamata ripetuta)"""
+    s = {}
+    T.nota(s, chiede, {"Documenti/barche.txt": CANZONE})
+    return T.fermo(s, {"azione": "scrivi", **a}), T.fermo(s, {"azione": "scrivi", **a})
+
+
+IN_PIU = "\nRITORNELLO\nRe-            Sol7          Do   Do7\nRe senza trono, io, ma son contento\n"
+male = [a for a in ({"file": ["Documenti/barche originale.txt"], "testo": CANZONE}, {"file": "Documenti/barche copia.txt", "testo": CANZONE}, {"file": "Documenti/barche un tono sotto.txt", "testo": GIU + IN_PIU}, {"testo": "Accordi da sapere\nDo  Sol  La-  Fa  Do/Mi  Re-7  Sol7  Sol4"}, {"file": "Documenti/altra.txt", "testo": "La-  Re-\nciao\nMi7  La-"}, {"file": "Documenti/barche un tono sotto.txt", "testo": GIU})
+        if blocca(a)[0]]
+ver(not male, "la copia dell'originale, il ritornello in più e il foglietto degli accordi passano", male)
+male = [(a["file"], uno[:200], due[:60]) for a in ({"file": "Documenti/barche un tono sotto.txt", "testo": CANZONE}, {"file": ["Documenti/barche bassa.txt"], "testo": CANZONE}, {"file": "Documenti/barche in Do.txt", "testo": CANZONE}, {"file": "Documenti/barche2.txt", "testo": CANZONE.replace("Tonalità: Re", "Tonalità: Do")}, {"file": "Documenti/barche abbassata.txt", "testo": CANZONE + IN_PIU})
+        for uno, due in [blocca(a)] if "ripeti la chiamata com'era" not in uno or due]
+ver(not male, "chi dice di essere quella spostata e ha gli accordi vecchi si ferma, una volta sola", male)
 fine()

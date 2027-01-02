@@ -1,4 +1,4 @@
-"""«Per ogni quadro la foto, il titolo, le misure e il prezzo»: le foto vere dentro a un Word o a un PDF (2/1/2027, con un'AI vera).
+"""«Per ogni quadro la foto, il titolo, le misure e il prezzo»: le foto vere dentro a un Word, a un PDF o a una presentazione (2/1/2027, con un'AI vera).
 
 L'AI nel documento scriveva «[foto: 1.jpg]», e nella risposta diceva «con le foto». Adesso quel segno vale: la foto sta sul computer dell'utente, il PC la manda gia' piccola (foto_per_documento.py) e documenti.py la disegna
 al suo posto, in una riga o in una casella della tabella. Se una foto non c'e' lo si dice all'AI una volta, con i nomi di quelle che ci sono; se l'utente ha detto che cosa scrivere al suo posto («foto da fare») ci va quello.
@@ -22,6 +22,7 @@ _COLONNA_FOTO = re.compile(r"\s{0,3}(?:foto(?:grafi[ae])?|immagin[ei]|image|phot
 _SCRITTO_INVECE = (re.compile(r"\bfoto\b[^.\n«\"“]{0,100}\bscritt[oa]\s[«\"“']([^»\"”'\n]{2,60})[»\"”']", re.I), re.compile(r"\bscriv\w{1,4}\s[«\"“']([^»\"”'\n]{2,60})[»\"”'][^.\n]{0,60}\b(?:dove|se|quando)\b[^.\n]{0,30}\bfoto\b", re.I))
 _CON_LE_FOTO = re.compile(r"\b(?:foto(?:grafi[ae])?|immagin[ei]|photos?|pictures?)\b", re.I)
 _UN_DOCUMENTO = re.compile(r"\b(?:word|docx?|pdf|documento|catalogo|relazione|scheda|schede|volantino|album|report|inventario|opuscolo|ricettario|libretto|stampare)\b", re.I)
+_UNA_PRESENTAZIONE = re.compile(r"\b(?:power ?point|pptx?|diapositiv\w|slides?|presentazion[ei]\s(?:in|con|power|per|di|sul|a\s))", re.I)
 _ELENCO = re.compile(r"(?m)^(?:[^\n:(]{1,40}: )?(?P<dove>[^\n:(]{1,200}?) \([^()\n]{1,300}\): \d{1,6} cartell[ae], \d{1,6} file")
 
 
@@ -59,7 +60,9 @@ def viste(stato: dict, azione: str, esito: dict, chiesto) -> None:
         return
     dove = m["dove"].strip()
     stato.setdefault("cartelle_di_foto", {})[dove] = set(foto)
-    if len(foto) <= QUANTE and _CON_LE_FOTO.search(str(chiesto or "")[:6000]) and _UN_DOCUMENTO.search(str(chiesto or "")[:6000]):
+    if len(foto) <= QUANTE and _CON_LE_FOTO.search(str(chiesto or "")[:6000]) and _UNA_PRESENTAZIONE.search(str(chiesto or "")[:6000]):
+        esito["testo"] = str(esito.get("testo")) + f"\n(Per mettere una di queste foto in una diapositiva: crea_presentazione, e fra i «punti» di quella diapositiva scrivi [foto: {dove}/{foto[0]}]. Ci va la foto vera, accanto al testo.)"
+    elif len(foto) <= QUANTE and _CON_LE_FOTO.search(str(chiesto or "")[:6000]) and _UN_DOCUMENTO.search(str(chiesto or "")[:6000]):
         esito["testo"] = str(esito.get("testo")) + f"\n(Per mettere una di queste foto in un Word o in un PDF: crea_file, e dove va la foto scrivi [foto: {dove}/{foto[0]}]. Ci va la foto vera. Se di una cosa la foto non c'e', la cosa ci va lo stesso.)"
 
 
@@ -77,10 +80,13 @@ def invece(chiesto) -> str:
 async def prepara(stato: dict, a: dict, formato: str, pc, chiedi) -> tuple[dict, str, str]:
     """(gli argomenti di crea_file coi segni pronti per documenti.py, la nota per Jack, il rifiuto). pc: il computer, o il perche' non c'e'."""
     documenti.FOTO.set({})
-    if formato not in ("word", "pdf") or not isinstance(a, dict):
+    if formato not in ("word", "pdf", "presentazione") or not isinstance(a, dict):
         return a, "", ""
+    if isinstance(a.get("diapositive"), list):   # {"titolo", "punti", "foto": ["Immagini/rocca/torre.jpg"]}: anche cosi' si capisce
+        a = {**a, "diapositive": [{**d, "punti": [*([p] if isinstance(p := d.get("punti") or [], str) else p), *(f if isinstance(f, str) and f.lstrip().startswith("[") else f"[foto: {f}]" for f in ([d["foto"]] if isinstance(d["foto"], str) else d["foto"]) if isinstance(f, str) and f.strip())]}
+                                  if isinstance(d, dict) and isinstance(d.get("foto"), (str, list)) else d for d in a["diapositive"]]}
     a = {**a, **({"tabella": _tabella_coi_segni(a["tabella"])} if isinstance(a.get("tabella"), list) else {})}
-    parti = {k: a[k] for k in ("sezioni", "tabella") if a.get(k)}
+    parti = {k: a[k] for k in ("sezioni", "tabella", "diapositive") if a.get(k)}
     nomi: list[str] = []
     _dappertutto(parti, lambda x: nomi.extend(_le_foto(x)) or x)
     nomi = list(dict.fromkeys(nomi))

@@ -643,7 +643,7 @@ def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto) and not (chiesto := _senza_dove_stanno(chiesto[:3000])):
         return ""
-    chiesto = _senza_quello_che_c_e(_UN_TIPO.sub("_", il_formato(chiesto[:3000])))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
+    chiesto = re.sub(r"(?i)\bdesktop[ -]?publishing\b", "impaginazione", _senza_quello_che_c_e(_UN_TIPO.sub("_", il_formato(chiesto[:3000]))))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
                                                                                        if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {

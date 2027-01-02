@@ -104,6 +104,50 @@ ver("tocca alla n. 1/2027" in str(volte) and "NON CREATO ANCORA" in str(volte), 
 nuove = [p.name for p in (DOC / "fatture").iterdir() if p.name not in MIE]
 ver(len(nuove) == 1 and "1-2027" in nuove[0].replace("_", "-").replace(" ", "-") or len(nuove) == 1 and "1/2027" in docx.Document(DOC / "fatture" / nuove[0]).paragraphs[0].text, "una fattura sola, la 1/2027", nuove)
 
+# ---- il secondo che ha riletto, 2/1/2027: parla solo se ne vuole una nuova e il numero non l'ha detto lui
+SUE = {**MIE, "fattura 15-2026.docx": f("15/2026", "4 novembre 2026")}
+for q in ("Mi fai un elenco in Excel delle fatture del 2026 con i totali?", "mi scrivi una mail al cliente per sollecitare la fattura di dicembre che non ha pagato", "Crea una cartella per le fatture del 2027 e spostaci dentro le ultime", "fammi vedere la fattura più alta dell'anno",
+          "Scrivi a Ugo che la fattura di dicembre la pago la settimana prossima", "fai una lettera di contestazione per la fattura dell'Enel", "Mi prepari un modello di fattura vuoto che poi compilo io?", "Fammi la nota di credito per la fattura di dicembre", "mi fai una fattura proforma per Ugo?",
+          "Mi fai una copia in PDF della fattura di dicembre? sta nei Documenti", "mi fai la fattura di dicembre in pdf che la devo mandare", "Mi fai la fattura di dicembre in inglese, che il cliente è di Londra", "crea una tabella con numero, data e totale prendendo i dati dalle fatture", "Ma secondo te le fatture vanno bene fatte così?",
+          "Mi prepari la fattura per Ugo, la 20?", "Mi fai la fattura 20/2026 per Ugo?", "mi fai la fattura per Ugo, il numero è il 20", "Fammi la fattura venti per Ugo", "mi prepari la fattura per Ugo, è la ventesima", "mi fai la fattura per Ugo, siamo arrivati alla 22", "mi prepari la fattura per Ugo, parti dal 30 col numero",
+          "Mi fai la fattura per Ugo, 300 euro? Il numero lo metto io", "Mi stampi la fattura per Ugo?", "Trovami la fattura per Ugo di dicembre", "Mi fai i conti per Ugo? La fattura è nella cartella fatture", "Mi correggi la fattura per Ugo? Il totale è sbagliato", "Cancella la fattura per Ugo", "Quanto ho chiesto nella fattura per Ugo?"):
+    ver(tocca(SUE, q) == "", f"zitto: {q}", tocca(SUE, q))
+for q, n in (("Mi fai la fattura per Ugo con data 31 dicembre? Come le altre", "17/2026"), ("Mi fai la fattura per Ugo, 300 euro, datata 31/12/2026, come le altre", "17/2026"), ("Mi fai la fattura a Ugo con data 31.12.2026", "17/2026"), ("Mi fai la fattura a Ugo? Mettila al 31 dicembre, come le altre", "17/2026"),
+             ("Mi fai la fattura per Ugo? I lavori sono in data 10 dicembre 2026, la fattura la faccio oggi", "1/2027"), ("Mi fai la fattura a Ugo per la traduzione consegnata in data 20 dicembre 2026? Come le altre", "1/2027"), ("Mi fai la fattura a Ugo? scadenza pagamento in data 31 gennaio 2027", "1/2027"),
+             ("Mi prepari la fattura per Ugo Verdolini? Sono 12 ore a 30 euro", "1/2027"), ("Fammi una nuova fattura per la ditta Verdolini, 450 euro, uguale all'ultima", "1/2027"), ("Mi serve la fattura per Ada, 200 euro per la consulenza di dicembre", "1/2027"), ("Devo fare la fattura a Ugo: 5 cartelle a 14 euro. Me la prepari come le altre?", "1/2027")):
+    ver(tocca(SUE, q) == n, f"{n}: {q}", tocca(SUE, q))
+D = "Mi fai la fattura per Ugo, con data 20 dicembre 2026? Come le altre"
+ENEL = "ENEL ENERGIA\nFattura n. 451277/2026\nData: 3/3/2026\nCliente: Livia Conti"
+IDRAULICO = "IDRAULICA VERDOLINI SNC\nFattura n. 212/2026\nData: 3/3/2026\nCliente: Livia Conti\nRiparazione caldaia 120,00"
+ver(tocca({**SUE, "enel.docx": ENEL}, D) == "17/2026" == tocca({**SUE, "idraulico.docx": IDRAULICO}, D), "le fatture ricevute non sono le sue", (tocca({**SUE, "enel.docx": ENEL}, D), tocca({**SUE, "idraulico.docx": IDRAULICO}, D)))
+ver(tocca({"enel.docx": ENEL}, D) == "", "solo fatture ricevute: zitto")
+ver(N._in_cima("Livia Conti\nFattura del 12/12/2026 n. 17\nA: Ugo")["n"] == 17, "«Fattura del 12/12/2026 n. 17»", N._in_cima("Livia Conti\nFattura del 12/12/2026 n. 17\nA: Ugo"))
+for testo in ("Gentile Ugo,\nin allegato la fattura n. 23/2026 del 12/11/2026", "Sollecito di pagamento\nFattura n. 23/2026 del 12/11/2026 non ancora pagata", "Elenco fatture 2026\nFattura n. 1/2026 Ugo 100", "NOTA DI CREDITO\nFattura n. 23/2026 stornata\nData 12/11/2026"):
+    ver(N._in_cima(testo) is None, f"non è una fattura: {testo[:30]}", N._in_cima(testo))
+for extra in ("Fattura_Verdolini_2026.pdf", "fattura 12.docx", "fattura enel dicembre 2026.pdf", "fattura 2026-12-04.docx", "fattura telefono 11-2026.pdf", "fattura elettronica IT01234567890_00012.xml"):
+    ver(tocca(SUE, D, stato(*SUE, extra)) == "", f"ce n'è una che non si capisce: {extra}", tocca(SUE, D, stato(*SUE, extra)))
+ver(tocca(SUE, D, stato(*SUE, "fattura 17-2026.docx")) == "18/2026", "una non letta, col numero nel nome", tocca(SUE, D, stato(*SUE, "fattura 17-2026.docx")))
+ver(tocca({"a.docx": f("3/11", "9 novembre 2026"), "b.docx": f("4/12", "9 dicembre 2026")}, D) == "", "«4/12» è la quarta di dicembre: non si sa")
+
+
+def pronto_per(q):
+    s = stato(*SUE)
+    N.nota(s, q, {f"Documenti/fatture/{k}": t for k, t in SUE.items()}, OGGI)
+    return s
+
+
+DUE = "Mi fai due fatture, una per Ugo con data 30 dicembre 2026 e una per Ada con data 4 gennaio 2027?"
+ver([N.fermo(s, a) for s in (pronto_per(DUE),) for a in (crea("17/2026", "30 dicembre 2026"), crea("1/2027", "4 gennaio 2027"))] == ["", ""], "una di dicembre e una di gennaio")
+ver([N.fermo(s, a) for s in (pronto_per(DUE),) for a in (crea("1/2027", "4 gennaio 2027"), crea("17/2026", "30 dicembre 2026"))] == ["", ""], "e al contrario")
+for nome, a in (("i lavori di dicembre sopra la data", {"formato": "word", "titolo": "Fattura n. 1/2027", "sezioni": [{"testo": "Lavori svolti dal 1 dicembre 2026 al 20 dicembre 2026\nData: 2 gennaio 2027"}]}),
+                ("un sollecito", {"formato": "word", "titolo": "Sollecito di pagamento", "sezioni": [{"titolo": "Fattura n. 16/2026", "testo": "Gentili signori,\nla fattura in oggetto del 4 dicembre 2026 non risulta ancora pagata."}]}),
+                ("una nota di credito", {"formato": "word", "titolo": "Nota di credito n. 1/2027", "sezioni": [{"testo": "Fattura n. 16/2026 del 4 dicembre 2026 stornata per intero"}]}),
+                ("un elenco", {"formato": "excel", "titolo": "Elenco fatture", "fogli": [{"nome": "Fatture", "righe": [["Documento", "Data"], ["Fattura 1/2026", "09/01/2026"]]}]}),
+                ("senza numero", {"formato": "word", "titolo": "Fattura", "sezioni": [{"testo": "Data: 2 gennaio 2027\nNumero: da definire"}]}),
+                ("due in un file", {"formato": "word", "titolo": "Fattura n. 1/2027", "sezioni": [{"testo": "Data: 2 gennaio 2027"}, {"titolo": "Fattura n. 2/2027", "testo": "x"}]})):
+    ver(N.fermo(pronto_per(CHIEDE), a) == "", f"passa: {nome}", N.fermo(pronto_per(CHIEDE), a))
+ver("ripeti la chiamata com'era" in N.fermo(pronto_per(CHIEDE), crea("16/2026", "4 dicembre 2026")), "una copia di quella che c'è: si dice una volta, e poi passa")
+
 t0 = time.time()
 for p in ("fattura n. ", "fattura ", "1/2026 ", "fattura\n", "9", "preventivo 12 del ", "a", "in data ", "il numero "):
     lungo = p * 40_000

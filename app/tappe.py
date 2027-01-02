@@ -506,7 +506,7 @@ def letto(stato: dict, call: dict, argomenti: dict, esito: str) -> bool:
     return cambiato
 
 
-_I_CONTI = re.compile(r"\s*\n\s*(?:\(Dall'app|\(?[A-ZÀ-Ý'’ ]{8,}[,:])")   # quello che sta in piu' sotto alla prima lettura lo ha scritto l'app, e non sono righe del foglio tolte nel frattempo
+_I_CONTI = re.compile(r"\A(?=[^\S\n]{0,200}+\n)\s{1,400}+(?:\(Dall'app|\(?[A-ZÀ-Ý'’ ]{8,400}+[,:])")   # quello che sta in piu' sotto alla prima lettura lo ha scritto l'app, e non sono righe del foglio tolte nel frattempo
 
 
 def _come_messaggi(nome: str, argomenti: dict, testo: str, n: int) -> list[dict]:
@@ -748,12 +748,32 @@ def _di_chi(t: str) -> set[str]:
     return fuori
 
 
+_CHE_FA = {"crea": r"creat|fatt[oaie]\b|preparat|scritt|salvat|compilat|riempit|aggiunt|messo|messa|messi|messe", "stampa": r"stampat", "manda": r"mandat|inviat|spedit|inoltrat", "cancella": r"cancellat|eliminat|tolt|svuotat", "sposta": r"spostat|messo|messa|messi|messe",
+           "rinomina": r"rinominat", "copia": r"copiat|duplicat", "traduce": r"tradott", "converte": r"convertit|trasformat", "prenota": r"prenotat|segnat"}
+_FORMATI = {"word": r"word|docx", "excel": r"excel|xlsx|foglio", "pdf": r"pdf", "powerpoint": r"power ?point|pptx|presentazion\w+"}
+_AVVISA = re.compile(r"(?i)\W{0,4}(?:attenzione|nota|n\.?\s?b|ricord|manca|mancano|non|per[oò]|occhio|ti segnalo|resta|restano)\b")
+
+
+def _un_altro_lavoro(p: str, d: str) -> bool:
+    """Le stesse parole, e non lo stesso lavoro: «il riepilogo in Excel» e «il riepilogo in PDF», «ho creato» e «ho stampato», «le foto di ada» e «le foto di ugo» (2/1/2027). d: quello che ha detto la tappa dopo."""
+    p, d = p.lower()[:20_000], d.lower()[:20_000]
+    fa = lambda t: {k for k, v in _CHE_FA.items() if re.search(rf"\b(?:{v})", t)}  # noqa: E731
+    in_ = lambda t: {k for k, v in _FORMATI.items() if re.search(rf"\b(?:{v})\b", t)}  # noqa: E731
+    prima, poi = fa(p), fa(d)
+    if prima and not prima & poi or in_(p) - in_(d):
+        return True
+    parole = {x[:5] for x in re.findall(r"[^\W\d_]{3,}", d)}
+    if any(x[:5] not in parole for x in re.findall(r"\b(?:d[ai]|ad?|per|con|e)\s([^\W\d_]{3,12})\b(?!['’])", p)):
+        return True
+    return any(_AVVISA.match(f) and len([x for x in _parole(f) if x in _parole(d)]) < 0.72 * len(_parole(f)) for f in re.split(r"(?<=[.!?])\s+|\n+", p) if f)
+
+
 def senza_ripetere(righe: list[tuple[bool, str]]) -> list[tuple[bool, str]]:
     """Lo stesso lavoro raccontato da due tappe: resta l'ultima volta (2/1/2027). «✗ Ho creato il foglio, in tutto 263,14», «✓ … dimmi tu il nome del file», «✓ Ho scritto il foglio, in tutto 247,90»: chi legge non sa a chi credere.
     righe: (riuscita, testo). Si toglie un pezzo solo se una tappa riuscita dopo dice le stesse cose; i pezzi coi file da scaricare restano."""
     fuori, dopo = [], [(_parole(t), {p.lower() for p in re.findall(r"[^\W\d_]{3,}", t[:20_000])}) if ok else (set(), set()) for ok, t in righe]
     for i, (ok, testo) in enumerate(righe):
-        insieme, tutte = [p for p, _t in dopo[i + 1:] if p], [t for p, t in dopo[i + 1:] if p]
+        insieme, tutte, testi = [p for p, _t in dopo[i + 1:] if p], [t for p, t in dopo[i + 1:] if p], [righe[k][1] for k in range(i + 1, len(righe)) if dopo[k][0]]
         pezzi = re.split(r"\n{2,}", testo.strip())
         restano = []
         for p in pezzi:
@@ -762,7 +782,7 @@ def senza_ripetere(righe: list[tuple[bool, str]]) -> list[tuple[bool, str]]:
             quanto, suo = max(((len(sue & d) / len(sue), k) for k, d in enumerate(insieme)), default=(0, 0)) if len(sue) >= 6 else (0, 0)
             storti = numeri - insieme[suo] if quanto else set()   # «la riga di gennaio, 45,20» e «la riga di febbraio, 33,10» sono due cose: coi numeri diversi resta, a meno che tutti gli altri siano gli stessi
             uguale = not storti or len(storti) == 1 and len(numeri) >= 4
-            if "](" in p or not ok and re.match(r"(?i)\W*non\s", p) or quanto < (0.4 if aspetta else 0.5 if not ok else 0.72) or ok and not aspetta and not uguale or _di_chi(p) - tutte[suo]:
+            if "](" in p or not ok and re.match(r"(?i)\W*non\s", p) or quanto < (0.4 if aspetta else 0.5 if not ok else 0.72) or ok and not aspetta and (not uguale or _un_altro_lavoro(p, testi[suo])) or _di_chi(p) - tutte[suo]:
                 restano.append(p)
         if restano and restano != pezzi and all(re.match(r"(?:Attenzione|Nota|N\.B\.)\b", p) for p in restano):   # l'avviso di un pezzo che non c'e' piu'
             restano = []

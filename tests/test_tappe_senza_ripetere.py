@@ -42,4 +42,15 @@ t0 = time.time()
 for p in ("parola ", "1,0 ", "a", "\n\n", "devi dirmi "):
     dice("+" + p * 60_000, "+" + p * 60_000, "-" + p * 60_000)
 ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+
+# ---- il secondo che ha riletto, 2/1/2027: un altro formato, un altro gesto, un nome scritto minuscolo, un avviso che l'altra non dice
+for a_, b_ in (("+Ho salvato il riepilogo delle spese di dicembre in Excel nella cartella Conti dei Documenti.", "+Ho salvato il riepilogo delle spese di dicembre in PDF nella cartella Conti dei Documenti."),
+               ("+Ho creato il cartello della festa di quartiere in Word nella cartella Festa sul Desktop.", "+Ho stampato in due copie il cartello della festa di quartiere in Word nella cartella Festa sul Desktop."),
+               ("+Ho creato il foglio Excel con le spese di dicembre nella cartella Conti dei Documenti.", "+Ho mandato a Ines per mail il foglio Excel con le spese di dicembre nella cartella Conti dei Documenti."),
+               ("+Ho messo le fatture del 2025 della ditta Verdolini nella cartella Archivio dei Documenti.", "+Ho cancellato le fatture del 2025 della ditta Verdolini che erano nella cartella Archivio dei Documenti."),
+               ("+Ho fatto il foglio con le ricevute del dentista, della farmacia e dell'ottico nei Documenti. Attenzione: quella dell'ottico non ha la data.", "+Ho fatto il foglio con le ricevute del dentista, della farmacia e dell'ottico nei Documenti e l'ho messo in ordine."),
+               ("+Ho rinominato le foto del compleanno di ada nella cartella foto del desktop con la data.", "+Ho rinominato le foto del compleanno di ugo nella cartella foto del desktop con la data.")):
+    d = dice(a_, b_)
+    ver(a_[1:] in d and b_[1:] in d, f"restano tutte e due: {a_[1:60]}", d)
+
 fine()

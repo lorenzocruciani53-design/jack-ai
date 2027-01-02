@@ -387,6 +387,16 @@ for chi, segni, frasi in (
         (DUE, "+-c", ("Mandami la versione pulita: tieni le correzioni di Paola e togli quelle di Renzo",))):
     sbagliate = [(f, a) for f in frasi if (a := R.capisci(f, chi)) != vuole(chi, segni)]
     ver(not sbagliate, f"{len(frasi)} richieste del revisore: {segni or 'nel dubbio non si decide'} ({frasi[0][:60]}…)", sbagliate)
+# ---- il secondo revisore, 2/1/2027: chi e' nominato, e non si capisce che cosa farne, ferma tutto: mai «tieni» per difetto
+for chi, segni, frasi in (
+        (DUE, None, ("Di Paola tieni tutto, di Renzo niente correzioni", "Accetta le correzioni di Paola, quelle di Renzo mettimele in un elenco", "Accetta le modifiche di Paola, su quelle di Renzo metti un commento", "Accetta le modifiche di Paola, quelle di Renzo scrivimele qui", "Accetta le correzioni di Paola e quelle di Renzo spiegamele", "Tieni le correzioni di Paola, di Renzo solo i commenti",
+                     "Accetta le correzioni di Paola, Renzo lo sento domani", "Accetta le correzioni di Paola, quelle di Renzo mettile in rosso", "Tieni le correzioni di Paola, con Renzo ci parlo io", "Accetta tutte le modifiche, di Renzo zero", "Togli le correzioni di Paola e quelle di Renzo copiale in un altro file", "Accetta tutto di Paola e nulla di Renzo", "Accetta tutte le modifiche, di Paola",
+                     "Le correzioni di Paola toglile, anzi no tienile, e togli quelle di Renzo")),
+        (TRE, None, ("Tieni le correzioni di Paola, togli quelle di Renzo, quelle di Ines mettimele in un elenco", "Tieni tutte le correzioni, di Ines niente")),
+        (DUE, "++", ("Paola e Renzo hanno corretto il testo, accetta tutte le modifiche", "L'hanno riletto Paola e Renzo. Accetta tutte le modifiche e dallo a Renzo", "Accetta tutte le modifiche, di Paola e di Renzo", "Nel contratto di Paola accetta tutte le modifiche", "Accetta tutte le modifiche e mandalo a Renzo", "Accetta le modifiche di Paola e quelle di Renzo")),
+        (DUE, "+-", ("Le correzioni di Paola tienile e quelle di Renzo toglile", "Tieni le correzioni di Paola, Renzo lascialo perdere", "Ho sentito Renzo ieri. Tieni le correzioni di Paola e togli quelle di Renzo"))):
+    sbagliate = [(f, a) for f in frasi if (a := R.capisci(f, chi)) != vuole(chi, segni)]
+    ver(not sbagliate, f"{len(frasi)} richieste con un nome: {segni or 'senza una decisione chiara si tace'} ({frasi[0][:60]}…)", sbagliate)
 ver(R.solo_l_ordine("Accetta tutte le modifiche e scrivi a Renzo che le sue non vanno") == "Accetta tutte le modifiche e " and R.solo_l_ordine(VERA) == VERA and R.non_e_un_ordine("Scrivimi una mail per Renzo. Accettiamo tutte le modifiche.") and not R.non_e_un_ordine("Le correzioni di Paola sì, quelle di Renzo no"), "la lettera si toglie, e quello che resta e' l'ordine", R.solo_l_ordine("Accetta tutte le modifiche e scrivi a Renzo che le sue non vanno"))
 ver(not R.resta_aperto(VERA + ", che ci penso io") and R.resta_aperto("Accetta quelle di Paola, alle altre ci penso io"), "«ai commenti ci penso io» non lascia niente in sospeso")
 # ---- quello che legge l'AI

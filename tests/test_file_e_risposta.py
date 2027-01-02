@@ -128,4 +128,13 @@ for riga_, risp_ in (({"Cosa": "pane", "Spesa": "3"}, "Ho segnato il pane. In tu
     s_ = nel_foglio({"file": "Documenti/spese.xlsx", "che": "aggiungi", "righe": [riga_]})
     ver(F.casella(s_, risp_) == "", f"due cose diverse: {risp_}", F.casella(s_, risp_))
 
+# ---- il secondo che ha riletto, 2/1/2027: il totale di tutti, della settimana, della cena non e' la cifra della riga; il conto fatto vedere pezzo per pezzo si'
+for riga_, risp_, si in (({"Cliente": "Ugo", "Importo": "200"}, "Ho messo Ugo. Il totale ora è di 1.450 euro.", False), ({"Cliente": "Ugo", "Importo": "200"}, "Ho messo Ugo nel foglio. Totale clienti: 1.450 euro.", False), ({"Cosa": "Luce", "Importo": "84"}, "Ho aggiunto la luce. Totale bollette: 312 €.", False),
+                         ({"Ospite": "Ada", "Quota": "15"}, "Ada è in lista. La cena costa in tutto 480 euro.", False), ({"Ospite": "Ada", "Quota": "15"}, "Ada è in lista. Gli altri devono pagare 45 euro.", False), ({"Cosa": "pane", "Spesa": "3"}, "Fatto. Totale di oggi: 27,40 euro.", False),
+                         ({"Cosa": "pane", "Spesa": "3"}, "Fatto. Totale della settimana: 61 euro.", False), ({"Cliente": "Ugo", "Acconto euro": "50"}, "Ho segnato l'acconto di Ugo. Il lavoro in tutto è 300 euro.", False), ({"Cliente": "Ugo", "Quota": "40"}, "Segnato Ugo. Il totale raccolto è 320 euro.", False),
+                         ({"Cliente": "Ugo", "Da pagare": "40"}, "Segnato Ugo. Gli altri pagano 320 euro.", False),
+                         ({"Nome": "Ugo", "Da pagare": "30"}, "Ugo è nel foglio. In tutto paga 36 euro: due adulti da 15 e un bambino da 6.", True), ({"Nome": "Ugo", "Totale": "48"}, "Ho messo la prenotazione di Ugo. Il conto viene 54 euro.", True), ({"Nome": "Ugo", "Importo": "30"}, "Ugo è segnato. In tutto sono 36 euro: 30,50 di stanza e 5,50 di tassa.", True)):
+    s_ = nel_foglio({"file": "Documenti/spese.xlsx", "che": "aggiungi", "righe": [riga_]})
+    ver(bool(F.casella(s_, risp_)) == si, f"{'e\' il suo conto' if si else 'un altro totale'}: {risp_[:70]}", F.casella(s_, risp_))
+
 fine()

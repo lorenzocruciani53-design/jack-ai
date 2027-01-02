@@ -243,5 +243,25 @@ for cosa, t in (("Word", "Su questo PC c'è Word?"), ("Word", "Mi riapri Word?")
     ver(N.non_serve(cosa, f"ERRORE: Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma che si chiama cosi'.", t) == "", f"parla del programma: {t}")
 ver(N.non_serve("Excel", "ERRORE: Non riesco ad aprire «Excel»: su questo PC non c'e' un programma che si chiama cosi'.", "Ho l'elenco dei soci in Excel: mi aggiungi Ugo Verdolini?") != "", "ha un foglio: il programma non serve")
 
+# ---- il secondo che ha riletto, 2/1/2027: chi vuole il programma non si sente dire che non serve
+for cosa_, t_, si in (("Word", "Mi serve Word, me lo metti sul computer?", False), ("Word", "come mai non trovo più Word?", False), ("Word", "mi fai partire Word?", False), ("Excel", "Excel è sparito, dov'è finito?", False), ("Word", "fammi vedere come si mette una tabella su Word", False),
+                      ("Excel", "Aprimi un foglio nuovo di Excel", False), ("Word", "mettimi Word in italiano", False), ("Excel", "Excel mi dà errore quando lo apro", False), ("Word", "Scrivimi la lettera per l'amministratore in Word, mettila sul desktop", True), ("Excel", "Le spese di dicembre in un Excel, per categoria", True),
+                      ("PowerPoint", "Fammi una presentazione PowerPoint sui vulcani", True), ("Word", "correggi il contratto, è un Word nei Documenti", True)):
+    ver(bool(N.non_serve(cosa_, f"ERRORE: Non riesco ad aprire «{cosa_}»: su questo PC non c'e' un programma che si chiama cosi'.", t_)) == si, f"{'il documento' if si else 'il programma'}: {t_}", N.non_serve(cosa_, f"ERRORE: Non riesco ad aprire «{cosa_}»: su questo PC non c'e' un programma che si chiama cosi'.", t_))
+
+# ---- il regolamento in PDF, letto per fare le diapositive, e poi trasformato in una foto sul Desktop: non l'aveva chiesto nessuno (2/1/2027)
+ROCCA = ("Lunedì presento la tesina di storia e mi servono le diapositive, da far vedere con PowerPoint. La tesina è la rocca di Fontanella, un Word nei Documenti, e la prof ha messo le sue regole in regole diapositive, un PDF nei Download. "
+         "Le foto sono in Immagini, nella cartella foto rocca: mettine almeno tre, dove c'entrano.")
+in_foto = {"azione": "converti", "file": ["Download/regole diapositive.pdf"], "formato": "jpg", "in": "Desktop"}
+st = {}
+no = N.conversione(st, "converti", in_foto, ROCCA)
+ver(no.startswith("NON FATTO") and "regole diapositive.pdf" in no and "ripeti la chiamata" in no, "il PDF delle regole non diventa una foto", no)
+ver(N.conversione(st, "converti", in_foto, ROCCA) == "", "ripetuta passa: serviva davvero")
+for frase, a_ in (("Trasforma locandina.pdf in immagini", {}), ("Mi fai una foto per ogni pagina di locandina.pdf?", {}), ("Mandami la locandina su WhatsApp, è un PDF nei Download", {}), ("Il PDF della locandina sul telefono non si apre, sistemalo", {}), ("Mettimi la locandina come immagine nel Word della festa", {}),
+                  ("La locandina la voglio in jpg sul desktop", {}), ("Devo caricarla sul sito della scuola e il PDF non lo accetta", {}), ("Mettimi lettera.docx in PDF", {"formato": "pdf", "file": ["lettera.docx"]}), ("Preparami l'attestato da stampare", {"formato": "pdf", "file": ["attestato.docx"]}),
+                  ("Le foto della rocca mettile nel Word", {"file": ["Immagini/torre.heic"]}), ("Fammi un post per Instagram con la locandina", {}), ("Turn the flyer pdf into pictures please", {})):
+    ver(N.conversione({}, "converti", {**in_foto, "file": ["Download/locandina.pdf"], **a_}, frase) == "", f"si converte: {frase}", N.conversione({}, "converti", {**in_foto, **a_}, frase))
+ver(N.conversione({}, "copia", in_foto, ROCCA) == "", "solo quando converte")
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)
