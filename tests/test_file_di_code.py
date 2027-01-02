@@ -182,4 +182,24 @@ r, volte = jack("Il sito in questa cartella è troppo spoglio, che cosa ci manca
 dette = "\n".join(str(m.get("content")) for v in volte for m in v if isinstance(m, dict) and m.get("role") != "system")
 ver("Intanto la cartella della sessione l'ho guardata io" in dette and "index.html" in dette, "chiede lo strumento per guardarla: la guarda l'app", dette[-900:])
 ver("La cartella c'e' gia'" in dette and r["reply"].startswith("C'è solo"), "e non chiede all'utente dov'è", r["reply"])
+# ---- «I conti non tornano, guarda che torni sempre»: vuole che lo aggiusti, non che glielo offra (2/1/2027, AI vera)
+def code_(chiesto, **altro):
+    return {"nomi_attivi": {"scrivi_file", "leggi_file"}, "luogo_pc": {"pc": "1", "cartella": "C:/x"}, "pc_utente": [{"id": "1", "acceso": True}], "user_message": chiesto, "richiesta": chiesto,
+            "messages": [{"role": "user", "content": chiesto}, {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": "leggi_file", "arguments": '{"percorso": "preventivo.js"}'}}]},
+                         {"role": "tool", "tool_call_id": "1", "content": "preventivo.js (2 righe; i numeri a sinistra NON fanno parte del file):\n    1| let a = 1;\n    2| let b = 2;"}], **altro}
+
+
+SE_VUOI = "Il programma sbaglia in due punti: conta il vetro una volta sola, e lo sconto parte da 4. Non ho modificato i file: se vuoi, correggo queste due righe in `preventivo.js`."
+for chiesto in ("Nel mio sito c'è il modulo del preventivo, ma i conti non tornano: per due cornici mi dà 55,30 euro e a me a mano viene 62,50. Il conto giusto è quello spiegato nella pagina, quindi guarda che torni sempre.", "Il pulsante salva non funziona.", "Le note non si salvano",
+                "Quando premo invia la pagina si blocca", "Il totale è sbagliato, con 3 pezzi dovrebbe fare 12", "La classifica dà errore col file di dicembre", "Il menu sul telefono si vede male", "Correggi il totale in preventivo.js"):
+    s_ = code_(chiesto)
+    ver("non chiedergli se deve farlo" in D.lo_offre_soltanto(s_, SE_VUOI) and not D.lo_offre_soltanto(s_, SE_VUOI), f"lo fa, e una volta sola: {chiesto[:60]}")
+ver(all(D.lo_offre_soltanto(code_("Le note non si salvano"), x) for x in ("Manca la riga che salva. Vuoi che la aggiunga adesso?", "Ho trovato l'errore alla riga 12. Posso correggerlo io, se ti va bene.", "L'errore è nella riga 3. Dimmi se procedo con la correzione e sistemo il file.")), "«vuoi che la aggiunga?», «posso correggerlo io»")
+for chiesto in ("Perché non salva le note?", "Il resoconto mi dà 4601,20 ma ne vengono 6827,70. Mi spieghi da dove viene la differenza?", "Il totale non torna, dimmi solo dove sta l'errore", "Il pulsante non funziona, non toccare niente, voglio capire",
+                "Il sito non funziona, scrivimi una mail per i clienti", "Il pulsante non va, lo sistemo io", "Che cosa fa questo programma?", "Riassumi il progetto", "Il totale è sbagliato, ma non cambiare niente per ora", "Controlla se il totale è sbagliato", "perché non salva"):
+    ver(not D.lo_offre_soltanto(code_(chiesto), SE_VUOI), f"qui chiedere va bene: {chiesto}")
+ver(not D.lo_offre_soltanto(code_("Le note non si salvano", modo="piano"), SE_VUOI) and not D.lo_offre_soltanto(code_("Le note non si salvano", detto_no=True), SE_VUOI), "in Pianificazione, o dopo un no: no")
+ver(not D.lo_offre_soltanto(code_("Le note non si salvano"), "Ho trovato due strade: salvarle nel browser o in un file. Quale preferisci? Se vuoi, scrivo la prima.") and not D.lo_offre_soltanto(code_("Le note non si salvano"), "Ho corretto il salvataggio: adesso le note restano."), "una scelta che può fare solo lui, o già corretto: no")
+s_ = code_("Le note non si salvano"); s_["messages"] += [{"role": "assistant", "content": "", "tool_calls": [{"id": "2", "type": "function", "function": {"name": "modifica_file", "arguments": '{"percorso": "preventivo.js", "vecchio": "let a", "nuovo": "var a"}'}}]}, {"role": "tool", "tool_call_id": "2", "content": "Modificato preventivo.js (ora 2 righe, 1 sostituzioni)."}]
+ver(not D.lo_offre_soltanto(s_, "Ho corretto il salvataggio. Se vuoi, sistemo anche i colori."), "ha già corretto, e offre altro: va bene")
 fine()

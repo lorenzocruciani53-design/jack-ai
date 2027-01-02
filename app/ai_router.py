@@ -86,6 +86,7 @@ from . import da_dove_la_differenza  # «mi dà 4601,20, dal quaderno ne vengono
 from . import mai_provato  # il testo di un file com'è scritto quando Jack Code lo legge: i numeri di riga, e se è a metà
 from . import pagine_sorelle  # lo script cambiato lo usano anche altre pagine, dove quell'elemento non c'e'
 from . import chi_non_compare  # le righe dei dati che nell'uscita del programma non ci sono, e nessuno lo dice
+from . import prima_usciva  # lo stesso comando, prima e dopo: a tutte le righe manca una colonna
 from . import uscita_guasta  # il programma è girato, e quello che ha scritto ha gli accenti rotti o le colonne spostate
 from . import nomi_nel_sito  # «online mancano le foto»: ogni nome scritto nelle pagine, contro i file che ci sono davvero
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
@@ -8835,7 +8836,7 @@ async def _com_e_uscito(stato: dict, luogo: dict, dove: dict, base: dict, esito:
             e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": p, "da": 0, "a": 0})
             scritti[p] = mai_provato._NUMERI.sub("", str(e.get("testo") or "").partition("\n")[2]) if e.get("ok") else ""
         prima = estranei.intera(stato) + "\n".join(str(per_intero.di(m.get("content")) or "") for m in stato.get("messages") or [] if isinstance(m, dict) and m.get("role") in ("tool", "user"))
-        nota = await argini.in_corsia("documenti", uscita_guasta.guarda, stato, scritti, stampato, prima)
+        nota = await argini.in_corsia("documenti", uscita_guasta.guarda, stato, scritti, stampato, prima) + await argini.in_corsia("documenti", prima_usciva.dopo, stato, comando, stampato, estranei.intera(stato))
         dati = {}
         for p in chi_non_compare.dati_nel_comando(comando) if re.match(r"Codice di uscita 0\b", stampato) and len(stampato) < 30_000 else ():
             e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": p, "da": 0, "a": 0})

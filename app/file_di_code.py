@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, chi_non_compare, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
+from . import al_posto_suo, azioni_pc, chi_non_compare, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, prima_usciva, programma_intero, prova_riletta
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -456,6 +456,38 @@ def spiega_soltanto(stato: dict, risposta) -> str:
             f"{strumento.replace('scrivi', 'modifica')} e prova che funzioni. Se davvero non si puo', dillo in due frasi e di' perche'.")
 
 
+# «Nel mio sito c'e' il preventivo, ma i conti non tornano. Guarda che torni sempre.»: l'AI ha trovato tutti e quattro gli errori e ha chiuso con «Non ho modificato i file: se vuoi, correggo» (2/1/2027, AI vera). Chi dice che una cosa sua e' rotta vuole che Jack l'aggiusti
+_GUASTO = re.compile(r"\bnon (?:mi |ci |si |gli |le |lo |la |piu |ne |te )?(?:(?:torna|funziona|salva|carica|stampa|calcola|somma|aggiorna|ordina)(?:no)?|va(?! (?:tocc|cambi|modific|mess|fatt|dett|scritt|in\b|a\b|al\b))\b|vanno(?! (?:tocc|cambi|modific|mess|fatt|in\b|a\b))|parte|partono|aprono|apre|vedono|vede|compaiono|compare|appare|appaiono|"
+                     r"risponde|rispondono|(?:fa|succede) (?:niente|nulla|piu niente))\b|"
+                     r"\b(?:si (?:blocca|rompe|pianta|impalla|sballa)(?:no)?|si ved(?:e|ono) (?:male|storto|storta|tagliat\w|sfocat\w)|si (?:sovrappongono|accavallano)|(?:da|danno|esce|escono|viene|vengono|uscito|uscita|uscite|usciti) (?:\w+ ){0,2}?(?:error[ei]|sbagliat\w|storto|storti|nan|undefined)|(?<!se )e (?:\w+ )?(?:rott|sbagliat|sballat)[oa]|(?<!se )sono (?:\w+ )?(?:rott|sbagliat|sballat)[ie]|"
+                     r"(?:dovrebbe(?:ro)?|doveva(?:no)?) (?:essere|fare|dare|venire|uscire)|(?:e a me|ma a me|invece|ma|e) (?:a mano |col conto |in realta |ne )?(?:viene|vengono|esce|escono|sono|fa|fanno) \d)")
+_VUOLE_CAPIRE = re.compile(r"[?]|\A\W{0,3}(?:ma |e )?perche\b|\b(?:spieg(?!at[oaie]\b)\w+|cap(?:ire|isco|irci|irlo)|come mai|motivo|da dove|dimmi|dirmi|sapere|secondo te|consigli\w*|che ne pensi|scrivi(?:mi)?|riassum\w+|raccont\w+|descriv\w+|elenc\w+|mostra\w*|fammi (?:un|una|vedere|capire)|(?:controll|verific|guard|ved)\w* (?:\w+ ){0,2}?se|"
+                           r"(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|facci|risolv)o io|per ora|prima di (?:cambi|tocc|modific|corregg)\w+|senza (?:cambi|tocc|modific|corregg)\w+|non (?:cambi|tocc|modific|corregg|mett\w+ mano)\w*)\b")
+_SI_OFFRE = re.compile(r"\b(?:se (?:vuoi|ti va|preferisci|mi dai l['’]ok|sei d['’]accordo|confermi)|vuoi che|posso|preferisci che|dimmi se|fammi sapere se|procedo|basta che (?:tu )?mi dic\w+)\b[^.!?\n]{0,90}?\b(?:corregg|sistem|aggiust|modific|cambi|applic|scriv|facci|procedo|procedere|implement|aggiung|mett|risolv|riscriv|far[lo]|fare|aggiorn)\w*|"
+                       r"\bnon ho (?:ancora )?(?:modificat|toccat|cambiat|corrett|scritt)\w+ (?:\w+ ){0,3}?(?:file|codice|niente|nulla|programma|script|pagina)\b|\b(?:if you want|would you like|shall i|i can)\b[^.!?\n]{0,90}?\b(?:fix|change|apply|update|edit|correct)\w*", _I)
+_SCRIVONO = ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file")
+
+
+def si_lamenta(stato: dict) -> bool:
+    """Racconta che una cosa della cartella e' rotta, e non chiede spiegazioni: la vuole aggiustata."""
+    chiesto = _detto(stato)[:6000]
+    t = " ".join(liscio(chiesto).replace("’", "'").split())
+    return bool(_GUASTO.search(t)) and not _VUOLE_CAPIRE.search(t) and not (_SOLO_DA_LEGGERE.search(chiesto) or _SOLO_MOSTRARE.search(chiesto) or estranei.solo_leggere(stato) or al_posto_suo.non_vuole_che_scriva(chiesto))
+
+
+def lo_offre_soltanto(stato: dict, risposta) -> str:
+    """Ha trovato che cosa non va e chiude con «se vuoi, lo correggo»: era gia' la richiesta. Una volta sola, e solo se non ha scritto niente."""
+    if not isinstance(risposta, str) or stato.get("offerto_detto") or not (strumento := _strumento(stato)) or stato.get("detto_no") or stato.get("schermo_fermato") or stato.get("modo") == "piano" or _NON_VUOLE.search(risposta[:4000]) or _fa_scegliere(risposta):
+        return ""
+    passi = _passi(stato)
+    letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
+    if not letti or any(s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _SI_OFFRE.search(_BLOCCO.sub(" ", risposta)[-700:]) or not (si_lamenta(stato) or _da_scrivere_nei_file(stato)):
+        return ""
+    stato["offerto_detto"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) L'utente ti ha detto che cosa non va perche' tu lo aggiusti: non chiedergli se deve farlo. Correggi adesso con {strumento.replace('scrivi', 'modifica')} tutto quello che hai trovato, prova che torni, "
+            "e poi racconta che cosa hai cambiato. Fermati a chiedere solo se c'e' una scelta che puo' fare soltanto lui. La risposta di prima l'utente non l'ha vista.")
+
+
 _CARTELLA = r"(?:cartell[ae]|progett[oi]|percors[oi]|folder|project|path|directory)"   # «passami il file, e guardo che cosa pesa» e' un'offerta
 _NON_CE_L_HO = re.compile(rf"\bnon (?:ho|vedo|trovo|riesco a (?:vedere|aprire|raggiungere)|mi risulta|c'e) (?:\w+ ){{0,5}}?(?:{_CARTELLA}|file|codice|sorgent[ei])\b|\b(?:dimmi|dammi|indicami|mandami|scrivimi|passami|condividi|inviami|caricami|carica|incollami|incolla|allegami|allega|fammi (?:sapere|avere)|specifica|"
                           rf"ho bisogno (?:di|del|della|dei)|mi serv(?:e|ono)) (?:\w+ ){{0,6}}?{_CARTELLA}\b|\b(?:qual e|quale|in quale|in che|dov'e|dove (?:si trova|sta|e|sono)) (?:\w+ ){{0,4}}?{_CARTELLA}\b"
@@ -547,6 +579,8 @@ def manca(stato: dict, risposta) -> str:
         return f"(Controllo automatico di Jack, non dell'utente) {altre}"
     if stato.get("spariti_in_uscita") and (spariti := chi_non_compare.manca(stato, risposta)):   # le barche ritirate sparite dalla classifica, e non lo dice (2/1/2027)
         return spariti
+    if isinstance(risposta, str) and stato.get("colonne_perse") and (persa := prima_usciva.manca(stato)):   # corretta una riga, e a tutte le altre manca la posizione e i punti (2/1/2027)
+        return persa
     if isinstance(risposta, str) and (falso := conto_falso(stato, risposta)):   # «4.601,20 + 2.686,50 = 6.827,70» (2/1/2027)
         return falso
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
@@ -554,7 +588,7 @@ def manca(stato: dict, risposta) -> str:
     if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
         stato["scritto_detto"] = stato.get("scritto_detto", 0) + 1
         return niente
-    if spiegato := ce_l_ha_davanti(stato, risposta) or spiega_soltanto(stato, risposta):
+    if spiegato := ce_l_ha_davanti(stato, risposta) or spiega_soltanto(stato, risposta) or lo_offre_soltanto(stato, risposta):
         return spiegato
     if stato.get("file_detti", 0) >= SPINTE or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""

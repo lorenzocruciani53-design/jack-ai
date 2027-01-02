@@ -249,10 +249,10 @@ def vere(testo, stato: dict) -> list[dict]:
 
 
 def _nota(stato: dict, trovate: list[dict], spiega: bool) -> str:
-    from . import estranei
+    from . import estranei, file_di_code
     cose = "\n".join(f"{n}. La regola «{x['regola']}». Caso: {x['caso']}. Esce: {x['esce']}. Doveva: {x['doveva']}. La riga è `{x['riga']}`, in «{x['file']}»." for n, x in enumerate(trovate, 1))
     fine = " La risposta di prima l'utente non l'ha vista: scrivila tutta, e di questo controllo non parlare."
-    if spiega or estranei.solo_leggere(stato):
+    if spiega and not file_di_code.si_lamenta(stato) or estranei.solo_leggere(stato):   # «i conti non tornano, guarda che torni sempre»: da aggiustare, non da spiegare
         return (f"{_CONTROLLO}Un'altra lettura della richiesta, dei file e della tua risposta ha trovato questo:\n{cose}\nRifai ogni caso passo per passo, sulle righe vere. Se è vero, la spiegazione che stavi per dare è sbagliata o non basta: "
                 f"rispondi di nuovo col motivo vero, la riga del file che lo prova e i numeri che tornano. I file non cambiarli, se l'utente non l'ha chiesto.{fine}")
     modifica = "modifica_file" if stato.get("luogo_pc") else "modifica_file_progetto"
