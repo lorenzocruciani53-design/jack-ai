@@ -33,7 +33,7 @@ _ALTRO_FOGLIO = re.compile(r"\A\W{0,4}(?:sollecit|elenco|lista|nota di|note di|c
 
 # ---- la richiesta: ne vuole una nuova
 _NUOVA = re.compile(rf"\b(?:prepar(?:i|a|ami|are|armi|eresti)|fai|fa|fammi|facci|fare|farmi|faresti|scriv(?:i|imi|ermi|ere)|cre(?:a|i|ami|are)|compil(?:a|i|ami|are)|emett(?:i|ere|imi)|gener(?:a|i|ami|are)|butta(?:mi)? giu'?|serve|servono|occorre|occorrono|ci vuole)\s(?:anche\s|adesso\s|ora\s|subito\s|pure\s|gia'\s)?"
-                     rf"(?:la|una|un|il|le|i|due|tre|quattro|cinque|sei|altre|altri)\s(?:(?:nuov[aeio]|prossim[aeio]|solit[aeio]|altr[aeio]|due|tre|quattro|second[ao]|sua|mia|sue|mie)\s){{0,2}}(?P<tipo>{_TIPO})\b(?!\s(?:pro\s?-?forma|di credito|vuot|tipo\b|modello|piu'?\s|in bianco|finta|di prova|che (?:ho|abbiamo|mi ha|c'e'|sta)))")
+                     rf"(?:(?:la|una|un|il|le|i|due|tre|quattro|cinque|sei|altre|altri)\s(?:(?:nuov[aeio]|prossim[aeio]|solit[aeio]|altr[aeio]|due|tre|quattro|second[ao]|sua|mia|sue|mie)\s){{0,2}}|un'altra\s(?:nuova\s)?)(?P<tipo>{_TIPO})\b(?!\s(?:pro\s?-?forma|di credito|vuot|tipo\b|modello|piu'?\s|in bianco|finta|di prova|che (?:ho|abbiamo|mi ha|c'e'|sta)))")
 _E_NUOVA = re.compile(r"\bnumer[oi]\b[^.?!\n]{0,30}\b(?:avanti|segu\w+|progressiv\w|prossim\w|giust\w|solit\w|success\w+|dopo|di fila|in fila)|\b(?:prossimo|giusto|solito) numero\b|"
                       r"\b(?:uguale|uguali|come|identic[ao]|simile|tale e quale)\b[^.?!\n]{0,30}\b(?:altr[aei]|solit\w|prima|scors\w|precedent\w|quell[aeio]|vecchi\w*|ultim[aei]|passat\w)\b|"
                       rf"\b(?:nuov[ao]|prossim[ao])\s{_TIPO}|{_TIPO}\s(?:(?:nuov[ao]|a|ad|per|di)\s)?(?:per|a|ad)\s(?:i|il|lo|la|le|gli|un|una|l')?\s?(?:lavor|traduzion|consulenz|lezion|ore\b|prestazion|intervent|cliente|ditta|signor|dottor|condomini|comune|scuola|riparazion|fornitur)|"
@@ -224,9 +224,19 @@ def prossimo(suoi: dict[str, dict], anno: int) -> dict | None:
     return None
 
 
+# «Che numero devo mettere sulla prossima fattura?», «qual e' l'ultimo numero di ricevuta che ho fatto?» (2/1/2027)
+_CHE_NUMERO = re.compile(rf"\b(?:che|quale|qual e'?)\s(?:il\s|l')?(?P<quale>prossimo\s|ultimo\s)?numero\b(?!\s(?:di\s)?(?:telefon|cellular|civic|cont|partit|ordin))(?P<fra>[^.?!\n]{{0,60}}?)\b(?P<tipo>{_TIPO})\b")
+_COL_SEGUENTE = re.compile(r"\bnumero (?:success\w+|seguente|che (?:viene|segue) ?(?:dopo)?|prossimo|nuovo)\b")
+_COME_LA = re.compile(rf"\b(?:uguale|uguali|come|identic[ao]|simile)\s(?:a\s|al\s|alla\s|all'|la\s|il\s)(?:(?:{_TIPO}|n\.|numero)\s){{0,2}}\d{{1,5}}(?:\s?[/-]\s?\d{{2,4}})?\b")
+
+
 def vuole(chiesto) -> str:
     """Il tipo di documento NUOVO che vuole, col numero da trovare. "" = non ne vuole uno nuovo, o il numero l'ha detto lui."""
     c = _piano(str(chiesto or "")[:6000])
+    if (q := _CHE_NUMERO.search(c)) and (q["quale"] or re.search(r"\b(?:prossim|nuov|ultim|mett|dare\b|do\b|tocca|scriv|us[ao]\w{0,3}\b)", q["fra"])) and not re.search(r"\d", _UNA_DATA.sub(" ", q[0])):
+        return _che_tipo(q["tipo"])
+    if _COL_SEGUENTE.search(c):   # «uguale alla 12, ma col numero successivo»: il 12 non e' il numero che vuole
+        c = _COME_LA.sub(" come l'altra ", c)
     m = _NUOVA.search(c)
     if not m or not (_E_NUOVA.search(c) or _A_QUALCUNO.search(str(chiesto)[:6000])) or _E_UNA_VECCHIA.search(c) or _NUMERO_SUO.search(c) or re.search(r"\d", _SENZA_NUMERI_ALTRI.sub(" ", _UNA_DATA.sub(" ", c))):
         return ""

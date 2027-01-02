@@ -21,9 +21,9 @@ _COSA = r"(?:bust\w|letter\w|partecipazion\w|invit\w|etichett\w|cartolin\w|copi\
 _CASA = (r"(?:famigli\w|cas[ae]|nucle\w|indirizz\w|abitazion\w|coppi\w|appartament\w|household|address|family|(?:quell[ie]|chi|le persone|quanti|tutti quelli) (?:che )?(?:abit|sta|viv|convivono)\w*(?: insieme| nella stessa casa| allo stesso indirizzo)|"
          r"chi ha lo stesso indirizzo|(?:those|people) (?:who )?(?:live|living) together)")
 _UNA_PER_CASA = rf"\b(?:un[ao]?|1|one|single) (?:sol[ao] |single )?{_COSA}(?: sol[ao])?\b[^.;!?\n]{{0,40}}?\b(?:per|a|ad|for|to) (?:ogni |ciascun\w |tutta la |each |every )?{_CASA}\b"
-_SERVE = re.compile(_UNA_PER_CASA + rf"|\b{_COSA}[^.;!?\n]{{0,40}}?[,:] (?:un[ao]?|1) (?:sol[ao] )?(?:per|a) (?:ogni |ciascun\w )?{_CASA}\b" + r"|\b(?:abit|viv|stann|sta|live)\w* (?:insieme|nella stessa casa|allo stesso indirizzo|together)\b|\bstesso indirizzo\b|\braggrupp\w+ per (?:famigli\w|indirizz\w|cas[ae])\b")
+_SERVE = re.compile(_UNA_PER_CASA + rf"|\b{_COSA}[^.;!?\n]{{0,40}}?[,:] (?:un[ao]?|1) (?:sol[ao] )?(?:per|a) (?:ogni |ciascun\w )?{_CASA}\b" + r"|\b(?:abit|viv|stann|sta|live)\w* (?:insieme|nella stessa casa|allo stesso indirizzo|together)\b|\bstesso indirizzo\b|\braggrupp\w+ (?!(?:le |i |gli |tutt\w )*(?:foto|file|document|negoz|client))(?:[\w']{1,15} ){0,3}?per (?:famigli\w|indirizz\w|cas[ae])\b")
 # «una riga per persona, anche se abitano insieme»: le vuole divise. «Una per invitato, ma una sola per chi abita insieme»: no
-_A_TESTA = re.compile(r"\b(?:un[ao]?|1) (?:\w+ ){0,2}(?:a testa|(?:per|a) (?:ogni )?(?:person[ae]|nome|invitat\w|soci\w|client\w|nominativ\w|(?:ciascun\w|ognun\w)(?! (?:famigli|cas|nucle|copp|indirizz|abitaz))))\b|\b(?:anche|pure) (?:se|quando) (?:\w+ ){0,3}(?:abit|viv|stann|convivono)"
+_A_TESTA = re.compile(r"(?<!\bnon )\b(?:un[ao]?|1) (?:\w+ ){0,2}(?:a testa|(?:per|a) (?:ogni )?(?:person[ae]|nome|invitat\w|soci\w|client\w|nominativ\w|(?:ciascun\w|ognun\w)(?! (?:famigli|cas|nucle|copp|indirizz|abitaz))))\b|\b(?:anche|pure) (?:se|quando) (?:\w+ ){0,3}(?:abit|viv|stann|convivono)"
                       r"|\bnon (?:\w+ )?(?:raggrupp|unir|unisc|accorp|mett\w+ insieme)")
 _MA_INSIEME = re.compile(r"\b(?:ma|pero|tranne|salvo|invece|mentre)\b[^.;!?\n]{0,60}\b(?:insieme|stess[oa]|famigli\w|sol[ao])\b")
 # ha chiesto lui come va scritto: com'e' il foglio lo sa l'AI, e qui non si tocca

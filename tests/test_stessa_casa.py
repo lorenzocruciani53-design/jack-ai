@@ -198,4 +198,7 @@ for brutto in ("una busta per " * 20_000, "via " * 50_000, "solo per " * 20_000,
 ver(time.time() - t0 < 4, "svelto", round(time.time() - t0, 2))
 for chiede, si in (("Fammi le buste, una per famiglia", True), ("Fammi le etichette per i soci, una a famiglia", True), ("Prepara gli inviti: uno per casa", True), ("Le mele, una per famiglia", False), ("Fammi le buste, una a testa", False)):
     ver(X.serve(chiede) is si, "«le buste, una per famiglia»", chiede)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('una busta per famiglia, non una per persona', 1), ('raggruppa gli invitati per indirizzo', 1), ('una lettera per persona', 0), ('raggruppa le foto per indirizzo', 0), ('metti in ordine per indirizzo la rubrica', 0)):
+    ver(bool(X.serve(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

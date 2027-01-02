@@ -1068,10 +1068,17 @@ _E_UNA_DOMANDA = re.compile(r"\b(?:che cos ?'?e|cos'?e|cosa (?:e|sono)|obbligato
 _NO_GRAZIE = re.compile(rf"\b(?:non (?:mi |ci |ti )?(?:serv\w{{1,4}}|(?:vogliamo|voglio|vorrei|fare|farmi|mettere) (?:il|la|un|una|nessun\w?)|occorr\w|interess\w)|lascia (?:stare|perdere))\b.{{0,50}}?(?:{_ALLERGENE})|\bsenza (?:gli |i )?(?:\d\d )?(?:{_ALLERGENE})")
 
 
+_UN_DETTO = r"(?:glutine|latte|lattosio|uov[ao]|arachidi|soia|sedano|senape|sesamo|solfiti|lupini|molluschi|crostacei|pesce|frutta (?:a guscio|secca)|noci|nocciole)"
+_DUE_DETTI = re.compile(rf"\b{_UN_DETTO}(?:\s(?:e\s|o\s|ed\s|oppure\s)?{_UN_DETTO}\b){{1,13}}")
+_QUALI_PIATTI = re.compile(rf"\b(?:quali|che|ogni|ciascun|tutti i|dei miei|dei nostri)\s(?:\w{{1,8}}\s){{0,2}}?(?:piatt|ricett|dolc|prodott|pietanz)\w{{1,3}}\s(?:[\w']{{1,10}}\s){{0,3}}?(?:hanno|ha|contengono|contiene|ci sono|c'e'?)\s(?:\w{{1,8}}\s){{0,2}}?{_UN_DETTO}\b")
+
+
 def vuole(chiesto) -> bool:
     """Chiede la tabella, il cartello, l'elenco o il foglio degli allergeni dei piatti."""
     t = " ".join(re.sub(r"[?!.,;:«»\"()]", " ", liscio(str(chiesto or "")[:6000])).split())
     t = re.sub(r"\b(cartell\w{1,3}|tabell\w|elenco) delle (?:allergie|intolleranze)\b", r"\1 degli allergeni", t)
+    if _QUALI_PIATTI.search(t):   # «quali piatti hanno glutine, latte o uova? fammi una tabella» (2/1/2027)
+        t = _DUE_DETTI.sub(" allergeni ", t, 1)
     if not re.search(_ALLERGENE, t) or _NO_GRAZIE.search(t):
         return False
     foglio, ogni, farlo = _CHIEDE.search(t), _PER_OGNI.search(t), _FARLO.search(t)

@@ -286,4 +286,7 @@ for nome, rr in (("con l'IVA", [["Lavori", 200], ["Materiali", 100], ["IVA 22%",
     (b := io.BytesIO(), w.save(b))
     d = K.diagnosi(b.getvalue(), F, PERCHE)
     ver(not d or not d["chiamate"], f"un totale battuto a mano e giusto resta com'e': {nome}", d and d["chiamate"])
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (("c'è una differenza di 40 euro, da dove viene?", 1), ('mi trovo uno scarto nei conti e non capisco perché', 1), ("che differenza c'è fra Word ed Excel?", 0), ("c'è differenza fra i due contratti? da dove viene il secondo?", 0)):
+    ver(bool(K.chiede(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

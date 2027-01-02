@@ -92,4 +92,7 @@ ver(bool(U.manca(dict(st), TIENI)), "alla fine: l'ultima è stata messa via")
 st["fatti_pc"].append(("pc_file_cambia", "{}", "PC1: Spostati in Documenti/Libro: 1, controllato. «cap 2.docx». Per"))
 ver(U.manca(st, TIENI) == "", "se l'ha già rimessa a posto non si dice più")
 ver(U.nota({}, TIENI, LIBRO + "\n… altri 180: restringi con «cerca».") == "", "un elenco tagliato non dice qual è l'ultima")
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('qual è il file più recente fra questi?', 1), ('usa quello più aggiornato', 1), ('che versione di Windows ho?', 0), ('trova la foto più recente', 0)):
+    ver(bool(U.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

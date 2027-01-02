@@ -380,4 +380,7 @@ for f, vuole in (('Non si può escludere la presenza di sedano.', '|Sedano'),
     s = T.scheda(BASE + f)
     x, t = ({a.strip() for a in p.split(",") if a.strip()} for p in vuole.split("|"))
     ver(s and (s["contiene"], s["tracce"]) == (x, t), f"scheda: {' / '.join(f.split(chr(10)))[:90]}", s)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('quali piatti hanno glutine, latte o uova? fammi una tabella', 1), ('fammi una lista della spesa per ricette con latte e uova', 0), ('che ricette ci sono con pesce e patate?', 0)):
+    ver(bool(T.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

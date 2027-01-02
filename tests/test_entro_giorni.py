@@ -102,4 +102,7 @@ for brutto in ("entro 5 giorni " * 20_000, "entro il termine di " * 20_000, "5 g
     E.nota({}, CHIEDE + brutto, {"a": POLIZZA}, OGGI)
     E.manca({"entro_contati": [{"da": OGGI, "fine": OGGI, "quanti": 5, "che": "giorni", "frase": "x"}]}, brutto)
 ver(time.time() - t0 < 4, "svelto", round(time.time() - t0, 2))
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('fammi la lista delle scadenze dal contratto', 1), ('che scadenze ho con questa lettera?', 1), ('calcola le date entro cui devo rispondere', 1), ('mettimi in agenda i termini scritti nel bando', 1), ('quanti giorni mancano a Natale?', 0), ('spiegami i termini usati nel testo', 0), ("scrivi una lettera per la scadenza dell'abbonamento", 0)):
+    ver(bool(E.chiede(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

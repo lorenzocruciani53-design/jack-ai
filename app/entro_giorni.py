@@ -13,7 +13,7 @@ import re
 from .programmino import festivo
 from .quale_riga import liscio
 
-_CHIEDE = re.compile(r"\b(?:entro (?:quando|che|quale|quanti|quanto)|fino a (?:quando|che giorno)|per quando|(?:quanto|che) tempo (?:ho|abbiamo|mi resta|ci resta|c'e')|(?:sono|siamo|faccio|facciamo|arrivo) (?:ancora )?in tempo|quando scad\w+|che giorno scad\w+|quanti giorni (?:ho|abbiamo|mi restano|ci sono)|ultimo giorno|by when|deadline|how (?:long|many days) do i have)\b")
+_CHIEDE = re.compile(r"\b(?:entro (?:quando|che|quale|quanti|quanto)|fino a (?:quando|che giorno)|per quando|(?:quanto|che) tempo (?:ho|abbiamo|mi resta|ci resta|c'e')|(?:sono|siamo|faccio|facciamo|arrivo) (?:ancora )?in tempo|quando scad\w+|che giorno scad\w+|quanti giorni (?:ho|abbiamo|mi restano|ci sono)|ultimo giorno|(?:che|quali) (?:sono le )?(?:scadenz\w|termini)|scadenze (?:\w+ ){0,2}?(?:del|dell[ao']|dei|degli|delle|dal|dall[ao']|dai|dalle|in|nel|nella|scritt\w)\b|(?:giorn[oi]|dat[ae]|termin[ei]) entro (?:cui|il quale|i quali|le quali|la quale)|termini (?:scritt\w|di (?:consegna|presentazione|pagamento|legge)|per|che (?:trovi|ci sono|dice))|by when|deadline|how (?:long|many days) do i have)\b")
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 _SETTIMANA = ("lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica")
 _DATA = re.compile(rf"(?:\b({'|'.join(_SETTIMANA)})\s)?(?<![\d/.,:])(\d{{1,2}})[°º]?(?:\s({'|'.join(_MESI)})(?:\s(?:del\s)?((?:19|20)\d\d))?|[/.-](\d{{1,2}})(?:[/.-]((?:19|20)?\d\d))?)(?![\d])")

@@ -224,9 +224,14 @@ def _forme(parola: str, inglese: bool) -> str:
     return f"{p[:-2] if p.endswith(('cia', 'gia', 'cie', 'gie', 'chio', 'ghio', 'cio', 'gio')) else p[:-1]}(?:[aeio]|i[aeo]|(?:in|ett|ott|on)[aeio])"
 
 
+_SENZA_PER_CHI = re.compile(r"\bsenza (?P<cosa>[^.;:!?\n]{2,60}?),? (?:per|perch[eé]|visto che|siccome|che|dato che)\b[^.;!?\n]{0,50}?\b(?P<come>allergic|intollerant)[oaieh]{1,2}\b(?!\s+(?:al|all['’]|alla|allo|ai|agli|alle|a)\b)", _I)
+
+
 def vietati(chiesto) -> dict[str, tuple[str, str]]:
     """{gruppo: (le parole sicure, quelle che di solito ne contengono)}. {} = non parla di che cosa qualcuno non puo' mangiare."""
     t = str(chiesto or "").replace("’", "'")[:8000]
+    if m := _SENZA_PER_CHI.search(t):   # «ricette senza uova per mia nipote allergica» (2/1/2027)
+        t += f"\n{'intollerante' if m['come'].lower().startswith('int') else 'allergica'} a {m['cosa'].strip()}."
     fuori: dict[str, tuple[str, str]] = {}
     for m in _CHI.finditer(t):
         if re.search(r"\b(?:non|not) (?:(?:è|e'|sono|sia|era|is|are)(?: (?:vero|detto|certo))?(?: che)? ?)?(?:più |piu )?\Z", t[max(0, m.start() - 30):m.start()], _I):   # «non è allergico alle uova»

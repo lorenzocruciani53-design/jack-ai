@@ -155,4 +155,7 @@ for p in ("fattura n. ", "fattura ", "1/2026 ", "fattura\n", "9", "preventivo 12
     N.nota(stato("a.docx"), CHIEDE, {"Documenti/fatture/a.docx": lungo}, OGGI)
     N.fermo(pronto(), crea(lungo, lungo))
 ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('che numero devo mettere sulla prossima fattura?', 1), ("qual è l'ultimo numero di ricevuta che ho fatto?", 1), ("fai un'altra fattura uguale alla 12 ma col numero successivo", 1), ('che numero ha la fattura di Ada?', 0), ('a che numero chiamo per la fattura?', 0), ("che numero di telefono c'è sulla fattura?", 0), ('quante fatture ho fatto nel 2026?', 0)):
+    ver(bool(N.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

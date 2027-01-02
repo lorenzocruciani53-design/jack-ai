@@ -163,4 +163,7 @@ for chi in (IVO, AL_LATTE):
          "gelato alla nocciola vegano", "crema di riso", "crema di cocco", "panna vegetale", "nocciole", "almond milk", "peanut butter")
 come("Ugo è allergico al pesce: quali piatti può mangiare?", "C", "gallinella al forno", "filetti di scorfano", "rombo con patate")
 come("Ugo è allergico al pesce: quali piatti può mangiare?", "N", "gallina in brodo", "gallinella ruspante")
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('ricette senza uova per mia nipote allergica', 1), ('una torta senza uova per il compleanno di Ada', 0), ('senza zucchero per favore', 0)):
+    ver(bool(A.serve(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()
