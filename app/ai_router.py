@@ -317,7 +317,7 @@ from . import lettere_e_parole  # sillabe, morse, sigle, elenco puntato, dal piu
 from . import risposte_svelte  # «quanti giorni ha il 2028?», «lunedì prossimo che giorno è?», «quanti ml sono due cucchiai?»
 from . import ritocchi_fogli  # ordinare, totali, doppioni, confronti sugli Excel e CSV mandati in chat
 from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
-from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
+from . import dimenticato, non_detto, non_toccarlo, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
 from . import regole  # le regole italiane chieste parlando di se': si cerca la regola, mai la frase dell'utente
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
@@ -6697,6 +6697,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if not pronto and (no := allegati_delle_mail.fermo(stato, azione, a, estranei.intera(stato))):   # la mail copiata al posto dei suoi allegati (1/1/2027)
         return no
     if not pronto and (no := lasciali_stare.fermo(stato, azione, a, estranei.intera(stato))):   # «i file che ci sono già lasciali stare» (1/1/2027)
+        return no
+    if (no := non_toccarlo.fermo(stato, azione, a, estranei.intera(stato))):   # «il foglio lascialo com'e'» (2/1/2027)
         return no
     if not pronto and (no := ultima_versione.fermo(stato, nome, a, estranei.intera(stato))):   # «di ognuno tieni l'ultima», e teneva quella che si chiama «definitivo» (1/1/2027)
         return no
