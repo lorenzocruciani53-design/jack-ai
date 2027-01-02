@@ -101,4 +101,21 @@ for a, documenti_, parola in ((ULTIMA("Le mie fonti", "Agata Fonti, classe terza
                               (ULTIMA("La rocca oggi", "museo"), {"t.docx": CON_["t.docx"]}, ""), (ULTIMA("Fonti", "il web"), {"t.docx": "Una tesina senza fonti"}, "")):
     detto = D.fermo({"documenti_letti": documenti_}, a, "mi fai le diapositive della tesina?")
     ver((parola in detto and detto.startswith("NON CREATO ANCORA")) if parola else detto == "", f"fonti: {a['diapositive'][1]}", detto)
+# ---- due copertine, e «Grazie per l'attenzione» quando sono contate: le sistema l'app (AI vera, 2/1/2027)
+CONTATE = {"regole.pdf": "Le diapositive\n1. Al massimo otto diapositive, comprese la prima e l'ultima.\n6. Nell'ultima ci sono le fonti.", "t.docx": TESINA_ % "Le mie fonti"}
+MIE = [{"titolo": t_, "punti": [f"Parole su {t_}"]} for t_ in ("Dove si trova", "Chi l'ha costruita", "L'assedio", "La vita", "Oggi")]
+COPERTINA, SUE_FONTI, GRAZIE = {"titolo": "La rocca", "punti": ["Agata Fonti, 3 B", "[foto: Immagini/torre.jpg]"]}, {"titolo": "Fonti", "punti": ["Salani 1988", "Longo 2026"]}, {"titolo": "Grazie per l'attenzione", "punti": ["Domande?"]}
+CH_ = "mi fai le diapositive della tesina?"
+b, detto = D.a_posto({"documenti_letti": CONTATE}, {"titolo": "La rocca di Fontanella", "sottotitolo": "Tesina di storia", "diapositive": [COPERTINA, *MIE, SUE_FONTI, GRAZIE]}, CH_)
+ver(len(b["diapositive"]) == 7 and b["diapositive"][-1] == SUE_FONTI and "con la copertina sono 8" in detto, "tolti i ringraziamenti: sono otto, e le fonti per ultime", (detto, [d["titolo"] for d in b["diapositive"]]))
+b, detto = D.a_posto({"documenti_letti": CONTATE}, {"titolo": "La rocca di Fontanella", "sottotitolo": "Tesina di storia", "diapositive": [COPERTINA, *MIE, MIE[0], SUE_FONTI, GRAZIE]}, CH_)
+ver(len(b["diapositive"]) == 7 and b["sottotitolo"] == "Tesina di storia — Agata Fonti, 3 B" and "torre.jpg" in str(b["diapositive"][0]) and b["diapositive"][0]["titolo"] == "Dove si trova", "e le due copertine diventano una, senza perdere il nome e la foto", b)
+ver("torre.jpg" not in str(MIE[0]) and COPERTINA["punti"][1] in COPERTINA["punti"], "quello che aveva mandato l'AI non si tocca")
+for a, docs_, chiesto_ in (({"titolo": "I mulini", "diapositive": [*MIE, GRAZIE]}, {}, "fammi una presentazione sui mulini"), ({"titolo": "La rocca", "diapositive": [COPERTINA, *MIE]}, {}, "presentazione sulla rocca, nella prima la foto della torre"), ({"titolo": "x", "diapositive": [*MIE, SUE_FONTI, GRAZIE]}, CONTATE, "fammi le diapositive, in fondo metti grazie per l'attenzione"),
+                           ({"titolo": "La rocca", "diapositive": [{"titolo": "La rocca", "punti": ["Sta in cima alla collina di San Lupo, a 312 metri."]}, *MIE]}, {}, CH_), ({"diapositive": "x"}, {}, CH_), ({"diapositive": [1, 2, 3]}, {}, CH_), (None, {}, None)):
+    ver(D.a_posto({"documenti_letti": docs_}, a, chiesto_) == (a, ""), f"qui non c'e' niente da sistemare: {str(a)[:80]}", D.a_posto({"documenti_letti": docs_}, a, chiesto_)[1])
+b, detto = D.a_posto({}, {"titolo": "La rocca", "diapositive": [{"titolo": "La rocca", "punti": ["Agata, 3 B"]}, *MIE]}, CH_)
+ver(len(b["diapositive"]) == 5 and b["sottotitolo"] == "Agata, 3 B", "due copertine senza foto diventano una anche senza un massimo", b)
+b, detto = D.a_posto({"documenti_letti": CONTATE}, {"titolo": "x", "diapositive": [*MIE, SUE_FONTI, GRAZIE]}, "mi fai le diapositive della tesina entro la fine del mese? Grazie!")
+ver(b["diapositive"][-1] == SUE_FONTI, "«entro la fine del mese, grazie!» non chiede una diapositiva coi ringraziamenti", detto)
 fine()

@@ -70,6 +70,49 @@ def _manca_una_fonte(dd: list[dict], chiesto, testi: dict) -> str:
     return f"{'le fonti' if len(mancano) == len(fonti) else 'queste fonti'} non ci sono, e nel suo documento sono scritte: {'; '.join(f'«{f[:160]}»' for f in mancano[:12])}. Mettile nell'ultima diapositiva, accorciate se serve (chi, che cosa, quando)" if mancano else ""
 
 
+_SALUTO = re.compile(r"\b(?:grazie|domande|la fine|fine|thank|thanks|questions|arrivederci)\b")
+_LO_VUOLE_LUI = re.compile(r"\b(?:ringraziament\w|grazie (?:per|a|dell|finale)|(?:un|il|con|di|e) grazie|(?:spazio|diapositiva|slide|pagina) (?:per|delle|con) (?:le )?domande)\b")   # il saluto in fondo l'ha chiesto l'utente
+_FONTI_IN_FONDO = re.compile(r"\bultima\b[^.;\n]{0,40}\b(?:fonti|bibliografia)\b|\b(?:fonti|bibliografia)\b[^.;\n]{0,40}\b(?:ultima|in fondo|alla fine)\b")
+
+
+def _detto(d: dict) -> tuple[list[str], list[str]]:
+    """(le frasi, i segni delle foto) di una diapositiva."""
+    punti = d.get("punti") or []
+    punti = [str(p) for p in ([punti] if isinstance(punti, str) else punti if isinstance(punti, list) else [])]
+    foto = [m[0] for p in punti for m in _SEGNO.finditer(p)]
+    return [x for p in punti if (x := _SEGNO.sub(" ", p).strip())], foto
+
+
+def a_posto(stato: dict, a, chiesto) -> tuple[dict, str]:
+    """(la chiamata sistemata, che cosa si e' fatto). Due copertine una dietro l'altra, e «Grazie per l'attenzione» quando le diapositive sono contate o nell'ultima ci vogliono le fonti: nove invece di otto (AI vera, 2/1/2027)."""
+    if not isinstance(a, dict) or not isinstance(a.get("diapositive"), list) or len(a["diapositive"]) < 3 or not all(isinstance(d, dict) for d in a["diapositive"]):
+        return a, ""
+    testi, dd, fatto, sotto = dentro_i_documenti.interi(stato), list(a["diapositive"]), [], str(a.get("sottotitolo") or "").strip()
+    r, suo = regole(chiesto, testi), _piano(chiesto)
+    troppe = lambda: bool(r.get("diapositive")) and len(dd) + 1 > r["diapositive"]  # noqa: E731
+    in_fondo = any(_FONTI_IN_FONDO.search(_piano(t)[:200_000]) for t in (chiesto, *testi.values()))
+    frasi, foto = _detto(dd[-1])
+    if (troppe() or in_fondo) and not foto and not dd[-1].get("foto") and not dd[-1].get("tabella") and _SALUTO.search(_piano(" ".join([str(dd[-1].get("titolo") or ""), *frasi]))) and sum(len(f.split()) for f in frasi) <= 12 and not _LO_VUOLE_LUI.search(suo) and not any(re.search(r"\d", f) for f in frasi):
+        dd.pop()
+        fatto.append("tolta quella dei ringraziamenti in fondo")
+    if in_fondo and not _LO_VUOLE_LUI.search(suo) and (quali := [i for i, d in enumerate(dd) if re.search(r"\b(?:fonti|bibliografia)\b", _piano(d.get("titolo")))]) and quali[-1] != len(dd) - 1:
+        dd.append(dd.pop(quali[-1]))
+        fatto.append("messe le fonti per ultime")
+    parole = lambda t: set(re.findall(r"[^\W_]{3,}", _piano(t)))  # noqa: E731
+    frasi, foto = _detto(dd[0])
+    doppia = parole(dd[0].get("titolo")) and parole(dd[0].get("titolo")) <= parole(a.get("titolo")) and sum(len(f.split()) for f in frasi) <= 20 and not any(len(f.split()) > 8 or f.rstrip().endswith((".", ":")) for f in frasi) and not dd[0].get("tabella") and not dd[0].get("foto")
+    posto = next((i for i, d in enumerate(dd[1:], 1) if not _detto(d)[1] and not d.get("foto") and not d.get("tabella")), 0) if foto else 0
+    if doppia and len(dd) > 2 and (not foto or troppe() and posto and len(foto) == 1):   # la copertina la fa gia' l'app, col titolo
+        sotto = " — ".join([x for x in (sotto, *(f for f in frasi if not parole(f) <= parole(f"{a.get('titolo') or ''} {sotto}"))) if x])[:200]
+        if foto:
+            dd[posto] = {**dd[posto], "punti": [*([dd[posto]["punti"]] if isinstance(dd[posto].get("punti"), str) else dd[posto].get("punti") or []), foto[0]]}
+        dd.pop(0)
+        fatto.append("unite le due copertine")
+    if not fatto:
+        return a, ""
+    return {**a, "diapositive": dd, **({"sottotitolo": sotto} if sotto else {})}, f" Ho {', '.join(fatto)}: con la copertina sono {len(dd) + 1}."
+
+
 def fermo(stato: dict, a: dict, chiesto) -> str:
     dd = [d for d in a.get("diapositive") or [] if isinstance(d, dict)] if isinstance(a, dict) and isinstance(a.get("diapositive"), list) else []
     firma = json.dumps(a, ensure_ascii=False, sort_keys=True, default=str)[:60_000] if dd else ""

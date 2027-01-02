@@ -11381,6 +11381,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(no)
     elif nome == "crea_presentazione":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
+        argomenti, unite = diapositive_contate.a_posto(stato, argomenti, estranei.intera(stato))
+        tolto += unite
         if no := no or await _prima_si_legge(stato, None, nome, argomenti) or foto_di_chi.fermo(stato, argomenti, estranei.intera(stato)) or diapositive_contate.fermo(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         pc_foto = _pc_scelto(stato, argomenti.get("pc"))
