@@ -126,16 +126,18 @@ def _le_sue(suoi: dict[str, dict]) -> dict[str, dict] | None:
     quante = Counter(r for rr in di_chi.values() for r in rr)
     if not quante:
         return suoi
-    riga, n = quante.most_common(1)[0]
+    n = max(quante.values())
     if n == len(suoi):
         return suoi
     if n < 2:
         return None
-    mie, nome = {d: x for d, x in suoi.items() if riga in di_chi[d]}, " ".join(re.findall(r"[a-z]{2,}", riga)[:2])
-    for d, x in suoi.items():   # una senza la sua riga: e' di un altro solo se il cliente e' lui
-        if d not in mie and not any(re.match(r"(?:a|cliente|spett\S*|destinatari\w|intestat\w \w|intestatari\w)\b", r) and nome in r for r in x["righe"]):
-            return None
-    return mie
+    fuori = []
+    for riga in sorted(r for r, q in quante.items() if q == n):   # il nome, la via e il mestiere stanno in tutte: a parita' ne prendeva una a caso, e una volta si' e una no il numero non lo diceva (2/1/2027)
+        mie, nome = {d: x for d, x in suoi.items() if riga in di_chi[d]}, " ".join(re.findall(r"[a-z]{2,}", riga)[:2])
+        # una senza la sua riga: e' di un altro solo se il cliente e' lui
+        if all(d in mie or any(re.match(r"(?:a|cliente|spett\S*|destinatari\w|intestat\w \w|intestatari\w)\b", r) and nome in r for r in x["righe"]) for d, x in suoi.items()) and mie not in fuori:
+            fuori.append(mie)
+    return fuori[0] if len(fuori) == 1 else None
 
 
 def _cartella(d: str) -> str:
