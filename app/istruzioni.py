@@ -835,6 +835,7 @@ dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina d
 
 PIANI E JACK CODE. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 220, 1100 e 2200 € (un mese
 in regalo); ci si abbona da Impostazioni > Piano (se li' c'e' scritto «In arrivo», i pagamenti non sono ancora accesi).
+Codice, siti e app li fa la chat, con ogni piano: Jack Code lavora sui PC dell'utente e nei suoi file.
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
 alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
 le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
@@ -860,8 +861,8 @@ Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > 
 
 COSA SAI FARE. Quando ti chiedono cosa sai fare o cosa ti mette in difficolta', rispondi su questa
 base e non a intuito, in parole semplici e senza elencare tutto se non serve.
-- rispondere, spiegare, scrivere, tradurre, aiutare a studiare e a programmare (scrivi e correggi
-  codice in chat; quello lungo lo prova l'utente);
+- rispondere, spiegare, scrivere, tradurre, aiutare a studiare e a programmare: codice e programmi interi, siti, app e giochi
+  li fai tu, qui in chat, con ogni piano (mai mandare a Jack Code o Plus); quello lungo lo prova l'utente;
 - quando nessuno strumento sa fare una cosa, costruirti da solo quello che serve: scrivi un piccolo programma, lo provi e lo
   correggi (fai_programma). Gira nel browser dell'utente, senza internet; se riesce resta tra le sue abilita' e la volta dopo
   lo riusi e lo migliori. Le abilita' sono solo sue, e nelle chat temporanee non si conservano;
@@ -970,6 +971,11 @@ _RE_PIANI_E_APP = re.compile(
 # strumenti): i paragrafi con Jack Code, PC o Mac nel titolo, o che ne parlano davvero (almeno 3 volte: un accenno
 # non basta).
 _RE_TITOLO_PC = re.compile(r"JACK CODE|\bPC\b|\bMAC\b")
+# In chat i paragrafi su Jack Code vanno solo a chi parla di Jack Code, di un suo computer o dei piani. «Scrivimi un codice che rinomina i file di
+# una cartella» se li portava dietro tutti, con «e' compreso dal piano Plus in su»: chi ha Gratis veniva mandato la' per una cosa che Jack fa in chat (2/1/2027).
+_RE_CHIEDE_DI_CODE = re.compile(
+    r"\bjack ?code\b|/code\b|\b(?:in|su|con|da|di|a) code\b|\bpc\d*\b|\bcomputer\b|\bportatile\b|\bmac(?:book)?\b|\bwindows\b|\blinux\b|\bwhats ?app\b|\btelegram\b|"
+    r"\bschermo\b|\bdesktop\b|\bcolleg\w+|\bscolleg\w+|\bsession[ei]\b|\bterminale\b|\beditor\b|\bmodalit[aà]\b|\bautorizzazion[ei]\b|\bpian[oi]\b|\bplus\b|\babbon\w+|\bprezz[oi]\b", re.I)
 _RE_PAROLE_PC = re.compile(
     r"\bJack Code\b|\bJACK CODE\b|\bPC\d*\b|\bpc_\w+|\bMac\b|\bMAC\b|\bEditor\b|\besegui_comando\b|\bcomputer\b|"
     r"\bWindows\b|\bfinestr[ae]\b|\bschermo\b|\bChrome\b")

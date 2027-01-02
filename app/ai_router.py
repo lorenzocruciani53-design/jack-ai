@@ -341,7 +341,7 @@ from .strumenti_ai import (  # noqa: F401
 )
 from .istruzioni import (  # noqa: F401
     NOVITA_E_LIMITI, PROMPT_CODICE, PROMPT_PC, PROMPT_VOCALE, SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_AIUTO_SU_JACK,
-    _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _radici,
+    _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _RE_CHIEDE_DI_CODE, _radici,
     di_altri, guida_jack,
 )
 from .richieste_leggere import (  # noqa: F401
@@ -838,6 +838,12 @@ def _foto_e_crediti() -> str:
     return "Le foto hanno i loro limiti e non usano crediti."
 
 
+def _e_di_code(paragrafo: str) -> bool:
+    """Un paragrafo che ha Jack Code nel titolo."""
+    titolo = _RE_TITOLO_NOVITA.match(paragrafo)
+    return bool(titolo) and "JACK CODE" in titolo.group(1)
+
+
 def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = False) -> str:
     """Le novita' e i limiti che servono per questa domanda (vedi sopra). Conta anche la domanda di prima
     dell'utente («e come la attivo?» segue l'argomento di prima), non la risposta di Jack: le sue parole (piano,
@@ -856,8 +862,10 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
         domanda = set().union(*(_radici(t) for t in testi))
         if any(_RE_PIANI_E_APP.search(t) for t in testi):  # domande sull'app: si allarga ai sinonimi dei titoli
             domanda |= {"piani", "piano", "abbona", "impost", "credit", "legale"}
+        di_code = in_code or any(_RE_CHIEDE_DI_CODE.search(t) or _RE_PIANI_E_APP.search(t) for t in testi)
+        lo_nomina = any(re.search(r"\bjack ?code\b", t, re.I) for t in testi)   # «cos'e' Jack Code?»: parole corte, non si portavano dietro niente
         scelti = [par for par, titolo, radici, sempre, del_pc in _novita_divise()
-                  if sempre or (in_code and del_pc) or (domanda & titolo) or len(domanda & radici) >= 2]
+                  if sempre or (in_code and del_pc) or lo_nomina and par.startswith("PIANI E JACK CODE") or ((domanda & titolo) or len(domanda & radici) >= 2) and (di_code or not _e_di_code(par))]
         testo = "\n\n" + "\n\n".join(scelti) + "\n"
     return _riempi_novita(testo)
 
@@ -1058,8 +1066,9 @@ def situazione_per_jack() -> str:
         piano = str(chi.get("piano") or "gratis")
         testo = f"piano {piani.NOMI.get(piano.split('_')[0], piano.capitalize())}"
         if piano == "gratis":
-            testo += (". Jack Code (i suoi PC e i suoi file) e la squadra sono da Plus in su: se li "
-                      "chiede, diglielo e indica Impostazioni › Piano, senza fingere di averli")
+            testo += (". Codice, programmi, siti, app e giochi glieli fai tu qui in chat, anche con Gratis: non mandarlo a Jack Code o a Plus per questo. "
+                      "Jack Code (lavorare sui suoi PC e nei suoi file) e la squadra sono da Plus in su: se chiede proprio quelli, "
+                      "diglielo e indica Impostazioni › Piano, senza fingere di averli")
             if chi.get("gradini"):
                 r = crediti.CREDITI["gratis_gradini"]
                 testo += (f". Il limite di Gratis ADESSO, al posto di quello scritto altrove: ogni settimana (riparte lunedi') e ogni {r['ore']} ore, niente limite del "
@@ -5478,9 +5487,10 @@ _LIMITE_ESEGUIRE = ("Se non\n"
 _ESEGUIRE_IN_CODE = ("Non dire\n"
                      "   che \"funziona\" o che l'hai provato se non l'hai eseguito davvero con i tuoi strumenti: dove non\n"
                      "   puoi eseguirlo, di' come provarlo.")
-_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat; quello lungo lo prova l'utente)"
+_LIMITE_PROGRAMMARE = ("codice e programmi interi, siti, app e giochi\n"
+                       "  li fai tu, qui in chat, con ogni piano (mai mandare a Jack Code o Plus); quello lungo lo prova l'utente;")
 _SOLO_IN_CHAT = re.compile(r"- quando nessuno strumento sa fare una cosa, costruirti da solo.*?non si conservano;\n", re.S)   # fai_programma in Jack Code non c'e'
-_PROGRAMMARE_IN_CODE = "(in Jack Code scrivi i file\n  veri e, su un PC collegato, li provi davvero)"
+_PROGRAMMARE_IN_CODE = "in Jack Code scrivi i file\n  veri e, su un PC collegato, li provi davvero;"
 
 
 def _prompt_per_code(prompt: str) -> str:

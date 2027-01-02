@@ -983,6 +983,19 @@ def _salva_il_salvabile(testo: str) -> dict[str, str]:
     return buone
 
 
+_PROGRAMMARE = "About writing computer code (programming), never about secret codes or passwords. "
+NOTE |= {
+    "Scrive e corregge codice e programmi": _PROGRAMMARE + "One line in the list of what the plan includes; the subject is Jack: «Writes and fixes code and programs».",
+    "Jack può scrivere codice?": _PROGRAMMARE + "Question in the help page: «Can Jack write code?»",
+    "Sì, in chat e con ogni piano, anche Gratis: chiedigli il programma che ti serve, oppure incolla il tuo codice e digli cosa non va.":
+        _PROGRAMMARE + "Answer to «Can Jack write code?»: ask him (Jack) for the program you need, or paste your code and tell him what's wrong. «piano» is a subscription plan.",
+    "Jack che lavora sul tuo computer, nei tuoi file, anche quando gli scrivi dal telefono. È compreso dal piano Plus in su. Per avere codice, siti e programmi basta la chat, con ogni piano.":
+        "Answer to «What is Jack Code?»: it is Jack working on your computer, in your files, even when you write to him from your phone. Included from the Plus plan up. To get code (programming), websites and programs the chat is enough, with any plan.",
+    **{f: _PROGRAMMARE + "Words a user may type in the search box of the help page: «" + e + "»." for f, e in {
+        "scrive codice": "writes code", "scrivere codice": "write code", "scrivere il codice": "write the code", "scrivermi un codice": "write me some code"}.items()},
+}
+
+
 _TEAM = "Jack Team is the paid plan for companies; Plus, Pro and Max are the plans for one person (never translate these names). «piano» is a subscription plan. "
 NOTE |= {f: _TEAM + e for f, e in {
     "Consigli per la tua attività": "Title above a list of questions, for the owner of a small business: «Advice for your business» (a company, never an activity or a hobby).",
