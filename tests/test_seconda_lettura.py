@@ -1,6 +1,7 @@
 """Corregge il primo errore che trova, e degli altri non si accorge: un'altra lettura, regola per regola (2/1/2027)."""
 import asyncio
 import json
+import time
 
 from casa_finta import DOC, RIGA, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
 
@@ -179,6 +180,57 @@ try:
 finally:
     RIGA[0] = None
 ver(chieste and "10% di sconto" in str(chieste[0]) and "SPEDIZIONE = 7.5" in str(chieste[0]) and "quante >= 3" in (qui / "preventivo.js").read_text("utf-8"), "in Jack: l'altra lettura ha la pagina e i prezzi, anche se l'AI ha letto solo lo script", str(chieste[:1])[:600])
+
+# ---- il quarto revisore di questo pezzo (2/1/2027): cartelle piu' comuni, chiavi, file cancellati, testi enormi
+SU = '<script src="%s"></script>'
+for che, cambiato, file, attesi in (
+        ("src con la barra davanti", "js/p.js", {"index.html": SU % "/js/p.js" + SU % "/js/prezzi.js", "js/p.js": JS, "js/prezzi.js": PREZZI}, ["index.html", "js/prezzi.js"]),
+        ("due cartelle sotto", "assets/js/p.js", {"index.html": SU % "assets/js/p.js", "assets/js/p.js": JS}, ["index.html"]),
+        ("la pagina in pagine/", "js/p.js", {"pagine/conto.html": SU % "../js/p.js" + SU % "../js/prezzi.js", "js/p.js": JS, "js/prezzi.js": PREZZI}, ["js/prezzi.js", "pagine/conto.html"]),
+        ("il sito in sito/", "sito/js/p.js", {"sito/index.html": SU % "/js/p.js" + SU % "/js/prezzi.js", "sito/js/p.js": JS, "sito/js/prezzi.js": PREZZI, "LEGGIMI.txt": "Da 3 in su."}, ["LEGGIMI.txt", "sito/index.html", "sito/js/prezzi.js"]),
+        ("gli spazi nel nome", "mio conto.js", {"a.html": SU % "mio%20conto.js" + SU % "i prezzi.js", "mio conto.js": JS, "i prezzi.js": PREZZI}, ["a.html", "i prezzi.js"]),
+        ("import di javascript", "js/p.js", {"js/p.js": "import { A } from './prezzi.js';\nconst b = require('./conti');", "js/prezzi.js": PREZZI, "js/conti.js": "x", "js/altro.js": "y"}, ["js/conti.js", "js/prezzi.js"]),
+        ("i moduli di Python", "cassa.py", {"cassa.py": "import csv, conti as c, sconti\nfrom negozio.prezzi import A\nfrom negozio import iva, B\nfrom . import date\n", "conti.py": "1", "sconti.py": "2", "date.py": "3", "negozio/prezzi.py": "4", "negozio/iva.py": "5", "negozio/altro.py": "6"},
+         ["conti.py", "date.py", "negozio/iva.py", "negozio/prezzi.py", "sconti.py"]),
+        ("le chiavi no, nemmeno coi nomi italiani", "cassa.py", {"cassa.py": "import credenziali, chiavi, password, segreti, token_bot, api_key, conti", "conti.py": "1", **{f"{x}.py": "K = 'finta'" for x in ("credenziali", "chiavi", "password", "segreti", "token_bot", "api_key")}}, ["conti.py"])):
+    nomi, letti, st = vicini(cambiato, file)
+    ver(nomi == sorted(attesi), f"i vicini: {che}", nomi)
+ver(not any(x in str(letti) for x in ("credenziali", "chiavi", "password", "segreti", "token", "api_key")) and "finta" not in str(L.domanda(st, DETTO)), "non le legge nemmeno", letti)
+e_, l_, letti = sito(SITO); volte_ = []
+async def prima_niente(dove):
+    volte_.append(dove)
+    return await e_(dove) if len(volte_) > 1 else ""
+st = stato([letto("preventivo.js", JS)], "Sì, correggilo tu.")
+for _n in range(2):
+    asyncio.run(L.leggi_i_vicini(st, "preventivo.js", prima_niente, l_))
+ver(sorted(st["file_vicini"]) == ["preventivo.html", "prezzi.js"], "l'elenco non e' riuscito una volta: alla modifica dopo si riprova")
+SOLO = ("modifica_file", {"percorso": "preventivo.js", "vecchio": "quante > 3", "nuovo": "quante >= 3"}, "Modificato preventivo.js.")
+x = stato([SOLO], "Sì, correggilo tu", programmi_com_erano={"preventivo.js": JS})
+ver("parseFloat(document" in L._file(x)["preventivo.js"] and "quante >= 3" in L._file(x)["preventivo.js"] and L.serve(x, DETTO), "ha cambiato senza rileggere: l'altra lettura ha tutto il file")
+x = stato([("modifica_file", {"percorso": "prezzi.js", "vecchio": "= 3", "nuovo": "= 4"}, "Modificato prezzi.js.")], file_vicini={"prezzi.js": PREZZI})
+ver(L._file(x)["prezzi.js"] == PREZZI.replace("= 3", "= 4"), "anche se era un vicino")
+CREA = ("scrivi_file", {"percorso": "prova.py", "contenuto": "print(1)"}, "Scritto prova.py.")
+ver(L._cambiati(stato([CREA])) == ["prova.py"] and not L._cambiati(stato([CREA, ("elimina_file", {"percorso": "prova.py"}, "Eliminato prova.py.")])), "scritto e poi cancellato: non c'e' piu' niente da rileggere")
+ver(not L._cambiati(stato([LETTI[1], FATTO, ("ripristina_file", {"percorso": "preventivo.js"}, "Rimesso com'era.")], programmi_com_erano={"preventivo.js": JS})), "rimesso com'era: niente")
+ver(not L.serve({**stato([CREA]), "luogo_pc": None, "progetto_codice": "x", "nomi_attivi": {"scrivi_file_progetto"}}, DETTO), "un progetto online: non si sanno i file, non si aspetta per niente")
+# dopo la nota ha fatto qualcosa: non gli si dice «non hai cambiato niente»
+for che, passo in (("corregge le regole in un altro file", ("modifica_file", {"percorso": "regole.json", "vecchio": "3", "nuovo": "4"}, "Modificato regole.json.")), ("lancia il conto e vede che torna", ("esegui_comando", {"comando": "node prova.js"}, "Codice di uscita 0 (0.1 s).\n27"))):
+    x, (chiedi, viste) = stato([*LETTI, FATTO], programmi_com_erano={"preventivo.js": JS}), sempre(DENTRO(SCONTO))
+    asyncio.run(L.guarda(x, DETTO, chiedi))
+    dopo_ = stato([passo])["messages"][1:]
+    dopo_[0]["tool_calls"][0]["id"] = dopo_[1]["tool_call_id"] = "dopo"
+    x["messages"] += dopo_
+    ver(not L.serve(x, "Ho rifatto il conto: torna."), f"dopo la nota {che}: basta cosi'")
+for p_, prima_, dopo_, atteso in (("a.py", 'T = """\n# Prezzi 2026\n"""', 'T = """\n# Prezzi 2027\n"""', False), ("a.js", "let t = `\n// sconto 10%\n`;", "let t = `\n// sconto 20%\n`;", False), ("a.sh", "#!/bin/sh\nls", "#!/bin/bash\nls", False),
+                                  ("a.html", "<!-- uno -->\n<p>a</p>", "<!-- due\n tre -->\n<p>a</p>", True), ("a.js", "let a = 1; /* uno */ let b = 2;", "let a = 1; /* uno */ let b = 3;", False), ("a.py", "x = 1  # uno", "x = 1  # due", True)):
+    ver(L._solo_commenti(p_, prima_, dopo_) is atteso, f"solo un commento: {prima_[:30]!r}")
+for brutto in ("<!--" * 75_000, "\n/*" * 100_000, "/* a\n" * 60_000, "`\n//" * 70_000):
+    da_ = time.perf_counter()
+    L._solo_commenti("a.js", brutto, brutto + "x")
+    ver(time.perf_counter() - da_ < 1.5, f"testo enorme di {brutto[:4]!r}", time.perf_counter() - da_)
+for chiesto, atteso in (("Com'è possibile che esca 12?", True), ("Da cosa dipende il totale sbagliato", True), ("A cosa è dovuta la differenza", True), ("Qual è la causa", True), ("Cosa c'è di sbagliato", True), ("Cosa non funziona qui", True), ("Che errore c'è?", True), ("Come si spiega questo numero", True),
+                        ("Spiegami il motivo", True), ("Per quale ragione si ferma", True), ("Mi sai dire perché si ferma", True), ("Dimmi il perché", True), ("Che cosa fa conta.py?", False), ("Scrivimi un programma che conta le parole", False), ("Come si lancia?", False)):
+    ver(L._chiede_perche(chiesto) is atteso, f"chiede perché: «{chiesto}»")
 
 if __name__ == "__main__":
     fine()

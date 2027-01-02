@@ -68,8 +68,8 @@ def _letti_a_meta(passi: list) -> set[str]:
     return fuori
 
 
-def _testi(passi: list) -> dict[str, str]:
-    """{percorso: l'ultimo testo che se ne sa}: letto per intero, scritto, o con la modifica dentro."""
+def _testi(passi: list, com_erano: dict | None = None) -> dict[str, str]:
+    """{percorso: l'ultimo testo che se ne sa}: letto per intero, scritto, o con la modifica dentro. com_erano: i file come stavano prima, per chi li cambia senza rileggerli."""
     fuori: dict[str, str] = {}
     for s, a, e in passi:
         p = str(a.get("percorso") or "").replace("\\", "/")
@@ -82,7 +82,16 @@ def _testi(passi: list) -> dict[str, str]:
             fuori[p] = fuori.get(p, "") + "\n" + letto if _A_META.search(e) else letto
         elif s == "scrivi_file":
             fuori[p] = str(a.get("contenuto") or "")
+        elif s == "elimina_file":
+            fuori.pop(p, None)
+        elif s == "ripristina_file":
+            if com_erano and p in com_erano:
+                fuori[p] = com_erano[p]
+            else:
+                fuori.pop(p, None)
         elif s == "modifica_file":
+            if p not in fuori and com_erano and p in com_erano:
+                fuori[p] = com_erano[p]
             vecchio, nuovo = str(a.get("vecchio") or ""), str(a.get("nuovo") or "")
             fuori[p] = fuori[p].replace(vecchio, nuovo) if vecchio and vecchio in fuori.get(p, "") else fuori.get(p, "") + "\n" + nuovo
     return fuori

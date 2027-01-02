@@ -44,4 +44,48 @@ r, volte = jack("La classifica deve andare anche con dicembre: sistema c.py.", [
 dato = "\n".join(str(m.get("content")) for v in volte for m in v if isinstance(m, dict))
 ver("lo stesso comando, prima e adesso" in dato and "non è più quella di prima" in dato and "con posizione e punti" in r["reply"] and "punti\")" in (qui / "c.py").read_text("utf-8"), "in Jack: lo dice dopo il comando, e non lascia chiudere", (r["reply"], dato[-900:]))
 
+# ---- il revisore (2/1/2027): quello che la correzione doveva togliere, le richieste di mostrare meno, i titoli sopra la tabella
+CHI = ["Ada Rossi", "Bea Moro", "Ivo Conti", "Ugo Verdi", "Lia Neri"]
+
+
+def righe(f):
+    return C0 + "\n".join(f(i, n) for i, n in enumerate(CHI, 1))
+
+
+def scatta(a, b, chiesto=""):
+    st_ = {}
+    U.dopo(st_, "python c.py", a, chiesto)
+    return bool(U.dopo(st_, "python c.py", b, chiesto))
+
+
+euro = lambda i, n: f"{n} {i}0,00 euro"  # noqa: E731
+tutto = lambda i, n: f"{i}. {n} 1:0{i}:05 {i}0 punti"  # noqa: E731
+for che, a, b, chiesto in (
+        ("l'ora a zero", lambda i, n: f"{n} 2027-01-0{i} 00:00:00 {i}0,00 euro", lambda i, n: f"{n} 0{i}/01/2027 {i}0,00 euro", "Le date escono con 00:00:00 in fondo, sistemale"), ("il nome doppio", lambda i, n: f"{n} {n} {i}0", lambda i, n: f"{n} {i}0", ""),
+        ("due volte la moneta", lambda i, n: f"{n} {i}0 € euro", lambda i, n: f"{n} {i}0 €", ""), ("due volte il numero", lambda i, n: f"{i}. {i}. {n} 7{i}", lambda i, n: f"{i}. {n} 7{i}", ""), ("None in fondo", lambda i, n: euro(i, n) + " None", euro, ""),
+        ("Decimal", lambda i, n: f"{n} Decimal('{i}0.50')", lambda i, n: f"{n} {i}0,50", ""), ("il dizionario com'e'", lambda i, n: str({"nome": n, "prezzo": i * 10}), lambda i, n: f"{n} {i * 10}", ""), ("le migliaia staccate", lambda i, n: f"{n} {i} 234,50", lambda i, n: f"{n} {i}234,50", ""),
+        ("l'errore su ogni riga", lambda i, n: euro(i, n) + " ERRORE prezzo mancante", euro, "Su ogni riga esce errore prezzo mancante"), ("il ritardo che non c'era", lambda i, n: euro(i, n) + f" in ritardo di {i} giorni", euro, "dice che sono tutti in ritardo ma non è vero"),
+        ("attaccati", lambda i, n: f"{n} 1{i} kg", lambda i, n: f"{n} 1{i}kg", "")):
+    ver(not scatta(righe(a), righe(b), chiesto), f"andava tolto, o c'e' ancora: {che}")
+for q in ("Nella classifica voglio vedere solo il nome e i punti", "Stampa le ore senza i secondi", "I secondi non servono", "Basta il nome e il totale", "Stampami soltanto nomi e totali", "Niente prezzo al pezzo, mi interessa il totale", "Via la colonna degli sconti", "Togli lo sconto"):
+    ver(not scatta(righe(tutto), righe(lambda i, n: f"{n} {i}0"), q), f"l'ha chiesto: {q}")
+for q in ("il file di dicembre ha un formato diverso", "se una squadra è stata eliminata va in fondo", "riscrivi la funzione del tempo", "Correggi solo classifica.py", "Con la gara di dicembre esce un errore", "le ritirate vanno in fondo, senza posizione e senza punti"):
+    ver(scatta(righe(tutto), righe(lambda i, n: f"{n} 1:0{i}:05"), q), f"parlava d'altro: {q}")
+for cima, fondo in (("Classifica di novembre\n", ""), ("", "\nTotale 5"), ("", "\nFatto in 0.1 s"), ("-----------\n", "\n-------")):
+    for g in (lambda i, n: f"{n} 1:0{i}:05", lambda i, n: f"{n} 1:0{i}:05 {i}0 punti"):
+        ver(scatta(C0 + cima + righe(tutto)[len(C0):] + fondo, C0 + cima + righe(g)[len(C0):] + fondo), f"con un titolo o un totale: {(cima + fondo).strip()}")
+ver(scatta(righe(lambda i, n: f"{n} {'Bari Roma Como Pisa Asti'.split()[i - 1]} {i}0 euro"), righe(lambda i, n: f"{n} {i}0 euro")), "sparita una colonna di parole")
+ver(scatta(righe(lambda i, n: f"SC0{i} {i + 1} giorni 1{i},00"), righe(lambda i, n: f"SC0{i} 1{i},00")), "righe che si riconoscono dalla sigla")
+st = {}
+for u_ in (righe(tutto), righe(euro), righe(tutto)):
+    U.dopo(st, "python c.py n.csv" if u_ != righe(tutto) or not st else "python ./c.py n.csv", u_, "")
+ver(not U.manca(st), "rimessa, e rilanciata scritta in un altro modo")
+st = {}
+U.dopo(st, "python c.py", righe(tutto), ""); U.dopo(st, "python c.py", righe(lambda i, n: f"{n} 1:0{i}:05"), "")
+ver(not U.manca(dict(st), [("esegui_comando", {"comando": "python c.py"}, C0), ("modifica_file", {"percorso": "c.py"}, "Modificato c.py.")]) and U.manca(dict(st), [("modifica_file", {"percorso": "c.py"}, "Modificato c.py."), ("esegui_comando", {"comando": "python c.py"}, C0)]), "dopo ha cambiato ancora: non si sa piu'")
+ver(U.persi(None, None) is None and U.dopo({}, "x", None, "") == "", "senza uscita")
+n_, m_ = (" ".join(str(x + da) for x in range(3800)) for da in (0, 20_000))
+da_ = time.perf_counter(); U.persi(C0 + "\n".join(f"{x} {n_}" for x in CHI[:3]), C0 + "\n".join(f"{x} {m_}" for x in CHI[:3]))
+ver(time.perf_counter() - da_ < 1, "righe lunghissime", time.perf_counter() - da_)
+
 fine()

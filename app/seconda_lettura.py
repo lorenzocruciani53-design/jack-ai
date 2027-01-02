@@ -9,10 +9,14 @@ altro lavoro, «da dove viene la differenza?», ha spiegato un motivo che nel co
 Le prove lanciate le rilegge prova_riletta.py: qui si guarda anche quello che nessuno ha lanciato. Una volta, e un'altra (due al massimo) se dopo ha corretto. Sta sul server."""
 from __future__ import annotations
 
+import ast
 import difflib
+import html
 import json
 import posixpath
 import re
+import warnings
+from urllib.parse import unquote
 
 from . import mai_provato
 from .quale_riga import liscio
@@ -23,15 +27,15 @@ VOLTE = 3
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CODICE = re.compile(r"(?i)\.(?:py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|php|rb|go|java|kt|cs|c|cpp|h|lua|rs|sh|ps1|bat|sql|html?)$")
 _PAGINA = re.compile(r"(?i)\.html?$")
-_SEGRETO = re.compile(r"(?i)(?:^|/)\.env|(?:^|/)(?:id_rsa|credentials|secrets?)\b|\.(?:pem|key|p12|pfx)$")
+_SEGRETO = re.compile(r"(?i)(?:^|/)\.env|(?:^|/)id_rsa|\.(?:pem|key|p12|pfx)$|(?:^|[/_.-])(?:credenzial|credential|chiav[ei]|passwords?|passwd|segret|secret|tokens?(?![a-z])|api_?-?keys?)[^/]*$")   # anche coi nomi italiani: «chiavi.py», «credenziali.js»
 _FA_QUALCOSA = re.compile(r"(?i)<(?:script|form|input|select|textarea|button|template)\b|\bon[a-z]{3,16}\s?=|\{\{|\{%|<\?php")
 # «mi spieghi da dove viene la differenza?», «perche' non salva?», «controlla se le regole ci sono tutte»
-_CHIEDE_PERCHE = re.compile(r"\b(?:come mai|per quale motivo|da dove (?:viene|vengono|salta|arriva|nasce)|a che cosa e dovut\w|da che (?:cosa )?dipende|(?:qual e|dov e|dove sta|trov\w{1,4}|cerc\w{1,4}) (?:il |l |lo |un |qualche |che )?(?:errore|sbaglio|problema|motivo|causa|difetto|baco|bug)|"
-                            r"(?:che )?cosa (?:non va|sbaglia|c e che non va|e che non va)|non (?:mi )?torna\w*|why|wrong|warum|pourquoi|por que)\b")
+_CHIEDE_PERCHE = re.compile(r"\b(?:come mai|per quale motivo|da dove (?:viene|vengono|salta|arriva|nasce)|a (?:che )?cosa e dovut\w|da (?:che (?:cosa )?|cosa )dipende|com e possibile|come si spiega\w*|per qual\w? ragione|(?:il|qual e il) (?:motivo|perche)|che errore|(?:qual e|dov e|dove sta|trov\w{1,4}|cerc\w{1,4}) (?:il |l |la |lo |un |qualche |che )?(?:errore|sbaglio|problema|motivo|causa|difetto|baco|bug)|"
+                            r"(?:che )?cosa (?:non (?:va|funziona|torna)|sbaglia\w*|c e (?:che non va|di sbagliato|di storto)|e che non va)|non (?:mi )?torna\w*|why|wrong|warum|pourquoi|por que)\b")
 _DOVE_SBAGLIA = re.compile(r"\b(?:dove (?:\w+ )?sbagli\w*|(?:c e|ci sono|ci sara|vedi|trovi) (?:qualche |degli |dei |un |altri |ancora )?(?:error[ei]|sbagli[oi]?|problem[ai]|bug|difett[oi])|(?:sbagliat|errat|scorrett)[oaie]\b.{0,80}\b(?:spieg|capir|capisc)\w*|"
                            r"controll\w* (?:\w+ ){0,2}?(?:se|che)|verific\w* (?:\w+ ){0,2}?(?:se|che))\b")
 # «Perche' non salva?», «spiegami perche' esce 12»: una domanda. «…, perche' domani lo devo presentare», «te lo chiedo perche' devo installarle»: no (un revisore, 2/1/2027: 45 secondi per niente)
-_PERCHE = re.compile(r"(?:\A|[.!?\n:;]|\b(?:capire|capisco|capito|spieg\w+|dimmi|dirmi|sapere|sai|so|vedere|vedi|scopri|scoprire|trova\w{0,3}|cerca\w{0,3}|guarda\w{0,3}|ma|e|ecco|chiedo|chiede))\s{0,3}(?:anche |bene |un po' |me )?perche\b(?! (?:dev|dov|vogli|vorre|mi serv|mi piac|ho bisogno|domani|poi)\w*)|\bperche\b[^.!?\n]{0,200}\?")
+_PERCHE = re.compile(r"(?:\A|[.!?\n:;]|\b(?:capire|capisco|capito|spieg\w+|dimmi|dirmi|dire|sapere|sai|so|vedere|vedi|scopri|scoprire|trova\w{0,3}|cerca\w{0,3}|guarda\w{0,3}|ma|e|ecco|chiedo|chiede))\s{0,3}(?:anche |bene |un po' |me )?perche\b(?! (?:dev|dov|vogli|vorre|mi serv|mi piac|ho bisogno|domani|poi)\w*)|\bperche\b[^.!?\n]{0,200}\?")
 _BLOCCO = re.compile(r"(?s)```.*?(?:```|\Z)")
 
 ISTRUZIONI = """Controlli il lavoro di un programmatore prima che lo consegni. Ricevi la RICHIESTA, i FILE come sono adesso, che cosa HA CAMBIATO e la RISPOSTA che sta per dare. Fai conto che non l'abbia provato nessuno: lo provi tu, leggendo.
@@ -48,23 +52,57 @@ def _nome(p: str) -> str:
 
 
 def _file(stato: dict) -> dict[str, str]:
-    suoi = {_nome(p): t for p, t in mai_provato._testi(mai_provato._passi(stato)).items() if t.strip()}
-    return {p: t for p, t in {**suoi, **{p: t for p, t in (stato.get("file_vicini") or {}).items() if p not in suoi}}.items() if not _SEGRETO.search(p)}
+    """Quello che si sa dei file, come sono adesso. Se l'AI ne ha cambiato uno senza rileggerlo si parte da com'era."""
+    vicini, passi = stato.get("file_vicini") or {}, mai_provato._passi(stato)
+    suoi = {_nome(p): t for p, t in mai_provato._testi(passi, {**vicini, **_prima(stato)}).items() if t.strip()}
+    via = {_nome(a.get("percorso") or "") for s, a, e in passi if s == "elimina_file" and not mai_provato._ANDATA_MALE.match(e)}
+    return {p: t for p, t in {**{p: t for p, t in vicini.items() if p not in via}, **suoi}.items() if not _SEGRETO.search(p)}
 
 
-_UNO_SCRIPT = re.compile(r"(?i)<script\b[^<>]{0,300}?\bsrc\s{0,3}=\s{0,3}[\"']?([^\"'<>\s?#]{1,200})")
-_IMPORTA = re.compile(r"(?m)^[ \t]{0,12}(?:from[ \t]+\.?(\w{1,60})[ \t]+import\b|import[ \t]+(\w{1,60}))")
+_UNO_SCRIPT = re.compile(r"""(?i)<script\b[^<>]{0,300}?\bsrc\s{0,3}=\s{0,3}(?:["']([^"'<>?#]{1,200})|([^"'<>\s?#]{1,200}))""")
+_UN_MODULO_JS = re.compile(r"""\b(?:from|import|require\s?\()\s{0,3}["'](\.{1,2}/[^"'<>\n]{1,200})["']""")
+_IMPORTA = re.compile(r"(?m)^[ \t]{0,12}(?:from[ \t]{1,4}(\.{0,3}[\w.]{0,120})[ \t]{1,4}import[ \t]{1,4}\(?([\w, \t]{1,300})|import[ \t]{1,4}([\w., \t]{1,300}))")
 _LEGGIMI = re.compile(r"(?i)^(?:leggimi|readme|istruzioni|regole)[^/]{0,20}\.(?:txt|md)$")
+_COI_SITI = re.compile(r"(?i)^(?:pagine|pages?|html|views?|templates?|sito|site|public|www|web|src)$")
+
+
+def _gli_script(pagina: str, testo: str) -> list[str]:
+    """Gli script della pagina, dalla cartella del progetto. «/js/a.js» parte da dove sta il sito, che non si sa: resta con la barra."""
+    fuori = []
+    for a, b in _UNO_SCRIPT.findall(testo[:200_000])[:20]:
+        s = unquote(html.unescape(a or b)).strip()
+        if s and not re.match(r"(?i)[a-z]+:|//", s):
+            fuori.append(s if s.startswith("/") else posixpath.normpath(posixpath.join(posixpath.dirname(pagina), s)))
+    return fuori
+
+
+def _i_moduli(p: str, testo: str) -> list[str]:
+    """I percorsi dove potrebbero stare i moduli che il programma importa."""
+    cartella, fuori = posixpath.dirname(p), []
+    for da, cose, soli in _IMPORTA.findall(testo[:200_000])[:60]:
+        if soli:
+            fuori += [x.split()[0].replace(".", "/") for x in soli.split(",") if x.split()]
+            continue
+        punti = len(da) - len(da.lstrip("."))
+        base = "/".join([*[".."] * (punti - 1), *(x for x in da.lstrip(".").split(".") if x)])
+        fuori += [*([base] if da.strip(".") else []), *(posixpath.join(base, x.split()[0]) for x in cose.split(",") if x.split())]
+    return list(dict.fromkeys(posixpath.normpath(posixpath.join(cartella, x + ".py")) for x in fuori))
 
 
 async def leggi_i_vicini(stato: dict, percorso: str, elenca, leggi) -> None:
     """«Sì, correggilo tu»: in questa richiesta l'AI ha riletto solo lo script, e le regole stanno nella pagina, i prezzi in un altro file letti un messaggio prima (2/1/2027, AI vera: la seconda lettura ha detto «le costanti non
     sono definite» e non ha visto la spedizione contata prima dello sconto). Qui si leggono: la pagina che usa lo script, gli altri suoi script, i moduli accanto, il LEGGIMI. Una volta per file cambiato."""
-    p, fatti = _nome(percorso), stato.setdefault("vicini_di", [])
-    if p in fatti or not _CODICE.search(p) or len(fatti) >= 4:
+    p, fatti = posixpath.normpath(_nome(percorso)), stato.setdefault("vicini_di", [])
+    if p in fatti or not _CODICE.search(p) or len(fatti) >= 4 or p.startswith(("..", "/")) or ":" in p:
         return
-    fatti.append(p)
-    vicini, cartella = stato.setdefault("file_vicini", {}), posixpath.dirname(p)
+    vicini, cartella, viste = stato.setdefault("file_vicini", {}), posixpath.dirname(p), stato.setdefault("cartelle_viste", {})
+
+    async def dentro(dove: str) -> tuple[list[str], list[str]]:
+        if dove not in viste and len(viste) < 12:
+            from . import nomi_nel_sito   # solo qui: lo importa chi importa questo
+            if testo := await elenca(dove):   # "" = non ha risposto
+                viste[dove] = nomi_nel_sito.voci(testo) or ([], [])
+        return viste.get(dove) or ([], [])
 
     async def prendi(quale: str, gia="") -> str:
         quale = posixpath.normpath(quale)
@@ -77,31 +115,60 @@ async def leggi_i_vicini(stato: dict, percorso: str, elenca, leggi) -> None:
         vicini[quale] = t
         return t
 
-    from . import nomi_nel_sito   # solo qui: lo importa chi importa questo
-    qui = (nomi_nel_sito.voci(await elenca(cartella)) or ([], []))[0]
-    accanto = lambda nome: f"{cartella}/{nome}".lstrip("/")  # noqa: E731
-    for nome in [n for n in qui if _LEGGIMI.search(n)][:1]:
-        await prendi(accanto(nome))
+    async def c_e(quale: str) -> bool:
+        return quale in _file(stato) or posixpath.basename(quale) in (await dentro(posixpath.dirname(quale)))[0]
+
+    sopra = [cartella]   # la sua cartella e quelle sopra, fino al progetto
+    while sopra[-1]:
+        sopra.append(posixpath.dirname(sopra[-1]))
+    qui = await dentro(cartella)
+    if qui == ([], []):   # il PC non ha risposto: si riprova alla prossima modifica
+        stato["vicini_a_vuoto"] = stato.get("vicini_a_vuoto", 0) + 1
+        if stato["vicini_a_vuoto"] >= 3:
+            fatti.append(p)
+        return
+    fatti.append(p)
+    for dove in sopra[:4]:
+        if nome := next((n for n in (await dentro(dove))[0] if _LEGGIMI.search(n)), ""):
+            await prendi(posixpath.join(dove, nome))
+            break
     if p.endswith(".py"):
-        for m in list(_IMPORTA.finditer(_file(stato).get(p, "")))[:60]:
-            if f"{m[1] or m[2]}.py" in qui:
-                await prendi(accanto(f"{m[1] or m[2]}.py"))
+        for quale in _i_moduli(p, _file(stato).get(p, ""))[:60]:
+            if not quale.startswith("..") and (posixpath.dirname(quale) == cartella or posixpath.basename(posixpath.dirname(quale)) in (await dentro(posixpath.dirname(posixpath.dirname(quale))))[1]) and await c_e(quale):
+                await prendi(quale)
         return
     pagine = {p: _file(stato).get(p, "")} if _PAGINA.search(p) else {}
     if not pagine:
-        sopra = posixpath.dirname(cartella) if cartella else None   # «js/preventivo.js», e la pagina sta sopra
-        dove = [accanto(n) for n in qui if _PAGINA.search(n)]
-        if sopra is not None:
-            dove += [f"{sopra}/{n}".lstrip("/") for n in (nomi_nel_sito.voci(await elenca(sopra)) or ([], []))[0] if _PAGINA.search(n)]
+        dove, guardate = [], sopra[:4]
+        for c in sopra[:4]:
+            guardate += [posixpath.join(c, x) for x in (await dentro(c))[1] if _COI_SITI.match(x) and posixpath.join(c, x) not in guardate][:3]
+        for c in guardate:
+            dove += [posixpath.join(c, n) for n in (await dentro(c))[0] if _PAGINA.search(n)]
         for quale in dove[:12]:
             t = _file(stato).get(quale) or await leggi(quale)
-            if any(posixpath.normpath(posixpath.join(posixpath.dirname(quale), s)) == p for s in _UNO_SCRIPT.findall(t[:200_000])):
+            if t and any(s == p or s.startswith("/") and f"/{p}".endswith(s) for s in _gli_script(quale, t)):
                 pagine[quale] = await prendi(quale, t)
                 break
+    altri = []
     for pagina, t in pagine.items():
-        for s in _UNO_SCRIPT.findall(t[:200_000])[:6]:
-            if not re.match(r"(?i)[a-z]+:|//", s):
-                await prendi(s.lstrip("/") if s.startswith("/") else posixpath.join(posixpath.dirname(pagina), s))
+        for s in _gli_script(pagina, t)[:6]:
+            if s.startswith("/"):   # il sito comincia in una delle cartelle sopra la pagina
+                radici = [posixpath.dirname(pagina)]
+                while radici[-1]:
+                    radici.append(posixpath.dirname(radici[-1]))
+                for r in radici:
+                    if await c_e(quale := posixpath.join(r, s.lstrip("/"))):
+                        altri.append(quale)
+                        break
+                continue
+            altri.append(s)
+    if re.search(r"(?i)\.(?:js|mjs|cjs|jsx|ts|tsx)$", p):
+        for s in _UN_MODULO_JS.findall(_file(stato).get(p, "")[:200_000])[:20]:
+            quale = posixpath.normpath(posixpath.join(cartella, s))
+            altri.append(quale if re.search(r"\.[a-z]{2,4}$", quale) else quale + posixpath.splitext(p)[1])
+    for s in dict.fromkeys(altri):
+        if s and not s.startswith(".."):
+            await prendi(s)
 
 
 def _prima(stato: dict) -> dict[str, str]:
@@ -113,7 +180,7 @@ def _cambiati(stato: dict) -> list[str]:
     fuori, testi, prima = [], _file(stato), _prima(stato)
     for s, a, e in mai_provato._passi(stato):
         p = _nome(a.get("percorso") or "")
-        if s.startswith(("modifica_file", "scrivi_file")) and p not in fuori and _CODICE.search(p) and not mai_provato._ANDATA_MALE.match(e) and (
+        if s.startswith(("modifica_file", "scrivi_file")) and p not in fuori and p in testi and _CODICE.search(p) and not mai_provato._ANDATA_MALE.match(e) and (
                 not _PAGINA.search(p) or _FA_QUALCOSA.search(str(a.get("nuovo") or a.get("contenuto") or "")) or _FA_QUALCOSA.search(str(a.get("vecchio") or "")) or "<script" in testi.get(p, "").lower()):
             fuori.append(p)
     return [p for p in fuori if not _solo_commenti(p, prima.get(p), testi.get(p, ""))]
@@ -135,12 +202,40 @@ def _chiede_perche(chiesto: str) -> bool:
     return bool(_PERCHE.search(t) or _CHIEDE_PERCHE.search(parole) or _DOVE_SBAGLIA.search(parole))
 
 
+def _senza_blocchi(t: str, apre: str, chiude: str) -> str:
+    """Senza i commenti fra «apre» e «chiude», se cominciano a capo riga. Di quello mai chiuso non si fa niente."""
+    fuori, da = [], 0
+    while (i := t.find(apre, da)) >= 0 and (f := t.find(chiude, i + len(apre))) >= 0:
+        e_un_commento = not t[t.rfind("\n", 0, i) + 1:i].strip() if i - da < 2000 else not t[max(da, i - 200):i].rpartition("\n")[2].strip()
+        fuori.append(t[da:i] if e_un_commento and not t.startswith("<!--[if", i) else t[da:f + len(chiude)])
+        da = f + len(chiude)
+    return "".join([*fuori, t[da:]])
+
+
 def _solo_commenti(p: str, prima: str | None, adesso: str) -> bool:
     """Ha cambiato solo un commento, o le righe vuote."""
     if prima is None:
         return False
-    segno = r"#" if re.search(r"(?i)\.(?:py|rb|sh|ps1)$", p) else r"//"
-    nudo = lambda t: [r.rstrip() for r in re.sub(r"(?s)<!--.{0,5000}?-->|(?m:^)[ \t]*/\*.{0,5000}?\*/", "", t).split("\n") if r.strip() and not re.match(rf"\s*{segno}", r)]  # noqa: E731
+    if prima == adesso:
+        return True
+    if p.lower().endswith(".py") and len(prima) + len(adesso) < 200_000:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return ast.dump(ast.parse(prima)) == ast.dump(ast.parse(adesso))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            pass
+    segno = "#" if re.search(r"(?i)\.(?:py|rb|sh|ps1)$", p) else "//"
+
+    def nudo(t: str) -> list[str]:
+        t = t if segno == "#" else _senza_blocchi(_senza_blocchi(t, "<!--", "-->"), "/*", "*/")
+        righe, dentro = [], False   # fra apici storti «// sconto» e' un testo, non un commento
+        for r in t.split("\n"):
+            x = r.strip()
+            if x and (dentro or x.startswith("#!") or not x.startswith(segno)):
+                righe.append(r.rstrip())
+            dentro ^= segno == "//" and r.count("`") % 2 == 1
+        return righe
     return nudo(prima) == nudo(adesso)
 
 
@@ -153,13 +248,13 @@ def serve(stato: dict, risposta) -> bool:
     from . import file_di_code
     if not isinstance(risposta, str) or not risposta.strip() or stato.get("modo") == "piano" or stato.get("detto_no") or stato.get("schermo_fermato") or "```scelta" in risposta:
         return False
-    if not file_di_code._strumento(stato):   # solo in Jack Code, col computer acceso
+    if not file_di_code._strumento(stato) or not stato.get("luogo_pc"):   # solo in Jack Code, col computer acceso: dei progetti online non si sanno i file, e non si potrebbe verificare niente
         return False
     gia = stato.get("seconda_lettura") or {}
     if gia.get("volte", 0) >= VOLTE:
         return False
     if _cambiati(stato):   # dopo la nota non ha cambiato niente: una volta gli si chiede di rifare i conti coi numeri (_insisti), poi basta
-        return gia.get("firma") != _firma(stato) or bool(gia.get("aperte")) and not gia.get("insistito")
+        return gia.get("firma") != _firma(stato) or _non_ha_fatto_niente(stato)
     if gia.get("volte", 0) >= 2 or not any(_CODICE.search(p) for p in _file(stato)):
         return False
     return gia.get("risposta") != hash(risposta) and _spiega(stato, risposta)
@@ -261,6 +356,13 @@ def _nota(stato: dict, trovate: list[dict], spiega: bool) -> str:
             f"Non chiedere all'utente se devi provare altro: provalo.{fine}")
 
 
+def _non_ha_fatto_niente(stato: dict) -> bool:
+    """Dopo la nota non ha scritto, e non ha lanciato niente per vedere se era vero. Una volta sola."""
+    gia = stato.get("seconda_lettura") or {}
+    return bool(gia.get("aperte")) and not gia.get("insistito") and not any(
+        s.startswith(("scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "pc_file_cambia", "esegui_comando", "pc_comando", "mostra_anteprima", "pc_browser")) for s, _a, _e in mai_provato._passi(stato)[gia.get("passi", 0):])
+
+
 def _insisti(stato: dict, risposta: str) -> str:
     """Quattro errori trovati, tre veri, e la risposta è «L'ho già provato e il conto torna»: non ha cambiato niente, e non ha provato niente (2/1/2027, AI vera). Non si dice che sono veri: si fanno rifare i conti."""
     from . import file_di_code
@@ -279,7 +381,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     if not serve(stato, risposta):
         return ""
     gia, spiega = stato.setdefault("seconda_lettura", {}), not _cambiati(stato)
-    if not spiega and gia.get("aperte") and not gia.get("insistito") and gia.get("firma") == _firma(stato):
+    if not spiega and gia.get("firma") == _firma(stato) and _non_ha_fatto_niente(stato):
         return _insisti(stato, risposta)
     gia.pop("aperte", None)
     gia.update(volte=gia.get("volte", 0) + 1, firma=_firma(stato), risposta=hash(risposta))
@@ -292,6 +394,6 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
         gia["volte"] = VOLTE   # va bene: non si rilegge piu'
         return ""
     if not spiega:
-        gia["aperte"] = trovate[:3]
+        gia.update(aperte=trovate[:3], passi=len(mai_provato._passi(stato)))
     gia["dette"] = [*(gia.get("dette") or []), *(x["chiave"] for x in trovate)]
     return _nota(stato, trovate, spiega)

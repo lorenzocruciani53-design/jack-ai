@@ -433,18 +433,31 @@ _HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?
                          r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
 
 
-_L_HO_PROVATO = re.compile(r"(?<!non )(?<!mai )(?<!se )(?<!non l['’])(?<!se l['’])(?<!non li )(?<!non le )\b(?:(?:l['’]ho|li ho|le ho|ho)\s(?:(?:gi[aà]|anche|poi|appena|subito|ora)\s){0,2}(?:provat|testat|lanciat|eseguit)[oaie]\b(?!\s(?:a|ad|che|solo a)\b)[^.!?\n]{0,60}|(?:prova|prove|test)\s(?:fatt[aoie]|eseguit[aoie]|superat[aoie])\b|i (?:have )?tested (?:it|this|the)\b)", _I)
+_SCRIVONO = ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file")
+_E_UN_PROGRAMMA = re.compile(r"\.(?:py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|php|rb|go|java|kt|cs|c|cpp|h|lua|rs|sh|ps1|bat|sql|html?|css)$", _I)
+_DA_LANCIARE = r"(?=\s(?:\w+\s){0,3}?[`«\"]{0,2}(?:programm|script|comand|test|prov|pagin|funzion|[\w-]{1,40}\.[a-z]{2,4}\b))"
+_L_HO_PROVATO = re.compile(rf"\b(?:l['’]ho|li ho|le ho|ho)\s(?:(?:gi[aà]|anche|poi|appena|subito|ora)\s){{0,2}}(?:(?:(?:ri)?provat|testat|(?:ri)?lanciat)[oaie]\b(?!\s(?:a|ad|che|solo a)\b)|eseguit[oaie]\b{_DA_LANCIARE}|fatto (?:girare\b|(?:una|delle|due|tre|qualche) prov[ae]\b))[^.!?\n]{{0,60}}|"
+                           rf"(?:\A|(?<=[.!?:\n])|(?<=\n[-*•]))\s{{0,3}}(?:(?:prov[ae]|test)\s(?:fatt|eseguit|superat|passat)[aoie]\b|(?:testat|provat)[oa]\b(?=:|,|\s(?:con|su|e)\b)|tutt[ie] (?:i test|le prove) (?:sono |hanno )?(?:passat|superat)[ieo]\b)[^.!?\n]{{0,60}}|\bi (?:have )?tested (?:it|this|the)\b", _I)
+_PRIMA_NO = re.compile(r"\b(?:non|nessun\w*|n[eé]|mai|senza|se|quando|dopo che|appena)\b", _I)
+_NON_PROVANO = (*_SCRIVONO, "mostra_nell_editor", "mostra_sezione")
 
 
 def prova_finta(stato: dict, risposta) -> str:
-    """La frase con cui dice di averlo provato, se dopo aver cambiato i file nessuno strumento ha provato niente. "" = l'ha provato, o non lo dice."""
-    if not isinstance(risposta, str) or not (m := _L_HO_PROVATO.search(_BLOCCO.sub(" ", risposta[:8000]))):
+    """La frase con cui dice di averlo provato, se dopo aver cambiato un programma nessuno strumento ha provato niente. "" = l'ha provato, o non lo dice."""
+    if not isinstance(risposta, str):
+        return ""
+    testo = re.sub(r"[«“\"][^»”\"\n]{0,200}[»”\"]", " § ", _BLOCCO.sub(" ", risposta[:8000])).replace("**", "")   # «test superati» fra virgolette e' una scritta
+    frase = ""
+    for m in _L_HO_PROVATO.finditer(testo):
+        prima = testo[max(testo.rfind(c, 0, m.start()) for c in ".!?:;\n") + 1:m.start()]
+        if not _PRIMA_NO.search(prima) and not re.match(r"[^.!?\n]{0,40}\bda te\b", testo[m.start():], _I):
+            frase = " ".join(m[0].split())[:90]
+            break
+    if not frase:
         return ""
     passi = _passi(stato)
-    scritto = next((i for i, (s, _a, e) in enumerate(passi) if s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e)), None)
-    if scritto is None or any(s not in _SOLO_GUARDANO and not s.startswith(_SCRIVONO) for s, _a, _e in passi[scritto:]):
-        return ""
-    return " ".join(m[0].split())[:90]
+    scritto = next((i for i, (s, a, e) in enumerate(passi) if s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e) and _E_UN_PROGRAMMA.search(str(a.get("percorso") or ""))), None)
+    return "" if scritto is None or any(s not in _SOLO_GUARDANO and not s.startswith(_NON_PROVANO) for s, _a, _e in passi[scritto:]) else frase
 
 
 def _non_l_ha_provato(stato: dict, risposta) -> str:
@@ -485,13 +498,20 @@ _GUASTO = re.compile(r"\bnon (?:mi |ci |si |gli |le |lo |la |piu |ne |te )?(?:(?
                      r"\b(?:si (?:blocca|rompe|pianta|impalla|sballa)(?:no)?|si ved(?:e|ono) (?:male|storto|storta|tagliat\w|sfocat\w)|si (?:sovrappongono|accavallano)|(?:da|danno|esce|escono|viene|vengono|uscito|uscita|uscite|usciti) (?:\w+ ){0,2}?(?:error[ei]|sbagliat\w|storto|storti|nan|undefined)|(?<!se )e (?:\w+ )?(?:rott|sbagliat|sballat)[oa]|(?<!se )sono (?:\w+ )?(?:rott|sbagliat|sballat)[ie]|"
                      r"(?:dovrebbe(?:ro)?|doveva(?:no)?) (?:essere|fare|dare|venire|uscire)|(?:e a me|ma a me|invece|ma|e) (?:a mano |col conto |in realta |ne )?(?:viene|vengono|esce|escono|sono|fa|fanno) \d)")
 _VUOLE_CAPIRE = re.compile(r"[?]|\A\W{0,3}(?:qual[ei]|quant[oiae]|chi|dove|come|(?:che )?cosa|trova|cerca)\b|\A\W{0,3}(?:ma |e )?perche\b|\b(?:spieg(?!at[oaie]\b)\w+|cap(?:ire|isco|irci|irlo)|come mai|motivo|da dove|e normale|dimmi|dirmi|sapere|secondo te|consigli\w*|che ne pensi|scrivi(?:mi)?|riassum\w+|raccont\w+|descriv\w+|elenca(?:re|mi|rmi)?|un elenco|mostra\w*|fammi (?:un|una|vedere|capire)|(?:controll|verific|guard|ved)\w* (?:\w+ ){0,2}?se|"
-                           r"(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|facci|risolv)o io|per ora|prima di (?:cambi|tocc|modific|corregg)\w+|senza (?:cambi|tocc|modific|corregg)\w+|non (?:cambi|tocc|modific|corregg|mett\w+ mano)\w*)\b")
-_SI_OFFRE = re.compile(r"\b(?:se (?:vuoi|ti va|preferisci|mi dai l['’]ok|sei d['’]accordo|confermi)|vuoi che|posso|preferisci che|dimmi se|fammi sapere se|procedo|basta che (?:tu )?mi dic\w+)\b[^.!?\n]{0,90}?\b(?:corregg|sistem|aggiust|modific|cambi|applic|scriv|facci|procedo|procedere|implement|aggiung|mett|risolv|riscriv|far[lo]|fare|aggiorn)\w*|"
-                       r"\bnon ho (?:ancora )?(?:modificat|toccat|cambiat|corrett|scritt)\w+ (?:\w+ ){0,3}?(?:file|codice|niente|nulla|programma|script|pagina)\b|\b(?:if you want|would you like|shall i|i can)\b[^.!?\n]{0,90}?\b(?:fix|change|apply|update|edit|correct)\w*", _I)
+                           r"(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|facci|risolv)o io|per ora|segnal\w+|parer\w+|valut\w+|revision\w+|una lista|la lista d\w+|(?:vogli|vorre|prefer|corregger|sistemar|risolver|trovar|arrivar|impar)\w*(?: \w+){0,3} da sol[oa]|arrivarci|arrivarmi|aspett\w+|finche|indizi\w*|stima|giudi\w+|sta (?:modific|sistem|cambi|corregg|lavor)\w+|parl(?:o|are|i|iamo) co[nl]\w{0,2}|aiutami a|non (?:lo|la|li|le) tocc\w+|prima di (?:cambi|tocc|modific|corregg)\w+|senza (?:cambi|tocc|modific|corregg)\w+|non (?:cambi|tocc|modific|corregg|mett\w+ mano)\w*)\b")
+# «voglio correggerlo da solo», «aspetta a correggere»: l'ordine c'e', ma non per Jack o non adesso
+_NON_ADESSO = re.compile(r"\b(?:(?:vogli|vorre|prefer|corregg|sistem|risolv|trovar|arrivar|impar)\w*(?: \w+){0,3} da sol[oa]|arrivarci|aspett(?:a|iamo|ate) (?:a|ad|lui|lei|loro|che|prima|un)\b|finche non|(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|facci|risolv)o io)\b")
+_SI_OFFRE = re.compile(r"(?<!non )\b(?:se (?:vuoi|ti va|preferisci|mi dai l['’]ok|sei d['’]accordo|confermi)|vuoi che|posso|preferisci che|ti va (?:bene )?(?:se|che)|dimmi se|fammi (?:sapere (?:se|e)|un cenno)|basta che (?:tu )?mi dic\w+)\b[^.!?\n]{0,90}?\b(?:corregg|sistem|aggiust|modific|cambi|applic|scriv|facci|procedo|procedere|implement|aggiung|mett|risolv|riscriv|far[lo]|fare|aggiorn|pensi io)\w*|"
+                       r"(?:\A|[.!?\n]\s{0,3})(?:\w+ ){0,3}?(?:(?:lo|la|li|le) (?:corregg|sistem|aggiust|cambi|risolv)o|procedo|devo (?:corregger|sistemar|aggiustar|cambiar)\w+)\b[^.!?\n]{0,40}\?|\b(?:if you want|would you like|shall i|i can)\b[^.!?\n]{0,90}?\b(?:fix|change|apply|update|edit|correct)\w*", _I)
+# Qui chiedere e' giusto: una strada o un'altra, o qualcosa che si perde
+_DUE_STRADE = re.compile(r"[^.!?\n]{0,300}\b(?:o|oppure|or)\b[^.!?\n]{0,200}\?", _I)
+_SI_PERDE = re.compile(r"\b(?:elimin|cancell|doppion|duplicat|recuperar|sovrascriv|ripulis|svuot|perd(?:e|er|ono|i)\b|tolg|toglier)\w*", _I)
 # «Il timer riparte da capo ogni volta», «nell'elenco mancano tre clienti»: i modi di dirlo sono infiniti (18 su 23 mai sentiti, 2/1/2027). Se racconta soltanto, e l'AI stessa dice «lo correggo», il difetto c'e' e lo vuole aggiustato
-_PRESENTA = re.compile(r"\b(?:guarda\w*|legg(?:i\w*|ere\w*)|apri\w*|ecco\w*|ho (?:gia )?(?:fatto|scritto|finito|creato|preparato)|quest[oa] e|e il mio|ciao|lancia\w*|prova\w*|esegui\w*|traduci\w*|analizza\w*|studia\w*|usa|uso|ok|grazie|va bene|per caso|trovami|cercami|look|read|review|here is|run)\b")
+_PRESENTA = re.compile(r"\b(?:guarda(?:mi|lo|la|te)?|legg(?:i\w*|ere\w*)|apri(?:mi|lo|la)?|ecco\w*|ho (?:gia )?(?:fatto|scritto|finito|creato|preparato)|quest[oa] e|e il mio|ciao|lancia(?:mi|lo|la)?|prova(?:lo|la|li|le|mi)?|esegui(?:lo|la)?|traduci\w*|analizza\w*|studia\w*|controlla\w*|ricontrolla\w*|verifica\w*|"
+                       r"usa|uso|ok|grazie|va bene|per caso|trovami|cercami|collega|cliente vuole|look|read|review|check|here is|run)\b")
+# Comincia da una cosa, o da quando succede: «Il timer…», «Quando premo…», «Nell'elenco…», «mi da'…»
+_COMINCIA_DA = re.compile(r"\A\W*(?:(?:il|lo|la|i|gli|le|un|una|mi|ci|si|da|dal\w*|quando|se|appena|ogni|dopo|in|nel\w*|sul\w*|a volte|certe volte|adesso|ora|oggi|ieri|ho (?:messo|aggiunto|cambiato|provato|notato)|the|when|my)\b|(?:l|un|nell|sull|dall)')")
 _CORREGGO = re.compile(r"\b(?:corregg|sistem|aggiust|risolv|ripar|correzion|fix|correct)\w*", _I)
-_SCRIVONO = ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file")
 
 
 def si_lamenta(stato: dict) -> bool:
@@ -504,17 +524,19 @@ def si_lamenta(stato: dict) -> bool:
 def _racconta(stato: dict) -> bool:
     chiesto = _detto(stato)[:6000]
     t = " ".join(liscio(chiesto).replace("’", "'").split())
-    return t.count(" ") >= 3 and not (_VUOLE_CAPIRE.search(t) or _PRESENTA.search(t) or _SOLO_DA_LEGGERE.search(chiesto) or _DI_PRIMA.search(chiesto) or _SOLO_MOSTRARE.search(chiesto) or estranei.solo_leggere(stato) or al_posto_suo.non_vuole_che_scriva(chiesto))
+    return t.count(" ") >= 3 and bool(_COMINCIA_DA.match(t)) and not (_VUOLE_CAPIRE.search(t) or _PRESENTA.search(t) or _SOLO_DA_LEGGERE.search(chiesto) or _DI_PRIMA.search(chiesto) or _SOLO_MOSTRARE.search(chiesto) or estranei.solo_leggere(stato) or al_posto_suo.non_vuole_che_scriva(chiesto))
 
 
 def lo_offre_soltanto(stato: dict, risposta) -> str:
     """Ha trovato che cosa non va e chiude con «se vuoi, lo correggo»: era gia' la richiesta. Una volta sola, e solo se non ha scritto niente."""
     if not isinstance(risposta, str) or stato.get("offerto_detto") or not (strumento := _strumento(stato)) or stato.get("detto_no") or stato.get("schermo_fermato") or stato.get("modo") == "piano" or _NON_VUOLE.search(risposta[:4000]) or _fa_scegliere(risposta):
         return ""
-    passi = _passi(stato)
-    letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
-    if not letti or any(s.startswith(_SCRIVONO) and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not (offre := [m[0] for m in _SI_OFFRE.finditer(_BLOCCO.sub(" ", risposta)[-700:])]) or not (
-            si_lamenta(stato) or _da_scrivere_nei_file(stato) or _racconta(stato) and any(_CORREGGO.search(x) for x in offre)):
+    passi, coda = _passi(stato), _BLOCCO.sub(" ", risposta)[-700:]
+    if not any(s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e) for s, a, e in passi) or any(s.startswith(_SCRIVONO) for s, _a, _e in passi):   # ha scritto, o ci ha provato e non si puo'
+        return ""
+    if not (offre := [m[0] for m in _SI_OFFRE.finditer(coda)]) or _ho_cambiato(coda) or _DUE_STRADE.search(coda) or _SI_PERDE.search(coda) or _SI_PERDE.search(_detto(stato)[:6000]) or _NON_ADESSO.search(" ".join(liscio(_detto(stato)[:6000]).split())):
+        return ""
+    if not (si_lamenta(stato) or _da_scrivere_nei_file(stato) or _racconta(stato) and any(_CORREGGO.search(x) for x in offre)):
         return ""
     stato["offerto_detto"] = True
     return (f"(Controllo automatico di Jack, non dell'utente) L'utente ti ha detto che cosa non va perche' tu lo aggiusti: non chiedergli se deve farlo. Correggi adesso con {strumento.replace('scrivi', 'modifica')} tutto quello che hai trovato, prova che torni, "
@@ -614,7 +636,7 @@ def manca(stato: dict, risposta) -> str:
         return f"(Controllo automatico di Jack, non dell'utente) {altre}"
     if stato.get("spariti_in_uscita") and (spariti := chi_non_compare.manca(stato, risposta)):   # le barche ritirate sparite dalla classifica, e non lo dice (2/1/2027)
         return spariti
-    if isinstance(risposta, str) and stato.get("colonne_perse") and (persa := prima_usciva.manca(stato)):   # corretta una riga, e a tutte le altre manca la posizione e i punti (2/1/2027)
+    if isinstance(risposta, str) and stato.get("colonne_perse") and (persa := prima_usciva.manca(stato, _passi(stato))):   # corretta una riga, e a tutte le altre manca la posizione e i punti (2/1/2027)
         return persa
     if isinstance(risposta, str) and (falso := conto_falso(stato, risposta)):   # «4.601,20 + 2.686,50 = 6.827,70» (2/1/2027)
         return falso
