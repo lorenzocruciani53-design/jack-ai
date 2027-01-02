@@ -51,6 +51,8 @@ UNO = "Nel nome di nessun file c'e' «AL 07».\nC'E' SCRITTO DENTRO questo docum
 quale = lambda chiesto, testo, **s: trovato_e_letto.quale({"chiesto": chiesto, "messages": [{"role": "user", "content": chiesto}], **s}, "cerca", testo)  # noqa: E731
 ver(quale(CHIEDE, UNO) == "Download/libretto.pdf", "uno solo", quale(CHIEDE, UNO))
 ver(not quale(CHIEDE, DUE), "due: sceglie chi legge le righe")
+NON_TUTTE = "PC1: Nel nome di nessun file c'e' «visita occhi nonna».\nC'E' SCRITTO DENTRO questo documento (non tutte le parole di «visita occhi nonna»):\n- Download/prenotazione_88213.pdf, 02/01/2027 14:49 — «- gli occhiali che usa adesso»\nSe la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."
+ver(quale("Nei Download c'è la lettera dell'ospedale per la visita agli occhi della nonna. Quando deve andare, e che cosa si deve portare?", NON_TUTTE) == "Download/prenotazione_88213.pdf", "trovato con parole in meno: si apre lo stesso, e l'elenco è intero")
 ver(not quale(CHIEDE, UNO, documenti_letti={"Download/libretto.pdf": "x"}), "gia' letto: non si rilegge")
 ver(not quale(CHIEDE, UNO.replace("libretto.pdf", "foto.jpg")), "una foto no")
 for chiede in ("Dove sta il libretto della stufa?", "In quale documento c'è scritto AL 07?", "Trovami il libretto della stufa", "Sposta il libretto della stufa nella cartella Casa", "Apri il libretto della stufa", "Mi stampi il libretto della stufa?", "Mi mandi il libretto della stufa per email?"):

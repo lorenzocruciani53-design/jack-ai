@@ -1316,6 +1316,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import una_riga_ognuno
         if vero := una_riga_ognuno.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
+    if stato.get("tolto_davvero"):
+        from . import tolto_davvero
+        if vero := tolto_davvero.verita(stato, risposta):
+            return vero.removeprefix("Attenzione: ") if stato.get("tappe") and len(risposta) < 300 else risposta.rstrip() + "\n\n" + vero   # una tappa e' una riga sola: resta quella vera
     if "mai cominciato" in detti or "il passo dopo" in detti:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):
