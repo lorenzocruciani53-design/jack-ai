@@ -1,5 +1,5 @@
 """Posti limitati e lista d'attesa: i posti seguono l'uso vero, chi arriva dopo aspetta, chi ha un account non perde niente."""
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
+import os; os.environ.update(JACK_APERTO="1", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
                              GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", APPLE_CLIENT_ID="", SECRET_KEY="k", GROQ_API_KEY="",
                              OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", MISTRAL_API_KEY="",
                              NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="", STRIPE_SECRET_KEY="",

@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import abilita, agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, lingue, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
+from . import abilita, agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, lingue, piani, porta, preferenze, push, regole_pagine, sito_chiuso, sono_io, storage, veglia
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -1078,6 +1078,9 @@ async def _filo_accesso(ws: WebSocket, ciao: dict, filo: argini.Filo) -> None:
         await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice dell'accesso da lontano non "
                                        "più valido: riaccendilo dal menu di Jack vicino all'orologio."}))
         return
+    if not await asyncio.to_thread(porta.puo_entrare, utente):  # non definitivo: quando Jack apre il PC torna da solo
+        await ws.send_text(json.dumps({"ok": False, "errore": sito_chiuso.NON_ANCORA}))
+        return
     if not piani.ammette(utente, "jack_code"):
         await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code", utente)}))
         return
@@ -1131,6 +1134,9 @@ async def ws_pc(ws: WebSocket):
                     await asyncio.to_thread(collegamento_pc.codice_rifiutato, codice_pc, pc_id)
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non più "
                                            "valido: collega di nuovo il PC da Jack Code."}))
+            return
+        if not await asyncio.to_thread(porta.puo_entrare, utente):  # non definitivo: quando Jack apre il PC torna da solo
+            await ws.send_text(json.dumps({"ok": False, "errore": sito_chiuso.NON_ANCORA}))
             return
         if not piani.ammette(utente, "jack_code"):
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code", utente)}))

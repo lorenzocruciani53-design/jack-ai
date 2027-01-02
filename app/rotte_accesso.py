@@ -15,7 +15,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, play_store, piani, posti, preferenze, protezione, sono_io, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, play_store, piani, porta, posti, preferenze, protezione, sito_chiuso, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -52,7 +52,7 @@ ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
 INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
 _MODI_ACCESSO = ("accedi", "registrati", "codice", "riserva", "inviata", "inviata-password", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
-                 "dimenticata", "nuova-password", "in-lista")
+                 "dimenticata", "nuova-password", "in-lista", "chiuso")
 
 
 def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", ok: str = "", token: str = "", stato: int = 200,
@@ -68,7 +68,12 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", ok:
     if not accesso_esterno.attivo("google") and not accesso_esterno.attivo("apple"):
         testo = re.sub(r"\s*<!--ESTERNI-->.*?<!--/ESTERNI-->", "", testo, flags=re.S)
         testo = re.sub(r'\s*<div class="a-esterni" data-per="accedi registrati">\s*</div>', "", testo)
-    if modo not in _MODI_ACCESSO:
+    chiusa = porta.chiusa()
+    testo = re.sub(r"\s*<!--APERTO-->.*?<!--/APERTO-->" if chiusa else r"\s*<!--CHIUSO-->.*?<!--/CHIUSO-->", "", testo, flags=re.S)
+    if chiusa:
+        testo = testo.replace(" Si comincia gratis, senza carta.", "")
+        testo = testo.replace('role="tablist" data-per="accedi registrati"', 'role="tablist" data-per="" hidden', 1)  # una scheda sola non serve
+    if modo not in _MODI_ACCESSO or (chiusa and modo == "registrati"):
         modo = "accedi"
     # «dentro»: la aprono anche i link delle email, e chi li apre puo' essere gia' entrato. La sua roba nel browser non si tocca (login.html).
     testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"' + (" data-dentro" if _dentro() else ""), 1)
@@ -82,6 +87,11 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", ok:
     elif ok:
         testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
+
+
+def _non_ancora() -> HTMLResponse:
+    """Jack non e' aperto a tutti (porta.py): chi non lo gestisce trova questa pagina, non un modulo da riprovare."""
+    return _pagina_accesso("chiuso", stato=403)
 
 
 def _dentro() -> dict:
@@ -109,6 +119,8 @@ def _al_posto_di(altro: dict) -> HTMLResponse:
 
 def _entra(username: str, sid: str | None = None, nuovo: bool = False) -> Response:
     """nuovo: con la sola password, da un dispositivo mai visto (sono_io.py)."""
+    if not porta.puo_entrare(username):
+        return _non_ancora()
     prima = _dentro()
     resp = _al_posto_di(prima) if prima and prima["u"] != username else RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username, sid, nuovo=nuovo), max_age=auth.COOKIE_MAX_AGE,
@@ -248,6 +260,8 @@ def index(request: Request, modo: str = "", errore: str = "", ok: str = ""):
         return RedirectResponse("/chat")
     lascia = modo == "accedi" and request.cookies.get(_ATTESA_CODICE)
     modo = "codice" if meta else modo if modo == "registrati" else "accedi"
+    if errore == "non-ancora" and porta.chiusa():  # rifiutato tornando da Google o da Apple
+        modo = "chiuso"
     resp = _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""), ok=_AVVISI_OK.get(ok, ""))
     if lascia:
         resp.delete_cookie(_ATTESA_CODICE)
@@ -339,6 +353,8 @@ async def _login(request: Request, username: str, password: str):
             auth.registra_fallimento(ip, username)
             messaggio = "Email o password sbagliate." if str(exc) == "Credenziali non valide." else str(exc)
             return _pagina_accesso("accedi", messaggio, scritto, stato=401)
+        if not await asyncio.to_thread(porta.puo_entrare, username):
+            return _non_ancora()
         profilo = await asyncio.to_thread(users.ottieni_utente, username) or {}
         confermata = users.email_confermata(profilo)
         # Password giusta e due passaggi accesi: il codice ha la sua pagina. Se e' sbagliato o scaduto se ne scrive un altro li', senza rimettere la
@@ -387,6 +403,8 @@ async def _invitato_in_un_team(rete: str, email: str) -> bool:
 async def registrati(request: Request, email: str = Form(...), password: str = Form(...), accetto: str = Form("")):
     if _da_un_altro_sito(request):
         return RedirectResponse("/?modo=registrati", status_code=303)
+    if porta.chiusa():
+        return _non_ancora()
     email = email.strip().lower()
     if not accetto:
         return _pagina_accesso("registrati", "Per creare l'account devi avere almeno 14 anni e accettare termini e "

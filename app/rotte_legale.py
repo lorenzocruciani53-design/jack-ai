@@ -50,7 +50,7 @@ def _dati_titolare(nome: str = "") -> str:
 def _scheda_titolare() -> str:
     """Note legali: chi gestisce Jack, voce per voce. Quello che manca si dice apertamente (in registrazione)."""
     v = pagamenti.venditore()
-    righe = [("Gestore del servizio", v["nome"]), ("Sede", v["indirizzo"]), ("Partita IVA", v["piva"]),
+    righe = [("Gestore del servizio", v["nome"] or config.TITOLARE_PRIVACY), ("Sede", v["indirizzo"]), ("Partita IVA", v["piva"]),
              ("PEC", v["pec"]), ("Numero REA", v["rea"])]
     voci = "".join(f"<li><strong>{n}:</strong> {html.escape(x)}</li>" for n, x in righe if x)
     if v["email"]:
@@ -178,7 +178,10 @@ def _pagina_legale(nome: str) -> HTMLResponse:
     else:
         for frase, nuova in _SENZA_EMAIL:
             corpo = frase.sub(nuova, corpo)
-    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare(config.TITOLARE_PRIVACY if nome == "privacy" else "")).replace("{{TITOLARE}}", titolare)
+    # Il nome di chi gestisce Jack sta solo dove la legge lo chiede (Lorenzo, 2/1/2027): nella privacy, nelle note legali (_scheda_titolare) e, quando
+    # Jack apre e qualcuno puo' accettarli, nei termini. Dove si vende arriva con indirizzo e partita IVA.
+    con_nome = nome == "privacy" or (nome == "termini" and sito_chiuso.aperto())
+    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare(config.TITOLARE_PRIVACY if con_nome else "")).replace("{{TITOLARE}}", titolare)
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
     con_mistral = bool(config.MISTRAL_API_KEY)  # si nomina solo se c'e' davvero
     corpo = (corpo.replace("{{MISTRAL}}", " Mistral AI (Francia)," if con_mistral else "")

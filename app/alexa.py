@@ -28,7 +28,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import ai_router, config, crediti, preferenze, push, riassunto_chat, storage, users, voce
+from . import ai_router, config, crediti, porta, preferenze, push, riassunto_chat, storage, users, voce
 
 DURATA_CODICE = 5 * 60            # secondi per scambiare il codice del collegamento
 DURATA_ACCESSO = 3600             # il gettone d'accesso; Alexa lo rinnova da sola col gettone di rinnovo
@@ -254,7 +254,7 @@ def chi_e(gettone: str) -> str:
     if not s.get("collegata") or int(s.get("gen") or 0) != d.get("g"):
         return ""
     utente = users.ottieni_utente(d["u"])
-    if not utente or users.e_bloccato(utente):
+    if not utente or users.e_bloccato(utente) or not porta.puo_entrare(d["u"]):
         return ""
     return d["u"]
 

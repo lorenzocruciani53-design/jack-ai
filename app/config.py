@@ -65,7 +65,7 @@ SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
 SEGNALAZIONI_EMAIL = os.environ.get("SEGNALAZIONI_EMAIL", "") or SUPPORTO_EMAIL
 # Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
 TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
-# L'informativa privacy deve dire chi tratta i dati, con nome e cognome (art. 13 GDPR). Solo sul Jack vero, anche quando avra' un dominio suo.
+# L'informativa privacy deve dire chi tratta i dati, con nome e cognome (art. 13 GDPR), e le note legali chi offre il servizio (art. 7 D.Lgs. 70/2003). Solo sul Jack vero, anche quando avra' un dominio suo.
 _IL_JACK_VERO = "https://jack-ai-eu.onrender.com" in (SITE_URL, os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/"))
 TITOLARE_PRIVACY = TITOLARE_NOME or ("Lorenzo Cruciani" if _IL_JACK_VERO else "")
 # Chi vende gli abbonamenti (Codice del consumo art. 49 e D.Lgs. 70/2003 art. 7): indirizzo, partita IVA e,
