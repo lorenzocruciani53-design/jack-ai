@@ -1364,9 +1364,16 @@ def _e_cambiato(stato: dict, testi: dict[str, str]) -> bool:
     return bool(cambiati)
 
 
+_E_CODICE = re.compile(r"\.(?:css|scss|less|m?js|jsx|tsx?|vue|svelte|php|pyw?|java|kt|c|cc|cpp|h|cs|go|rb|rs|sh|bat|cmd|ps1|sql)\Z", re.I)
+_E_UNA_PAGINA = re.compile(r"\.(?:html?|svg|xml)\Z", re.I)
+_CONTALE = re.compile(r"\b(?:quant[aeio]|cont(?:a|ami|ale|ali|are)|i conti|somm[aei]|sommar\w+|total[ei]|calcol\w+|medi[ae]|percentual\w+|classific\w+|confront\w+|how (?:many|much)|total|sum|average)\b")
+
+
 def serve(stato: dict, chiesto, testi: dict[str, str]) -> bool:
     """C'e' qualcosa da ricavare, e da dove. Se davvero si conta lo dice poi la domanda corta."""
     c = stato.get("programma") or {}
+    # Le pagine di un sito e i programmi non sono dati da contare: per ogni pagina aperta partiva la domanda all'AI, e ogni lettura durava un minuto e mezzo (2/1/2027)
+    testi = {d: x for d, x in testi.items() if not _E_CODICE.search(str(d)) and not (_E_UNA_PAGINA.search(str(d)) and not _CONTALE.search(" ".join(liscio(str(chiesto or "")[:6000]).split())))}
     if stato.get("modo") == "piano" or not testi:
         return False
     if _e_cambiato(stato, testi):   # quello che si era trovato non vale piu'

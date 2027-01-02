@@ -82,6 +82,7 @@ from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi c
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_rifare  # il documento rifatto prende il posto del suo
 from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
+from . import da_dove_la_differenza  # «mi dà 4601,20, dal quaderno ne vengono 6827,70»: le righe che fanno proprio quella cifra
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
 from . import dappertutto  # «cambialo dappertutto»: dove c'e' ancora quello di prima lo conta l'app
@@ -7990,6 +7991,7 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
             return davanti + cambi
     if storto := await totale_che_non_torna.dal_file(stato, estranei.intera(stato), testi, lambda d: _il_file_intero(stato, _pc_scelto(stato, None), d)):   # perche' il totale non torna, casella per casella (1/1/2027)
         return davanti + storto
+    davanti += await argini.in_corsia("documenti", da_dove_la_differenza.nota, stato, estranei.intera(stato), testi)   # quali righe fanno la differenza fra le due cifre (2/1/2027)
     fuori = davanti + (fatti := per_gruppo.nota(stato, estranei.intera(stato), testi)) + await _conti_dei_messaggi(stato, testi)
     if not fatti:
         for doc, testo in testi.items():
@@ -8786,7 +8788,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         testo += prova_sui_dati.dopo(stato, esito, str(argomenti.get("comando") or ""))   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
-    return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) + due_volte.nota(stato, percorso, testo) if nome == "leggi_file" else "")
+    return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) + due_volte.nota(stato, percorso, testo)
+                    + await argini.in_corsia("documenti", da_dove_la_differenza.nota, stato, estranei.intera(stato), {percorso: testo}) if nome == "leggi_file" else "")
 
 
 async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:

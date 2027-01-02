@@ -894,4 +894,10 @@ for a_, b_, si_ in ((uova_(None, iso=True), uova_("via", "Totale mese"), True), 
 for r_, due_ in (({"deve": {"Paola Sarti": 30, "Sarti Paola": 20}}, True), ({"deve": [{"nome": "Ada Pace", "euro": 3}, {"nome": "PACE ADA", "euro": 2}]}, True), ({"chi": ["Ugo Neri", "Ada Pace", "Neri Ugo"]}, True), ({"deve": {"Paola Sarti": 30, "Paolo Sarti": 20}}, False), ({"deve": {"Sarti": 30, "Paola Sarti": 20}}, False),
                  ({"chi": [{"nome": "Ada Pace", "giorno": 1}, {"nome": "Ada Pace", "giorno": 2}, {"nome": "Pace Ada", "giorno": 3}]}, False), ({"orari": {"dalle 8 alle 9": 1, "alle 8 dalle 9": 2}}, False), ({"n": 3, "x": [], "y": {}, "z": [{}]}, False)):
     ver(bool(CUP_._in_due(r_)) is due_, f"la stessa persona in due modi: {r_}"[:90], CUP_._in_due(r_))
+# ---- le pagine di un sito e i programmi non sono dati da contare (2/1/2027)
+SITO_ = "<ul>\n" + "\n".join(f"<li>Camera {i}: {20 + i},00 euro, {i} letti</li>" for i in range(1, 15)) + "\n</ul>"
+LUNGA_ = "Ho caricato il sito sul server nuovo, copiato pari pari da questa cartella. Se lo apro dal mio computer si vede tutto, invece da internet mancano delle foto e la pagina delle camere è tutta bianca. Me lo metti a posto qui, così ricarico la cartella e online funziona tutto?"
+for nome_, chiede_, si_ in (("index.html", LUNGA_, False), ("stile.css", LUNGA_, False), ("galleria.js", LUNGA_, False), ("spese.csv", "Quanto ho speso in tutto, e quante volte al supermercato?", True), ("ordini.html", "Quanti letti ci sono in tutto nelle camere sopra i 25 euro?", True)):
+    ver(G.serve({}, chiede_, {nome_: SITO_}) is si_ or G.serve({}, chiede_, {nome_: SITO_}) is si_, f"{'si conta' if si_ else 'non si conta'}: {nome_}", chiede_[:60])
+
 fine()

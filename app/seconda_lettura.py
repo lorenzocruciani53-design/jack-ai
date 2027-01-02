@@ -132,20 +132,35 @@ def _e_scritta(regola: str, righe: list[set[str]]) -> bool:
 _SOLO_UN_CONSIGLIO = re.compile(r"\b(?:sarebbe (?:meglio|preferibile|opportuno)|per chiarezza|leggibil\w*|piu (?:pulit|elegant|robust|efficient)\w*|buona pratica|si consiglia|potrebbe convenire)\b")
 
 
-def vere(testo, stato: dict) -> list[dict]:
-    """Le prove sbagliate che si possono verificare."""
+def _le_prove(testo) -> list:
+    """Le prove scritte dall'AI. Una risposta tagliata a meta' (finito lo spazio) o con una virgola sbagliata vale fino a dove si legge: con Super, 5.000 parole su 5.000, si perdevano anche gli errori gia' trovati (2/1/2027)."""
     nudo = re.sub(r"(?s)<think>.*?</think>", "", str(testo or "")[:60_000])
     da, a = nudo.find("{"), nudo.rfind("}")
     try:
         letto = json.loads(nudo[da:a + 1]) if -1 < da < a else None
+        return letto["prove"] if isinstance(letto, dict) and isinstance(letto.get("prove"), list) else []
     except ValueError:
-        return []
-    if not isinstance(letto, dict) or not isinstance(letto.get("prove"), list):
-        return []
+        pass
+    inizio = re.search(r'"prove"\s{0,9}:\s{0,9}\[', nudo)
+    fuori, qui, legge = [], inizio.end() if inizio else len(nudo), json.JSONDecoder()
+    while len(fuori) < 40 and (qui := nudo.find("{", qui)) >= 0:
+        try:
+            x, qui = legge.raw_decode(nudo, qui)
+        except ValueError:   # questa e' rovinata: si passa a quella dopo
+            qui += 1
+            continue
+        if isinstance(x, dict) and "regola" in x:
+            fuori.append(x)
+    return fuori
+
+
+def vere(testo, stato: dict) -> list[dict]:
+    """Le prove sbagliate che si possono verificare."""
+    prove = _le_prove(testo)
     file, fuori, viste = _file(stato), [], set((stato.get("seconda_lettura") or {}).get("dette") or ())
     righe = [set(_piatto(r).split()) for t in (*re.split(r"(?<=[.!?;:])\s|\n", _chiesto(stato)[:6000]), *(r for t in file.values() for r in t.split("\n")[:3000])) if (r := t.strip())]
     nudi = {p: re.sub(r"\s+", "", t) for p, t in file.items()}
-    for x in letto["prove"][:20]:
+    for x in prove[:40]:
         if not isinstance(x, dict) or x.get("giusto") not in (False, "false", "no"):
             continue
         d = {k: " ".join(str(x.get(k) or "").split())[:320] for k in ("regola", "caso", "esce", "doveva", "riga")}
@@ -154,7 +169,7 @@ def vere(testo, stato: dict) -> list[dict]:
         if not dove or not d["esce"] or not d["doveva"] or _piatto(d["esce"]) == _piatto(d["doveva"]) or not _e_scritta(d["regola"], righe) or _SOLO_UN_CONSIGLIO.search(liscio(f"{d['esce']} {d['doveva']}")):
             continue
         chiave = _piatto(d["regola"])[:80] + "|" + riga[:80]
-        if chiave not in viste:
+        if chiave not in viste and not any(riga == re.sub(r"\s+", "", y["riga"]).strip("`") for y in fuori):   # sulla stessa riga basta la prima: le altre di solito la ripetono, o sono una lettura sbagliata della regola. Dopo la correzione si rilegge
             viste.add(chiave)
             fuori.append({**d, "file": dove, "chiave": chiave})
     return fuori[:5]

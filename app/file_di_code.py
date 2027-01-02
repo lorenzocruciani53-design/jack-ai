@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, dappertutto, estranei, mai_provato, per_intero, prima_riga, programma_intero, prova_riletta
+from . import al_posto_suo, azioni_pc, conti_giusti, dappertutto, estranei, mai_provato, per_intero, prima_riga, programma_intero, prova_riletta
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -476,6 +476,29 @@ def senza_il_fatto(stato: dict, risposta: str) -> str:
     return f"{vero}\n\n{testo}" if len(testo) > 40 else f"{vero} Scrivimi «riprova» e lo rifaccio."
 
 
+_DICE_CHE_E_SBAGLIATO = re.compile(r"\b(?:sbagli\w*|errat\w*|errore|bug|invece|anzich\w+|prima|usciva|dava|stampava|concaten\w*|string\w*|wrong|instead)\b", _I)
+
+
+def conto_falso(stato: dict, risposta: str) -> str:
+    """Una somma scritta nella risposta che non torna. In Jack Code nessuno le guardava: per spiegare una differenza l'AI aveva scritto «4.601,20 + 2.686,50 = 6.827,70», che fa 7.287,70, e quel motivo era inventato (2/1/2027)."""
+    if "=" not in risposta or stato.get("conto_falso_detto", 0) >= 2 or not _strumento(stato):
+        return ""
+    pulita = re.sub(r"`[^`\n]{0,400}`", lambda m: " " * len(m[0]), _BLOCCO.sub(lambda m: " " * len(m[0]), risposta[:20_000]))
+    letti = None
+    for s in conti_giusti.sbagliati(pulita):
+        riga = pulita[pulita.rfind("\n", 0, s.dove[0]) + 1:(pulita.find("\n", s.dove[1]) + 1 or len(pulita) + 1) - 1]
+        if s.poco or not (re.search(r"[.,]\d{1,2}$", s.detto) or re.search(r"€|\beuro\b", riga, _I)) or _DICE_CHE_E_SBAGLIATO.search(riga):
+            continue
+        letti = letti if letti is not None else re.sub(r"\s+", "", _detto(stato) + "".join(e for _s, _a, e in _passi(stato)))
+        if re.sub(r"\s+", "", f"{s.conto}={s.detto}") in letti:   # l'ha scritto qualcun altro, e lui lo riporta
+            continue
+        stato["conto_falso_detto"] = stato.get("conto_falso_detto", 0) + 1
+        return (f"(Controllo automatico di Jack, non dell'utente) Il conto «{s.conto[:200]} = {s.detto}» non torna: fa {s.giusto}. Se con quel conto spiegavi da dove viene una differenza, il motivo che hai trovato non è quello: cerca nei dati "
+                "quali righe fanno proprio quella cifra, guarda riga per riga che cosa ne fa il programma, e scrivi il motivo vero. Se era solo un numero scritto male correggilo dappertutto. La risposta di prima l'utente non l'ha vista: scrivila "
+                "tutta di nuovo, e di questo controllo non parlare.")
+    return ""
+
+
 def manca(stato: dict, risposta) -> str:
     """Sta per rispondere, e un file chiesto per nome nessuno l'ha scritto (o aperto, se andava cambiato). "" = va bene."""
     if isinstance(risposta, str) and (rotto := programma_intero.manca(stato)):   # quello che ha cambiato non parte piu' (31/12/2026)
@@ -486,6 +509,8 @@ def manca(stato: dict, risposta) -> str:
         return ancora
     if isinstance(risposta, str) and (mai := mai_provato.manca(stato, risposta)):   # ha cambiato il programma, e non l'ha mai lanciato (1/1/2027)
         return mai
+    if isinstance(risposta, str) and (falso := conto_falso(stato, risposta)):   # «4.601,20 + 2.686,50 = 6.827,70» (2/1/2027)
+        return falso
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
         return resta
     if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
