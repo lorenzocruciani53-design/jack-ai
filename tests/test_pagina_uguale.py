@@ -307,4 +307,10 @@ ver(pagine("modulo") == ["Gennaio"] and errori(volte) == 1, "e l'app non ci ripr
 c = {"doc": "Documenti/spese.xlsx", "tutte": pagina_uguale.quali(TRE, DUE), "riga": {}, "fatte": [], "sicura": True, "resta_detto": True, "resta": "voci"}
 t = pagina_uguale.dopo({"pagina_uguale": c}, {}, ["PC1: Aggiunto il foglio «Marzo»…", "Errore: il file e' aperto in Excel"], True)
 ver(t.startswith("NON FATTO TUTTO: «Marzo» c'e' gia', ma «Aprile» no") and "aperto in Excel" in t and c["rinuncia"], "se una non riesce, si dice quale", t)
+# ---- il mese, senza dire «pagina» (2/1/2027)
+TURNI_ = ["Gennaio", "Febbraio"]
+for t, nuova_ in (("mi serve anche marzo nel foglio dei turni, fatto come febbraio", "Marzo"), ("Nel file turni manca marzo: fammelo come febbraio", "Marzo"), ("aggiungi marzo uguale a febbraio", "Marzo"), ("Marzo fallo come febbraio, ma vuoto", "Marzo"), ("fammi marzo sullo stesso stampo di febbraio nel file dei turni", "Marzo"),
+                  ("aggiungi marzo e aprile come febbraio", ""), ("fammi marzo come l'anno scorso", ""), ("Le spese di marzo fammele come febbraio", ""), ("aggiungi la colonna marzo come febbraio", ""), ("mi serve marzo, non febbraio", ""), ("dimmi se marzo è uguale a febbraio", ""), ("non aggiungere marzo come febbraio", "")):
+    q_ = quale(t, TURNI_)
+    ver((q_ or {}).get("foglio", "").lower() == nuova_.lower() and (not q_ or q_["uguale_a"] == "Febbraio") and not quale(t, ["Spese", "Entrate"]), f"il mese e basta: {t}", q_)
 fine()

@@ -77,7 +77,7 @@ def _nella_mail(x: dict) -> str:
 
 def _li_vuole(chiesto) -> int:
     """Dove, nella richiesta, dice di tirarli fuori. -1 = non lo chiede: «che cosa dicono gli allegati», «gli allegati li ho gia' salvati», «non tirarli fuori»."""
-    t = liscio(str(chiesto or "")[:6000])
+    t = re.sub(r"\battaccat([oi])(?= (?:a|ad|alla|alle|all'|in|nella|nelle|dentro)\b)", r"allegat\1 ", liscio(str(chiesto or "")[:6000]))   # «tira fuori i pdf attaccati a queste mail»: lunga uguale, perche' il punto trovato qui si cerca anche nella frase vera
     for come in (_PRIMA, _DOPO, _VOGLIO):
         for m in come.finditer(t):
             i = m.start("v") if "v" in come.groupindex else m.start()

@@ -400,4 +400,12 @@ for chiede, ultimo in (("Se qualcuno l'ha mandato due volte vale l'ultimo", True
 s = {"versioni_vecchie": {N._li("Download/Temi"): {"tema.docx": "c'e' una versione piu' nuova"}}, "nomi_di_dentro": {N._li("Download/Temi"): {"file": ["tema.docx", "tema (1).docx", "IVO.docx", "nota.pdf"]}}}
 a, detto, no = N.senza_le_vecchie(s, {"azione": "sposta", "cartella": "Download/Temi", "file": ["*.docx"], "in": "Desktop/Temi"})
 ver(a["file"] == ["tema (1).docx", "IVO.docx"] and "«tema.docx»" in detto and not no, "anche con «*.docx» la vecchia resta", (a, detto, no))
+# ---- come si dice a voce (2/1/2027)
+for t_, pezzi_ in (("Rinomina le fatture nella cartella fatture: chiamali numero fattura e fornitore, li trovi dentro ai documenti", "numero della fattura, fornitore"), ("cambia nome alle scansioni: data e ditta, guardando cosa c'è scritto", "data, ditta"), ("vorrei che i file si chiamassero anno-mese fornitore importo", "anno e mese, fornitore, importo"),
+                   ("i file scan li vorrei chiamati col fornitore e la data che c'è dentro", "fornitore, data"), ("rinominali col numero fattura e il fornitore", "numero della fattura, fornitore"), ("Rinomina questi file con data fattura e nome cliente", "data della fattura, nome del cliente"), ("chiamali cliente e data ordine", "cliente, data dell'ordine"),
+                   ("Cambia i nomi ai pdf della cartella bollette: mese e fornitore", "mese, fornitore"), ("i contratti li voglio chiamati col nome dell'inquilino e l'anno", "nome dell'inquilino, anno"),
+                   ("metti in un foglio numero fattura e fornitore, li trovi dentro ai documenti", ""), ("cambia nome alla cartella scansioni", ""), ("vorrei che le colonne si chiamassero anno, mese, fornitore, importo", ""), ("cambia nome alle colonne: data, ditta e importo", ""), ("cambia nome ai file: Bilancio 2026", ""),
+                   ("cambia il nome alla cartella fatture: anno e fornitore", ""), ("Rinomina la fattura numero fattura 12", ""), ("dimmi data e ditta di ogni scansione", ""), ("Fammi un elenco con numero fattura, fornitore e importo totale", "")):
+    f_ = N.forma(t_)
+    ver((N.in_breve(f_) if f_ else "") == pezzi_, f"a voce: {t_[:70]}", f_ and N.in_breve(f_))
 fine()

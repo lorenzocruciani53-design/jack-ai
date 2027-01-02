@@ -127,9 +127,25 @@ def _lo_chiede(t: str, m: re.Match, prima: str) -> bool:
     return bool(nominate and nominate[-1]["pagina"])
 
 
+_IL_MESE = r"(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)(?: (?:19|20)\d\d)?"
+_COME_IL = rf"(?:fatt[oa] )?(?:come|ugual[ei] a|identic[oa] a|tale e quale a|pari pari a|sull[oa] stess[oa] (?:stampo|modello|schema) di|sul modello di) (?P<m2>{_IL_MESE})\b(?! (?:scors|passat|e\b))"
+# «aggiungi marzo uguale a febbraio», «manca marzo: fammelo come febbraio», «marzo fallo come febbraio»: la pagina non la nomina, il mese si' (2/1/2027)
+_MESE_COME = (re.compile(rf"\b(?P<v>aggiung(?:i|imi|ere)|fa(?:i|mmi|re)|crea(?:mi|re)?|prepar(?:a|ami|are)|metti(?:mi)?|(?:mi |ci )?serv(?:e|irebbe)|vorrei|voglio) (?P<a>anche |pure )?(?P<m>{_IL_MESE})(?P<fra>,? (?!o |e )[^.!?;:\n]{{0,60}}?|,? ){_COME_IL}", re.I),
+              re.compile(rf"\bmanca (?P<a>anche |pure |ancora )?(?P<m>{_IL_MESE})(?P<fra>[^.!?;:\n]{{0,30}}?)[:;,.]? (?:me lo |ce lo )?(?P<v>fammelo|fallo|aggiungilo|aggiungimelo|preparamelo|preparalo|crealo|fai|aggiungi|prepari) {_COME_IL}", re.I),
+              re.compile(rf"(?:\A|(?<=[.,;:] )|(?<=\be ))(?P<a>anche |pure )?(?P<m>{_IL_MESE})(?P<fra>),? (?:me lo |ce lo )?(?P<v>fammelo|fallo|aggiungilo|aggiungimelo|preparamelo|preparalo|crealo|fai|aggiungi|prepari) {_COME_IL}", re.I))
+
+
+def _col_mese(chiesto) -> str:
+    """La stessa richiesta, con la pagina nominata. Se le pagine coi mesi nel foglio non ci sono, chi viene dopo non trova niente e tace."""
+    testo = str(chiesto or "")[:6000]
+    for come in _MESE_COME:
+        testo = come.sub(lambda m: f"{'aggiungi' if m['v'].lower().startswith(('f', 'm', 'serv', 'vo', 'c')) else m['v']} {m['a'] or ''}la pagina {m['m']}{' ' + f if (f := ' '.join(m['fra'].strip(' ,').split())) else ''} uguale a quella di {m['m2']}", testo, count=1)
+    return testo
+
+
 def _la_richiesta(chiesto) -> _Richiesta | None:
     """La frase dove chiede una pagina come un'altra; o due, se la pagina l'ha nominata in quella prima: «c'e' il foglio Dicembre. Fammene uno per gennaio, uguale ma vuoto». None = non la chiede."""
-    frasi = _frasi(chiesto)
+    frasi = _frasi(_col_mese(chiesto))
     lisce = [liscio(f).replace("’", "'") for f in frasi]
     tutto = " ".join(lisce)
     if _RIPENSA.search(tutto):

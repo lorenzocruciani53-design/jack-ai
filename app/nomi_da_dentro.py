@@ -59,12 +59,13 @@ _AL_NOME_DI_PRIMA = re.compile(r"\b(?:davanti|all['’]inizio|in testa|prima del
 _PRIMA = re.compile(r"(?:^|[:(]|\b(?:con|col|coi|cogli|usando|mett\w{1,9}|scriv\w{1,9}|indic\w{1,8}|usa\w{0,3}|secondo|base|essere|esserci|avere|contenere|abbiano?|va|vanno|vuole|vogliono|voglio|vorrei|sia|siano|diventin?o?|come|cio[eè]['’]?|in|file|files|nom[ei]|"
                     r"d[ai][ei]?|dagli|chiam(?:\w{1,6}[ei]?l[aei]|i|ino|asse|assero|arsi|er[àa]|eranno)|(?:rinomin|ribattezz)\w{1,7}l[aei]|(?:ogni|ciascun[oa]?|each|every)\s{1,3}\w{3,20}|to|with|using|by|as|be|contain|include|use|put|them|mit|nach|zu|avec|par|en|por|com|para)\b)"
                     rf"[«\"“]?\s{{0,3}}{_ART}{{0,3}}\Z", _I)
-_FORTE = re.compile(r"\b(?:rinomin\w{1,9}|ribattezz\w{1,6}|renam(?:e|ing)\b|umbenenn\w{0,3}|benenn\w{0,3}|renomm\w{1,4}|renombr\w{1,6}|renome\w{1,4})", _I)
+_FORTE = re.compile(r"\b(?:cambia(?:re|mi)?\s{1,3}(?:il\s{1,3}|i\s{1,3})?nom[ei]\s{1,3}(?:a|ai|al|agli|alle|alla|ad|all['’])\s{0,3}(?=[^\s:]{3,20}[^.!?\n:]{0,40}:)|rinomin\w{1,9}|ribattezz\w{1,6}|renam(?:e|ing)\b|umbenenn\w{0,3}|benenn\w{0,3}|renomm\w{1,4}|renombr\w{1,6}|renome\w{1,4})", _I)
 _DEBOLE = re.compile(r"\b(?:chiama(?:l[aei]|mel[aei]|rl[aei]|re)\b|chiama(?:mi)? (?:ogni|ciascun\w?|tutti i|i) (?:singol\w )?(?:file|document\w|pdf|word|scansion\w)\b|(?<!come )(?<!come si )(?:si|vi) chiam(?:i|ino|asse|assero|er[àa]|eranno)\b|chiamarsi\b|nom[ei] (?:d[ei]i |del |di (?:ogni|ciascun\w?) |a(?:i|l|d ogni) )(?:loro |singol\w )?(?:file|document\w)|come nome\b|nel nome\b|nei nomi\b|"
-                     r"nom[ei] (?:nuov[oi] )?(?:dev\w{1,3}|dev['’]|dovr\w{1,5}|sar(?:à|anno)|sian?o?)\b|(?:a|ad) (?:ogni|ciascun\w?) (?:file|document\w)|(?:call|name) (?:them|each|every|the files?)\b|file ?names?\b|as (?:the )?names?\b)", _I)
+                     r"nom[ei] (?:nuov[oi] )?(?:dev\w{1,3}|dev['’]|dovr\w{1,5}|sar(?:à|anno)|sian?o?)\b|(?:a|ad) (?:ogni|ciascun\w?) (?:file|document\w)|l[aei] (?:vorrei|voglio) chiamat[aei]\b|(?:call|name) (?:them|each|every|the files?)\b|file ?names?\b|as (?:the )?names?\b)", _I)
 _SEGUE = re.compile(r"\s{0,3}(?:mett\w{1,6}|ci (?:va|vanno|vuole|vogliono|voglio)|voglio|vorrei|usa\w{0,3}|prima|cos[iì]|use|put|first)\b", _I)
 _ALTRE_COSE = re.compile(r"\b(?:rinomin\w{1,9}|chiama\w{2,4}|renam\w{1,4}|umbenenn\w{0,3}|renomm\w{1,4}|renombr\w{1,6}|renome\w{1,4}|nom[ei] d[ei]ll?[aeio]?)\s{1,3}(?:(?:le|la|il|lo|i|gli|un|una|ogni|tutt[ie]|quest[aei]|quell[ae]|the|all|each|die|der|das|les|las|los|as|os|sue|mie|due|tre)\s{1,3}){0,3}"
                          r"(?:colonn[ae]|fogl[io]{1,2}|sched[ae]|linguett[ae]|cell[ae]|(?:sotto)?cartell[ae]|contatt[oi]|chat|grupp[oi]|variabil[ei]|campi|livell[oi]|tavol[ieao]|canal[ei]|stampant[ei]|account|folders?|columns?|sheets?|tabs?|contacts?|groups?|layers?|ordner|spalten?|dossiers?|colonnes?|carpetas?|columnas?|pastas?|colunas?)\b", _I)
+_SI_CHIAMANO_ALTRI = re.compile(r"\b(?:colonn[ae]|fogl[io]{1,2}|sched[ae]|linguett[ae]|(?:sotto)?cartell[ae]|grupp[oi]|campi|chat)\b(?:\s{1,3}\w{1,12}){0,3}?\s{1,3}(?:si|vi)\s{1,3}chiam|\bnom[ei]\s{1,3}(?:a|ai|al|agli|alle|alla)\s{1,3}(?:colonn|fogl|sched|linguett|(?:sotto)?cartell|grupp|camp|chat)", _I)   # «vorrei che le colonne si chiamassero anno, mese, fornitore» (2/1/2027)
 _CREA = re.compile(r"\b(?:fa(?:i|mmi|cci|re|rmi)|crea\w*|prepar\w*|scriv\w*|compil\w*|gener\w*|salva\w*|esport\w*|write|create|make|save|export|schreib\w*|erstell\w*|[ée]cri\w*|cr[ée]e\w*|escrib\w*|escrev\w*|cria\w*)\b", _I)   # «per ogni opera fai un file, col titolo come nome»: nasce adesso, non cambia nome
 _NO_PRIMA = re.compile(r"\b(?:non|senza|don['’]?t|do not|never|nicht|ohne|sans|sin|sem|mai|invece di|anzich[eé]|come (?:faccio|si fa|posso|potrei) a?)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}\Z", _I)
 _SOLO = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|s[oó]lo|apenas)\s{1,3}(?:i|gli|le|la|il|quell\w|the|those|die|les|los|las|os|as)\b|(?<!\ba )(?<!\bper )(?<!\bsu )\bquell[ie]\s{1,3}(?:d\w{1,4}|con|che)\b", _I)   # «a quelli che scadono a gennaio metti URGENTE»: i nomi li vuole per tutti
@@ -130,7 +131,7 @@ def _la_lista(c: str) -> tuple[list[dict], list[str], str, str, str] | None:
     prima_forte = False
     for frase in _frasi(c):
         forte, debole = next((m for m in _FORTE.finditer(frase) if not _NO_PRIMA.search(frase[:m.start()][-60:])), None), _DEBOLE.search(frase)
-        if not (forte or debole and not _CREA.search(frase) or prima_forte and _SEGUE.match(frase)) or _ALTRE_COSE.search(frase):
+        if not (forte or debole and not _CREA.search(frase) or prima_forte and _SEGUE.match(frase)) or _ALTRE_COSE.search(frase) or _SI_CHIAMANO_ALTRI.search(frase):
             prima_forte = False
             continue
         da = forte.end() if forte else debole.end() if debole and re.match(r"(?i)chiam|si |vi |call|name ", debole[0]) else 0
@@ -276,9 +277,19 @@ def _fin_dove(x: str) -> str:
 _COME_NOME = re.compile(rf"\bcome\s{{1,3}}(?:nuovo\s{{1,3}})?nome(?:\s{{1,3}}nuovo)?\s{{0,3}}[:,]?\s{{1,3}}(?={_ART}{{0,2}}(?:{_CAMPO.pattern.replace('?P<', '?P<_')}))", _I)
 
 
+# come si dice a voce: «numero fattura e fornitore», «nome ditta», «anno-mese fornitore importo» (2/1/2027)
+_ATTACCATI = re.compile(r"\b(?P<a>numer[oi]|dat[ae]|import[oi]|total[ei]|nom[ei]|codic[ei])\s{1,3}(?P<b>(?P<f>fattur[ae]|bolla|bolletta|ricevuta|polizza|pratica|ditta|azienda|offerta|consegna)|fornitore|cliente|ordine|preventivo|contratto|documento|paziente|inquilino|dipendente|protocollo)\b(?!\s{1,3}(?-i:[A-ZÀ-Ý\d]))", _I)
+_IN_FILA = re.compile(r"\b(?:(?:anno|mese|data|cognome|nome|fornitore|cliente|importo|totale|classe|ditta|azienda|oggetto|numero|paziente|inquilino)(?:\s{1,2}|\s?[-–_/]\s?)){2,6}(?:anno|mese|data|cognome|nome|fornitore|cliente|importo|totale|classe|ditta|azienda|oggetto|numero|paziente|inquilino)\b(?=\s{0,2}(?:[.,;:!?)\n]|$))", _I)
+
+
+def _come_a_voce(c: str) -> str:
+    c = _ATTACCATI.sub(lambda m: f"{m['a']} {'della' if m['f'] else 'del'} {m['b']}" if m["b"].lower() not in ("offerta", "ordine", "inquilino", "azienda") else f"{m['a']} dell'{m['b']}", c)
+    return _IN_FILA.sub(lambda m: re.sub(r"(?<=\w)\s{1,2}(?=\w)", ", ", m[0]), c)
+
+
 @functools.lru_cache(maxsize=64)
 def _forma(c: str) -> dict | None:
-    c = _COME_NOME.sub("come nome del file ", c)
+    c = _come_a_voce(_COME_NOME.sub("come nome del file ", c))
     puliti = nomi_puliti.regole(c)   # «tutto in maiuscolo» e «con le lineette», insieme alla lista dei pezzi, dicono come scriverli
     if nomi_da_esempio.esempio(c) or puliti and _VIA.search(c) and any(puliti[k] for k in ("numero", "data", "copia", "parentesi", "parole")) or numeri_in_ordine.vuole(c) or not (trovata := _la_lista(c)):
         return None
@@ -1356,6 +1367,7 @@ def _e_questa(chiesto: str, cartella: str, f: dict) -> bool:
     """E' la cartella dei file da rinominare, e non un'altra che la richiesta nomina per un altro lavoro."""
     if not e_questa(chiesto, cartella):
         return False
+    chiesto = _come_a_voce(_COME_NOME.sub("come nome del file ", chiesto))   # la frase e' stata letta cosi'
     nominate, fine = [(m.start(), liscio(m["n"])) for m in _UNA_CARTELLA.finditer(chiesto)], chiesto.find(f["frase"]) + len(f["frase"])
     if len({n for _p, n in nominate}) < 2:
         return True

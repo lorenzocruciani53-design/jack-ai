@@ -264,4 +264,8 @@ for detto in ("Tirami fuori gli allegati e poi sposta le mail in Archivio", "Sal
 # ---- a voce
 for detto, si in (("gli allegati delle mail li voglio in una cartella sul desktop", True), ("gli allegati di quelle tre mail mi servono sul desktop", True), ("gli allegati delle mail non li voglio", False), ("gli allegati delle mail li voglio leggere con te", False), ("gli allegati mi servono? dimmelo tu", False)):
     ver(x.vuole(detto) == si, f"a voce: {detto}", x.vuole(detto))
+# ---- «attaccati» invece di «allegati» (2/1/2027)
+for t, v, d in (("tira fuori i pdf attaccati a queste mail", True, ""), ("Salvami sul desktop i file attaccati alle mail dei fornitori", True, "Desktop"), ("stacca i documenti attaccati nelle mail di marzo e mettili sul desktop", True, "Desktop"),
+                ("dimmi che cosa dicono i fogli attaccati alla mail", False, ""), ("il foglio attaccato alla porta: fammene un altro", False, "")):
+    ver(x.vuole(t) is v and (not v or x.dove(t) == d), f"attaccati: {t[:60]!r}", (x.vuole(t), x.dove(t)))
 fine()

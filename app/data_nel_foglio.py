@@ -10,7 +10,7 @@ import re
 
 from .data_in_fondo import _ANCHE_L_ALTRA, _IN_FONDO, _MESI, _NON_LA_VUOLE, _UNA_DATA, _come_quella, _di_che_giorno
 
-_METTI = re.compile(r"\b(?:mett|scriv|cambi|aggiorn|corregg|sostitu|sistem|port)\w*", re.I)
+_METTI = re.compile(r"\b(?:mett|scriv|cambi|aggiorn|corregg|sostitu|sistem|port|divent)\w*", re.I)
 # dove sta: in fondo, in cima, «c'è scritto», «dove dice», «la data di validità», «vale dal»
 _LI = re.compile(r"\b(?:c['’]?\s?[eè]['’]? scritt\w|dove (?:dice|c['’]?\s?[eè])|in cima|in testa|in alto|in vigore|validit[aà]|(?:da quando )?val(?:e|gono|ido|idi)|intestazione|titolo|data (?:di|del|in|che))\b", re.I)
 _ALTRO = re.compile(r"\b(?:colonna|ogni riga|su ogni|tutte le righe|file nuovo|in una copia|promemoria|calendario|mail|messaggio)\b", re.I)
