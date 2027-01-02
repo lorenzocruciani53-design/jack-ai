@@ -1,0 +1,37 @@
+"""Lo stesso lavoro raccontato da due tappe resta una volta sola (tappe.senza_ripetere), 2/1/2027. Nomi inventati."""
+import time
+
+from casa_finta import fine, ver
+
+from app import tappe as T
+
+F = T.FATTA
+
+
+def dice(*righe):
+    return T.racconto([{"stato": F if r[0] == "+" else T.NO, "riga": r[1:], "fai": "x"} for r in righe])
+
+
+PRIMA = "-Ho confrontato i tre preventivi e ho creato il foglio: guarnizioni e faro da Officina Lume, cavo della frizione e cavalletto da Garage Olmi, sella da Ricambi Pini. Spedizioni 9,90 + 12 + 7,50 = 29,40 euro, in tutto 263,14 euro.\n\nAttenzione: «263,14» non l'ho trovato scritto da nessuna parte."
+CHIEDE = "+Ho letto i preventivi di Officina Lume, Garage Olmi e Ricambi Pini. Per scriverla nel foglio devi dirmi tu il nome del file Excel (per esempio «pezzi moto - chi compra cosa.xlsx»).\n\nGuarnizioni e faro da Officina Lume, cavo frizione e cavalletto da Garage Olmi, sella da Ricambi Pini; spedizioni 9,90 + 12 + 7,50 = 29,40 euro, totale 263,14 euro."
+DOPO = "+Ho scritto il foglio «pezzi moto - chi compra cosa.xlsx» nei Documenti: guarnizioni e faro davanti da Officina Lume, cavo della frizione e cavalletto da Garage Olmi, sella da Ricambi Pini. Le spedizioni sono 9,90 + 12 + 7,50 = 29,40 euro, in tutto 247,90 euro."
+d = dice(PRIMA, CHIEDE, DOPO)
+ver(d == "✓ " + DOPO[1:], "resta solo l'ultima volta", d)
+d = dice(CHIEDE, DOPO.replace("+", "-", 1))
+ver("devi dirmi" in d and "✗" in d, "se quella dopo non è riuscita restano tutte e due", d)
+A, B = "+Ho scritto nel foglio «bollette» la riga di gennaio con 45,20 euro e ho aggiornato il totale", "+Ho scritto nel foglio «bollette» la riga di febbraio con 33,10 euro e ho aggiornato il totale"
+ver(dice(A, B).count("✓") == 2, "due righe diverse restano due", dice(A, B))
+A, B = "+Ho spostato 14 fatture in «Fatture 2026»", "+Ho mandato a Ines il riassunto delle fatture"
+ver(dice(A, B) == "✓ " + A[1:] + "\n✓ " + B[1:], "due lavori diversi", dice(A, B))
+A = "+Ho creato il foglio coi turni settimanali di Ugo, Ada, Renzo e Fulvio nei Documenti.\n\n[turni.xlsx](/media/a.xlsx)"
+B = "+Ho creato il foglio coi turni settimanali di Ugo, Ada, Renzo e Fulvio nei Documenti, e l'ho anche colorato."
+ver("[turni.xlsx](/media/a.xlsx)" in dice(A, B) and dice(A, B).count("coi turni settimanali di Ugo") == 1, "il file da scaricare resta", dice(A, B))
+A, B = "-Non sono riuscito ad aprire il sito delle bollette perché chiede la password di Fulvio", "+Ho fatto il foglio con le spese di dicembre"
+ver(dice(A, B).startswith("✗ Non sono riuscito"), "quello che non è riuscito si dice", dice(A, B))
+ver(dice("+Fatto.") == "✓ Fatto." and T.racconto([]) == "", "una sola, o nessuna")
+ver(dice("+" + PRIMA[1:], "+" + PRIMA[1:]).count("Ho confrontato") == 1, "la stessa frase due volte")
+t0 = time.time()
+for p in ("parola ", "1,0 ", "a", "\n\n", "devi dirmi "):
+    dice("+" + p * 60_000, "+" + p * 60_000, "-" + p * 60_000)
+ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+fine()

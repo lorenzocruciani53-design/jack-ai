@@ -79,6 +79,14 @@ _NIENTE = re.compile("|".join((
     r"\b(?:gluten|lactose|dairy|nut|egg|milk)[- ]free\b", r"\b(?:de)?lattosat[oaie]\b",
     r"\bnoc[ei](?: (?:abbondante|generosa|piccola|grossa|bella|scarsa|piccole|abbondanti))? (?:moscat[ae]|(?:di|d['’]) ?(?:vitello|manzo|bue|maiale|prosciutto|burro|margarina|strutto|lardo|sugna|panna|cocco|cola|capesant\w|tonno|spalla))\b", r"\bnoce? del(?:la)? (?:prosciutto|coscia)\b", r"\bnutmeg\b|\bcoconuts?\b|\bdoughnuts?\b|\bbutternut\b",
     r"\b(?:burro|margarina|strutto)\s?[:,(]?\s?(?:una|due|1|2)\s(?:piccol[ae] |bella )?noc[ei]\b(?! di)", r"\b(?:delle dimensioni|grand[ei]|gross[ae]|pezz[oi]) (?:come |quanto |di |d['’])?(?:di )?una (?:noce|nocciola|mandorla)\b", r"\ba mandorla\b|\b(?:color[ei]?|burro) nocciola\b")), _I)
+_CIBO_DENTRO = re.compile(r"\b(?:burro|margarina|strutto|lardo|sugna|panna|vitello|manzo|bue|maiale|prosciutto|tonno|capesant\w)\b", _I)
+
+
+def _di_che_e(m) -> str:
+    """«Una noce di burro» non ha noci, ma il burro si': per chi e' allergico al latte passava per buona (2/1/2027)."""
+    return f" {x[0]} " if (x := _CIBO_DENTRO.search(m[0])) else " "
+
+
 # le verdure e il resto di cui si fanno polpette, bistecche e ragu' senza carne
 _DI_VERDURA = (r"(?:soia|seitan|tofu|tempeh|legumi|cec[ei]|lenticchi[ae]|fagiol\w+|fav[ae]|pisell[oi]|verdur[ae]|ortaggi|melanzan[ae]|zucchin[ae]|zucca|spinac[io]|biet\w+|patat[ae]|carot[ae]|cavol\w+|broccol[oi]|verza|carciof[oi]|fungh[io]|fungo|porcin[oi]|barbabietol[ae]|rap[ae]|asparag[io]|porr[oi]|cipoll[ae]|peperon[ei]|pomodor[oi]|sedano rapa|cicori[ae]|ortich[ae]|"
                r"pan[ei]|ris[oi]|quinoa|miglio|avena|farro|orzo|bulgur|polenta|mais|cous ?cous|semolino|ricott[ae]|formaggi?o?|mozzarell[ae]|provola|uov[ao]|noc[ei]|nocciole|mandorle|tonno|pesce|merluzzo|salmone|baccal[aà]|alici|acciughe|sarde|gamber\w+|sepp[ie]\w?|polpo)")
@@ -87,7 +95,7 @@ _SENZA_CARNE = rf"\b{_PIATTI}(?:\s(?!con\b|e\b|di\b|al\w*\b|carne\b)[^\W\d_]{{3,
 _UN_VASO = (r"\b(?:in|nella|dalla|sulla|ogni|ciascuna|per|una|a|stessa|grande)\s(?:(?:una|ogni|ciascuna|grande|ampia|piccola|bella|stessa|la)\s){0,2}coppa\b(?!\s(?:di (?:parma|testa|maiale|suino)|piacentin\w|stagionat\w|affettat\w|a fett\w|nostran\w))|"
             r"\bcoppa\s(?:(?:di|da|con|del|della)\s)?(?:gelat\w+|frutta|macedonia|champagne|spumante|panna|martini|vetro|cristallo|fragol\w+|crema|yogh?urt|vino|cocktail)\b")
 # «latte di riso» per chi non puo' bere latte, «farina di mais» per il celiaco: solo per quel gruppo
-_DI_LATTE = r"\b(?:latte|burro|panna|yogh?urt|formaggio|ricotta|gelato|crema|cream|milk|butter|cheese)\s+(?:(?:di|alla|al|d['’])\s*)?(?:soia|riso|avena|cocco|mandorl\w|nocciol\w|canapa|cacao|arachid\w|karit\w|vegetal\w|vegan\w|anacard\w)\b|\b(?:soy|rice|oat|almond|coconut|peanut|cocoa)\s+(?:milk|butter|cream)\b|\bcream of tartar\b|\bbutter (?:beans?|lettuce)\b"
+_DI_LATTE = r"\b(?!burro nocciola\b)(?:latte|burro|panna|yogh?urt|formaggio|ricotta|gelato|crema|cream|milk|butter|cheese)\s+(?:(?:di|alla|al|d['’])\s*)?(?:soia|riso|avena|cocco|mandorl\w|nocciol\w|canapa|cacao|arachid\w|karit\w|vegetal\w|vegan\w|anacard\w)\b|\b(?:soy|rice|oat|almond|coconut|peanut|cocoa)\s+(?:milk|butter|cream)\b|\bcream of tartar\b|\bbutter (?:beans?|lettuce)\b"
 _NON_PER = {
     "latte": _DI_LATTE, "lattosio": _DI_LATTE,
     "glutine": rf"\b(?:farin[ae]|flour|amido|fecola|semola|pasta|{_PASTE})\s+(?:(?:integrale|bianca|fine|fresca|secca)\s+)?(?:di\s+|d['’]\s?|100 ?% (?:di )?(?:farina di )?){_SENZA_GRANO}\b|\b(?:pane|biscotti|pizza|crackers?|gnocchi|cous ?cous|focacci[ae]|grissini)\s+di\s+riso\b|\bcous ?cous di (?:{_SENZA_GRANO}|cavolfiore|verdure)\b|\bgrano saraceno\b|"
@@ -174,7 +182,7 @@ def _pulita(t: str) -> tuple[str, list[tuple[str, str]]]:
             code.append((prima, t[coda:fine]))
         pezzi.append(t[da:m.start()])
         da = fine
-    return _NIENTE.sub(" ", " ".join([*pezzi, t[da:]])), code
+    return _NIENTE.sub(_di_che_e, " ".join([*pezzi, t[da:]])), code
 
 
 def _a_pezzi(riga: str) -> list[str]:

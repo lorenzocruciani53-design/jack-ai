@@ -45,7 +45,7 @@ def mail(letti) -> list[dict]:
         except ValueError:
             continue
         sue = re.split(r"(?m)^\s*(?:>|Il giorno .{5,80} ha scritto:|Da: |-{3,}\s*Messaggio)", corpo)[0]   # la risposta, non quello a cui risponde
-        fuori.append({"chi": _nome(da[1]) or _nome(da[1].split("@")[0].replace(".", " ")), "quando": quando, "testo": _piano(sue)})
+        fuori.append({"detto": " ".join(re.sub(r"<[^>]*>|[\"']", "", da[1]).split())[:60] or da[1].strip("<> ")[:60], "chi": _nome(da[1]) or _nome(da[1].split("@")[0].replace(".", " ")), "quando": quando, "testo": _piano(sue)})
     return sorted(fuori, key=lambda m: m["quando"])
 
 
@@ -81,14 +81,17 @@ def _righe(testa: list[str], righe: list[list]) -> list[dict] | None:
 
 
 def fermo(stato: dict, a: dict, chiesto) -> str:
-    if stato.get("chi_prima_detto") or not isinstance(a, dict) or not (piano := lasciale_fuori._piatto(chiesto)) or not _PRIMA.search(piano):
+    if not isinstance(a, dict) or len(gia := stato.setdefault("chi_prima_detto", [])) >= 2 or (questa := repr(a.get("fogli"))[:60_000]) in gia or not (piano := lasciale_fuori._piatto(chiesto)) or not _PRIMA.search(piano):
         return ""
     detti = {int(m[1] or m[2]) for m in lasciale_fuori._POSTI.finditer(piano)}
     tt = lasciale_fuori.tabelle(a, 1)
-    if len(detti) != 1 or len(tt) < 2:
+    if len(detti) != 1 or not tt or not isinstance(a.get("fogli"), list) or len(a["fogli"]) < 2:
         return ""
     posti = detti.pop()
     attesa = [x for x in tt if re.search(r"attes|riserv|waiting", liscio(x[0]))]
+    if not attesa:   # il foglio della lista d'attesa c'e', e l'ha lasciato vuoto: in dieci posti ne aveva messi tredici (2/1/2027)
+        attesa = [(str(f.get("nome")), ["Nome"], []) for f in a.get("fogli") or [] if isinstance(f, dict) and re.search(r"attes|riserv|waiting", liscio(str(f.get("nome") or "")))]
+        tt = [*tt, *attesa]
     dentro = [x for x in tt if not lasciale_fuori._ALTRO_FOGLIO.search(liscio(x[0])) and _righe(x[1], x[2])]
     if len(attesa) != 1 or len(dentro) != 1:
         return ""
@@ -98,7 +101,16 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
         sue = [m["quando"] for m in mm if m["chi"] and (m["chi"] <= r["nome"] or r["nome"] <= m["chi"])]
         if sue:
             r["quando"], r["ora"] = sue[0], True
-    via = [r for r in (*vengono, *aspettano) for chi, _q in disdette(mm) if chi and (chi <= r["nome"] or r["nome"] <= chi)]
+    doppi = []
+    for elenco in (vengono, aspettano):   # «Nadia Pozzi» e «Nadia Pozzi (seconda mail)»: e' una persona sola
+        for r in list(elenco):
+            altro = next((x for x in (*vengono, *aspettano) if x is not r and x["nome"] == r["nome"]), None) if r["ora"] else None
+            if altro:
+                elenco.remove(r)
+                altro["quante"], altro["chi"] = max(altro["quante"] or 1, r["quante"] or 1), min(altro["chi"], r["chi"], key=len)
+                doppi.append(altro["chi"])
+    disdetti = {chi for chi, _q in disdette(mm)}
+    via = [r for r in (*vengono, *aspettano) for chi in disdetti if chi and (chi <= r["nome"] or r["nome"] <= chi)]
     tutti = [r for r in (*vengono, *aspettano) if r not in via]
     if not tutti or any(r["quando"] is None or r["quante"] is None or r["quante"] < 1 for r in tutti):
         return ""
@@ -106,9 +118,10 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
     prima = lambda x, y: x["quando"] < y["quando"] if x["ora"] and y["ora"] else x["quando"].date() < y["quando"].date()  # noqa: E731
     saltati = [(w, v) for w in aspettano if w not in via for v in vengono if v not in via and prima(w, v) and w["quante"] <= v["quante"]]
     liberi = [w for w in aspettano if w not in via and w["quante"] <= posti - conta]
-    if not via and conta <= posti and not saltati and not liberi:
+    if not doppi and not via and conta <= posti and not saltati and not liberi:
         return ""
-    stato["chi_prima_detto"] = True
+    gia.append(questa)
+    mancano = list(dict.fromkeys(f"{m['detto']} ({m['quando']:%d/%m, %H:%M})" for m in mm if m["chi"] and not any(m["chi"] <= r["nome"] or r["nome"] <= m["chi"] for r in (*tutti, *via)) and m["chi"] not in disdetti))
     fila, entrano, restano, pieno = 0, [], [], False
     for r in sorted(tutti, key=lambda r: (r["quando"], not r["ora"])):
         pieno = pieno or fila + r["quante"] > posti
@@ -119,6 +132,7 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
         fila += r["quante"]
         entrano.append(f"{r['chi']} ({quando}, {r['quante']}: fanno {fila})")
     return ("NON CREATO ANCORA: i posti vanno in ordine di arrivo, e cosi' non torna" + (f". Ha disdetto, e non va in nessuno dei due fogli: {', '.join(dict.fromkeys(r['chi'] for r in via))}" if via else "")
-            + (f". Nel foglio «{dentro[0][0]}» ci sono {conta} posti, e sono {posti}" if conta > posti else "") + (f". {saltati[0][0]['chi']} ha scritto prima di {saltati[0][1]['chi']}, e aspetta" if saltati else "")
+            + (f". C'e' due volte, ed e' una persona sola: {', '.join(dict.fromkeys(doppi))}" if doppi else "") + (f". Nel foglio «{dentro[0][0]}» ci sono {conta} posti, e sono {posti}" if conta > posti else "") + (f". {saltati[0][0]['chi']} ha scritto prima di {saltati[0][1]['chi']}, e aspetta" if saltati else f". In «{dentro[0][0]}» i posti presi sono {conta} su {posti}, e per {liberi[0]['chi']} c'e' posto" if liberi and not via and not doppi else "")
             + f". La fila, contata da Jack dalle date: vengono {'; '.join(entrano[:80])}. In lista d'attesa: {'; '.join(restano[:80]) or 'nessuno'}. Rifai il foglio cosi', con gli stessi telefoni e le stesse note di prima, e di' gli stessi nomi nella risposta."
+            + (f" Hanno scritto anche, e non sono in nessuno dei due fogli: {'; '.join(mancano[:20])}. Se uno di loro si e' iscritto a questo, mettilo nella fila al suo posto, secondo la data, e gli altri slittano." if mancano else "")
             + (f" Resta libero {posti - fila} posto: dillo." if restano and posti - fila == 1 else ""))

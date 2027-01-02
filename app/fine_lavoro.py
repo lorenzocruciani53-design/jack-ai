@@ -997,7 +997,7 @@ def _scadenze_contate(stato: dict, risposta: str) -> str:
 def _file_e_risposta(stato: dict, risposta: str) -> str:
     """Nel PDF 1.650 euro, e nella risposta 2.040 (1/1/2027)."""
     from . import file_e_risposta
-    return file_e_risposta.manca(stato, risposta)
+    return file_e_risposta.manca(stato, risposta) or file_e_risposta.casella(stato, risposta)
 
 
 def _il_colore(stato: dict, risposta: str) -> str:
