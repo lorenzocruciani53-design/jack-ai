@@ -686,4 +686,60 @@ for quanti in (2, 1):
 for prog_, giusto_ in (("x = [3, 1, 2]\nassert tutti(n > 0 for n in x)\nrisultati = {'x': ordina(x), 'n': somma(x), 'm': massimo(x)}", {"x": [1, 2, 3], "n": 6, "m": 3}), ("tutti = [5, 4]\nrisultati = {'x': tutti}", {"x": [5, 4]})):
     esce_ = G.fai(prog_, G.dati({"a.txt": "ciao"}), "fammi il conto")["risultati"]
     ver(esce_ == giusto_, f"i nomi in italiano: {prog_[:40]!r}", esce_)
+# ---- «NOME: quello che dice»: un copione, un'intervista, una chat salvata si leggono con battute() (le parti della recita, 2/1/2027)
+from app import programmino as P_  # noqa: E402
+COPIONE_ = """Il mulino che cantava
+Recita in due scene
+SCENA PRIMA - Il fiume
+MUGNAIO: Stanotte il mulino ha cantato.
+(Entra il Gatto.)
+GATTO (ridendo): Ero io, col naso chiuso.
+MUGNAIO: E la farina?
+Chi l'ha messa nel fiume?
+TUTTI: Il Gatto! Il Gatto!
+SCENA SECONDA - La macina
+OCA: Io non c'ero.
+GATTO: Nemmeno io: dormivo.
+OCA: Allora chi cantava?
+(In fondo a ogni pagina: Recita di maggio)"""
+bb_ = P_.battute(COPIONE_)
+ver([(b["chi"], b["parte"][:13].strip()) for b in bb_] == [("MUGNAIO", "SCENA PRIMA -"), ("GATTO", "SCENA PRIMA -"), ("MUGNAIO", "SCENA PRIMA -"), ("TUTTI", "SCENA PRIMA -"), ("OCA", "SCENA SECONDA"), ("GATTO", "SCENA SECONDA"), ("OCA", "SCENA SECONDA")], "ogni battuta con chi la dice e la sua scena", bb_)
+ver(bb_[2]["testo"] == "E la farina? Chi l'ha messa nel fiume?" and bb_[3]["prima_testo"] == bb_[2]["testo"] and bb_[3]["prima_chi"] == "MUGNAIO" and bb_[0]["prima_chi"] == "", "la battuta andata a capo resta intera, anche quando e' quella prima", bb_[2:4])
+ver(bb_[5]["testo"] == "Nemmeno io: dormivo." and bb_[1]["testo"] == "Ero io, col naso chiuso.", "i due punti dentro alla battuta restano", bb_[5])
+CHAT_ = "\n".join(f"{g}/12/26, 14:0{i} - {c}: {d}" for i, (g, c, d) in enumerate([(3, "Ada", "io porto il pane"), (3, "Ugo Conti", "io l'acqua: due casse"), (4, "Ada", "e il dolce?"), (4, "Ines", "ci penso io"), (5, "Ugo Conti", "ok"), (5, "Ines", "a domani")]))
+cc_ = P_.battute(CHAT_)
+ver(len(cc_) == 6 and cc_[1]["chi"] == "Ugo Conti" and cc_[1]["testo"] == "io l'acqua: due casse" and cc_[1]["quando"] == "3/12/26, 14:01", "e una chat salvata, col giorno e l'ora", cc_[:2])
+LETTERA_ = "Gentile signora,\nle scrivo per la casa.\nIndirizzo: via dei Tigli 3\nData: 3 marzo\nPrezzo: 400 euro\nNota: la caldaia e' nuova\nOrari: dopo le 18\nTelefono: lo ha Ada\nCordiali saluti"
+ver(P_.e_un_dialogo(COPIONE_) and P_.e_un_dialogo(CHAT_) and not P_.e_un_dialogo(LETTERA_) and not P_.e_un_dialogo("") and not P_.e_un_dialogo(None), "un dialogo si riconosce, e una lettera coi due punti no")
+DD_ = G.dati({"Documenti/copione.docx": COPIONE_, "Documenti/chi.xlsx": "[Foglio: Parti]\nPersonaggio | Chi lo fa\nMugnaio | Bea\nGatto | Ivo\nOca | Ivo"})
+ver("battute(documenti['copione" in (d_ := str(G.domanda("le parti di ognuno", DD_, "oggi")[1]["content"])) and "- uguale(a, b)" in d_, "e all'AI si dice che c'e'", d_[3000:3400])
+ver("battute(" not in str(G.domanda("le parti", G.dati({"a.docx": LETTERA_}), "oggi")), "solo se c'e' un dialogo")
+PROG_ = """bb = battute(documenti['copione.docx'])
+chi = {}
+for foglio in fogli['chi.xlsx'].values():
+    for r in foglio:
+        chi[r['Personaggio']] = r['Chi lo fa']
+parti = {}
+for bimbo in sorted(set(chi.values())):
+    righe, scena = [], ''
+    for b in bb:
+        sua = b['chi'] == 'TUTTI' or any(uguale(b['chi'], p) for p in chi if chi[p] == bimbo)
+        if not sua:
+            continue
+        if b['parte'] != scena:
+            scena = b['parte']
+            righe.append(scena)
+        if b['prima_chi']:
+            righe.append('(' + b['prima_chi'] + ': ' + b['prima_testo'] + ')')
+        righe.append(b['chi'] + ': ' + b['testo'])
+    parti[bimbo] = '\\n'.join(righe)
+assert all(parti.values())
+risultati = {'parti': parti}"""
+parti_ = G.fai(PROG_, DD_, "un foglio per ogni bambino con le sue battute")["risultati"]["parti"]
+ver(set(parti_) == {"Bea", "Ivo"} and parti_["Bea"].split("\n")[:3] == ["SCENA PRIMA - Il fiume", "MUGNAIO: Stanotte il mulino ha cantato.", "(GATTO: Ero io, col naso chiuso.)"] and parti_["Ivo"].count("OCA: ") == 3 and "TUTTI: Il Gatto!" in parti_["Ivo"], "dentro a un programma: le parti di ognuno, scena per scena", parti_)
+import time as _t  # noqa: E402
+t0_ = _t.thread_time()
+for z_ in ("A" * 300_000, "a: " * 100_000, "Ada: ciao\n" * 30_000, "1/1/26, 1" * 40_000, "**" * 150_000, "Ada " * 80_000 + ":", "(" * 200_000, "a b c d " * 40_000):
+    P_.battute(z_)
+ver(_t.thread_time() - t0_ < 6, "i testi enormi non la fermano", _t.thread_time() - t0_)
 fine()

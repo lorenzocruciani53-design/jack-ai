@@ -137,6 +137,37 @@ def pezzi(riga: str) -> list[str]:
     return [p.strip() for p in [*fuori, t[da:]] if p.strip()]
 
 
+# «VOLPE: Ci sta, ci sta.», «Ada (ridendo): no», «12/11/26, 14:03 - Ada: arrivo»
+_DICE = re.compile(r"\s{0,8}(?:\[?(?P<quando>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},? {1,2}\d{1,2}[:.]\d\d(?:[:.]\d\d)?)\]?\s{0,2}[-–]?\s{0,2})?\*{0,2}(?P<chi>[^\W\d_][\w'’.]{0,24}(?: [\w'’.&]{1,24}){0,3})\*{0,2}(?: ?\([^()\n]{1,80}\))?\*{0,2} ?:\*{0,2}(?:\s{1,4}(?P<testo>\S.*)|\s{0,4}\Z)")
+_PARTE_DEL_TESTO = re.compile(r"\s{0,8}(?:scena|atto|quadro|parte|capitolo|prologo|epilogo|intervallo|sequenza|episodio)\b", re.I)
+
+
+def battute(testo: str) -> list[dict]:
+    """Un copione, un'intervista, una chat salvata: una riga per ogni «NOME: quello che dice», con la parte in cui sta e quella che viene subito prima. Le indicazioni fra parentesi restano fuori (2/1/2027)."""
+    fuori, parte = [], ""
+    for riga in testo[:400_000].split("\n"):
+        r = riga.strip()
+        if not r or r[0] == "(" and r[-1] == ")" or r[0] == "[" and r[-1] == "]":
+            continue
+        m = _DICE.match(r[:20_000])
+        if _PARTE_DEL_TESTO.match(r) and len(r) <= 120 and not (m and m["testo"] and fuori and any(b["chi"] == m["chi"] for b in fuori)):
+            parte = r
+        elif m and (m["testo"] or m["chi"].isupper()):
+            fuori.append({"parte": parte, "chi": m["chi"].strip(), "testo": m["testo"] or "", "quando": m["quando"] or "", "prima_chi": fuori[-1]["chi"] if fuori else "", "prima_testo": fuori[-1]["testo"] if fuori else ""})
+        elif fuori and fuori[-1]["parte"] == parte:   # la battuta che va a capo
+            fuori[-1]["testo"] = f"{fuori[-1]['testo']} {r}".strip()
+    for prima, b in zip(fuori, fuori[1:]):   # «prima» con tutta la battuta, anche quella andata a capo
+        b["prima_testo"] = prima["testo"]
+    return fuori
+
+
+def e_un_dialogo(testo) -> bool:
+    """Almeno sei battute, e almeno due persone che parlano piu' di una volta."""
+    bb = battute(testo) if isinstance(testo, str) else []
+    dette = [b["chi"].lower() for b in bb]
+    return len(bb) >= 6 and sum(dette.count(x) >= 2 for x in list(set(dette))[:60]) >= 2 and len(bb) >= len([r for r in testo.split("\n") if r.strip()]) / 3
+
+
 def arrotondati(a: float, b: float) -> bool:
     """Lo stesso numero, salvo il mezzo centesimo; o uno dei due e' l'altro arrotondato: 15,98 e 16,0. «12,50» e «12,40» no, e con le centinaia 1.250 e 1.249,95 sono cinque centesimi di differenza."""
     if abs(a - b) <= .0051:
@@ -693,6 +724,11 @@ class _Giro:
         t = x if isinstance(x, str) else ""
         self._paga(len(t) // 20 + 2)
         return self._nato(pezzi(t), 60)
+
+    def f_battute(self, x):
+        t = x if isinstance(x, str) else ""
+        self._paga(len(t) // 10 + 2)
+        return self._nato([self._nato(b, 200) for b in battute(t)])
 
     def f_mescola(self, x):
         """Le stesse cose in un ordine tirato a sorte: per un sorteggio un'AI provava con hash() e id() (2/1/2027)."""
