@@ -18,5 +18,11 @@ for vuole, crea, q in (("Desktop", True, "Scrivimi la lettera di disdetta (Word)
     ver(L.cartella_chiesta(q) == vuole and N.da_creare(q) == crea, f"{vuole or 'niente'}: «{q}»", (L.cartella_chiesta(q), N.da_creare(q)))
 ver(L.cartella_chiesta("preparami il verbale della riunione e lascialo sul desktop") == "Desktop" and L.cartella_chiesta("il verbale lascialo sul desktop, e preparami la convocazione") == "", "«e lascialo sul desktop»: quello appena fatto")
 ver(not N.da_creare("Fammi un riassunto del contratto (pdf) sul desktop"), "il contratto (pdf) è quello da leggere")
+# il posto detto prima del verbo, senza verbo, o col nome del file (2/1/2027)
+for dove, q in (("Desktop", "nel desktop mi crei un file con la lista della spesa"), ("Documenti", "Nei documenti mi prepari un word con il verbale?"), ("Desktop", "un foglio excel sul desktop con i turni di Ada e Ugo"), ("Desktop", "Jack, una lettera sul desktop con la disdetta"),
+                ("Desktop", "un excel sul desktop con le spese: affitto 500, luce 80"), ("Desktop", "Scrivi sul desktop catalogo.docx con questi prezzi"), ("Documenti", "mi crei un file nei documenti"), ("Desktop", "mi crei una tabella sul desktop?"),
+                ("", "sul desktop c'è un foglio excel con i turni"), ("", "un foglio excel sul desktop con i turni è aperto, chiudilo"), ("", "sul desktop mi trovi un file coi turni?"), ("", "sul desktop mi apri un word"),
+                ("", "sul desktop ho tre pdf, mi crei un foglio excel con i totali")):
+    ver(L.cartella_chiesta(q) == dove, f"{dove or 'niente'}: «{q}»", L.cartella_chiesta(q))
 
 fine()

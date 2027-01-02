@@ -651,8 +651,17 @@ def cartella_chiesta(chiesto) -> str:
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_UNO_NUOVO_LI.finditer(chiesto[:3000])
         if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_QUEL_FORMATO_LI.finditer(chiesto[:3000])
-        if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_UN_ALTRO.search(_A_CHE_SERVE.sub(" ", prima)) and not _E_DA_LEGGERE.search(prima[-90:].rstrip()) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
+        if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_UN_ALTRO.search(_A_CHE_SERVE.sub(" ", prima)) and not _E_DA_LEGGERE.search(prima[-90:].rstrip()) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)} or {
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for come_lo_dice in (_IL_POSTO_DAVANTI, _SENZA_VERBO, _COL_SUO_TIPO) for m in come_lo_dice.finditer(chiesto[:3000])}
     return dette.pop() if len(dette) == 1 else ""
+
+
+# «Nel desktop mi crei un file con…», «un foglio excel sul desktop con i turni», «scrivi sul desktop catalogo.docx»: decideva l'AI, e qualche volta finivano nei Documenti (2/1/2027)
+_UN_DOC_NUOVO = r"(?:(?:nuov[oa]|bel(?:lo|la)?|semplice|piccol[oa])\s{1,3})?(?:file|fogli[oa]|word|excel|pdf|documento|lettera|tabella|elenco|lista|presentazione|relazione|volantino|cartello|promemoria)\b"
+_IN_QUALE_POSTO = r"(?:sul(?:la)?|nel(?:la)?|nei)\s{1,3}(?:(?:mio|mia|miei)\s{1,3})?(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b"
+_IL_POSTO_DAVANTI = re.compile(r"(?:\A|[.!?;:\n,]|\b(?:e|poi|allora|jack)\b)\s{0,3}" + _IN_QUALE_POSTO + r",?\s{1,3}(?:(?:mi|ci)\s{1,3}(?:cre|prepar|scriv|fa(?:i|cci)|compil|gener|met)\w{0,4}|(?:crea|prepara|scrivi|fa|genera)(?:mi|ci|mmi|cci))\s{1,3}un[ao]?['’]?\s{1,3}" + _UN_DOC_NUOVO, _I)
+_SENZA_VERBO = re.compile(r"\A\s{0,9}(?:(?:ciao|ehi|hey|jack|allora|senti)\b[,!]?\s{1,3}){0,3}un[ao]?['’]?\s{1,3}" + _UN_DOC_NUOVO + r"(?:\s{1,3}(?:in\s{1,3})?(?:excel|word|pdf))?\s{1,3}" + _IN_QUALE_POSTO + r",?\s{1,3}(?:con|dove|per|che (?:dica|elenchi|riassuma))\b(?![^.!?\n]{0,200}\s(?:è|e['’]|era|sono|sta|non)\s)", _I)
+_COL_SUO_TIPO = re.compile(r"\b(?:scrivi|crea|prepara|genera|fa)(?:mi|ci|mmi)?\s{1,3}" + _IN_QUALE_POSTO + r"\s{1,3}[\w-]{2,60}_(?:docx?|xlsx?|pdf|txt|csv|pptx?)\s{1,3}(?:con|dove|che)\b", _I)
 
 
 # «Scrivimelo in un documento sul desktop, che lo do al tecnico»: uno nuovo, e li' lo vuole (1/1/2027: era finito nei Download, accanto al file letto). «Nel documento sul desktop» e' uno che c'e' gia'.
@@ -676,7 +685,7 @@ _FA_QUALCOSA = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|crea|fa
 
 # «Mi prepari un foglietto in Word, sul desktop, con che cosa facciamo?»: il foglietto era finito nei Download, accanto al programma letto, e Jack chiedeva se spostarlo (1/1/2027)
 # «Mi prepari una tabella Excel, sul desktop, con un liceo per riga?»: la cartella viene subito dopo il documento, e la tabella e' finita nei Documenti (26/12/2026). «Scrivimi un elenco dei file sul desktop» no: li' ci stanno i file.
-_PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio|(?:mi|ci) serv|butt|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)\w{0,8}"
+_PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio|(?:mi|ci) serv|butt|cre[ai]|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)\w{0,8}"
                          r"(?:\s{1,3}(?:mi|ci|me|gi[uù]|anche|un[aoe']?|an?|ein(?:e|en)?|une|uma?|nuov[oa]|new|bell[oa]|piccol[oa]|breve|semplice|neue[ns]?|nouve\w{1,3})){0,5}\s{1,3}"
                          r"(?:fogli[oa]|tabell[ae]|document[oi]|letter[ae]|file|testo|elenc[oh]i?|list[ae]|presentazion[ei]|relazion[ei]|riassunt[oi]|nota|volantin[oi]|cartell[oi]|programm[ai]|calendari[oi]|pdf|word|excel|spreadsheet|sheet|document|letter|table|list|"
                          r"presentation|report|note|flyer|tabelle|liste|brief|dokument|tableau|lettre|hoja|tabla|carta|documento|planilha|tabela|"
