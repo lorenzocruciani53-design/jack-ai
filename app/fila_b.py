@@ -28,7 +28,7 @@ _NON_LE_DOMANDE = re.compile(r"\bdomand[ae] (?:lascial[ae]|restano|nello stesso 
 _SOLUZIONI = re.compile(r"\b(?:soluzion[ei]|rispost[ae] (?:giust[ae]|esatt[ae]|corrett[ae])|correttore|chiav[ei]|answer key)\b")
 
 _DOMANDA = re.compile(r"\W{0,4}(?:(?:domanda|quesito|esercizio|es\.?|n\.?|n°)\s{0,2}(?:n\.?\s?|n°\s?)?)?(\d{1,3})\s{0,2}(?:[.):°]|[-–]\s)", re.I)
-_RISPOSTA = re.compile(r"\s*[\[(□☐○◯]?\s*([A-Ha-h])\s{0,2}[).\]:]\s*(\S.*)", re.S)
+_RISPOSTA = re.compile(r"\s{0,60}+[\[(□☐○◯]?\s{0,20}+([A-Ha-h])\s{0,2}[).\]:]\s{0,200}+(\S.*)", re.S)
 _ULTIMA = re.compile(r"\W{0,3}(?:tutt[ei] (?:le|i|e|quell)|tutt[ei] e? ?(?:due|tre|quattro)|nessun[ao]? (?:dell|di|risposta|e)|nessun[ao]\W*$|non (?:lo )?so\b|altro\W*$|all of|none of)", re.I)
 _PARLA_DI_LETTERE = re.compile(r"\b(?i:sia|solo|risposte?|le|la|entrambe|both)\s+(?:la\s+)?[«\"]?[A-H][»\"]?\b(?:\s+(?:e|che|o|and|sia)\b|\W*$)|^\W*[A-H]\s(?:e|ed|o|and)\s[A-H]\W*$|\b(?i:le prime due|le ultime due|la prima e la|entrambe)\b")
 _DI_SOPRA = re.compile(r"\b(?:qui |di |la )?sopra\b|\b(?:domanda|risposta|quesito|esercizio|punto|frase|figura|testo) (?:precedente|di prima|qui sopra)\b|\bprecedente domanda\b|\bappena (?:detto|trovat\w|calcolat\w|nominat\w)\b|\bstess[oa] (?:osso|figura|testo|brano|personaggio|problema|dato|dati)\b", re.I)
