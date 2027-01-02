@@ -1689,7 +1689,7 @@ def verita(stato: dict, risposta: str) -> str:
 
 def _usati(c: dict, stato: dict, risposta: str) -> bool:
     """Quei risultati l'utente li ha davvero in mano? Nella risposta, o in un file fatto adesso."""
-    if stato.get("creati_qui") or stato.get("scritti_davvero") or c.get("usati"):
+    if stato.get("creati_qui") or stato.get("scritti_davvero") or c.get("usati") or nella_risposta(stato, risposta) != risposta:   # «Ti mancano {{mancano}}»: il risultato ci va fra un momento
         return True
     for v in c["risultati"].values():
         voci = [x for r in (v if isinstance(v, list) else [v]) for x in (r.values() if isinstance(r, dict) else r if isinstance(r, list) else [r]) if isinstance(x, (str, int, float)) and not isinstance(x, bool) and str(x).strip()][:200]

@@ -672,4 +672,14 @@ for nome, elenco, atteso in (("Ada Conti", N12, "12 Ada Conti"), ("Ada Conti 40"
     except programmino.Fermo:
         e = None
     ver(e == atteso, f"trova «{nome}» in {elenco}", e)
+# in Jack intero: due programmi lo dicono e non c'e' nota; uno solo (gli altri si rompono), e in fondo si dice che non l'ha ricontrollato nessuno
+for quanti in (2, 1):
+    pulita()
+    DOC.mkdir(parents=True, exist_ok=True)
+    (DOC / "album.txt").write_text(TESTI["Documenti/album.docx"], encoding="utf-8")
+    coda_ = [BUONO.replace("album.docx", "album.txt")] * quanti + ["risultati = boh("] * 9
+    RIGA[0] = lambda messages, *a, **k: ("mancano | elenco (numeri) | le figurine che mancano" if "Decidi che risultati" in str(messages[0]) else f"```python\n{coda_.pop(0)}\n```" if "programmini" in str(messages[0]) and coda_ else None)  # noqa: B023
+    r, volte = jack("le figurine che ho sono in album, nei Documenti. L'album va dalla 10 alla 59: quali mi mancano?", [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/album.txt"]})], "Ti mancano {{mancano}}.")
+    RIGA[0] = None
+    ver(("fatto una volta sola" in r["reply"]) is (quanti == 1) and "{{" not in r["reply"], f"{quanti} programmi d'accordo: {'niente nota' if quanti == 2 else 'la nota in fondo'}", r["reply"][-400:])
 fine()
