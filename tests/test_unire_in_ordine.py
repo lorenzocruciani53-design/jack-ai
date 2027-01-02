@@ -89,4 +89,6 @@ for chiede in ("Mettimi insieme i certificati che chiede il bando, in un pdf", "
     ver(U.serve(chiede, 6, 3), "serve", chiede)
 for chiede in ("Unisci questi tre in un PDF solo", "Fammi due PDF, uno coi miei canti e uno con quelli di Lea, nell'ordine della mail"):
     ver(not U.serve(chiede, 6, 3), "non serve", chiede)
+from app import unire_in_ordine as _U  # noqa: E402
+ver(_U.serve("Fondi i pdf degli spartiti nell'ordine del concerto", 8, 0) and not any(_U.serve(x, 8, 0) for x in ("Fondi le righe della tabella in ordine", "Trova i fondi europei, in ordine di scadenza")), "«fondi i pdf»")   # 2/1/2027
 fine()

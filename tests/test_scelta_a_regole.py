@@ -99,4 +99,10 @@ t0 = time.time()
 for brutto in ("quale " * 30_000, "costa meno " * 20_000, "fra quelli che " * 15_000):
     R.serve(LETTI, brutto), R.serve({"documenti_letti": {"a.txt": "1 cm " * 4000 + "\n"}}, CHIESTO)
 ver(time.time() - t0 < 3, "svelto", round(time.time() - t0, 2))
+from app import scelta_a_regole as _S  # noqa: E402
+_CAT = {"documenti_letti": {"catalogo.txt": "\n".join(f"Armadio {x} | {90 + i * 10} x {50 + i} cm | {100 + i * 20} €" for i, x in enumerate("abcdefgh"))}}
+for chiede in ("Dimmi il modello più economico che ci sta nella stanza", "Trovami quello più grande che passa dalla porta"):   # 2/1/2027
+    ver(_S.serve(_CAT, chiede), "chiesto in un altro modo", chiede)
+for chiede in ("Scrivi il testo più corto che puoi, entro 50 parole", "Quanti armadi ci sono?", "Metti il più alto in cima"):
+    ver(not _S.serve(_CAT, chiede), "e questa no", chiede)
 fine()

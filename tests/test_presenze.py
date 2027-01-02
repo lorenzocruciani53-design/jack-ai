@@ -163,4 +163,6 @@ for t in ("almeno tre " * 3000, "meno di due o " * 3000, "la mattina " * 3000, "
 TANTE = "[Foglio: Turni gennaio 2027]\nNome | Reparto | " + " | ".join(map(str, G)) + "\n" + "\n".join(f"Persona{i} Verdi | Banco | " + " | ".join(f"{g}: {'MP'[(i + g) % 2]}" for g in G) for i in range(590))
 ver("la mattina, 590 persone" in P.nota({}, "la mattina al banco restano in meno di 3?", {"x": TANTE}) and time.perf_counter() - da < 3, "590 persone in un momento", time.perf_counter() - da)
 ver(datetime.date(2027, 1, 4).weekday() == 0, "il 4 gennaio 2027 è lunedì")
+from app import presenze as _P  # noqa: E402
+ver(_P.serve({}, "Fammi vedere se qualche giorno manca gente in reparto") and not _P.serve({}, "Manca la data nel foglio"), "«manca gente»")   # 2/1/2027
 fine()

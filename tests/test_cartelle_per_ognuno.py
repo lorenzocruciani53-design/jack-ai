@@ -168,4 +168,10 @@ for seconda in (False, True):
 for frase, detto in ((CHIEDE, "01 Verdolini"), ("una cartella per ognuno, per esempio «Bini Fulvio»", "Bini Fulvio"), ("tipo 03 Conti-Rossi.", "03 Conti-Rossi"), ("fammi le cartelle come Marzo 2026", ""), ("col cognome, come ti ho detto ieri", ""), ("tipo 01 Cartella", ""), ("", ""), ("tipo " * 3000, "")):
     ver(K.esempio(frase, TT) == detto, f"l'esempio: {frase[:50]}", K.esempio(frase, TT))
 ver(not K.serve({}, CHIEDE, T) and not K.serve({**S, "cartelle_per": {}}, CHIEDE, T) and not K.serve(dict(S), CHIEDE, {"a.xlsx": "una riga"}), "solo sul PC, una volta, e con un elenco")
+from app import cartelle_per_ognuno as _C  # noqa: E402
+_EL = {"clienti.xlsx": "Cliente | Stato\nBassani | accettato\nVerdolini | accettato\nSalici | no"}
+for chiede in ("Per ciascun alunno voglio una cartella col suo nome", "Mi prepari una cartella a cliente?", "Fammi le cartelle dei clienti, una a testa, con le sottocartelle Fatture e Disegni"):   # 2/1/2027
+    ver(_C.serve({"sul_pc": True}, chiede, _EL), "chiesto in un altro modo", chiede)
+for chiede in ("Voglio sapere quali clienti hanno una cartella", "Fammi vedere le cartelle per cliente Bassani", "Mi serve una cartella per il corso di yoga"):
+    ver(not _C.serve({"sul_pc": True}, chiede, _EL), "e questa no", chiede)
 casa_finta.fine()
