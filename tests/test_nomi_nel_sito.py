@@ -45,7 +45,7 @@ ver(N.controlla({"index.html": '<img src="foto/a.jpg">'}, ["index.html", "foto/A
 ver(N.riferimenti("a.html", "\n\n<img src='x.jpg'>") == [(3, "x.jpg")], "la riga giusta")
 
 # ---- gli elenchi scritti dal PC
-ver(N.voci("Documenti/sito (C:\\x): 1 cartella, 2 file.\n- foto/ (6 file)\n- alba.jpg — 12 KB, 2/1/2027\n- a — b.jpg.txt — 1 KB, 2/1/2027\nIl piu' grande: alba.jpg") == (["alba.jpg", "a"], ["foto"]), "dal PC", N.voci("x\n- foto/ (6 file)\n- alba.jpg — 12 KB, 2/1/2027"))
+ver(N.voci("Documenti/sito (C:\\x): 1 cartella, 2 file.\n- foto/ (6 file)\n- alba.jpg — 12 KB, 2/1/2027\n- a — b.jpg.txt — 1 KB, 2/1/2027\nIl piu' grande: alba.jpg") == (["alba.jpg", "a — b.jpg.txt"], ["foto"]), "dal PC", N.voci("x\n- foto/ (6 file)\n- alba.jpg — 12 KB, 2/1/2027"))
 ver(N.voci("./\nfoto/\nnode_modules/ (ignorata nelle ricerche)\nalba.jpg  12 KB\nstanza doppia.jpg  3 KB") == (["alba.jpg", "stanza doppia.jpg"], ["foto", "node_modules"]), "in Jack Code")
 ver(N.voci("x\n- a.jpg — 1 KB, 1/1/2027\n… altri 40: restringi con «cerca».") is None, "un elenco a metà non vale")
 
@@ -78,6 +78,30 @@ d = sito("sito rifugio")
 r, volte = jack(CHIEDE.replace("questa cartella", "Documenti/sito rifugio"), [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/sito rifugio/index.html"})], "Guardo.", "I nomi sbagliati sono tre.")
 tutto = "\n".join(str(m.get("content")) for v in volte for m in v if isinstance(m, dict))
 ver("«Foto/sfondo.jpg» → «foto/sfondo.jpg»" in tutto and "pc_file_cambia" in tutto, "sul PC, fuori da Jack Code", tutto[-1200:])
+
+# ---- i dieci errori di un revisore (2/1/2027)
+def esce(testi, elenco, **k):  # noqa: E302
+    return [(g["scritto"], g["giusto"], bool(g.get("forse"))) for g in N.controlla(testi, [*testi, *elenco], **k)]
+ver(esce({"en/index.html": '<base href="/"><a href="en/menu.html">m</a><img src="foto/a.jpg">'}, ["en/menu.html", "foto/a.jpg"]) == [], "«<base href=/>»: si conta dalla cima")
+ver(esce({"en/index.html": '<base href="../"><img src="foto/a.jpg"><img src="foto/B.jpg">'}, ["foto/a.jpg", "foto/b.jpg"]) == [("foto/B.jpg", "foto/b.jpg", False)], "«<base href=../>»", esce({"en/index.html": '<base href="../"><img src="foto/a.jpg"><img src="foto/B.jpg">'}, ["foto/a.jpg", "foto/b.jpg"]))
+ver(esce({"index.html": '<base href="https://cdn.test/"><img src="foto/a.jpg">'}, []) == [], "la base è un altro sito")
+ver(esce({"index.html": '<a href="contatti.html">Contatti</a><img src="foto/logo.png">'}, ["en/contatti.html", "admin/vecchio/logo.png"]) == [("contatti.html", "en/contatti.html", True), ("foto/logo.png", "admin/vecchio/logo.png", True)], "stesso nome in un altro posto: è un forse")
+ver(esce({"pagine/x.html": '<img src="foto/a.jpg">'}, ["foto/a.jpg"]) == [("foto/a.jpg", "../foto/a.jpg", False)], "manca un «../»: è sicuro")
+ver(esce({"index.html": "<script>h += '<img src=\"foto/' + n + '.jpg\">'; g = \"foto/\" + n + \"_grande.jpg\"; a.download = \"ordine.csv\"; a.setAttribute('download', 'x.csv');</script>"}, []) == [], "nomi costruiti dal programma, e file che nascono")
+ver(esce({"index.html": '<img srcset="https://cdn.x.test/w_400,h_300/foto.jpg 1x, foto/a.jpg 2x,foto/B.jpg 3x">'}, ["foto/a.jpg", "foto/b.jpg"]) == [("foto/B.jpg", "foto/b.jpg", False)], "la virgola dentro a un indirizzo")
+ver(esce({"index.html": '<a href="www.esempio.test">x</a>'}, []) == [("www.esempio.test", "https://www.esempio.test", False)], "«www.» senza https")
+ver(esce({"index.html": '<img src="foto/caff\u00e8.jpg">'}, ["foto/caffe\u0300.jpg"]) == [("foto/caff\u00e8.jpg", "", False)] and "senza accenti" in N.nota({}, N.controlla({"index.html": '<img src="foto/caff\u00e8.jpg">'}, ["foto/caffe\u0300.jpg"]), "modifica_file", 1), "l'accento scritto in due modi")
+ver(N.voci("./\nfoto/\nmare  blu.jpg  12 KB")[0] == ["mare  blu.jpg"], "due spazi nel nome")
+CARTELLE = {"": "./\nvendor/\na/\nindex.html  1 KB", "a": "a/\nb/", "a/b": "b/\nc/", "a/b/c": "c/\nd/", "a/b/c/d": "d/\ne/"}
+async def _elenca(c): return CARTELLE[c]  # noqa: E302, E704
+async def _leggi(p): return '<link rel="stylesheet" href="vendor/stile.css"><img src="a/b/c/d/e/f.jpg"><img src="manca.jpg">'  # noqa: E302, E704
+ver([g["scritto"] for g in asyncio.run(N.guarda(_elenca, _leggi))[0]] == ["manca.jpg"], "dove non si è guardato non si dice che manca", asyncio.run(N.guarda(_elenca, _leggi)))
+G2 = [{"file": "index.html", "riga": 1, "scritto": "Foto/Alba.JPG", "giusto": "foto/alba.jpg", "perche": ""}]
+M_ = lambda v, n: ("modifica_file", {"percorso": "index.html", "vecchio": v, "nuovo": n}, "Modificato")  # noqa: E731
+RESTA = lambda *p, g=G2: N.manca({"nomi_nel_sito": {"guasti": g, "dette": 0}}, list(p))  # noqa: E731
+ver(RESTA(M_("Foto/", "foto/"), M_("Alba.JPG", "alba.jpg")) == "" != RESTA(M_("Foto/", "foto/")), "corretto in due volte")
+ver(RESTA(M_("a%20b.jpg", "A b.jpg"), g=[{**G2[0], "scritto": "foto/a%20b.jpg", "giusto": "foto/A%20b.jpg"}]) == "", "«%20» diventato uno spazio vero")
+ver(RESTA(M_("x", "y"), g=[{**G2[0], "forse": True}]) == "", "un forse non si pretende")
 
 t0 = time.monotonic()
 N.riferimenti("a.html", "<img src=" * 40_000), N.riferimenti("a.css", "url(" * 90_000), N.riferimenti("a.js", "'a.jpg" * 60_000), N.riferimenti("a.html", "<script>" * 40_000), N.vuole("sito non " * 4000), N.voci("- a" * 90_000)

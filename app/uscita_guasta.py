@@ -17,14 +17,22 @@ QUANTI, VOLTE = 4, 3   # file riaperti dopo un comando, e note in una richiesta
 _ROTTA = re.compile(rf"[\w'’-]{{0,20}}(?:{codifica_sbagliata._SICURO.pattern}|\ufffd)[\w'’‰€™-]{{0,20}}")
 
 
+_PORTOGHESE = re.compile(r"(?<![\w])(?:IRM|MANH|AMANH|ALEM|CRIST|MAÇ|ROM|VIL|AN|F|L|CAMPE|CIDAD|ÓRF|ARTES)Ã(?=[…’”“‘»›\u009d])")   # «IRMÃ…», «“IRMÃ”»: è scritto giusto
+
+
 def _accenti(testo: str, prima: str) -> str:
     """La prima parola con le lettere rotte che prima non c'era."""
-    return next((m[0] for _, m in zip(range(200), _ROTTA.finditer(testo)) if m[0] not in prima), "")
+    return next((m[0] for _, m in zip(range(200), _ROTTA.finditer(testo)) if m[0] not in prima and not _PORTOGHESE.search(testo, max(0, m.start() - 12), m.end() + 1)), "")
+
+
+def _prima_tabella(testo: str) -> str:
+    """Fino alla riga vuota dopo cui comincia un'altra cosa: una seconda tabellina, «Generato il…»."""
+    return re.split(r"(?<=\n)[ \t;,\r]{0,40}\n", testo[:2_000_000], maxsplit=1)[0] if testo.count("\n") < 200_000 else testo
 
 
 def _colonne(testo: str, segno: str) -> tuple[int, int, int, str] | None:
     """(la riga, quante colonne, quante dovevano essere, la riga com'è) della prima che non torna."""
-    righe = [r for r in testo.split("\n") if r.strip()][:3000]
+    righe = [r for r in _prima_tabella(testo).split("\n") if r.strip()][:3000]
     if len(righe) < 3 or segno not in righe[0]:
         return None
     try:
@@ -35,6 +43,10 @@ def _colonne(testo: str, segno: str) -> tuple[int, int, int, str] | None:
         return None
     capo = len(divise[0])
     storte = [(n, len(c), capo, righe[n - 1]) for n, c in enumerate(divise, 1) if len(c) != capo]
+    buona = max((n for n, c in enumerate(divise, 1) if len(c) == capo), default=0)
+    if segno == "," and capo > 1 and len(storte) > 0.5 * len(righe) and all(k > capo and re.search(r"(?:^|,)\s?-?\d{1,9},\d{2}(?:,|\s*$)", r) for _n, k, _c, r in storte):   # «Luce,61,20»: la virgola dei centesimi fa una colonna in più, dappertutto
+        return storte[0]
+    storte = [x for x in storte if x[1] > capo or x[0] < buona and not re.match(r"\W{0,3}(?:sub ?)?total", x[3], re.I)]   # «Totale;154,70» e «Generato il…» in fondo vanno bene così
     return storte[0] if storte and capo > 1 and len(storte) <= 0.5 * len(righe) else None   # più della metà: l'intestazione è un'altra cosa, un titolo
 
 

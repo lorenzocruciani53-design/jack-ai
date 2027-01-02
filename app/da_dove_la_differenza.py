@@ -6,7 +6,9 @@ Jack aveva dato la colpa a tutto un reparto, e per far tornare i conti aveva scr
 Si dice solo quello che è uno solo: se due coppie diverse danno la stessa cifra si sta zitti. È un aiuto per chi risponde, non la risposta: il perché lo deve leggere nel programma o nel foglio."""
 from __future__ import annotations
 
+import csv
 import itertools
+import math
 import re
 
 from .quale_riga import liscio
@@ -18,6 +20,11 @@ _SOLDI = re.compile(rf"(?<![\w.,/:-])(?:€\s?(?P<a>{_NUM})|(?P<b>{_NUM})\s?(?:�
 _BALLA = re.compile(r"\b(?:differenz\w|scarto|ammanco|non (?:(?:mi|ci|gli|le) )?(?:torna\w{0,3}|quadra\w{0,3}|coincid\w{1,4}|combacia\w{0,3}|corrispond\w{1,4})|ballan?o?|mancan?o?|avanzan?o?|in (?:piu|meno)|dove (?:sta|e|ho|abbiamo) (?:l'errore|sbagliat\w|lo sbaglio)"
                     r"|(?:mentre|invece|ma) (?:\w{1,10} ){0,5}?(?:e|sono|c'e|vien\w{1,3}|veng\w{1,3}|risulta\w{0,3}|dice|dicono|fa|fanno|da|danno|segna\w{0,3}|trovo|ho|dovrebb\w{1,6}|e' )|dovrebb\w{1,6}|doesn'?t (?:match|add up)|difference|missing)\b", _I)
 _QUANTO = re.compile(rf"\b(?:differenz\w (?:e )?di|scarto di|ammanco di|ballan?o?|mancan?o?|avanzan?o?)(?: (?:circa|proprio|esattamente|ancora|solo|di|i|gli))?\s(?=(?:€\s?)?(?:{_NUM}))", _I)
+_E_MEZZO = re.compile(r"\b(\d{1,9}) ?(?:euro|€) e (?:(mezzo)\b|(\d{1,2}) ?cent\w*|(\d{2})(?=\s*(?:[.,;:!?)]|\Z|(?:e|in|nel|nella|dal|dalla|sul|rispetto|che|ma|da|di|a|tra|fra|non)\b)))")
+# «Kg», «Iva %», «Ore», «Data»: numeri che non sono soldi (un revisore, 2/1/2027: dava la colpa alle pere, che pesavano 12,50 chili)
+_NON_SOLDI = re.compile(r"\b(?:kg|chili|chilogramm\w|grammi|gr|peso|pesi|quantita|q\.?ta|qta|ore|ora|orario|minuti|tempo|tempi|durata|data|date|giorn[oi]|mese|anno|eta|km|chilometri|litri|lt|metri|mt|mq|cm|mm|pezzi|numero|num|nr|voto|voti|punti|punteggio|temperatura|gradi|"
+                        r"iva|aliquota|sconto|sconti|percentuale|perc|tasso|altezza|larghezza|lunghezza|misura|misure|taglia|hours?|time|date|weight|qty|quantity|rate|discount|vat|age|score)\b|%")
+_TOTALE = re.compile(r"(?:(?:sub ?)?total[ei]|saldo|somma)(?: (?:generale|complessivo|finale|iniziale|parziale|mese|mensile|annuo|annuale|anno|cassa|conto|corrente|al|del|di|euro|eur|€|dovuto|fattura|\d[\d/.-]*|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)){0,4}\W{0,3}")
 _RIGA = re.compile(r"\s{0,9}(\d{1,6})\| ?(.*)")
 _VALE = re.compile(r"(?P<prima>[-−–+(]?)\s?(?:€\s?)?(?P<n>\d{1,3}(?:[. ]\d{3})++(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)\s?(?:€|euro|eur)?\s?(?P<dopo>[-−–)]?)", _I)
 _DATA = re.compile(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}")
@@ -48,6 +55,7 @@ def i_due(chiesto) -> int:
     t = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").split())
     if not _BALLA.search(t):
         return 0
+    t = _E_MEZZO.sub(lambda m: f"{m[1]},{'50' if m[2] else (m[3] or m[4]).zfill(2)} euro", t)   # «mancano 5 euro e 50»
     if (m := _QUANTO.search(t)) and (q := _SOLDI.match(t, m.end())):
         return abs(_cento(q["a"] or q["b"] or q["c"]) or 0)
     cifre = list(dict.fromkeys(v for m in _SOLDI.finditer(t) if (v := _cento(m["a"] or m["b"] or m["c"]))))
@@ -61,10 +69,33 @@ def _righe(testo: str) -> list[tuple[int, str]]:
     return segnate or [(n, r.rstrip("\r")) for n, r in enumerate(righe, 1)]
 
 
+def _pezzi(riga: str, segno: str) -> list[str]:
+    """«Luce,"61,20"»: la virgola fra le virgolette non divide."""
+    if '"' not in riga or len(riga) > 20_000:
+        return riga.split(segno)
+    try:
+        return next(csv.reader([riga], delimiter=segno), [""])
+    except csv.Error:
+        return riga.split(segno)
+
+
+def _senza_i_totali(valori: list) -> list:
+    """Una riga di totale non e' una voce; «Saldo corso Bea» e «Totale tavolo 2» si', se non sono la somma di quelle sopra."""
+    fuori, da_qui, in_tutto = [], 0, 0
+    for x in valori:
+        t = liscio(x[1])
+        if re.search(r"\btotal[ei]?\b|\bsaldo\b|\bsomma\b|\bsubtotale\b", t) and (x[2] in (da_qui, in_tutto) or any(_TOTALE.fullmatch(liscio(c).strip()) for c in x[4].values())):
+            da_qui = 0
+            continue
+        da_qui, in_tutto = da_qui + x[2], in_tutto + x[2]
+        fuori.append(x)
+    return fuori
+
+
 def _tabella(testo: str) -> tuple[list[str], list[tuple[int, str, list[str]]]] | None:
     righe = [(n, r) for n, r in _righe(testo) if r.strip()]
     for segno in (";", "\t", "|", ","):
-        divise = [(n, r, [c.strip().strip('"') for c in r.strip().strip("|" if segno == "|" else "").split(segno)]) for n, r in righe]
+        divise = [(n, r, [c.strip().strip('"') for c in _pezzi(r.strip().strip("|" if segno == "|" else ""), segno)]) for n, r in righe]
         quante = [len(c) for _n, _r, c in divise if len(c) > 1]
         if len(quante) >= 3 and (tante := max(set(quante), key=quante.count)) > 1:
             buone = [x for x in divise if len(x[2]) == tante and not all(re.fullmatch(r":?-{2,}:?", c) for c in x[2])]
@@ -82,9 +113,10 @@ def _colonne(testo: str) -> list[tuple[str, list[tuple[int, str, int, str, dict]
     for i, nome in enumerate(testa):
         valori = [(n, r, v, c[i], {testa[j]: c[j] for j in range(len(testa)) if j != i}) for n, r, c in righe if not _DATA.fullmatch(c[i]) and (v := _vale(c[i])) is not None]
         piene = [c for _n, _r, c in righe if c[i]]
+        if _NON_SOLDI.search(liscio(nome)) and not re.search(r"€|\beuro?\b|import|prezz|cost|spes", liscio(nome)) and not any(re.search(r"€|\beur", x[3], _I) for x in valori):
+            continue
         if len(valori) >= 2 and len(valori) >= 0.8 * len(piene) and any(re.search(r"[.,]\d{1,2}\D?$|€|euro", x[3], _I) for x in valori) and _vale(nome) is None:
-            # una riga di totale non è una voce
-            fuori.append((nome, [x for x in valori if not re.search(r"\btotal[ei]?\b|\bsaldo\b", liscio(x[1]))][:RIGHE]))
+            fuori.append((nome, _senza_i_totali(valori)[:RIGHE]))
     return fuori
 
 
@@ -120,6 +152,8 @@ def _trova(righe: list, d: int) -> tuple[str, list] | None:
         if len(righe) > al_massimo:
             break
         giuste = list(itertools.islice((c for c in itertools.combinations([x for x in righe if x[2]], quante) if abs(sum(x[2] for x in c)) == d), 2))
+        if len(giuste) == 1 and math.comb(len(righe), quante) > 0.02 * quante * max(abs(x[2]) for x in righe) and not _che_hanno(list(giuste[0]), righe):
+            return None   # fra tante righe due che fanno quella cifra si trovano anche per caso: si dice solo se hanno qualcosa che le altre non hanno
         if len(giuste) == 1:
             return "insieme fanno proprio quella cifra, e nessun altro gruppo così piccolo la fa", list(giuste[0])
         if giuste:

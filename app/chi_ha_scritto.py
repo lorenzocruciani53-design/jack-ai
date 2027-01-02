@@ -16,14 +16,14 @@ _DATA = rf"(?:(?:{_G},? )?(?:il )?\d{{1,2}}°?(?:[/.-]\d{{1,2}}(?:[/.-]\d{{2,4}}
 _QUANDO = rf"{_DATA}(?:(?:,| -| –)? ?{_ORA})?|{_ORA}"
 _NUMERO = r"\+?\d[\d ./-]{7,18}\d"
 # «Ada Neri (squadra Briscola), 28 dicembre:», col nome e la data gia' ripuliti dalle faccine
-_SOPRA = re.compile(rf"(?:da: ?|from: ?|messaggio di |mail di )?\*{{0,2}}(?P<chi>{_NUMERO}|[^\W\d_](?:[^\W\d]|['’.&]){{0,24}}(?: (?:[^\W\d]|['’.&]){{1,24}}){{0,6}})\*{{0,2}}(?: ?\((?P<fra>[^()\n]{{1,40}})\))?(?P<sep>,| ?[-–:]| ?\(| ha scritto|)\s?(?P<quando>{_QUANDO})\)?\*{{0,2}}(?: ?: ?(?P<testo>\S.*)?)?", re.I)
+_SOPRA = re.compile(rf"(?:da: ?|from: ?|messaggio di |mail di )?\*{{0,2}}(?P<chi>{_NUMERO}|[^\W\d_](?:[^\W\d]|['’.&]){{0,24}}(?: (?:[^\W\d]|['’.&]){{1,24}}){{0,6}})\*{{0,2}}(?: ?\((?P<fra>[^()\n]{{1,40}})\))?(?P<sep>,| ?[-–:]| ?\(| ha scritto|)\s?(?<!\w)(?P<quando>{_QUANDO})\)?\*{{0,2}}(?: ?: ?(?P<testo>\S.*)?)?", re.I)
 _MAIL = re.compile(r"(?:da|from|mittente): ?(?P<chi>[^<\n\[(]{1,60}?)\s*(?:[<\[(][^>\n]{0,80}[>\])])?", re.I)
 _TESTA_MAIL = re.compile(r"(?:inviato|data|date|sent|a|to|cc|ccn|oggetto|subject)(?: il)?: ?(?P<v>.{0,200})", re.I)
 _HA_SCRITTO = re.compile(r"(?:il giorno |il |on )?(?P<quando>.{4,50}?),? (?P<chi>[^\W\d_][\w'’. -]{1,50}?)\s*(?:<[^>\n]{0,80}>)? (?:ha scritto|wrote) ?:", re.I)
 _WHATSAPP = re.compile(r"\[?(?P<quando>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},? {1,2}\d{1,2}[:.]\d\d(?:[:.]\d\d)?(?: ?[ap]m)?)\]?\s?[-–]?\s?(?P<resto>.*)", re.I | re.S)
 _NON_NOMI = re.compile(rf"(?:{_G}|{_MESI}|ore|dal|dalle|dall'|il|la|le|lo|i|gli|un|una|per|alle|entro|prima|dopo|da|fino|scadenza|totale|data|ritrovo|appuntamento|partenza|arrivo|nato|nata|inizio|fine|aggiornato|ultimo|ultima|oggetto|verbale|riunione|turno|seconda|prossim[oa]|ciao|grazie)\b", re.I)
 _PARTICELLE = frozenset("di de del della dello da la e dal dalla degli dei lo van von".split())
-_PAROLE_DI_FRASE = frozenset("il lo la i gli le un una ci non noi io per alle alla al che si è e' sono siamo in con ma se anche tutti fino entro dal dalle".split())
+_PAROLE_DI_FRASE = frozenset("il lo la i gli le un una ci non noi io per alle alla al che si è e' sono siamo in con ma se anche tutti fino entro dal dalle ti mi vi ho hai ha abbiamo contro dopo solo sempre fatto fatta gioco giochiamo vengo veniamo torno torniamo parto partiamo confermo confermiamo".split())
 _NOTA = re.compile(r"(?:note?|appunti|promemoria|n\.? ?b\.?|riassunto|riepilogo|in sintesi|regole)(?: [\w']{1,12}){0,3} ?:?", re.I)
 _FACCINE = re.compile(r"[\u200b-\u200f\u202a-\u202f\u2060-\u2069\ufe0f\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff\U000e0020-\U000e007f]")
 
@@ -81,7 +81,10 @@ def _letti(testo: str) -> tuple[list[dict], bool]:
             dopo = next((x for x in righe[i + 1:i + 2]), "")
             data_intera = bool(re.search(r"\d", m["quando"])) and not re.fullmatch(_ORA, m["quando"], re.I)
             frase = _PAROLE_DI_FRASE & {p.lower() for p in m["chi"].split()} - _PARTICELLE
-            if m["sep"] in ("", ":") and not m["sep"] and frase or frase and not _nome_proprio(m["chi"]):
+            proprio, parole, ha_cifre = _nome_proprio(m["chi"]), m["chi"].split(), bool(re.search(r"\d", m["quando"]))
+            senza = not m["sep"]   # «Ho pagato ieri», «Libera martedì», «Confermo 15 gennaio»: e' quello che ha scritto, non chi (un revisore, 2/1/2027)
+            if frase and (senza or not proprio) or senza and not (proprio and ha_cifre and len(parole) > 1) or i - 1 in teste and not (m["sep"].strip() and data_intera and proprio) or not proprio and parole[0][0].isupper() and len(parole) >= 3:
+                dubbio = dubbio or bool(i and not righe[i - 1] and dopo and ha_cifre and proprio and not frase)   # «Ivo 30 dicembre»: puo' essere il nome, o un «Confermo»
                 i += 1
                 continue
             teste[i] = {"chi": " ".join(m["chi"].split()), "quando": m["quando"], "testo": m["testo"] or "", "stacco": prima, "dopo": bool(dopo or m["testo"]), "corta": len(m["chi"].split()) == 1, "anno": bool(re.search(r"\d{4}|/\d\d\b.*/|[/.-]\d\d?[/.-]\d\d", m["quando"])),

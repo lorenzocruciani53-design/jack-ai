@@ -15,7 +15,7 @@ from .quale_riga import liscio
 
 _FOGLI, _TESTI = (".xlsx", ".xlsm", ".xls", ".ods", ".csv", ".tsv"), (".docx", ".docm", ".doc", ".odt", ".rtf", ".txt", ".md")
 _EST = r"(?:xlsx|xlsm|xls|ods|csv|tsv|docx|docm|doc|odt|rtf|txt|md|pdf|pptx|py|js|mjs|ts|css|html?|json|php|sql)"
-_PAROLA = re.compile(rf"§\d+|[\w-]+\.{_EST}(?!\w|\.\w)|com'e(?:ra|rano)?\b|dov'e(?:ra)?\b|dev'essere\b|cos'altro\b|(?:dell|nell|all|dall|sull|quell|quest|un|l|c|d|n|s|m|t)'(?=\w)|[\w-]+|[,:()?]")
+_PAROLA = re.compile(rf"§\d+|[\w-]+\.{_EST}(?!\w|\.\w)|com'e(?:ra|rano)?\b|dov'e(?:ra)?\b|dev'essere\b|cos'altro\b|(?:dell|nell|all|dall|sull|quell|quest|un|l|c|d|n|s|m|t)'(?=[\w§])|[\w-]+|[,:()?]")
 _ARTICOLI = frozenset("il lo la i gli le l' quel quell' quella quei quegli quelle questo questa questi queste quest' mio mia miei mie nostro nostra nostri nostre suo sua tutti tutte nessun nessuno quelli".split())
 _MASCHILI, _FEMMINILI = frozenset("il lo quel questo nessun mio suo nostro".split()), frozenset("la quella questa mia sua nostra".split())
 _TANTI_M, _TANTE_F = frozenset("i gli quei quegli questi miei nostri tutti quelli".split()), frozenset("le quelle queste mie nostre tutte".split())
@@ -25,12 +25,12 @@ _IN = frozenset("in nel nella nello nei nelle negli nell' su sul sulla sui sulle
 # quello che puo' venire dopo «il foglio», e non dice quale foglio e'
 _FERMANO = _DI | _IN | _ARTICOLI | frozenset("che e ed o ne ma pero invece non lo la li le un una uno per a da dal dalla dai con senza oltre mi ti ci si se come com'e com'era cosi adesso ora oggi domani mai piu poi quando finche tranne solo soltanto deve devono "
                                              "dev'essere dov'e resta restano rimane rimangono va vanno grazie tu io lascialo lasciala lasciali lasciale perche quindi anche neanche nemmeno fuorche salvo eccetto intoccabile guardalo leggilo guardala leggila "
-                                             "ho hai ha abbiamo hanno sono siamo era erano puoi devi voglio vorrei mentre fino prima dopo basta ecco ok si no stare altrimenti senno intanto comunque tanto sotto sopra accanto intatto intatta intatti intatte in pace perdere".split())
+                                             "ovviamente naturalmente chiaramente vorrei ho hai ha abbiamo hanno sono siamo era erano puoi devi voglio vorrei mentre fino prima dopo basta ecco ok si no stare altrimenti senno intanto comunque tanto sotto sopra accanto intatto intatta intatti intatte in pace perdere".split())
 _NON_DICONO_QUALE = frozenset("originale originali intero completo vecchio stesso attuale excel word calcolo allegato mio tuo suo li qui la gia detto dato mandato solito vero con".split())
-_COSI = frozenset("stare cosi com'e com'era intatto intatta intatti intatte pace perdere".split())
+_COSI = frozenset("stare cosi com'e com'era vuoto vuota vuoti vuote pulito pulita intatto intatta intatti intatte pace perdere".split())
 _DOPO_VA_BENE = frozenset(", : ( ) ? e ed che ma pero perche mi grazie per tanto altrimenti senno intanto comunque li qui oggi adesso ora come com'e com'era stare sempre".split())
-_VERBI = r"(?:tocc|cambi|modific|alter|ritocc|sovrascriv|aggiorn|corregg|riscriv|rovin|edit|manomett|sistem)"
-_INF = rf"{_VERBI}(?:are|ere)"
+_VERBI = r"(?:tocc|cambi|modific|alter|ritocc|sovrascriv|aggiorn|corregg|riscriv|rovin|edit|manomett|sistem|sporc)"
+_INF = rf"{_VERBI}[ae]r(?:e|mi|ci|gli|vi|ne|mene)"   # «non toccarmi il foglio»
 _COL_LO = rf"{_VERBI}(?:ar|er)(?:me|ce)?l(?P<lo>[oaie])"
 _FATTO = r"(?:toccat|cambiat|modificat|corrett|aggiornat|alterat|riscritt|manomess)[oaie]"
 _RIEMPIE = r"(?:(?:pero|invece|mi raccomando|per favore|ti prego|tu|adesso|ora|assolutamente|proprio|anche|quindi|ma|e|tanto|,|:|\() ){0,4}"
@@ -41,23 +41,28 @@ _PRIMA = [re.compile(rf"(?<![\w']){p}(?![\w'])") for p in (
     rf"non (?:(?:devi|dovete|puoi|voglio|stare a) )?{_COL_LO}", r"non voglio che (?:tu |mi )?(?:me )?l(?P<lo>[oaie]) (?:tocchi|cambi|modifichi|aggiorni|corregga|rovini)", rf"non (?:me )?l(?P<lo>[oaie]) (?:voglio|vorrei) {_FATTO}", rf"(?:senza|evita di|guai a) (?:mai )?{_COL_LO}",
     r"(?:lascia|lasciame|lasciate)l(?P<lo>[oaie])(?P<nudo>)", r"l(?P<lo>[oaie]) (?:lasci|lasciamo|lascerei|voglio|vorrei)(?: lasciare)?(?P<vuole_cosi>)",
     r"(?:(?:deve|devono|ha da|dovra|dovranno) )?(?:resta|restano|rimane|rimangono|restare|rimanere|restera|rimarra)(?P<vuole_cosi>)",
-    rf"non (?:va|vanno|deve essere|dev'essere|devono essere|deve venire|puo essere) (?:mai )?{_FATTO}", rf"non (?:e|sono) da {_INF}", r"non si (?:tocca|toccano)", rf"non si (?:puo|possono|deve|devono) (?:{_INF}|toccare)",
+    rf"non (?:va|vanno|deve essere|dev'essere|devono essere|deve venire|puo essere) (?:mai )?{_FATTO}", rf"non (?:e|sono) da {_INF}", r"non si (?:tocca|toccano)", rf"non si (?:puo|possono|deve|devono) (?:piu |mai )?(?:{_INF}|toccare)", r"(?:va|vanno|deve essere|devono essere|dev'essere) lasciat(?P<lo>[oaie])(?P<vuole_cosi>)", r"(?:vorrei|voglio|preferisco|preferirei|mi piacerebbe) che (?:resti|restino|restasse|restassero|rimanga|rimangano|rimanesse|rimanessero)(?P<vuole_cosi>)",
+    r"guai (?:a te |a voi |a chi )?se (?:me )?l(?P<lo>[oaie]) (?:tocchi|tocca|cambi|cambia|modifichi|modifica|rovini|rovina)",
     r"(?:guarda|leggi)l(?P<lo>[oaie]) (?:e basta|soltanto|solamente|solo)", r"e solo da (?:leggere|guardare)", r"(?:e )?intoccabil[ei]",
     r"non (?:deve|devono) cambiare(?P<nudo>)", rf"(?:va|vanno|deve essere|dev'essere|devono essere) {_FATTO}(?P<nessuno>)", r"ci penso io",
     r"l(?P<lo>[oaie]) (?:aggiorno|segno|correggo|sistemo|cambio|modifico|compilo|scrivo|tocco) (?:solo |soltanto )?io")]
 # … o DOPO: «non toccare» … «il foglio»
 _RINFORZI = r"(?: (?:per niente|per nessun motivo|mai|assolutamente|pero|piu))?"
 _DOPO = [re.compile(rf"(?<![\w']){p}(?![\w'])") for p in (
-    rf"non (?:mi |me |devi |dovete |voglio |stare a )?{_INF}{_RINFORZI}", rf"non voglio che (?:tu |mi |ti |voi )?(?:tocchi|cambi|modifichi|aggiorni|corregga|venga (?:toccat|modificat|cambiat)[oaie])",
+    rf"non (?:mi |me |devi |dovete |voglio |stare a )?(?:assolutamente |proprio |mai )?{_INF}{_RINFORZI}", rf"non voglio che (?:tu |mi |ti |voi )?(?:tocchi|cambi|modifichi|aggiorni|corregga|venga (?:toccat|modificat|cambiat)[oaie])",
     rf"(?:senza|evita(?:te)? di|guai a|guai a chi|guai (?:a te )?se(?: mi)?|attento a non|attenzione a non|mi raccomando di non) (?:mai )?(?:{_INF}|tocchi|tocca|cambi|modifichi)", r"non mi (?:tocchi|rovini)")]
-_NIENTE = re.compile(rf"(?<![\w'])(?:(?:non|senza) (?:mi |devi |ci )?(?:{_INF}|scrivere|aggiungere|mettere|segnare|inserire|scriverci|metterci) (?:mai )?(?:niente|nulla|una virgola|una riga|una parola)|non (?:mi |devi |ci )?(?:scrivere|mettere (?:le )?mani|metterci (?:le )?mani|metterci mano|scriverci|aggiungere righe))(?![\w'])")
+_NIENTE = re.compile(rf"(?<![\w'])(?:(?:non|senza) (?:mi |devi |ci )?(?:{_INF}|scrivere|aggiungere|mettere|segnare|inserire|scriverci|metterci|cancellare|togliere|eliminare) (?:mai )?(?:niente|nulla|una virgola|una riga|una parola)|non (?:mi |devi |ci )?(?:scrivere|mettere (?:le )?man[io]|metterci (?:le )?man[io]|scriverci|aggiungere righe|(?:fare|farci|farmi|apportare) (?:nessuna |alcuna )?(?:modific(?:a|he)|cambiament[oi]|correzion[ei])))(?![\w'])")
 _LASCIA = re.compile(r"(?<![\w'])(?:lascia(?:mi|te|temi)?)(?![\w'])")
 # intorno: un pezzo solo, un'eccezione, un altro momento, un racconto
 _MA = re.compile(r"\b(?:tranne|a parte|eccetto|salvo|fuorche|oltre|solo|soltanto|ma (?!non\b|mi raccomando|intanto)|pero (?!non\b)|se non|finche|prima di|fino a|quando|se |da sol[oaie]\b|non va bene|da (?:un|una|due|tre|\d+|molt\w+|tant\w+) (?:ann|mes|settiman|giorn)|"
                  r"da (?:mesi|anni|settimane|ieri|domani|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|a mano\b|piu di (?:cosi|tanto)|in nient'?altro|cosi (?:non|poi)\b)")
+# dopo la virgola conta solo chi corregge il divieto: «, solo la data», «, ma cambia…». «, dimmi solo se va bene» e «, l'ho gia' mandata ieri» no (un revisore, 2/1/2027)
+_MA_DOPO = re.compile(r"\A(?:e |ed |che )?(?:tranne|a parte|eccetto|salvo|fuorche|oltre|solo|soltanto|ma (?!non\b|mi raccomando|intanto|dimmi|dammi|fammi|guarda|leggi|scrivimi|spiegami|avvisami|controlla)|pero (?!non\b|dimmi|dammi|fammi|guarda|leggi|scrivimi)|se non\b|finche|prima di|fino a|non va bene|cosi (?:non|poi)\b|"
+                      r"(?:aggiung|segn|scriv|compil|aggiorn|corregg|sistem|inser|mett|togl|cancell|cambi|modific|sostitu)\w{1,6} (?:\w+ )?(?:solo|soltanto)\b)")
+_ECCEZIONE = r"(?:tranne|a parte|eccetto|salvo|fuorche|oltre|se non|all'infuori|all' infuori|escluso|esclusa|esclusi|escluse)"
 _FINCHE_LO_DICO = re.compile(r"^\W*(?:finche|prima|se|quando) (?:di )?(?:non )?(?:te lo dico|te lo chiedo|ti dico|averme\w+|chieder\w+|me lo (?:chiedi|hai chiesto)|ti do|te lo scrivo|sentir\w+|fai|leggi|conti)\b")
-_ALTRO_MOMENTO = re.compile(r"\b(?:(?:t|v|mi|ti|ci|vi)?\s?avevo (?:detto|chiesto|scritto)|(?<!che )ti (?:ho|avevo) (?:detto|chiesto)(?: di)? (?:non|senza)|ieri|(?:ho )?cambiato idea|(?:oggi|adesso|ora) (?:invece )?(?:puoi|si puo)|da domani|da lunedi|(?:mi|ci) (?:ha|hanno|aveva) detto|"
-                            r"ho provato a|vorrei|cosi non (?:devo|dobbiamo)|perche non|come mai|in futuro|d'ora in poi|le prossime volte)\b")
+_ALTRO_MOMENTO = re.compile(r"\b(?:(?:t|v|mi|ti|ci|vi)?\s?avevo (?:detto|chiesto|scritto)|(?<!che )ti (?:ho|avevo) (?:detto|chiesto)(?: di)? (?:non|senza)|(?<!di )ieri(?=.{0,80}\b(?:non|lasci\w*|senza|guai)\b)|(?:ho )?cambiato idea|(?:oggi|adesso|ora) (?:invece )?(?:puoi|si puo)|da domani|da lunedi|(?:mi|ci) (?:ha|hanno|aveva) detto|"
+                            r"ho provato a|vorrei(?! (?:sapere|vedere|capire|che (?:rest|riman)))|cosi non (?:devo|dobbiamo)|perche non|come mai|in futuro|d'ora in poi|le prossime volte)\b")
 _PER_IL_RESTO = re.compile(r"\b(?:per il resto|il resto|a parte (?:quest|quell|ci)\w*|oltre a(?: quest\w+| quell\w+| cio)?|nient'altro|nient altro|niente altro|tolt[oaie] quest\w|poi|dopo|dopodiche|alla fine)\b")
 _ORDINE = re.compile(r"(?<![\w'])(?:aggiung|segn|scriv|compil|complet|aggiorn|corregg|sistem|inser|mett|riemp|ordin|riordin|togl|cancell|elimin|cambi|modific|annot|registr|sostitu|riscriv|color|evidenzi|port|riport|copi|trascriv|alz|aument|abbass|iscriv|spost|converti|rinomin|unisc|formatt)"
                      r"(?:a|i|e|ia|ici|isci|ila|ina|na|ma|are|ere|ire|ate|ete|ite)?(?:mi|ci|gli|le|ne|l[oaie]|me(?:l[oaie]|ne)|ce(?:l[oaie]|ne)|gliel[oaie])?(?![\w'])")
@@ -97,6 +102,7 @@ class _Detto:
                 per_intero.setdefault(radice, n)
         if per_intero:
             testo = re.sub(r"(?<![\w.])(?:" + "|".join(re.escape(x) for x in sorted(per_intero, key=len, reverse=True)) + r")(?![\w]|\.\w)", lambda m: f"§{per_intero[m[0]]}", testo)
+        testo = re.sub(r",? (?:va|vanno) (?:gia )?bene (?:cosi|com'e|come sono|come sta)(?=,? (?:(?:e|quindi|percio) )?(?:non|lascial)\b)", ",", testo)   # «index.html va bene cosi' non cambiarlo»
         self.dai_nomi = {p for nome in self.nomi for p in re.findall(r"[a-z]{4,}", nome.rpartition(".")[0])}
         self.frasi = [(_PAROLA.findall(f.strip()[:1500]), f.endswith("?")) for f in re.findall(r"[^;!?\n.]*(?:\.(?=\w)[^;!?\n.]*)*[;!?\n.]?", testo)[:400] if f.strip(" .;!?\n")]
 
@@ -123,6 +129,10 @@ def _che_tipo(p: str, d: _Detto) -> str:
 def _gruppo(t: list[str], i: int, d: _Detto, articolo: bool = False):
     """«il foglio delle rate» da qui: (dove finisce, tipo, le parole che dicono quale, il genere dell'articolo). None = non comincia qui."""
     inizio, genere = i, ""
+    if t[i:i + 1] and t[i] in ("quello", "quella", "quelli", "quelle") and t[i + 1:i + 2] and t[i + 1] in _DI and t[i + 2:i + 3] and t[i + 2] in d.dai_nomi and t[i + 2] not in _GENERICHE:   # «quello delle presenze»
+        return i + 3, "file", [t[i + 2]], {"quello": "o", "quella": "a", "quelli": "i", "quelle": "e"}[t[i]]
+    if t[i:i + 1] and t[i] in ("nessuno", "nessuna", "alcuno", "alcuna") and t[i + 1:i + 2] and t[i + 1] in _DI:   # «nessuno dei file che ci sono»
+        i += 2
     while i < len(t) and i - inizio < 3 and t[i] in _ARTICOLI:
         genere = "o" if t[i] in _MASCHILI else "a" if t[i] in _FEMMINILI else "i" if t[i] in _TANTI_M else "e" if t[i] in _TANTE_F else genere
         i += 1
@@ -192,7 +202,7 @@ def _ordini(d: _Detto) -> list[tuple[str, list[str]]]:
             for j in range(k, min(len(t), k + 14)):
                 if t[j] in ("non", "senza", "lascialo", "lasciala", "lasciali", "lasciale", "lascia") or j > k and _ORDINE.fullmatch(t[j]):
                     break
-                if (t[j] in _IN or j == k or t[j] in _ARTICOLI and t[j - 1] not in _DI) and (g := _gruppo(t, j + 1 if t[j] in _IN else j, d)) and not _e_un_oggetto_a_parte(t, j, g, d):
+                if (t[j] in _IN or j == k or t[j] in _ARTICOLI and t[j - 1] not in _DI) and (g := _gruppo(t, j + 1 if t[j] in _IN else j, d)) and (t[j] in _IN and t[g[0]:g[0] + 1] == ["e"] or not _e_un_oggetto_a_parte(t, j, g, d)):
                     if not any(x in ("nuovo", "nuova", "altro", "altra") for x in t[max(0, j - 1):g[0] + 1]):
                         fuori.append((g[1], g[2]))
                         if t[g[0]:g[0] + 1] == ["e"] and (altro := _gruppo(t, g[0] + 1, d, True)):
@@ -235,6 +245,14 @@ def _dopo_cosi(resto: list[str]) -> bool:
     return bool(resto[:1]) and resto[0] in _COSI and (resto[0] in ("com'e", "com'era") or not resto[1:2] or resto[1] in _DOPO_VA_BENE)
 
 
+def _corretto_dopo(coda: str) -> bool:
+    """«Non toccare la lettera tranne la data», «…, solo la data»: quello che viene dopo cambia il divieto."""
+    primo, *altri = coda.split(" , ") if not coda.startswith(", ") else ["", *coda[2:].split(" , ")]
+    if (x := _MA.search(primo)) and not _FINCHE_LO_DICO.search(primo[x.start():]):
+        return True
+    return any((x := _MA_DOPO.match(p)) and not _FINCHE_LO_DICO.search(p) for p in altri)
+
+
 def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
     """[(che tipo di cosa, le parole che dicono quale, la frase)]. file: i nomi dei documenti che ci sono."""
     d, fuori, prima = _Detto(chiesto, list(file)), [], []   # prima: le cose nominate nella frase di prima, per «Non toccarlo.» da solo
@@ -264,11 +282,11 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                 if m[0].endswith(" io") and re.search(r"\bnon \Z", s[:m.start()]) or not m[0].startswith("non") and re.search(r"\bnon (?:\w+ )?\Z", s[:m.start()]):
                     continue
                 coda = _SOLO_DIRE.sub("", s[m.end():m.end() + 70]).split(" , " if "lasci" in m[0] else "\x00")[0]
-                if (x := _MA.search(coda)) and not _FINCHE_LO_DICO.search(coda[x.start():]):
+                if _corretto_dopo(coda):
                     continue
                 # la cosa, subito prima
                 j = k
-                while j and re.fullmatch(r"(?:pero|invece|tu|adesso|ora|assolutamente|proprio|anche|quindi|,|:|\(|raccomando|mi|favore|per|e|ma|tanto)", t[j - 1]):
+                while j and re.fullmatch(r"(?:pero|invece|tu|adesso|ora|assolutamente|proprio|anche|quindi|,|:|\(|raccomando|mi|favore|per|e|ma|tanto|ovviamente|naturalmente|chiaramente|cosi|com'e|come|sono|sempre)", t[j - 1]):
                     j -= 1
                 trovato = None
                 for a in range(max(0, j - 24), j):
@@ -278,6 +296,8 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                         break
                 if trovato:
                     a, cose = trovato
+                    if "vuole_cosi" in m.groupdict() and resto[:1] and resto[0][:4] in ("vuot", "puli") and cose[0][0] != "modell":   # «il modello resta vuoto» si'; «l'elenco resta vuoto» racconta che cosa succede
+                        continue
                     if t[a - 1:a] == ["senza"] and not m[0].startswith(("senza", "lasc")):   # «senza quella regola non si tocca niente»
                         continue
                     if {"ma", "e"} & set(t[j:k]):   # «Dimmi se la tesi fila, ma non modificarla»
@@ -299,7 +319,7 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                 if re.search(r"corregger", m[0]) and "errori" in t[:k] and nominate and not ordini:   # «Dimmi che errori ci sono nella lettera senza correggerli»
                     mette([nominate[0][1][1:]], mostra)
                     continue
-                if k and t[k - 1] not in (",", ":", "(", "e", "ma", "pero", "invece", "raccomando", "favore", "quindi", "perche", "tu", "adesso", "ora", "tanto", "che", "mi", "lui", "lei"):   # «le altre righe lasciale»: il «le» sono le righe
+                if k and t[k - 1] not in (",", ":", "(", "e", "ma", "pero", "invece", "raccomando", "favore", "quindi", "perche", "tu", "adesso", "ora", "tanto", "che", "mi", "lui", "lei", "pulito", "pulita", "giusto", "giusta", "giusti", "giuste", "buono", "buona", "vuoto", "vuota", "definitivo", "definitiva", "pronto", "pronta", "bene", "cosi"):   # «le altre righe lasciale»: il «le» sono le righe
                     continue
                 # «Guarda rate.xlsx e dimmi chi deve pagare. Non modificarlo.»: una cosa sola di cui puo' parlare, e nessun ordine di scriverci
                 if lo and not _PER_IL_RESTO.search(s) and not ordini and not m[0].endswith(" io"):
@@ -322,8 +342,13 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                 else:
                     a = fine
                     if r is _NIENTE:
-                        if t[a:a + 1] and t[a] in _IN | _DI:
-                            a += 1
+                        if re.match(rf"(?:altro )?{_ECCEZIONE}\b", " ".join(t[a:a + 4])) or re.search(rf"\b{_ECCEZIONE} (?:{'|'.join(sorted(_ARTICOLI))}|ne[li]|che|dove|§\d)", s[:m.start()]):   # «non toccare niente tranne la data della lettera»
+                            continue
+                        if (not t[a:] or t[a] in ("sopra", "dentro", ",") and (not t[a + 1:] or t[a] == ",")) and not ordini and re.match(r"non (?:ci |devi )?(?:scrivere|scriverci|mett\w+ (?:le )?man[io])\Z", m[0]) and len({g[1] for _q, g in nominate}) == 1:   # «le presenze guardale e basta, non ci scrivere sopra»
+                            mette([nominate[0][1][1:]], mostra)
+                            continue
+                        if t[a:a + 1] and t[a] in _IN | _DI | {"dal", "dalla", "dallo", "dagli", "dai", "dalle", "dall'"}:
+                            a += 1 + (t[a] == "dentro" and t[a + 1:a + 2] != [] and t[a + 1] in _IN)
                         elif re.search(r"\b(?:niente|nulla)\Z", m[0]) and not nominate and not t[a:] and not any(ordini_qui(" ".join(x)) for x, _q in d.frasi) and not (re.search(r"scriv|aggiung|mett|segn|inser", m[0]) and re.search(r"\w", re.sub(_RIEMPIE, "", re.split(r" [,:(] ", s[:m.start()])[-1]))):   # «al posto dei finocchi non mettere niente»; «Dimmi chi deve pagare. Non toccare nulla.»
                             mette([("file", [], "")], mostra)
                             continue
@@ -339,7 +364,7 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                     if not cose:
                         continue
                 coda = _SOLO_DIRE.sub("", s[posti[fine_g] if fine_g < len(t) else len(s):][:70])
-                if (x := _MA.search(coda)) and not _FINCHE_LO_DICO.search(coda[x.start():]) or t[fine_g:fine_g + 1] and t[fine_g] in _IN | {"di", "a", "da"} and not re.match(r"in (?:nessun|alcun)", coda) and r is not _LASCIA:
+                if _corretto_dopo(coda) or t[fine_g:fine_g + 1] and t[fine_g] in _IN | {"di", "a", "da"} and not re.match(r"in (?:nessun|alcun)", coda) and r is not _LASCIA:
                     continue
                 davanti = s[:m.start()]
                 if r is _LASCIA and not ordini and re.search(r"\be \Z", davanti) and ordini_qui(davanti):   # «Sostituisci Verdi con Neri e lascia la lettera com'e'»: il resto
@@ -400,23 +425,67 @@ def _per_sempre(stato: dict, file: list[str]) -> list[tuple[str, str, str]]:
     return [x for t in da_lui[:-1][-12:] if re.search(r"(?i)\bmai\b|nessun motivo|nessun caso", t[:4000]) for x in vietati(t, file) if re.search(r"\bmai\b|nessun motivo|nessun caso", x[2])]
 
 
+_CON_CARTELLA = re.compile(rf"(?<![\w/\\.:-])((?:[\w.-]{{1,60}}[/\\]){{1,8}})(?=[\w-]{{1,80}}\.{_EST}(?!\w))")
+_NEL_COMANDO = re.compile(rf"\"([^\"\n]{{1,300}}\.{_EST})\"|'([^'\n]{{1,300}}\.{_EST})'|(?<![^\s=>(,;|&])([^\s\"'|;&<>()=]{{1,300}}\.{_EST})(?![\w.])")
+_LO_RISCRIVE = re.compile(r">>?\s*\Z|\b(?:set-content|add-content|out-file|del|rm|remove-item|move-item|mv|ren|rename-item|clear-content|truncate|tee)\b[^|;&>\n]{0,300}\Z")
+_CI_COPIA = re.compile(r"\b(?:cp|copy|copy-item|xcopy)\b[^|;&>\n]{1,300}\Z")
+
+
+def _strada(p: str) -> str:
+    return re.sub(r"\A(?:\./)+", "", liscio(str(p or "")).replace("\\", "/").strip())
+
+
+def _tocca(comando: str) -> dict[str, bool]:
+    """{file che questo comando riscrive o toglie: se c'e' gia' di sicuro}."""
+    c, fuori = liscio(comando[:4000]), {}
+    for m in list(_NEL_COMANDO.finditer(c))[:40]:
+        davanti, dopo = c[max(0, m.start() - 320):m.start()], c[m.end():m.end() + 40]
+        if _LO_RISCRIVE.search(davanti) or _CI_COPIA.search(davanti) and re.match(r"[\"']?\s*(?:-\w+\s*){0,3}(?:\Z|[|;&\n])", dopo):   # «cp nuovo.csv prezzi.csv»: riscrive l'ultimo
+            strada = _strada(m[1] or m[2] or m[3])
+            fuori[strada] = fuori.get(strada, False) or bool(re.search(r"\b(?:del|rm|remove-item|move-item|mv|ren|rename-item|clear-content|truncate)\b[^|;&>\n]{0,300}\Z", davanti))
+    return fuori
+
+
 def nel_progetto(stato: dict, nome: str, percorso: str, a: dict, intera) -> str:
     """In Jack Code: «prezzi.csv non toccarlo». Solo se il file l'ha chiamato per nome, ed esiste gia'."""
-    if nome not in ("scrivi_file", "modifica_file", "elimina_file", "esegui_comando") or not (no := [x for x in vietati(_valgono(stato, intera)) if "." in x[0] and not x[0].startswith(".")]):
+    if nome not in ("scrivi_file", "modifica_file", "elimina_file", "esegui_comando"):
         return ""
-    corto = _corto(percorso)
+    chiesto = _valgono(stato, intera)
+    if "." not in chiesto or not (toccati := _tocca(str(a.get("comando") or "")) if nome == "esegui_comando" else {_strada(percorso): nome != "scrivi_file"}):
+        return ""
+    cartelle = {_corto(_strada(m[1]) + re.match(r"[\w-]+\.\w+", liscio(chiesto)[m.end():])[0]): _strada(m[1]) for m in list(_CON_CARTELLA.finditer(liscio(chiesto)[:8000]))[:40]}   # «dati/prezzi.csv»
+    no = [x for x in vietati(_CON_CARTELLA.sub("", liscio(chiesto)[:8000]), [x for x in toccati if re.search(rf"\.{_EST}\Z", x)]) if "." in x[0] and not x[0].startswith(".")]
+    if not no:
+        return ""
+    nuovi = {_corto(x) for x in stato.get("programmi_nuovi") or ()}
     for tipo, _di, frase in no:
-        if nome == "esegui_comando":   # solo i comandi che lo riscrivono di sicuro
-            if not re.search(rf"(?:>>?|\b(?:set-content|add-content|out-file|del|rm|remove-item|move-item|mv|ren)\b)[^|;&>\n]{{0,80}}{re.escape(tipo)}", liscio(str(a.get("comando") or "")[:4000])):
+        for strada in toccati:
+            corto, dove = _corto(strada), strada.rpartition("/")[0]
+            if corto != tipo or corto in nuovi:
                 continue
-        elif corto != tipo or corto in {_corto(x) for x in stato.get("programmi_nuovi") or ()}:
-            continue
-        firma, detti = json.dumps([nome, percorso, a], sort_keys=True, default=str, ensure_ascii=False), stato.setdefault("non_toccarlo_detti", {})
-        if not detti.get(firma) and len(detti) < 6:
-            detti[firma] = True
-            return (f"NON FATTO: l'utente ha scritto «{frase}». «{tipo}» resta com'e': quello che serve cambialo negli altri file, e se cosi' non si puo' fare diglielo nella risposta. "
-                    "Solo se sei sicuro che parla d'altro, richiama uguale e si fa.")
+            if tipo in cartelle and dove and not f"{strada}".endswith(cartelle[tipo] + tipo):   # parlava di quello in un'altra cartella
+                continue
+            if dove and tipo not in cartelle and not toccati[strada] and not _gia_visto(stato, strada):   # «uscita/prezzi.csv», che nasce adesso
+                continue
+            firma, detti = json.dumps([nome, percorso, a], sort_keys=True, default=str, ensure_ascii=False), stato.setdefault("non_toccarlo_detti", {})
+            if not detti.get(firma) and len(detti) < 6:
+                detti[firma] = True
+                return (f"NON FATTO: l'utente ha scritto «{frase}». «{tipo}» resta com'e': quello che serve cambialo negli altri file, e se cosi' non si puo' fare diglielo nella risposta. "
+                        "Solo se sei sicuro che parla d'altro, richiamala uguale e si fa.")
     return ""
+
+
+def _gia_visto(stato: dict, strada: str) -> bool:
+    """Quel file c'e' gia': l'ha letto, o la cartella guardata lo nomina."""
+    from . import file_di_code
+    corto = strada.rpartition("/")[2]
+    for n, a, esito in file_di_code._passi(stato)[-60:]:
+        p = _strada(a.get("percorso"))
+        if n.startswith(("leggi_file", "modifica_file")) and p and (p == strada or p.endswith("/" + strada) or strada.endswith("/" + p)) and not esito.startswith("Errore"):
+            return True
+        if n.startswith(("elenca_", "cerca_")) and (strada in _strada(esito[:60_000]) or corto in _strada(esito[:60_000]) and p and strada.rpartition("/")[0].endswith(p)):
+            return True
+    return False
 
 
 def fermo(stato: dict, azione: str, a: dict, intera) -> str:

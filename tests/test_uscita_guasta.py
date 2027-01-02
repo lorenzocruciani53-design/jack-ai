@@ -49,6 +49,17 @@ r, volte = jack("Con unisci.py metto insieme gli iscritti, ma in qualche nome ma
 esiti = [str(m.get("content")) for m in volte[-1] if m.get("role") == "tool"]
 ver(any("Controllo fatto da Jack riaprendo" in e and "lodie» : gli accenti" in e.replace("»:", "» :") for e in esiti), "glielo dice subito, nel risultato del comando", [e[-500:] for e in esiti])
 ver(sum("Controllo fatto da Jack riaprendo" in e for e in esiti) == 1 and "Élodie" in (qui / "tutti.csv").read_text("utf-8"), "corretto: non dice più niente", [e[-200:] for e in esiti])
+# ---- giuste con qualcosa in fondo, e rovinate dappertutto (un revisore, 2/1/2027)
+BUONA = "Data;Voce;Importo\n01/12;Luce;61,20\n02/12;Gas;88,40\n03/12;Pane;5,10\n"
+for coda in ("Totale;154,70\n", "Generato il 2/1/2027\n", "\nReparto;Somma\nsala;100,00\n", "\nChi;Quando;Dove;Quanto\nAda;oggi;sala;1,00\n", ";;\nTotale;154,70", "Totale;154,70\nMedia;51,57\n"):
+    ver(U.guarda({}, {"a.csv": BUONA + coda}, "", "") == "", f"in fondo: {coda[:25]!r}", U.guarda({}, {"a.csv": BUONA + coda}, "", "")[:300])
+ver("la riga 3 ha 2 colonne" in U.guarda({}, {"a.csv": "Data;Voce;Importo\n01/12;Luce;61,20\n02/12;88,40\n03/12;Pane;5,10\n"}, "", ""), "in mezzo invece manca qualcosa")
+ver("la riga 2 ha 3 colonne" in U.guarda({}, {"a.csv": "Voce,Importo\nLuce,61,20\nGas,88,40\nPane,5,10\n"}, "", ""), "la virgola dei centesimi, dappertutto")
+ver(U.guarda({}, {"a.csv": "Elenco, 2027\nAda,Neri,3\nBea,Moro,4\nIvo,Conti,5\n"}, "", "") == "", "un titolo in cima")
+for p_ in ("\u201cIRM\u00c3\u201d", "IRM\u00c3\u2026", "\u00abA IRM\u00c3\u00bb", "IRM\u00c3\u2019S"):
+    ver(U.guarda({}, {"a.txt": f"Casa da {p_} em Lisboa"}, "", "") == "", f"portoghese: {p_}", U.guarda({}, {"a.txt": f"Casa da {p_} em Lisboa"}, "", "")[:200])
+ver("gli accenti sono rotti" in U.guarda({}, {"a.txt": "PERCH\u00c3\u2030 citt\u00c3\u00a0"}, "", ""), "maiuscole rotte davvero")
+
 t0 = time.monotonic()
 U.guarda({}, {"a.csv": "Ã" * 200_000, "b.csv": ";" * 300_000, "c.csv": "\"" * 200_000, "d.txt": "a" * 300_000 + "\ufffd"}, "x" * 200_000, "")
 ver(time.monotonic() - t0 < 3, "testi enormi", round(time.monotonic() - t0, 2))

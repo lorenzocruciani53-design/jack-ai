@@ -130,26 +130,35 @@ _NOMI = (r"attestat[oi]|certificat[oi]|diplom[ai]|letter[ae]|invit[oi]|sollecit[
          r"verbal[ei]|nomin[ae]|incaric(?:o|hi)|liberatori[ae]|conferm[ae]|badges?|segnapost[oi]|bigliett(?:o|i|in[oi])|circolar[ei]|quietanz[ae]|informativ[ae]|letters?|certificates?|invitations?|labels?|contracts?|receipts?|notices?|reminders?|forms?|cards?|urkunden?|einladung(?:en)?|briefe?|etiketten?|"
          r"vertr[äa]ge?|lettres?|attestations?|[ée]tiquettes?|contrats?|re[çc]us?|cartas?|certificados?|invitacion(?:es)?|etiquetas?|contratos?|recibos?|convites?")
 _MODELLO = r"modell[oi]|template\w*|fac.?simile|bozz[ae]|schema|matrice|vorlage\w*|mod[èe]le\w*|plantilla\w*|modelo\w*"
-_FARE = re.compile(r"\b(?:fa(?:i|nne|mmi|mmel\w{1,3}|mmen\w{1,3}|cci\w{0,4}|re|rmi|rmel\w{1,3}|temi|cciamo)|ne fai|prepar\w{1,8}|cre(?:a|i|ar|am|at)\w{0,6}|gener\w{1,8}|compil\w{1,8}|riemp\w{1,8}|complet\w{1,8}|scriv\w{1,8}|stamp\w{1,8}|produ\w{1,8}|realizz\w{1,8}|(?:mi|ci) serv\w{1,8}|voglio|vorrei|"
+_FARE = re.compile(r"\b(?:fa(?:i|nne|l(?:l[aeio]|o)|mmi|mmel\w{1,3}|mmen\w{1,3}|cci\w{0,4}|re|rmi|rmel\w{1,3}|temi|cciamo)|ne fai|prepar\w{1,8}|cre(?:a|i|ar|am|at)\w{0,6}|gener\w{1,8}|compil\w{1,8}|riemp\w{1,8}|complet\w{1,8}|scriv\w{1,8}|stamp\w{1,8}|produ\w{1,8}|realizz\w{1,8}|(?:mi|ci) serv\w{1,8}|voglio|vorrei|"
                    r"dev(?:o|i|e|ono) (?:dare|mandare|fare|consegnare|inviare|spedire|preparare)|make|create|prepare|generate|fill|write|produce|need|print|erstell\w{0,4}|mach\w{0,3}|ausfüll\w{0,3}|schreib\w{0,3}|fais|faites|cré\w{1,4}|prépar\w{1,4}|rempli\w{0,5}|haz\w{0,5}|crea\w{0,5}|rellen\w{1,5}|faz\w{0,4}|preench\w{1,5})\b", _I)
 _UNO_PER = re.compile(r"\b(?:un[oa']?|one|an?|eine?n?|une|uma?)\s(?:[\w'’.]{1,20}\s){0,4}?(?:per|a|ad|for|to|für|an|pour|à|para)\s(?:ogni\w{0,3}|ognun[oa]|ciascun[oa]?|testa|tutt[ie]|chi|quell[ie]|each|every|jede[nrs]?|chaque|cada|all|everyone|tous|todos)\b"
                       r"|\bun[oa]\s(?:per|a)\s(?:file|document[oi]|word|pdf)\b|\b(?:ognun[oa]|ciascun[oa])\s(?:in\sun|nel|col|con\sil|ha\sil)\s(?:suo\s|proprio\s)?(?:file|documento|word|pdf)\b|\bun[a']?\s?(?:\w{3,14}\s)?(?:ciascun[oa]|(?:a|per)\s(?:famiglia|persona|client[ei]|soci[oa]|alliev[oa]|alunn[oa]|iscritt[oa])|per\snome)\b(?!,?\s(?-i:[A-ZÀ-Ý])|\s(?:di|del|della|nuov\w|mi[oa]|tu[oa]|su[oa]|fisic\w|giuridic\w|general\w)\b)|(?<!\bdue\s)(?<!\btre\s)(?<!\bi\s)(?<!\bdei\s)(?<!\bquattro\s)(?<!\bdai\s)(?<!\bsono in\s)(?<!\bstanno in\s)\b(?:file|documenti|word)\s(?:separati|divisi|distinti|diversi)\b", _I)
 _DI_UNO = re.compile(r"\b(?:per|di|a|con|cliente|famiglia|signora?|socio|socia)\s(?-i:[A-ZÀ-Ý])[\w'’]+(?:\s(?-i:[A-ZÀ-Ý])[\w'’]+)?", _I)
 _DI_TUTTI = re.compile(r"\b(?:ogni|ognun\w|ciascun\w|tutt[ie]|quell[ie]|chi|ai|agli|alle|all|each|every)\b", _I)
-_OGNUNO = re.compile(r"\b(?:per|a|ad|di|con)\s(?:ogni|ognun[oa]|ciascun[oa]?|tutt[ie]|quell[ie]|chi|gli|i|le)\b|\b(?:ai|agli|alle)\s\w{3}|\bfor\s(?:each|every|all|everyone|the)\b|\bto\s(?:each|every|all|everyone)\b|\bfür\s(?:jede[nrs]?|alle)\b|\bpour\s(?:chaque|tous|toutes)\b|\bpara\s(?:cada|tod[oa]s)\b|"
+_OGNUNO = re.compile(r"\b(?:per|a|ad|di|con)\s(?:ogni|ognun[oa]|ciascun[oa]?|tutt[ie]|quell[ie]|chi)\b|\b(?:per|a|ad|di)\s(?:gli|i|le)\b|\bun[oa] per un[oa]\b|\b(?:per|a|di)\s(?-i:[A-ZÀ-Þ][\w'’]+(?: [A-ZÀ-Þ][\w'’]+)?(?:, (?:a |di |per )?[A-ZÀ-Þ][\w'’]+(?: [A-ZÀ-Þ][\w'’]+)?)+,? e )|\b(?:ai|agli|alle)\s\w{3}|\bfor\s(?:each|every|all|everyone|the)\b|\bto\s(?:each|every|all|everyone)\b|\bfür\s(?:jede[nrs]?|alle)\b|\bpour\s(?:chaque|tous|toutes)\b|\bpara\s(?:cada|tod[oa]s)\b|"
                      rf"\bogni\s(?:{_NOMI})\b|\ba testa\b|\bstampa unione\b|\bmail ?merge\b|\bserienbrief|\bpublipostage\b|\bcombinar correspondencia\b", _I)
 _COSA = re.compile(rf"\b(?:{_MODELLO}|{_NOMI}|stampa unione|mail ?merge|word|document\w{{0,3}}|file)\b", _I)
+# «Compilami i contratti dei nuovi assunti», «fai gli inviti, gli invitati sono nell'excel»: e' gia' detto che sono tanti (un revisore, 2/1/2027)
+_TANTI = re.compile(r"\b(?:gli|le|i|dei|degli|delle|tutt[ie])\s(?:\w{3,14}\s)?(?:attestati|certificati|diplomi|lettere|inviti|solleciti|etichette|contratti|ricevute|moduli|buste|avvisi|comunicazioni|convocazioni|tessere|cartellini|preventivi|schede|dichiarazioni|autorizzazioni|deleghe|nomine|incarichi|"
+                    r"liberatorie|conferme|badges?|segnaposto|segnaposti|biglietti|bigliettini|circolari|quietanze|informative)\b", _I)
+_UNO_PER_TUTTI = re.compile(r"\bun[oa']?\s(?:\w{3,14}\s){0,2}?(?:sol[oa]|unic[oa])\b(?! (?:per|a) (?:ogni|ognun|ciascun))|\bsol[oa] un[oa']?\b|\b(?:valid[oa]|ugual[ei]|stess[oa]|bene) per tutt[ie]\b", _I)
+_A_UN_SIGNORE = re.compile(r"\bun[oa']?\s(?:\w{3,16}\s){1,2}?(?:per|a|al|alla|all['’]?)\s?(?:il\s|la\s|lo\s|l['’]\s?)?(?:signor\w{0,2}|sig\.?(?:\s?ra)?\.?|dott\w{0,6}\.?|famiglia|ditta|cliente|soci[oa])\s(?-i:[A-ZÀ-Þ])[\w'’]+(?!(?:\s(?-i:[A-ZÀ-Þ])[\w'’]+)?(?:,| e) )", _I)
 _SOLO_UNO = re.compile(r"\b(?:compila|riempi|completa|fammi|prepara|scrivi)\w{0,4}\s(?:solo\s)?(?:quell[oa]|l['’]\s?\w+|il\s\w+|la\s\w+)\s(?:per|di|a)\s[A-ZÀ-Þ][\w'’]+\s[A-ZÀ-Þ][\w'’]+\s{0,2}[.!?\n]?\s{0,3}\Z")   # «compila il modello per Rita Bassi»: uno solo
 
 
 def vuole(chiesto, nome_modello: str = "") -> bool:
     """Un documento per ognuno, da un modello. Le parole sono larghe apposta: si guarda solo quando ci sono gia' un modello coi posti vuoti e una tabella."""
     t = " ".join(str(chiesto or "").replace("’", "'")[:6000].split())
-    if not t or un_file_per_riga._UNO_SOLO.search(t) or _SOLO_UNO.search(t) or not _FARE.search(t) or not (uno_per := _UNO_PER.search(t)) and not _OGNUNO.search(t):
+    if not t or un_file_per_riga._UNO_SOLO.search(t) or _SOLO_UNO.search(t) or not _FARE.search(t) or not (uno_per := _UNO_PER.search(t)) and not _OGNUNO.search(t) and not _TANTI.search(t):
         return False
-    if not uno_per and _DI_UNO.search(t) and not _DI_TUTTI.search(t):   # «Compila il modello con i dati di Ada Neri»: uno solo
+    if re.search(r"\bvalid[oa] per tutt[ie]\b|\bun[oa']?\s(?:\w{3,14}\s)?sol[oa]\s(?:\w{3,14}\s)?(?:per|a) tutt[ie]\b", t, _I):
         return False
-    if nome_modello and uno_per:   # «me ne fai uno per ognuno di quelli che…», e il modello l'ha gia' letto
+    if not uno_per and (_UNO_PER_TUTTI.search(t) or _A_UN_SIGNORE.search(t) and not re.search(r"\b(?:ogni|ognun\w|ciascun\w|a tutt[ie]|per tutt[ie])\b", t, _I)):   # «una lettera sola valida per tutti», «un preventivo per il signor Nardi con tutti i lavori»
+        return False
+    if not uno_per and _DI_UNO.search(t) and not _DI_TUTTI.search(t) and not re.search(r"\b(?:per|a|di) [A-ZÀ-Þ][\w'’]+(?: [A-ZÀ-Þ][\w'’]+)?, ", t):   # «Compila il modello con i dati di Ada Neri»: uno solo
+        return False
+    if nome_modello and (uno_per or re.search(r"\bun[oa] per un[oa]\b", t, _I)):   # «me ne fai uno per ognuno di quelli che…», e il modello l'ha gia' letto
         return True
     sue = {p[:6] for p in re.findall(r"[^\W\d_]{5,}", liscio(nome_modello.rsplit(".", 1)[0]))}
     return bool(_COSA.search(t)) or any(p[:6] in sue for p in re.findall(r"[^\W\d_]{5,}", liscio(t)))
@@ -168,8 +177,10 @@ def _parla_di_un_modello(chiesto) -> bool:
     return bool(re.search(rf"\b(?:{_MODELLO}|stampa unione|mail ?merge)\b", str(chiesto or "")[:6000], _I))
 
 
-def _modelli(letti: dict[str, str]) -> list[str]:
-    return [d for d, t in letti.items() if _tipo(d) in TIPI and len(t) < 400_000 and _quanti_posti(t) > 1]
+def _modelli(letti: dict[str, str], chiesto="") -> list[str]:
+    """I documenti coi posti da riempire. Con un posto solo («Ciao, sono [NOME]») serve che lo dica il nome del file, o l'utente."""
+    parla = _parla_di_un_modello(chiesto)
+    return [d for d, t in letti.items() if _tipo(d) in TIPI and len(t) < 400_000 and ((q := _quanti_posti(t)) > 1 or q == 1 and len(t) < 20_000 and (parla or re.search(rf"(?i)(?:\b|_)(?:{_MODELLO}|{_NOMI})(?:\b|_)", _solo(d))) and any(not m["vuoto"] for m in _POSTO.finditer(t)))]
 
 
 def insieme(mm: list[dict]) -> dict:
@@ -224,7 +235,7 @@ _DIPENDE = re.compile(r"\b(?:quell[oaie] (?:normal\w|semplic\w|di prima)|altrime
 def serve(stato: dict, chiesto, letti: dict[str, str]) -> tuple[list[str], list[str]] | None:
     """(i modelli, i documenti coi dati) o None. Di solito il modello e' uno. Se dopo la prima volta ha letto un'altra tabella si rifa', finche' non li ha creati."""
     prima = stato.get("dal_modello")
-    if prima and prima.get("fatti") or stato.get("dal_modello_volte", 0) >= 3 or len(letti) < 2 or not (mm := _modelli(letti)):
+    if prima and prima.get("fatti") or stato.get("dal_modello_volte", 0) >= 3 or len(letti) < 2 or not (mm := _modelli(letti, chiesto)):
         return None
     if len(mm) > 1:   # quello che ha detto lui: «col modello del sollecito»
         detto = {p[:6] for p in re.findall(r"[^\W\d_]{4,}", liscio(str(chiesto)[:6000]))}
@@ -656,27 +667,42 @@ _RADICI = re.compile(r"(?:desktop|scrivania|documenti|documents|download|downloa
 
 
 _QUALE_POSTO = r"(?:miei\s|mia\s|mio\s)?(?P<posto>documenti|desktop|scrivania|download|scaricati|documents|downloads)\b"
-_NEL_POSTO = r"[»\"”']?(?:,?\s(?:una cartella (?:nuova )?|che (?:sta|c'è|si trova|è) |dentro )?(?:nei|nella|nel|sul|sulla|in|dei|del|della|su|i|il|la|on|in my)\s)" + _QUALE_POSTO
+_NEL_POSTO = r"[»\"”']?(?:,?\s(?:una cartella (?:nuova )?|che (?:sta|c'è|si trova|è) |dentro )?(?:nei|nella|nel|sul|sulla|in|dei|del|della|su|i|il|la|on|in my|dentro|dentro (?:i|il|la|ai|al))\s)" + _QUALE_POSTO
 # «nella cartella avvisi», «chiamala avvisi», «salvali in avvisi»: qui il nome e' quello della cartella, non «degli attestati nei Download»
 _LA_CARTELLA = r"(?:\b(?:sotto)?cartella(?: nuova)?(?: (?:che si chiam\w+|chiamata|di nome|col nome|con (?:il )?nome|dal nome))?|\bchiamal[ae]|\b(?:in|dentro|nella)) [«\"“']?"
 _E_LI_LA_CARTELLA = r"[,.:;]?\s(?:(?:in|dentro|nella|a|e|fai|fammi|crea|creami|metti|apri|prepara|una|un'altra|la|nuova|(?:sotto)?cartella|che si chiam\w+|chiamata|chiamala|chiama|di nome|col nome|con nome)[,.:]?\s){1,8}[«\"“']?"
+
+
+_SI_CHIAMA = {"scrivania": "Desktop", "scaricati": "Download", "downloads": "Download", "documents": "Documenti"}
+_LI_ACCANTO = re.compile(r"(?i)(?:nell[ao] |la |l[ao] )?(?:stess[ao]|medesim[ao])(?: (?:cartella|posto))?(?: (?:del|dei|dove)\b.{0,40})?|(?:lì |li )?(?:accanto|vicino|insieme) (?:al|ai|a)\b.{0,40}|(?:qui|lì|li|là|dove (?:sta|stanno|c'è|ci sono|è|sono)\b.{0,40}|(?:del|dei) (?:modell[oi]|fogli[oi]?|file|document[oi]))")
+_UN_POSTO = re.compile(rf"(?i)(?:(?:sul|sulla|nel|nella|nei|in|il|la|i)\s+)*{_QUALE_POSTO}(?P<poi>.*)")
 
 
 def _col_posto(detta: str, chiesto: str) -> str:
     """«In una cartella solleciti, nei Documenti»: «Documenti/solleciti», anche se il programma ha scritto solo «solleciti». Finivano dentro la cartella dei modelli (2/1/2027). Conta il posto detto insieme alla cartella, e fra piu' posti l'ultimo:
     «nei Documenti c'e' il foglio. Mettili sul Desktop in una cartella avvisi»."""
     detta = re.sub(r"(?i)^(?:(?:una|la|nella|in|nuova|sotto|cartella|sottocartella)\s+)+", "", detta).strip("«»\"' ")
+    if not detta:   # il programma non l'ha scritta: «metti tutto sul desktop»
+        m = re.search(rf"(?i)\b(?:mett|salv)\w{{1,8}}(?:\s\w+){{0,3}}\s(?:nei|nel|sul|sulla|in|su)\s{_QUALE_POSTO}(?!\s*,?\s(?:nell|in |dentro|una? |la cartella|c'|che ))", " ".join(chiesto[:6000].split()))
+        return _SI_CHIAMA.get(m["posto"].lower(), m["posto"].capitalize()) if m else ""
+    if _LI_ACCANTO.fullmatch(detta):   # «accanto al modello»
+        return ""
+    if (m := _UN_POSTO.fullmatch(detta)) and (not m["poi"].strip() or re.match(r"\s*[,:\\/]|\s+(?:nell|in |dentro|una? |cartella)", m["poi"], _I)):   # «sul desktop», «sul desktop nella cartella ricevute», «desktop, cartella ricevute»
+        dentro = re.sub(r"(?i)^[\s,:\\/]*(?:(?:nella|nel|in|dentro|una|la|una?|nuova|sotto|cartella|sottocartella|chiamata|che si chiama)\s+)*", "", m["poi"]).strip("«»\"' ")
+        return _SI_CHIAMA.get(m["posto"].lower(), m["posto"].capitalize()) + (f"/{dentro}" if dentro else "")
     if not detta or _RADICI.match(detta):
         return detta
-    nome, dove = detta, re.search(_NEL_POSTO + r"\W{0,3}\Z", detta, _I)
+    nome, dove, sopra = detta, re.search(_NEL_POSTO + r"\W{0,3}\Z", detta, _I), ""
     if dove:
         nome = detta[:dove.start()].strip("«»\"' ,")
     else:
         t, suo = " ".join(chiesto[:6000].split()), re.escape(nome) + r"(?!\w)"
         trovati = [m for come in (_LA_CARTELLA + suo + _NEL_POSTO, r"\b(?:nei|nel|nella|sul|sulla|in|su|i)\s" + _QUALE_POSTO + _E_LI_LA_CARTELLA + suo, r"(?<!\w)" + _QUALE_POSTO + r"[\\/]" + suo) for m in re.finditer(come, t, _I)]
         dove = max(trovati, key=lambda m: m.end("posto"), default=None)
-    posto = {"scrivania": "Desktop", "scaricati": "Download", "downloads": "Download", "documents": "Documenti"}.get(dove["posto"].lower(), dove["posto"].capitalize()) if dove else ""
-    return f"{posto}/{nome}" if posto and nome else detta
+        if dove and (su := re.search(r"(?i)\bcartella (?!nuov|con\b|sott|che\b)[«\"“']?([\w][\w' -]{0,40}?)[»\"”']?,? (?:che (?:sta|c'è|si trova|è|ho) )?\Z", t[max(0, dove.start() - 70):dove.start()] + " " * (not t[:dove.start()].endswith(" ")))):   # «nella cartella nuoto che sta nei documenti fai una cartella ricevute»
+            sopra = su[1].strip() if liscio(su[1].strip()) != liscio(nome) else ""
+    posto = _SI_CHIAMA.get(dove["posto"].lower(), dove["posto"].capitalize()) if dove else ""
+    return f"{posto}/{f'{sopra}/' if sopra else ''}{nome}" if posto and nome else detta
 
 
 def dove_metterli(m: dict, detta: str) -> str:
@@ -685,6 +711,9 @@ def dove_metterli(m: dict, detta: str) -> str:
     detta = re.sub(r"(?i)^(?:(?:una|la|nella|in|nuova|sotto|cartella|sottocartella)\s+)+", "", detta).strip("«»\"' ")
     if not detta or liscio(detta) == liscio(re.split(r"[\\/]", sua)[-1]):
         return sua
+    pezzi, prima = re.split(r"[\\/]", sua), re.split(r"[\\/]", detta)
+    if not _RADICI.match(detta) and (su := [i for i, x in enumerate(pezzi) if liscio(x) == liscio(prima[0])]):   # «nella cartella nuoto», e il modello sta in «nuoto/modelli»: e' quella
+        return "/".join([*pezzi[:su[-1] + 1], *prima[1:]])
     return detta if _RADICI.match(detta) or not sua else f"{sua}/{detta}"
 
 

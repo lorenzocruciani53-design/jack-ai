@@ -87,4 +87,20 @@ for frase, si in (
         ("Il §5 del regolamento dice 30 giorni: il foglio non toccarlo", True),
         ("§12 e §3", False)):
     ver(bool(N.vietati(frase, TURNI)) is si, f"{'vietato' if si else 'libero'}: {frase}", N.vietati(frase, TURNI))
+# ---- i modi di dirlo che non capiva, e le eccezioni prese per divieti (un revisore, 2/1/2027)
+TUTTI = ["presenze nuoto.xlsx", "listino parrucchiera.xlsx", "lettera genitori.docx", "elenco iscritti.xlsx", "modello ricevuta.docx", "inventario cantina.xlsx", "verbale assemblea.docx"]
+for frase, file, si in (("Non toccare l'elenco iscritti", 3, True), ("non modificare l'inventario cantina", 5, True), ("aggiungi Carla nell'elenco iscritti e non toccare i file che ci sono già", 3, False), ("non toccarmi il listino", 1, True), ("non cambiarmi il listino, dimmi i prezzi", 1, True),
+                        ("non modificarmi niente nel listino", 1, True), ("non toccare niente tranne la data della lettera", 2, False), ("non toccare niente a parte la lettera, lì correggi gli errori", 2, False), ("non toccare la lettera, dimmi solo se va bene", 2, True), ("non toccare la lettera, mi serve solo il totale", 2, True),
+                        ("non toccare la lettera, l'ho già mandata ieri", 2, True), ("non toccare la lettera, se vuoi cambiare qualcosa chiedimelo", 2, True), ("non toccare la lettera, solo la data", 2, False), ("non toccare la lettera, correggi solo gli errori", 2, False), ("il verbale non si può più cambiare", 6, True),
+                        ("la lettera va lasciata com'è", 2, True), ("quello delle presenze lascialo così com'è", 0, True), ("non mettere mano al listino", 1, True), ("non scrivere dentro al modello", 4, True), ("non fare modifiche alla lettera", 2, True), ("il listino è quello giusto, guai a te se lo cambi", 1, True),
+                        ("usa l'elenco iscritti così com'è senza modificarlo per fare le etichette", 3, True), ("le presenze però vorrei che restassero come sono", 0, True), ("non devi assolutamente toccare nessuno dei file che ci sono", 0, True), ("il modello resta vuoto", 4, True), ("se non c'è nessuno l'elenco resta vuoto", 3, False)):
+    v = N.fermo({"documenti_letti": dict.fromkeys(TUTTI, "x")}, "scrivi" if TUTTI[file].endswith("xlsx") else "correggi", {"file": TUTTI[file]}, frase)
+    ver(bool(v) is si, f"{'fermo' if si else 'passa'}: {frase}", v[:200])
+LETTO = {"messages": [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "leggi_file", "arguments": '{"percorso": "uscita/prezzi.csv"}'}}]}, {"role": "tool", "tool_call_id": "1", "content": "prezzi.csv (3 righe)"}]}
+C_ = lambda x: ("esegui_comando", "", {"comando": x})  # noqa: E731
+NO = "prezzi.csv non toccarlo"
+for st_, (nome, percorso, arg), frase, si in (({}, ("modifica_file", "dati/prezzi.csv", {}), "dati/prezzi.csv non toccarlo", True), ({}, ("modifica_file", "altri/prezzi.csv", {}), "dati/prezzi.csv non toccarlo", False), ({}, ("modifica_file", "prezzi 2027.csv", {}), "prezzi 2027.csv non toccarlo", True),
+                                              ({}, ("modifica_file", "index.html", {}), "index.html va bene così non cambiarlo", True), ({}, C_("rm copia_prezzi.csv"), NO, False), ({}, C_("python fai.py > nuovi_prezzi.csv"), NO, False), ({}, C_("python fai.py > uscita/prezzi.csv"), NO, False),
+                                              (LETTO, C_("python fai.py > uscita/prezzi.csv"), NO, True), ({}, C_("cp nuovo.csv prezzi.csv"), NO, True), ({}, C_("cp prezzi.csv copia.csv"), NO, False), ({}, C_("python fai.py > prezzi.csv"), NO, True), ({}, C_("rm dati/prezzi.csv"), NO, True)):
+    ver(bool(N.nel_progetto({**st_}, nome, percorso, arg, frase)) is si, f"{'fermo' if si else 'passa'}: {percorso or arg['comando']} | {frase}")
 fine()

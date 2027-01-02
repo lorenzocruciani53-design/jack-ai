@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, chi_non_compare, conti_giusti, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
+from . import al_posto_suo, azioni_pc, chi_non_compare, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -456,10 +456,10 @@ def spiega_soltanto(stato: dict, risposta) -> str:
             f"{strumento.replace('scrivi', 'modifica')} e prova che funzioni. Se davvero non si puo', dillo in due frasi e di' perche'.")
 
 
-_CARTELLA = r"(?:cartell[ae]|progett[oi]|percors[oi]|file|codice|sorgent[ei]|folder|project|path|directory)"
-_NON_CE_L_HO = re.compile(rf"\bnon (?:ho|vedo|trovo|riesco a (?:vedere|aprire|raggiungere)|mi risulta|c'e) (?:\w+ ){{0,5}}?{_CARTELLA}\b|\b(?:dimmi|dammi|indicami|mandami|scrivimi|passami|condividi|inviami|caricami|carica|incollami|incolla|allegami|allega|fammi (?:sapere|avere)|specifica|"
+_CARTELLA = r"(?:cartell[ae]|progett[oi]|percors[oi]|folder|project|path|directory)"   # «passami il file, e guardo che cosa pesa» e' un'offerta
+_NON_CE_L_HO = re.compile(rf"\bnon (?:ho|vedo|trovo|riesco a (?:vedere|aprire|raggiungere)|mi risulta|c'e) (?:\w+ ){{0,5}}?(?:{_CARTELLA}|file|codice|sorgent[ei])\b|\b(?:dimmi|dammi|indicami|mandami|scrivimi|passami|condividi|inviami|caricami|carica|incollami|incolla|allegami|allega|fammi (?:sapere|avere)|specifica|"
                           rf"ho bisogno (?:di|del|della|dei)|mi serv(?:e|ono)) (?:\w+ ){{0,6}}?{_CARTELLA}\b|\b(?:qual e|quale|in quale|in che|dov'e|dove (?:si trova|sta|e|sono)) (?:\w+ ){{0,4}}?{_CARTELLA}\b"
-                          r"|\b(?:i (?:don't|do not) (?:have|see)|tell me|give me|send me|what is|where is|share) (?:\w+ ){0,5}?(?:folder|project|path|files?|code)\b")
+                          r"|\b(?:i (?:don't|do not) (?:have|see)|tell me|give me|send me|what is|where is|share) (?:\w+ ){0,5}?(?:folder|project|path)\b")
 
 
 def ce_l_ha_davanti(stato: dict, risposta) -> str:
@@ -499,21 +499,33 @@ def senza_il_fatto(stato: dict, risposta: str) -> str:
 _DICE_CHE_E_SBAGLIATO = re.compile(r"\b(?:sbagli\w*|errat\w*|errore|bug|invece|anzich\w+|prima|usciva|dava|stampava|concaten\w*|string\w*|wrong|instead)\b", _I)
 
 
+_SOMMA = r"(?:\d{1,3}(?:\.\d{3}){1,3},\d{2}|\d{1,9}[.,]\d{2})(?![\d.,]*\d)"
+# solo somme di soldi, tutte scritte coi centesimi: con «righe 7 + 11», «120 cm x 80 cm», «30 minuti x 20,00 euro/ora» si rimandavano indietro risposte giuste (un revisore, 2/1/2027)
+_CONTO = re.compile(rf"(?<![\w.,/%:×*])(?P<conto>(?:€\s?)?{_SOMMA}(?:\s?(?:€|euro\b))?(?:\s{{0,2}}[+−–-]\s{{0,2}}(?:€\s?)?{_SOMMA}(?:\s?(?:€|euro\b))?){{1,30}})\s{{0,2}}=\s{{0,2}}(?:€\s?)?(?P<detto>{_SOMMA})(?!\s?(?:[+−×*/:%=x]|-\s?\d|(?:kg|g|m|cm|mm|km|l|ml|cl|h|ore|ora|min|m²|mq)\b))", _I)
+_NON_E_UNA_SOMMA = re.compile(r"%|≈|~|\b(?:su|medi[ao]|arrotond\w*|approssim\w*|iva|scont\w*|tronc\w*|taglia\w*|decimal\w*|circa|divis[oaie]|dividi\w*|met[aà]|ciascun\w*|ognun[oa]|a testa|per uno|massimo|minimo|il programma|lo script|la funzione|il codice|rounded|average|about)\b", _I)
+
+
 def conto_falso(stato: dict, risposta: str) -> str:
-    """Una somma scritta nella risposta che non torna. In Jack Code nessuno le guardava: per spiegare una differenza l'AI aveva scritto «4.601,20 + 2.686,50 = 6.827,70», che fa 7.287,70, e quel motivo era inventato (2/1/2027)."""
+    """Una somma di soldi scritta nella risposta che non torna. In Jack Code nessuno le guardava: per spiegare una differenza l'AI aveva scritto «4.601,20 + 2.686,50 = 6.827,70», che fa 7.287,70, e quel motivo era inventato (2/1/2027)."""
     if "=" not in risposta or stato.get("conto_falso_detto", 0) >= 2 or not _strumento(stato):
         return ""
     pulita = re.sub(r"`[^`\n]{0,400}`", lambda m: " " * len(m[0]), _BLOCCO.sub(lambda m: " " * len(m[0]), risposta[:20_000]))
     letti = None
-    for s in conti_giusti.sbagliati(pulita):
-        riga = pulita[pulita.rfind("\n", 0, s.dove[0]) + 1:(pulita.find("\n", s.dove[1]) + 1 or len(pulita) + 1) - 1]
-        if s.poco or not (re.search(r"[.,]\d{1,2}$", s.detto) or re.search(r"€|\beuro\b", riga, _I)) or _DICE_CHE_E_SBAGLIATO.search(riga):
+    for m in _CONTO.finditer(pulita):
+        riga = pulita[pulita.rfind("\n", 0, m.start()) + 1:(pulita.find("\n", m.end()) + 1 or len(pulita) + 1) - 1]
+        if _DICE_CHE_E_SBAGLIATO.search(riga) or _NON_E_UNA_SOMMA.search(riga):
+            continue
+        pezzi = re.findall(rf"([+−–-]?)\s{{0,2}}(?:€\s?)?({_SOMMA})", m["conto"])
+        cento = lambda x: int(re.sub(r"[.,]", "", x))  # noqa: E731
+        fa, detto = sum(-cento(x) if segno in ("-", "−", "–") and segno else cento(x) for segno, x in pezzi), cento(m["detto"])
+        if abs(fa - detto) <= len(pezzi) or abs(abs(fa) - detto) <= len(pezzi):   # un centesimo per ogni numero arrotondato
             continue
         letti = letti if letti is not None else re.sub(r"\s+", "", _detto(stato) + "".join(e for _s, _a, e in _passi(stato)))
-        if re.sub(r"\s+", "", f"{s.conto}={s.detto}") in letti:   # l'ha scritto qualcun altro, e lui lo riporta
+        if re.sub(r"\s+", "", f"{m['conto']}={m['detto']}") in letti:   # l'ha scritto qualcun altro, e lui lo riporta
             continue
         stato["conto_falso_detto"] = stato.get("conto_falso_detto", 0) + 1
-        return (f"(Controllo automatico di Jack, non dell'utente) Il conto «{s.conto[:200]} = {s.detto}» non torna: fa {s.giusto}. Se con quel conto spiegavi da dove viene una differenza, il motivo che hai trovato non è quello: cerca nei dati "
+        giusto = f"{fa / 100:,.2f}".translate(str.maketrans(",.", ".,"))
+        return (f"(Controllo automatico di Jack, non dell'utente) Il conto «{m['conto'][:200]} = {m['detto']}» non torna: fa {giusto}. Se con quel conto spiegavi da dove viene una differenza, il motivo che hai trovato non è quello: cerca nei dati "
                 "quali righe fanno proprio quella cifra, guarda riga per riga che cosa ne fa il programma, e scrivi il motivo vero. Se era solo un numero scritto male correggilo dappertutto. La risposta di prima l'utente non l'ha vista: scrivila "
                 "tutta di nuovo, e di questo controllo non parlare.")
     return ""

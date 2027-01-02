@@ -53,6 +53,14 @@ PERCHE = "La differenza sono le vendite della sala: il programma le ignora perch
 for chiesto, atteso in (("Il resoconto mi dà 4601,20 ma ne vengono 6827,70. Mi spieghi da dove viene la differenza?", True), ("Perché non salva le note?", True), ("Trovami l'errore in questo programma", True), ("Che cosa non va in conta.py?", True),
                         ("Che cosa fa questo programma?", False), ("Come lo lancio?", False), ("Traducimi il LEGGIMI in inglese", False)):
     ver(L.serve(stato([letto("conta.py", "print(1)")], chiesto), PERCHE) is atteso, f"solo spiegato: «{chiesto[:60]}»")
+# «perché» che non chiede niente, e domande che non capiva (un revisore, 2/1/2027)
+for chiesto, atteso in (("Spiegami che cosa fa questo programma, perché domani lo devo presentare a scuola", False), ("Quali librerie usa? Te lo chiedo perché devo installarle", False), ("Dove sbaglia?", True), ("C'è qualche errore?", True), ("Il totale è sbagliato, me lo spieghi?", True),
+                        ("Controlla se le regole ci sono tutte", True), ("Vorrei capire perché esce 12", True), ("Il totale esce 12, perché?", True), ("perché non salva", True), ("Dimmi perché si ferma alla terza riga", True)):
+    ver(L.serve(stato([letto("conta.py", "print(1)")], chiesto), PERCHE) is atteso, f"solo spiegato: «{chiesto[:60]}»")
+for nome_, prima_, dopo_, atteso in (("a.py", "# uno\nprint(1)", "# due\n\nprint(1)", False), ("a.py", "# uno\nprint(1)", "# uno\nprint(2)", True), ("a.js", "// uno\nlet a = 1;", "/* altro\n detto */\nlet a = 1;", False)):
+    x = stato([letto(nome_, prima_), ("modifica_file", {"percorso": nome_, "vecchio": prima_, "nuovo": dopo_}, f"Modificato {nome_}.")], "Cambialo per favore", programmi_com_erano={nome_: prima_})
+    ver(L.serve(x, "Fatto, l'ho cambiato.") is atteso, f"cambia {'il codice' if atteso else 'solo un commento'}: {nome_}", L._cambiati(x))
+ver(len(L._le_prove('{"prove": [{"regola": "a", "riga": "uno\n due", "giusto": false}]}')) == 1 and len(L._le_prove('Ecco: [{"regola": "a", "giusto": false}, {"regola": "b", "giusto": true}]')) == 2, "un a capo vero dentro, e l'elenco senza «prove»")
 ver(not L.serve(stato([letto("note.txt", "ciao")], "Perché non torna?"), PERCHE), "nessun codice letto: no")
 
 # ---------------------------------------------------------------- che cosa si chiede

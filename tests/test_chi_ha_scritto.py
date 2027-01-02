@@ -76,4 +76,9 @@ for s in ("Ada Neri, 28 dicembre\n" * 15000, "a" * 400000, "Ada " * 90000, "28/1
     ini = time.time()
     P.sono(s), Q.battute(s)
     ver(time.time() - ini < 3, f"un testo enorme non blocca: {s[:14]!r}", round(time.time() - ini, 2))
+# ---- una riga che finisce con un giorno e' quello che ha scritto, non chi (un revisore, 2/1/2027)
+for detto in ("Ho pagato ieri", "Vengo volentieri", "Bonifico fatto ieri", "Gioco solo venerdì", "Torno lunedì sera", "Libera martedì", "Partiamo domenica", "Confermo 15 gennaio", "Ti chiamo dopo 18:30", "Giochiamo contro Ugo Verdi, 15 gennaio"):
+    for davanti in ("", "Ciao a tutti!\n\n"):
+        mm = P.messaggi(f"Ada Neri, 28 dicembre\n{davanti}{detto}\n\nBea Moro, 29 dicembre\nCi ritiriamo, mi dispiace.\n\nIvo Conti, 30 dicembre\nIo ci sono tutti i venerdì.\n\nugo verdi, 30 dicembre\nPer me va bene giocare alle nove.")
+        ver([m["chi"].lower() for m in mm] == ["ada neri", "bea moro", "ivo conti", "ugo verdi"] and detto in mm[0]["testo"], f"{'dopo una riga vuota' if davanti else 'subito sotto'}: {detto}", [(m["chi"], m["testo"][:40]) for m in mm])
 fine()

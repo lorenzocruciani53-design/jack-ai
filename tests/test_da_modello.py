@@ -537,4 +537,18 @@ for chiede, quanti in (("Prepara i solleciti dai modelli, uno per ognuno: dopo 6
                        ("prepara il secondo sollecito per tutti", 1)):
     ver(len((M.serve({}, chiede, DUE_) or ([],))[0]) == quanti, f"quanti modelli: {chiede}", M.serve({}, chiede, DUE_))
 RIGA[0] = None
+# ---- «sul desktop» non e' una cartella accanto al modello, e «i contratti dei nuovi assunti» sono tanti (un revisore, 2/1/2027)
+MIO = {"dove": "Documenti/nuoto/modelli/ricevuta.docx"}
+for detta, chiesto, atteso in (("sul desktop", "metti tutto sul desktop", "Desktop"), ("", "metti tutto sul desktop", "Desktop"), ("nei documenti", "mettile nei documenti", "Documenti"), ("nei miei documenti", "x", "Documenti"), ("sulla scrivania", "x", "Desktop"), ("nei download", "x", "Download"),
+                               ("sul desktop nella cartella ricevute", "x", "Desktop/ricevute"), ("desktop, cartella ricevute", "x", "Desktop/ricevute"), ("stessa cartella", "x", "Documenti/nuoto/modelli"), ("accanto al modello", "x", "Documenti/nuoto/modelli"), ("nella cartella del modello", "x", "Documenti/nuoto/modelli"),
+                               ("ricevute", "nella cartella nuoto che sta nei documenti fai una cartella ricevute", "Documenti/nuoto/ricevute"), ("nuoto", "mettile nella cartella nuoto", "Documenti/nuoto"), ("ricevute", "mettile in una cartella ricevute dentro scaricati", "Download/ricevute"),
+                               ("inviti festa", "fammi una cartella nuova sul desktop, chiamala inviti festa, e mettici tutto", "Desktop/inviti festa"), ("ricevute", "mettile nella cartella ricevute", "Documenti/nuoto/modelli/ricevute"), ("documenti pronti", "x", "Documenti/nuoto/modelli/documenti pronti"),
+                               ("", "fai le ricevute", "Documenti/nuoto/modelli"), ("", "il foglio sta nei documenti, fai le ricevute", "Documenti/nuoto/modelli")):
+    ver((dove := M.dove_metterli(MIO, M._col_posto(detta, chiesto))) == atteso, f"«{detta}» | {chiesto[:60]}", dove)
+for chiesto, modello, si in (("compilami i contratti dei nuovi assunti", "contratto.docx", True), ("fai tutte le tessere dei soci", "tessera.docx", True), ("fai gli inviti, gli invitati sono nell'excel", "invito.docx", True), ("preparami gli attestati del corso, i nomi sono in excel", "attestato.docx", True),
+                             ("a ogni famiglia va una lettera, falle tu", "lettera.docx", True), ("compila la scheda di Bianchi, Dotti e Marchetti", "scheda.docx", True), ("fai una lettera sola valida per tutti", "lettera.docx", False),
+                             ("scrivimi un preventivo per il signor Nardi con tutti i lavori del foglio", "preventivo.docx", False), ("riempi il verbale con le presenze di ieri sera", "verbale.docx", False)):
+    ver(M.vuole(chiesto, modello) is si, f"{'tanti' if si else 'uno'}: {chiesto}")
+CARTELLINO = {"D/cartellino.docx": "Ciao, sono [NOME]", "D/soci.csv": "Nome;Quota\nAda;10\nBea;20\nIvo;30"}
+ver(M.serve({}, "fammi un cartellino per ognuno", CARTELLINO) and not M.serve({}, "fammi un cartellino per ognuno", {"D/appunti.docx": "Ricorda [Ada] domani", "D/soci.csv": CARTELLINO["D/soci.csv"]}), "un posto solo: basta se il file si chiama cosi'")
 fine()

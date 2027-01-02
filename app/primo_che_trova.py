@@ -39,7 +39,8 @@ class _Pagina(HTMLParser):
         while self.aperti and self.aperti[-1].tag in _SI_CHIUDE_DA_SE.get(tag, ()):
             self.aperti.pop()
         e = Elemento(tag, {k: " ".join((v or "").split()) for k, v in attrs}, self.aperti[-1] if self.aperti else None, self.getpos()[0])
-        self.tutti.append(e)
+        if not any(a.tag in ("template", "noscript") for a in self.aperti[-60:]):   # quello che sta lì dentro document.querySelector non lo trova
+            self.tutti.append(e)
         if tag not in _VUOTI:
             self.aperti.append(e)
 
@@ -65,11 +66,17 @@ class _Pagina(HTMLParser):
                     e.testo.append(testo)
 
 
+def _si_legge(pagina: str) -> str:
+    """Fino all'ultimo «>»; "" se e' rotta: «<a <a <a …» senza mai chiudere faceva lavorare il lettore 23 secondi (un revisore, 2/1/2027)."""
+    pagina = pagina[:pagina.rfind(">") + 1]
+    return "" if any(x.count("<") > 200 and not re.search(r"(?i)<(?:script|style)\b", x[:400]) for x in pagina.split(">")) or len(re.findall(r"<!--", pagina)) > 3000 else pagina
+
+
 @functools.lru_cache(maxsize=32)
 def _letta(pagina: str) -> tuple[tuple[Elemento, ...], tuple[tuple[int, str], ...]]:
     p = _Pagina()
     try:
-        p.feed(pagina[:MASSIMO])
+        p.feed(_si_legge(pagina[:MASSIMO]))
         p.close()
     except (ValueError, AssertionError, RecursionError):   # una pagina che non si legge: nessun controllo
         return (), ()
@@ -132,15 +139,23 @@ def _primo(elementi, catena: tuple) -> Elemento | None:
     return next((e for e in elementi if _prende(e, catena)), None)
 
 
-def _cercati(js: str) -> dict[str, tuple[str, int]]:
-    """{selettore: (com'e' scritto, la riga)} di quelli che prendono «il primo che trovano»."""
-    fuori: dict[str, tuple[str, int]] = {}
+_COMMENTI = re.compile(r"""(?P<s>"(?:[^"\\\n]|\\.)*+"|'(?:[^'\\\n]|\\.)*+'|`(?:[^`\\]|\\.)*+`)|/\*.*?\*/""", re.S)
+_A_CHI = re.compile(r"([\w$.]{1,60})\s{0,3}=\s{0,3}\Z")
+
+
+def _cercati(js: str) -> dict[str, tuple[str, int, str]]:
+    """{selettore: (com'e' scritto, la riga, in quale nome lo mette)} di quelli che prendono «il primo che trovano»."""
+    fuori: dict[str, tuple[str, int, str]] = {}
+    js = js[:MASSIMO]
+    if "*/" in js:
+        js = _COMMENTI.sub(lambda m: m[0] if m["s"] else re.sub(r"[^\n]", " ", m[0]), js)
     for m in _CERCA.finditer(js[:MASSIMO]):
         s = m["s"] or m["a"] or ("." if m["che"] == "ClassName" else "") + m["g"]
-        davanti = js[max(0, js.rfind("\n", 0, m.start()) + 1):m.start()]
+        davanti = js[max(0, m.start() - 2000, js.rfind("\n", max(0, m.start() - 2000), m.start()) + 1):m.start()]
         if "//" in re.sub(r"https?://", "", davanti) or davanti.lstrip().startswith("*") or re.fullmatch(r"\s{0,3}#[\w-]+\s{0,3}", s):
             continue
-        fuori.setdefault(s, (m[0], js.count("\n", 0, m.start()) + 1))
+        if s not in fuori:
+            fuori[s] = (m[0], js.count("\n", 0, m.start()) + 1, (_A_CHI.search(davanti[-80:]) or [""] * 2)[1])
         if len(fuori) >= 60:
             break
     return fuori
@@ -191,12 +206,13 @@ def rubati(percorso: str, prima: str | None, dopo: str | None, script_prima: dic
     if dentro_prima and dentro_dopo:
         da_guardare.append((percorso, _cercati("\n".join(t for _r, t in dentro_prima)), _cercati("\n".join(t for _r, t in dentro_dopo)), -1))
     for p, c_erano, ci_sono, riga in da_guardare:
-        for s, (scritto, quale) in ci_sono.items():
-            if s not in c_erano or not (catena := _catena(s)) or not (vecchio := _primo(com_erano, catena)) or not (nuovo := _primo(adesso, catena)):
+        nuovi = [x for s in ci_sono if s not in c_erano and (k := _catena(s)) and (x := _primo(adesso, k))]
+        for s, (scritto, quale, a_chi) in ci_sono.items():
+            if s not in c_erano or c_erano[s][2] and a_chi and c_erano[s][2] != a_chi or not (catena := _catena(s)) or not (vecchio := _primo(com_erano, catena)) or not (nuovo := _primo(adesso, catena)):
                 continue
-            if nuovo.firma == vecchio.firma or nuovo.firma in gia or not (resta := next((e for e in adesso if e.firma == vecchio.firma), None)):
+            if nuovo.firma == vecchio.firma or nuovo.firma in gia or not (resta := next((e for e in adesso if e.firma == vecchio.firma), None)) or resta in nuovi:   # lo prende gia' con un altro selettore: l'ha sistemato
                 continue
-            if nuovo.attributi.get("class") and all(nuovo.attributi.get(k) == vecchio.attributi.get(k) for k in ("class", "type")):   # un'altra scheda uguale alle altre, messa per prima
+            if vecchio.attributi.get("class") and nuovo.tag == vecchio.tag and nuovo.attributi.get("type") == vecchio.attributi.get("type") and set(vecchio.attributi["class"].split()) <= set((nuovo.attributi.get("class") or "").split()):   # un'altra scheda uguale alle altre, messa per prima
                 continue
             come = _per_prenderlo(adesso, resta)
             return (f"{scritto}, {f'alla riga {quale} di «{p}»' if not riga else 'nel suo script'}, vuol dire «il primo che trovi»: prima prendeva {_a_parole(vecchio)}, adesso prende {_a_parole(nuovo)}, che e' nuovo e sta piu' in alto. "

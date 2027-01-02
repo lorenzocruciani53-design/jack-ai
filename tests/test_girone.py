@@ -134,4 +134,14 @@ stretto = T.calendario([f"S{i}" for i in range(8)], list(range(10)), 3, np_)
 ver(len({frozenset(x[2:]) for x in stretto}) == 28 and not any(g in np_[s] for g, _c, a, b in stretto for s in (a, b)), "stretto, ma possibile")
 lungo = T.calendario([f"S{i}" for i in range(8)], list(range(30)), 4, {"S0": list(range(6))})
 ver(max(x[0] for x in lungo) == 12, "chi arriva dopo un mese e mezzo: si finisce appena si puo'", max(x[0] for x in lungo))
+# ---- periodi letti come due giorni soli, e anni sbagliati taciuti (un revisore, 2/1/2027)
+VENERDI = [datetime.date(2027, 1, 29), datetime.date(2027, 2, 5), datetime.date(2027, 2, 6), datetime.date(2027, 2, 12), datetime.date(2027, 2, 19)]
+for storto in ("tra il 5 e il 12 febbraio", "fra il 5 e il 12 febbraio", "5/2 - 12/2", "5 febbraio - 12 febbraio", "5-12 febbraio", "dal 5 al 12 febbraio", "tranne il 5 febbraio", "solo il 5 febbraio", "5 febbraio 2026"):
+    try:
+        dette = T._i_giorni(storto, VENERDI, "Ada")
+    except T.Impossibile as e:
+        dette = str(e)
+    ver(isinstance(dette, str), f"si ferma e lo dice: {storto}", dette)
+for bene, quali in (("5/6 febbraio", [5, 6]), ("5-6 febbraio", [5, 6]), ("5 febbraio 2027", [5]), ("5 e 12 febbraio", [5, 12]), ("3 febbraio", []), ("5/2, 12/2", [5, 12])):
+    ver([g.day for g in T._i_giorni(bene, VENERDI, "Ada")] == quali, f"{bene}", T._i_giorni(bene, VENERDI, "Ada"))
 fine()

@@ -169,4 +169,17 @@ corto, lungo = spiegato("scrivi pari.py che stampa i pari. Lancialo"), spiegato(
 ver("PC1 (Windows): acceso" in corto and "FALLO SUBITO" in corto and "MODALITA' AUTO" in corto and "chiama pc_apri" not in corto, "senza strumenti del PC restano i computer e i permessi, non come si usano", corto)
 ver("chiama pc_apri" in lungo and "pieno controllo" in lungo, "con gli strumenti del PC c'e' tutto", lungo)
 ver("pc_apri" in leggeri("lancia Spotify") and "pc_apri" in leggeri("scrivi nota.txt e poi apri Spotify"), "«lancia Spotify» li ha ancora", leggeri("lancia Spotify"))
+# ---- «non ho la cartella, dimmi dov'e'», e la cartella e' quella aperta (2/1/2027)
+SITO = BASE / "sito aperto"
+SITO.mkdir(parents=True, exist_ok=True)
+(SITO / "index.html").write_text("<p>ciao</p>", encoding="utf-8")
+ALTRI = ("altri_strumenti", {"nomi": ["elenca_cartella"]})
+NON_HO = "Non ho ancora la cartella del progetto: dimmi il percorso sul tuo PC e la apro subito."
+for detta, torna in ((NON_HO, True), ("In quale cartella si trova il sito?", True), ("Per aiutarti mi serve il percorso della cartella del sito.", True), ("Di solito è per le foto pesanti. Passami il file e guardo che cosa pesa.", False), ("Nella pagina c'è scritto solo «ciao».", False)):
+    st = {"luogo_pc": {"cartella": "C:/sito", "pc": "1"}, "user_message": "guarda il mio sito", "nomi_attivi": {"scrivi_file", "leggi_file", "elenca_cartella"}, "messages": [], "pc_utente": [{"id": "1", "acceso": True}]}
+    ver(bool(D.ce_l_ha_davanti(st, detta)) is torna and not D.ce_l_ha_davanti(st, detta), f"{'torna indietro' if torna else 'va bene'}: {detta[:50]}", D._strumento(st))
+r, volte = jack("Il sito in questa cartella è troppo spoglio, che cosa ci manca?", [ALTRI], [ALTRI], NON_HO, [("leggi_file", {"percorso": "index.html"})], "C'è solo la parola «ciao».", cartella=str(SITO))
+dette = "\n".join(str(m.get("content")) for v in volte for m in v if isinstance(m, dict) and m.get("role") != "system")
+ver("Intanto la cartella della sessione l'ho guardata io" in dette and "index.html" in dette, "chiede lo strumento per guardarla: la guarda l'app", dette[-900:])
+ver("La cartella c'e' gia'" in dette and r["reply"].startswith("C'è solo"), "e non chiede all'utente dov'è", r["reply"])
 fine()

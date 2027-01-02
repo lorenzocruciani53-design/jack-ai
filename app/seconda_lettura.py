@@ -25,8 +25,12 @@ _PAGINA = re.compile(r"(?i)\.html?$")
 _SEGRETO = re.compile(r"(?i)(?:^|/)\.env|(?:^|/)(?:id_rsa|credentials|secrets?)\b|\.(?:pem|key|p12|pfx)$")
 _FA_QUALCOSA = re.compile(r"(?i)<(?:script|form|input|select|textarea|button|template)\b|\bon[a-z]{3,16}\s?=|\{\{|\{%|<\?php")
 # «mi spieghi da dove viene la differenza?», «perche' non salva?», «controlla se le regole ci sono tutte»
-_CHIEDE_PERCHE = re.compile(r"\b(?:perche|come mai|per quale motivo|da dove (?:viene|vengono|salta|arriva|nasce)|a che cosa e dovut\w|da che (?:cosa )?dipende|(?:qual e|dov e|dove sta|trov\w{1,4}|cerc\w{1,4}) (?:il |l |lo |un |qualche |che )?(?:errore|sbaglio|problema|motivo|causa|difetto|baco|bug)|"
+_CHIEDE_PERCHE = re.compile(r"\b(?:come mai|per quale motivo|da dove (?:viene|vengono|salta|arriva|nasce)|a che cosa e dovut\w|da che (?:cosa )?dipende|(?:qual e|dov e|dove sta|trov\w{1,4}|cerc\w{1,4}) (?:il |l |lo |un |qualche |che )?(?:errore|sbaglio|problema|motivo|causa|difetto|baco|bug)|"
                             r"(?:che )?cosa (?:non va|sbaglia|c e che non va|e che non va)|non (?:mi )?torna\w*|why|wrong|warum|pourquoi|por que)\b")
+_DOVE_SBAGLIA = re.compile(r"\b(?:dove (?:\w+ )?sbagli\w*|(?:c e|ci sono|ci sara|vedi|trovi) (?:qualche |degli |dei |un |altri |ancora )?(?:error[ei]|sbagli[oi]?|problem[ai]|bug|difett[oi])|(?:sbagliat|errat|scorrett)[oaie]\b.{0,80}\b(?:spieg|capir|capisc)\w*|"
+                           r"controll\w* (?:\w+ ){0,2}?(?:se|che)|verific\w* (?:\w+ ){0,2}?(?:se|che))\b")
+# «Perche' non salva?», «spiegami perche' esce 12»: una domanda. «…, perche' domani lo devo presentare», «te lo chiedo perche' devo installarle»: no (un revisore, 2/1/2027: 45 secondi per niente)
+_PERCHE = re.compile(r"(?:\A|[.!?\n:;]|\b(?:capire|capisco|capito|spieg\w+|dimmi|dirmi|sapere|sai|so|vedere|vedi|scopri|scoprire|trova\w{0,3}|cerca\w{0,3}|guarda\w{0,3}|ma|e|ecco|chiedo|chiede))\s{0,3}(?:anche |bene |un po' |me )?perche\b(?! (?:dev|dov|vogli|vorre|mi serv|mi piac|ho bisogno|domani|poi)\w*)|\bperche\b[^.!?\n]{0,200}\?")
 _BLOCCO = re.compile(r"(?s)```.*?(?:```|\Z)")
 
 ISTRUZIONI = """Controlli il lavoro di un programmatore prima che lo consegni. Ricevi la RICHIESTA, i FILE come sono adesso, che cosa HA CAMBIATO e la RISPOSTA che sta per dare. Fai conto che non l'abbia provato nessuno: lo provi tu, leggendo.
@@ -52,13 +56,13 @@ def _prima(stato: dict) -> dict[str, str]:
 
 def _cambiati(stato: dict) -> list[str]:
     """I file di codice che ha scritto o cambiato in questa richiesta. Una pagina conta solo se fa qualcosa, o se ha uno script accanto."""
-    fuori, testi = [], _file(stato)
+    fuori, testi, prima = [], _file(stato), _prima(stato)
     for s, a, e in mai_provato._passi(stato):
         p = _nome(a.get("percorso") or "")
         if s.startswith(("modifica_file", "scrivi_file")) and p not in fuori and _CODICE.search(p) and not mai_provato._ANDATA_MALE.match(e) and (
                 not _PAGINA.search(p) or _FA_QUALCOSA.search(str(a.get("nuovo") or a.get("contenuto") or "")) or _FA_QUALCOSA.search(str(a.get("vecchio") or "")) or "<script" in testi.get(p, "").lower()):
             fuori.append(p)
-    return fuori
+    return [p for p in fuori if not _solo_commenti(p, prima.get(p), testi.get(p, ""))]
 
 
 def _chiesto(stato: dict) -> str:
@@ -71,9 +75,24 @@ def _firma(stato: dict) -> int:
     return hash(tuple((p, testi.get(p, "")) for p in _cambiati(stato)))
 
 
+def _chiede_perche(chiesto: str) -> bool:
+    t = liscio(str(chiesto or "")[:4000]).replace("’", "'")
+    parole = " ".join(re.findall(r"\w+", t))
+    return bool(_PERCHE.search(t) or _CHIEDE_PERCHE.search(parole) or _DOVE_SBAGLIA.search(parole))
+
+
+def _solo_commenti(p: str, prima: str | None, adesso: str) -> bool:
+    """Ha cambiato solo un commento, o le righe vuote."""
+    if prima is None:
+        return False
+    segno = r"#" if re.search(r"(?i)\.(?:py|rb|sh|ps1)$", p) else r"//"
+    nudo = lambda t: [r.rstrip() for r in re.sub(r"(?s)<!--.{0,5000}?-->|(?m:^)[ \t]*/\*.{0,5000}?\*/", "", t).split("\n") if r.strip() and not re.match(rf"\s*{segno}", r)]  # noqa: E731
+    return nudo(prima) == nudo(adesso)
+
+
 def _spiega(stato: dict, risposta: str) -> bool:
     """Non ha cambiato niente, e dice perche' un programma fa una cosa."""
-    return len(_BLOCCO.sub(" ", risposta).strip()) > 80 and not _BLOCCO.sub("", risposta).rstrip(" *_)»\"\n").endswith("?") and bool(_CHIEDE_PERCHE.search(" ".join(re.findall(r"\w+", liscio(_chiesto(stato)[:4000])))))
+    return len(_BLOCCO.sub(" ", risposta).strip()) > 80 and not _BLOCCO.sub("", risposta).rstrip(" *_)»\"\n").endswith("?") and _chiede_perche(_chiesto(stato))
 
 
 def serve(stato: dict, risposta) -> bool:
@@ -137,12 +156,12 @@ def _le_prove(testo) -> list:
     nudo = re.sub(r"(?s)<think>.*?</think>", "", str(testo or "")[:60_000])
     da, a = nudo.find("{"), nudo.rfind("}")
     try:
-        letto = json.loads(nudo[da:a + 1]) if -1 < da < a else None
+        letto = json.loads(nudo[da:a + 1], strict=False) if -1 < da < a else None
         return letto["prove"] if isinstance(letto, dict) and isinstance(letto.get("prove"), list) else []
     except ValueError:
         pass
     inizio = re.search(r'"prove"\s{0,9}:\s{0,9}\[', nudo)
-    fuori, qui, legge = [], inizio.end() if inizio else len(nudo), json.JSONDecoder()
+    fuori, qui, legge = [], inizio.end() if inizio else 0, json.JSONDecoder(strict=False)   # anche l'elenco da solo, senza «{"prove": …}»
     while len(fuori) < 40 and (qui := nudo.find("{", qui)) >= 0:
         try:
             x, qui = legge.raw_decode(nudo, qui)

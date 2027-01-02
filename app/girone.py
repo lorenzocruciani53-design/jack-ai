@@ -137,6 +137,10 @@ def _i_giorni(quali, giorni: list, chi) -> list:
             continue
         elif isinstance(q, str) and giorni and isinstance(giorni[0], datetime.date):
             t, trovate = liscio(q), []
+            _D = r"\d{1,2}°?(?:[/.]\d{1,2}(?:[/.]\d{2,4})?|(?:\s+di)?\s+(?:" + "|".join(_MESI) + r")[a-z]*(?:\s+\d{4})?)"
+            piu_giorni = re.search(rf"\b(?:tra|fra)\b|{_D}\s*(?:-|–|—|\ba(?:l|ll')?\b)\s*(?:il\s+|l')?\d|\b(?:tranne|solo|soltanto|eccetto|salvo|escluso|non|meno|parte)\b", t) or next((m for m in re.finditer(r"(?<![\d/.])(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+(?:di )?(?:" + "|".join(_MESI) + ")", t) if int(m[2]) != int(m[1]) + 1), None)   # un periodo, o un «solo»: letto come due giorni la squadra giocava il giorno in cui non c'era (un revisore, 2/1/2027)
+            t = re.sub(r"(?<![\d/.])(\d{1,2})/(\d{1,2})(?=\s+(?:di )?(?:" + "|".join(_MESI) + "))", r"\1 e \2", t)   # «5/6 febbraio»
+            t = re.sub(r"(?<![\d/.])(\d{1,2})\s*[-–—]\s*(\d{1,2})(?=\s+(?:di )?(?:" + "|".join(_MESI) + "))", r"\1 e \2", t)   # «5-6 febbraio»: i periodi lunghi si sono gia' fermati
             for m in re.finditer(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)", t):
                 trovate.append((int(m[3]), int(m[2]), int(m[1])))
             t = re.sub(r"\d{4}-\d{1,2}-\d{1,2}", " ", t)
@@ -146,10 +150,12 @@ def _i_giorni(quali, giorni: list, chi) -> list:
             for m in re.finditer(r"((?:(?<!\d)\d{1,2}(?:°)?(?:\s*,\s*|\s+e(?:d)?\s+(?:il |l')?|\s*-\s*(?=\d)))*(?<!\d)\d{1,2})°?\s+(?:di )?(" + "|".join(_MESI) + r")[a-z]*(?:\s+(\d{4}))?", t):
                 trovate += [(int(x), _MESI.index(m[2]) + 1, int(m[3]) if m[3] else None) for x in re.findall(r"\d{1,2}", m[1])]
             resto = re.sub(r"\d{1,2}(?:°)?(?:\s*,\s*|\s+e(?:d)?\s+(?:il |l')?)?(?=[\d\s,e]*\s(?:di )?(?:" + "|".join(_MESI) + r"))|(?<= )\d{4}|\d{1,2}°?\s+(?:di )?(?:" + "|".join(_MESI) + r")", " ", t)
-            if not trovate or re.search(r"\d", resto) or re.search(r"\b(?:dal|dall'|fino|tutt[iaeo]|ogni|prima|dopo|da)\b", t):
+            if piu_giorni or not trovate or re.search(r"\d", resto) or re.search(r"\b(?:dal|dall'|fino|tutt[iaeo]|ogni|prima|dopo|da)\b", t):
                 raise Impossibile(f"in «non_puo» per {str(chi)[:60]!r} c'e' {q[:60]!r}, che non si legge come una data: mettici le date, una per una, con data(...)")
             for g, mese, anno in trovate:
                 stessi = [x for x in giorni if (x.day, x.month) == (g, mese) and anno in (None, x.year)]
+                if not stessi and anno and any((x.day, x.month) == (g, mese) for x in giorni):
+                    raise Impossibile(f"in «non_puo» per {str(chi)[:60]!r} c'e' {q[:60]!r}: quel giorno si gioca, ma in un altro anno. Controlla l'anno")
                 fuori += stessi   # fuori dai giorni in cui si gioca non conta
         elif isinstance(q, datetime.datetime):
             fuori.append(q.date() if giorni and not isinstance(giorni[0], datetime.datetime) else q)

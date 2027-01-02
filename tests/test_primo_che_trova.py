@@ -60,6 +60,24 @@ for nome, pagina, prima_js, dopo_js in (
         ("per id", dopo(IN_CIMA), 'const p = document.querySelector("#posta");', None),
         ("tutti, non il primo", dopo(IN_CIMA), 'document.querySelectorAll("input").forEach(pulisci);', None)):
     ver(r(pagina, prima_js, dopo_js) == "", f"zitto: {nome}", r(pagina, prima_js, dopo_js))
+# --- cinque allarmi non veri, e le pagine rotte che fermavano tutto (un revisore, 2/1/2027)
+SOLO = 'const i = document.querySelector("input");'
+ver(r(dopo(IN_CIMA), SOLO, 'const q = document.querySelector("input"); const i = document.querySelector("#posta");') == "", "l'email la prende gia' con un altro nome", r(dopo(IN_CIMA), SOLO, 'const q = document.querySelector("input"); const i = document.querySelector("#posta");'))
+ver(r(dopo(IN_CIMA), SOLO) != "", "senza correzione lo dice ancora")
+for chiuso in ("template", "noscript"):
+    ver(r(dopo(("<h1>Le piante</h1>\n", f'<h1>Le piante</h1>\n<{chiuso}><input type="text" id="filtro"></{chiuso}>\n')), SOLO) == "", f"dentro a <{chiuso}> non conta")
+ver(r(dopo(IN_CIMA), '/* prima era\n const i = document.querySelector("input");\n*/\nlet a = 1;') == "", "dentro a un commento su piu' righe")
+ver(r(dopo(IN_CIMA), 'const tipi = "image/*"; const i = document.querySelector("input"); /* fine */') != "", "«image/*» non apre un commento")
+SCHEDE = PAGINA.replace('<div class="elenco">', '<div class="elenco"><div class="avviso">uno</div>')
+ver(T.rubati("piante.html", SCHEDE, SCHEDE.replace('<div class="avviso">uno', '<div class="avviso nuovo">due</div><div class="avviso">uno'), {"sito.js": 'document.querySelector(".avviso");'}, {"sito.js": 'document.querySelector(".avviso");'}) == "", "una scheda uguale con una classe in piu'")
+import time  # noqa: E402
+t0 = time.monotonic()
+for brutta in ("<a " * 100_000, "<a " * 100_000 + ">", "<script" * 50_000, "<a b='" * 50_000, "<a b='" * 50_000 + ">", "<!--" * 90_000 + ">", "<a b=\"" * 50_000 + "\">", "<p>" * 90_000, "<" * 300_000 + ">", "<a b=c " * 40_000 + ">", "</a " * 90_000 + ">", "<![" * 90_000 + ">", "&" * 300_000, "<?" * 90_000 + ">", "<script>" * 40_000, "<a " + "b=c " * 90_000 + ">"):
+    T.suoi_script("a.html", brutta)
+    T.rubati("a.html", brutta, "<p class=n>x</p>" + brutta, {}, {})
+T.rubati("a.html", '<input name=a><script src="a.js"></script>', '<input id=z><input name=a><script src="a.js"></script>', {"a.js": 'document.querySelector("a");' * 12_000}, {"a.js": 'document.querySelector("a");' * 12_000})
+T._cercati("/*" * 150_000 + "*/"), T._cercati('"' * 300_001 + "*/"), T._cercati("`" * 300_001 + "*/")
+ver(time.monotonic() - t0 < 8, "pagine rotte: nessuna ferma il server", round(time.monotonic() - t0, 2))
 ver(T.rubati("a.html", None, PAGINA, {}, {}) == "" and T.rubati("a.html", PAGINA, None, {}, {}) == "" and T.rubati("a.html", PAGINA, dopo(IN_CIMA), {}, {}) == "", "una pagina nuova, tolta, o uno script mai visto")
 ver(T.suoi_script("en/a.html", '<script src="../js/sito.js?v=3"></script><script src="https://cdn.example/x.js"></script><script src="/app.js"></script><script src="../../fuori.js"></script>') == ["js/sito.js", "app.js"], "gli script della cartella, e non quelli di fuori")
 ver([T._catena(s) is not None for s in ("form input", ".a.b > li", "input[type=email]", 'a[href="x"]', "li:first-child", "a, b", "> a", "a + b", "")] == [True, True, True, True, False, False, False, False, False], "quali selettori capisce")
