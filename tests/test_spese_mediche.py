@@ -164,9 +164,81 @@ for nome, a, s_ in (("c'è già", {"fogli": [{"nome": "Spese", "righe": [*ELENCO
     ver(M.totale_in_fondo(s_, a) == (a, "", ""), f"il totale non si tocca: {nome}", M.totale_in_fondo(s_, a))
 a = M.totale_in_fondo(s3, {"fogli": [TRE[0], {"nome": "Totale", "righe": [["Totale", 236.15], ["Ricevute", 3]]}]})[0]
 ver(len(a["fogli"]) == 2 and a["fogli"][0]["righe"][-1][0] == "Totale", "un foglio «Totale» con altro dentro resta", a)
+# ---- il secondo giro di chi l'ha riletto (2/1/2027): il foglio giusto fermato, la persona non letta, le ricevute scartate a torto, il totale messo due volte
+TRE_P = {"Anna Bruni", "Luca Bruni", "Marta Galli"}
+for q, voluto in (("quelle di Marta le fa suo marito, quindi non servono", {"Marta Galli"}), ("metti solo me e Luca, io sono Anna", {"Marta Galli"}), ("solo quelle di Anna", {"Luca Bruni", "Marta Galli"}), ("Marta quest'anno se le scala lei per conto suo", {"Marta Galli"}), ("né Luca né Marta", {"Luca Bruni", "Marta Galli"}), ("Luca e Marta no", {"Luca Bruni", "Marta Galli"}),
+                  ("Marta no, scusa, Luca no, Marta sì", {"Luca Bruni"}), ("le ricevute di Luca vanno escluse, quelle di Marta no", {"Luca Bruni"}), ("non serve che metti Luca", {"Luca Bruni"}), ("le spese mediche di Anna e di Luca per il CAF", {"Marta Galli"}), ("solo quelle di Anna del 2026", {"Luca Bruni", "Marta Galli"}),
+                  ("senza Anna non avrei saputo come fare", set()), ("se manca il nome scrivilo, tranne per Anna che la conosco", set()), ("non solo quelle di Anna, anche le altre", set()), ("solo Anna ha il bancomat", set()), ("ho solo Anna a carico", set()), ("nella cartella ci sono le ricevute di Anna, e quelle degli altri", set()), ("solo quelle dei Bruni", set()), ("solo le creme di Anna non metterle", set())):
+    ver(M._esclusi(q, TRE_P) == voluto, f"fuori {sorted(voluto)}: «{q}»", M._esclusi(q, TRE_P))
+A2, L2 = ric(1, "10/02/2026", "80,00", "Pagato con bancomat"), ric(2, "11/03/2026", "90,00", "Pagato con bancomat", "Ottica Lami", "Luca Bruni")
+for scritta in ("Destinatario: Giada Bruni", "Sig.na Giada Bruni", "Nome e cognome: Giada Bruni", "GIADA BRUNI\nvia Lunga 3, Parma", "Intestazione: Giada Bruni", "a favore di Giada Bruni", "Per: Giada Bruni", "Bruni Giada nata il 12/03/2001"):
+    x = conti(CHIEDI + " Giada no.", A2, L2, ric(3, "12/05/2026", "30,00", "Pagato con carta").replace("Paziente: Anna Bruni", scritta))
+    ver(x[0] == 170 and "che l'utente ha detto di non mettere" in x[2] and "DA GUARDARE" not in x[2], f"«Giada no», e c'è scritto {scritta!r}", x)
+x = conti(CHIEDI + " Giada no.", A2, L2, ric(3, "12/05/2026", "30,00", "Pagato con carta").replace("Paziente: Anna Bruni", "Occhiali di Giada"))
+ver(x[0] == 170 and "DA GUARDARE, 1" in x[2] and "«Giada»" in x[2], "non si capisce di chi è, e il suo nome c'è: da guardare", x)
+x = conti(CHIEDI, A2, "Studio Medico\nMARIO ROSSI\nVia Roma 3\nRicevuta n. 4 del 10/05/2026\nVisita 30,00 euro\nPagato con POS")
+ver(x[0] == 110 and "Mario" not in x[2] and "MARIO" not in x[2], "il nome sopra l'indirizzo, in testa, è di chi la fa", x)
+x = conti(CHIEDI + " Solo quelle di Anna.", A2, L2, ric(3, "12/05/2026", "30,00", "Pagato con carta").replace("Paziente: Anna Bruni", "Visita di controllo"))
+ver(x[0] == 80 and "e' di Luca Bruni, e l'utente vuole solo quelle di Anna Bruni" in x[2] and "non c'e' scritto di chi e'" in x[2], "«solo quelle di Anna»: le altre fuori, e quella senza nome da guardare", x)
+for righe, voluto in (("FARMACIA SAN MARCO\nOmeopatia - Dermocosmesi - Veterinaria\nScontrino del 12/02/2026\nTachipirina 5,00\nTotale 5,00", ("farmacia", "5.00")), (BANCO + "Dispositivo medico igiene nasale 11,00\nTotale 11,00", ("farmacia", "11.00")), (BANCO + "Farmaco da banco shampoo Nizoral 15,00\nTotale 15,00", ("farmacia", "15.00")),
+                      (BANCO + "Shampoo 15,00\nTotale 15,00", ("farmacia", "0")), (BANCO + "Farmaco veterinario 9,00\nTachipirina 5,00\nTotale 14,00", ("farmacia", "5.00")), ("CLINICA VETERINARIA BAU\nFattura n. 2 del 12/02/2026\nFarmaci 9,00\nTotale 9,00", ("veterinario", "9.00")), ("Dott. Ivo Serra\nMedico veterinario\nFattura n. 2 del 12/02/2026\nVisita 9,00", ("veterinario", "9.00"))):
+    x = M.leggi(righe)
+    ver((x["tipo"], x["importo"]) == (voluto[0], E(voluto[1])), f"{voluto}: {righe[:60]!r}", x)
+for come in ("Pagamento effettuato con mezzo tracciabile", "Pagato con sistemi di pagamento tracciabili", "Pagamento tracciato", "Pagato con debito", "Pagato con moneta elettronica", "Pagato con Nexi", "Pagato con c.c.", "Pagato con Maestro", "Pagato tramite home banking", "Pagato con postepay", "POS", "Carta **** 1234", "Pagamento: carta"):
+    ver(conti(CHIEDI, A2, ric(3, "12/05/2026", "30,00", come))[0] == 110, f"è tracciato: «{come}»", conti(CHIEDI, A2, ric(3, "12/05/2026", "30,00", come)))
+for come in ("", "Si accettano bancomat e carte", "IBAN per bonifici: IT00X", "Pagamento: contanti / bancomat"):
+    x = conti(CHIEDI, A2, L2, ric(3, "12/05/2026", "30,00", come, "Dott. Carlo Neri"))
+    ver(x[0] == 170 and "DA GUARDARE, 1" in x[2] and "RESTANO FUORI" not in x[2], f"non si sa come è stata pagata, e va guardata: «{come}»", x)
+x = conti(CHIEDI, A2, L2, ric(3, "12/05/2026", "30,00", "Pagato in contanti", "Dott. Carlo Neri"))
+ver("RESTANO FUORI, 1" in x[2] and "DA GUARDARE" not in x[2], "in contanti da un privato resta fuori, e basta", x)
+x = conti(CHIEDI, A2, L2, ric(3, "12/05/2026", "30,00", "Pagato con carta", "Dott. Carlo Neri\nvia Lunga 3, sopra la clinica veterinaria"))
+ver("DA GUARDARE, 1" in x[2] and "persona o per un animale" in x[2] and "RESTANO FUORI" not in x[2], "il medico sopra la clinica veterinaria: da guardare, non fuori", x)
+ver([M._anni(q, {2025, 2026}, O)[0] for q in ("le spese mediche dal 2024 al 2026", "elenco spese mediche 2026, che il 2025 l'ho già consegnato", "nel 2025 mi hanno bocciato le spese mediche, rifammi quelle del 2026 per il CAF", "le ricevute sono nella cartella CAF 2027, mi fai l'elenco delle spese mediche?", "le spese mediche, sono nella cartella CAF 2026")] == [{2024, 2025, 2026}, {2026}, {2026}, {2026}, {2026}],
+    "dal 2024 al 2026, e gli anni nominati per altro")
+
+
+def ferma(q, righe, *testi, **in_piu):
+    s_ = {}
+    M.nota(s_, q, {f"{k}.pdf": x_ for k, x_ in enumerate(testi)})
+    return M.fermo(s_, {"fogli": [{"nome": "Spese", "righe": [TESTA, *righe]}], **in_piu})
+
+
+OLMI, NERI = ric(4, "12/02/2026", "35,00", "Pagato con bancomat", "Dott.ssa Ines Olmi"), ric(9, "13/05/2026", "60,00", "Pagato in contanti", "Dott. Carlo Neri")
+R_A, R_O, R_L, R_N = ["10/02/2026", "Anna Bruni", "Studio Dentistico Verdi", 80], ["12/02/2026", "Anna Bruni", "Dott.ssa Ines Olmi", 35], ["11/03/2026", "Luca Bruni", "Ottica Lami", 90], ["13/05/2026", "Anna Bruni", "Dott. Carlo Neri", 60]
+PER = "Mi fai l'elenco delle spese mediche per il CAF? "
+for q in ("Solo quelle di Anna", "Comincia con quelle di Anna", "Due fogli separati, uno per persona", "Solo il dentista e la dottoressa Olmi", "Solo da gennaio a febbraio", "Solo quelle sotto i 90 euro", "Le ricevute del primo trimestre", "Quelle mie, per ora", "Tranne gli occhiali"):
+    ver(ferma(PER + q, [R_A, R_O], A2, OLMI, L2) == "", f"c'è un limite, e il foglio non si ferma: «{q}»", ferma(PER + q, [R_A, R_O], A2, OLMI, L2))
+ver(ferma("l'elenco delle spese mediche dal 2025 al 2026 per il CAF", [["10/02/2025", *R_A[1:]], ["12/02/2025", *R_O[1:]], R_L], A2.replace("2026", "2025"), OLMI.replace("2026", "2025"), L2) == "", "dal 2025 al 2026: tutte")
+for q in ("", "Io sono Anna, e Luca è mio marito.", "Lascia fuori quelle che non si possono scalare e dimmi perché.", "Metti solo quelle che vanno bene.", "Il 12 marzo ho l'appuntamento.", "Senza inventare niente."):
+    ver("Mancano: Ottica Lami" in ferma(PER + q, [R_A, R_O], A2, OLMI, L2), f"nessun limite, e ne manca una: «{q}»")
+ver("sembra esserci un limite" in conti(PER + "Solo il dentista.", A2, L2)[2] and "sembra esserci" not in conti(PER, A2, L2)[2], "e nella nota lo dice")
+for nome in ("Queste no", "Ricevute con problemi", "Pagate in contanti", "Anno sbagliato", "Le altre", "Da rivedere"):
+    ver(ferma(PER, [R_A, R_O, R_L, [nome], R_N], A2, OLMI, L2, NERI) == "", f"sotto il titolo «{nome}» non fanno parte dell'elenco")
+    ver(ferma(PER, [R_A, R_O, R_L], A2, OLMI, L2, NERI, sezioni=[{"titolo": nome, "tabella": [TESTA, R_N]}]) == "", f"in una parte «{nome}» neanche")
+for a in ([R_A, R_O, R_L, R_N], [["Spese mediche 2026"], R_A, R_O, R_L, R_N], [["Farmacia e medici"], R_A, R_O, R_L, R_N]):
+    ver("Ci sono, e non ci vanno: Dott. Carlo Neri" in ferma(PER, a, A2, OLMI, L2, NERI), f"in mezzo alle altre si ferma: {a[0]}")
+s_ = {}
+M.nota(s_, PER, {"a.pdf": A2, "b.pdf": OLMI, "c.pdf": L2})
+a = {"nome": "Spese mediche", "fogli": [{"nome": "Spese", "righe": [TESTA, R_A, R_O]}]}
+no = M.fermo(s_, a)
+ver("Se invece l'utente ha chiesto proprio cosi', ripeti la chiamata com'era" in no and M.fermo(s_, a) == "" and M.fermo(s_, {**a, "fogli": [{"nome": "Spese", "righe": [TESTA, R_O, R_A]}]}) == "", "una volta sola per documento, e ripetuta passa", no)
+IN_FONDO = "Mi fai l'elenco delle spese mediche del 2026 per il CAF"
+for q, voluto in ((", col totale in fondo?", True), ("? In fondo il totale, e scrivimelo anche qui", True), (", non dimenticare il totale in fondo", True), ("? il totale in fondo non serve", False), (", senza il totale in fondo", False), (", col totale in alto?", False), (", e il totale me lo scrivi qui in chat?", False), ("? Non mettere il totale in fondo", False), ("? Il totale in fondo no, lo faccio io", False)):
+    s_ = {}
+    M.nota(s_, IN_FONDO + q, {"a.pdf": A2, "b.pdf": OLMI, "c.pdf": L2, "CAF.txt": "CAF Nord\nCosa portare\nIn fondo il totale."})
+    x = M.totale_in_fondo(s_, {"fogli": [{"nome": "Spese", "righe": [TESTA, R_A, R_O, R_L]}]})[0]["fogli"][0]["righe"]
+    ver((x[-1] == ["Totale", "", "", 205.0]) is voluto, f"{'col' if voluto else 'senza'} totale: «{q}»", x[-1])
+BASE = [TESTA, R_A, R_O, R_L]
+s_ = {}
+M.nota(s_, IN_FONDO + ", col totale in fondo?", {"a.pdf": A2, "b.pdf": OLMI, "c.pdf": L2})
+for nome, a in (("=SUM senza scritto niente", {"fogli": [{"nome": "S", "righe": [*BASE, ["", "", "", "=SUM(D2:D4)"]]}]}), ("=SOMMA", {"fogli": [{"nome": "S", "righe": [*BASE, ["", "", "", "=SOMMA(D2:D4)"]]}]}), ("=D2+D3+D4", {"fogli": [{"nome": "S", "righe": [*BASE, ["", "", "", "=D2+D3+D4"]]}]}), ("sotto la tabella, in un Word", {"sezioni": [{"titolo": "Spese", "tabella": BASE}, {"titolo": "", "testo": "Totale: 205,00 euro"}]}),
+                ("nel titolo della parte", {"sezioni": [{"titolo": "Totale: 205,00", "tabella": BASE}]}), ("«In tutto 205 euro»", {"sezioni": [{"titolo": "Spese", "tabella": BASE, "testo": "In tutto sono 205 euro."}]})):
+    ver(M.totale_in_fondo(s_, a) == (a, "", ""), f"il totale c'è già: {nome}", M.totale_in_fondo(s_, a))
+for nome, a in (("il testo parla d'altro", {"sezioni": [{"titolo": "Spese", "tabella": BASE, "testo": "Ricevute del 2026, pagate con bancomat. Il totale è in fondo."}]}), ("un altro importo", {"sezioni": [{"titolo": "Spese", "tabella": BASE, "testo": "Totale delle escluse: 60,00 euro"}]})):
+    ver(M.totale_in_fondo(s_, a)[0]["sezioni"][0]["tabella"][-1] == ["Totale", "", "", 205.0], f"il totale ci va: {nome}", M.totale_in_fondo(s_, a))
 t0 = time.process_time()
-for p in ("ricevuta 1,00 ", "1.000", "Paziente: ", "1/1/", "spese ", "pagato il ", "Ab ", "1,0", "non mettere ", "di ", "Giada ", "non ", "euro 1", "euro ", "nata ", "2026 ", "730 ", "da pagare ", "figlia ", "n. 1 ", "farmaco 1,00\n", "escluse "):
+for p in ("ricevuta 1,00 ", "1.000", "Paziente: ", "1/1/", "spese ", "pagato il ", "Ab ", "1,0", "non mettere ", "di ", "Giada ", "non ", "euro 1", "euro ", "nata ", "2026 ", "730 ", "da pagare ", "figlia ", "n. 1 ", "farmaco 1,00\n", "escluse ", "solo ", "spese di Giada ", "dal 2024 ", "senza ", "totale non ", "Giada e ", "=D2+"):
     M.vuole(p * 50_000), M.leggi("a\nb\nricevuta 01/01/2026 1,00\n" + p * 50_000), M._esclusi(p * 50_000, {"Giada Galli"}), M.leggi("a\nricevuta 01/01/2026 1,00\n" + p * (5900 // len(p))), M.non_capita("a.pdf", p * 50_000)
-    M._anni(p * 50_000, {2026}), M._parente_fuori((p * 50_000)[:6000]), M.fermo({**s3, "spese_mediche_dette": 0}, {"fogli": [{"nome": p * 50_000, "righe": [[p * 5_000, 3]] * 300}]}), M.totale_in_fondo(s3, {"fogli": [{"nome": p, "righe": [[p * 5_000, 3]] * 300}]})
+    M._anni(p * 50_000, {2026}), M._parente_fuori((p * 50_000)[:6000]), M._limite_non_sicuro((p * 50_000)[:6000], TRE_P | {"Giada Galli"}, frozenset({2026})), M.fermo({**s3, "spese_mediche_dette": 0}, {"fogli": [{"nome": p * 50_000, "righe": [[p * 5_000, 3]] * 300}]}), M.totale_in_fondo(s3, {"fogli": [{"nome": p, "righe": [[p * 5_000, 3]] * 300}]})
 ver(time.process_time() - t0 < 16, "testi enormi", time.process_time() - t0)
 fine()

@@ -48,6 +48,21 @@ _UNO_SOLO = re.compile(rf"\b(?:da|in|con|from) (?:uno? |una |one )?(?:sol[oa]|un
 _NON_UNO = re.compile(r"\bnon (?:voglio|vorrei|devo|dobbiamo|deve|serve|occorre|bisogna|e'?|per forza|solo|compro|compriamo|prendo|ordino|posso|pretendo)\b[^.!?;:,\n]{0,35}$|\bnon $|\b(?:conosc\w{1,4}|trov\w{1,5}|c'e'?|esiste|rimast\w|vist\w|chiest\w)\b[^.!?;:,\n]{0,15}$")
 _NON_IMPORTA = re.compile(r"\b(?:non (?:mi |ci |m')?(?:importa|interessa|cambia|e un problema|fa niente|e per forza|per forza|serve|devo|deve|dev'essere)|non necessariamente|va bene anche|anche se|posso anche|fa lo stesso|don't mind)\b[^.!?;\n]{0,45}?\b(?:piu di (?:un[oa]?|due|tre|\d{1,2})\b|piu (?:negoz|fornitor|post|ordin)\w{1,3}\b|(?:uno?|una)(?: \w{1,12})? sol[oa]\b|un (?:solo|unico)\b|lo stesso \w{1,12})")
 _NO_PIU_DI = re.compile(rf"\b(?:non (?:voglio|vorrei|posso|ho voglia di|mi va di|farmi|fammi)|senza|evita\w* di)\b[^.!?;\n]{{0,30}}?\bda piu di (\d{{1,2}}|{'|'.join(_CIFRE)})\b")
+_NO_PIU_DI_NEGOZI = re.compile(rf"\b(?:non (?:voglio|vorrei|posso|ho voglia di|mi va di)|senza|evita\w* di)\b[^.!?;\n]{{0,30}}?\bpiu di (\d{{1,2}}|{'|'.join(_CIFRE)}) {_NEGOZIO}\b")   # «non voglio girare piu' di due negozi»
+_DUE_O_TRE = re.compile(rf"\b(?:da|in|con|presso) (?:(?:\d{{1,2}}|{'|'.join(_CIFRE)}) o (?:al massimo )?(?=\w{{1,10}} {_NEGOZIO}\b)|uno o (?:al massimo )?(?=due\s?(?:[,.;:!?)]|$)))(\d{{1,2}}|{'|'.join(_CIFRE)})\b")   # «da uno o due negozi»
+_UN_PACCO = re.compile(r"\b(?:un (?:pacco|collo) sol[oa]|un sol[oa] (?:pacco|collo))\b(?! (?:di|da)\b)|\b(?:tutt[oaie]|ogni cosa) (?:insieme )?(?:dallo|nello) stesso(?=\s?(?:[,.;:!?)]|$)|\s(?:per|cosi|e|che)\b)")
+# «se possibile da un solo negozio», «preferirei un negozio solo»: e' una preferenza, non un obbligo. «Da uno solo non riesco, quindi dividi» e' il contrario, «da un fornitore serio» parla del fornitore (2/1/2027)
+_PREFERENZA = re.compile(r"\b(?:se (?:e' |e |fosse |ci )?(?:possibile|si puo|puoi|riesci|riusciamo|riesco|conviene)|possibilmente|preferi\w{1,6}|preferenza|meglio|magari|idealmente|mi piacerebbe|sarebbe (?:bello|comodo|l'ideale)|non (?:e'? |sono )?(?:obbligat\w{1,5}|necessari\w|indispensabil\w|vincolant\w|tassativ\w|un obbligo))\b")
+_POI_NO = re.compile(rf" ?(?:(?:{_NEGOZIO}) )?(?:(?:pero |ma )?non (?:riesc|poss|ce la|si puo|mi convien|convien|bast|trov|vogli|va bene|ci (?:riesc|sta)|e' possibile|e possibile)|(?:pero |ma )?(?:seri[oa]|affidabil|di fiducia|fidat|onest|italian|local|vicin|certificat|specializzat|conosciut|che (?:sia|abbia|faccia)|(?:pero|ma) (?:dev|ha\b|fa\b|abbia|che (?:sia|faccia|abbia))))")
+_E_DIVIDENDO = re.compile(r"\b(?:dividend\w|divis\w|dividi\w{0,4}|dividere|separat\w|da piu (?:di|negoz|fornitor))")
+
+
+def _solo_preferenza(piano: str, m: re.Match) -> bool:
+    """Il pezzo che parla di un negozio solo: nella stessa frase c'e' un «se possibile»?"""
+    prima, dopo = re.split(r"[.!?\n]", piano[max(0, m.start() - 200):m.start()])[-1], re.split(r"[.!?\n]", piano[m.end():m.end() + 120])[0]
+    return bool(_PREFERENZA.search(prima) or _PREFERENZA.search(dopo) or _POI_NO.match(piano[m.end():m.end() + 80]) or re.match(r"[^.!?\n]{0,25}\bquanto\b", dopo) and _E_DIVIDENDO.search(piano[m.end():m.end() + 200]))
+
+
 _PER_CONFRONTO = re.compile(r"\b(?:quant[oi]|rispetto|invece (?:di|che)|confronto|differenza|anche)\b[^.!?;\n]{0,60}$")
 _CIASCUNO_IL_SUO = re.compile(r"\bda chi\b.{0,30}\b(?:cosa|quali?|pezzo per pezzo)\b|\bda piu (?:di un|negoz|fornitor)")
 
@@ -55,25 +70,36 @@ _CIASCUNO_IL_SUO = re.compile(r"\bda chi\b.{0,30}\b(?:cosa|quali?|pezzo per pezz
 def limite(chiesto) -> int | None:
     """Da quanti negozi al massimo; None = quanti si vuole. «Non mi importa se ordino da piu' di uno» non e' un limite."""
     piano = _NON_IMPORTA.sub(" ", _piano(chiesto))
-    if m := _NO_PIU_DI.search(piano):
+    if m := _NO_PIU_DI.search(piano) or _NO_PIU_DI_NEGOZI.search(piano) or _DUE_O_TRE.search(piano):
         return int(_CIFRE.get(m[1]) or m[1]) or None
     for m in _TETTO.finditer(piano):
         if m[3] or not m[2] or re.fullmatch(rf"{_NEGOZIO}|ordin[ie]|spedizion[ie]|pacch[io]|e|per|ma|cosi|che|se|grazie|dimmi|quale|dove|da", m[2]):   # «al massimo 200 euro» e «due giorni» non sono negozi
             return int(_CIFRE.get(m[1] or m[3]) or m[1] or m[3]) or None
-    for m in _UNO_SOLO.finditer(piano):
-        if not _NON_UNO.search(piano[:m.start()]) and not (_PER_CONFRONTO.search(piano[:m.start()]) and _CIASCUNO_IL_SUO.search(piano)):   # «…e quanto spenderei prendendo tutto da uno solo?»: lo vuole sapere, non lo vuole fare
+    for m in [*_UNO_SOLO.finditer(piano), *_UN_PACCO.finditer(piano)]:
+        if not _NON_UNO.search(piano[:m.start()]) and not _solo_preferenza(piano, m) and not (_PER_CONFRONTO.search(piano[:m.start()]) and _CIASCUNO_IL_SUO.search(piano)):   # «…e quanto spenderei prendendo tutto da uno solo?»: lo vuole sapere, non lo vuole fare
             return 1
     return None
+
+
+def _preferisce_uno(chiesto) -> bool:
+    """«Se possibile da un solo negozio»: il conto si fa lo stesso senza limite, e si dice quanto costa in piu'."""
+    piano = _NON_IMPORTA.sub(" ", _piano(chiesto))
+    return any((_PREFERENZA.search(re.split(r"[.!?\n]", piano[max(0, m.start() - 200):m.start()])[-1]) or _PREFERENZA.search(re.split(r"[.!?\n]", piano[m.end():m.end() + 120])[0])) and not _NON_UNO.search(piano[:m.start()]) for m in _UNO_SOLO.finditer(piano))
+
+
+_IN_ORDINE_PER = re.compile(r"\b(?:ri)?ordin(?:a|ami|ali|ale|are) (?:[\w']{1,12} ){1,5}?per (?:negozi\w|prezz\w|nome|fornitor\w|data|cost\w|convenienza)\b[^.!?;]{0,80}")   # «Ordina il foglio per negozio e metti prima chi costa meno»
+_PRENOTA = re.compile(r"\b(?:prenot\w{1,6}|alberg\w{1,2}|hotel|vol[oi]\b|vacanz\w|viagg\w{1,3}|tren[oi]\b|bigliett\w)")
 
 
 def vuole(chiesto) -> bool:
     piano = _piano(chiesto)
     if _DA_CHI.search(piano) or _INGLESE.search(piano):
         return True
+    piano = _IN_ORDINE_PER.sub(" ", piano)
     compra, negozio, meno = bool(_COMPRA.search(piano)), bool(_C_E_UN_NEGOZIO.search(piano)), bool(re.search(r"\b(?:meno|convien|convenga|convenient|risparmi|economic|minim)", piano))
     if compra and (_DOVE.search(piano) and meno or _DOVE_COMPRO.search(piano) and meno or _MENO.search(piano) or _CONFRONTA.search(piano) and meno):
         return True
-    return bool(negozio and _QUALE.search(piano) or any((m[3] or re.fullmatch(_NEGOZIO, m[2] or "")) for m in _TETTO.finditer(piano)))
+    return bool(negozio and _QUALE.search(piano) and not (_PRENOTA.search(piano) and not compra) or any((m[3] or re.fullmatch(_NEGOZIO, m[2] or "")) for m in _TETTO.finditer(piano)))
 
 
 # ---- i numeri
@@ -310,6 +336,42 @@ _PARLA_DI_SOLDI = re.compile(r"€|\b(?:euro|eur|prezz\w|listino|iva)\b", re.I)
 _TESTA_MAIL = re.compile(r"^\s{0,4}(?:da|from|mittente|a|to|cc|ccn|oggetto|subject|data|date|inviato|sent|re|allegati)\s{0,2}:", re.I)
 _NON_UNA_VOCE = re.compile(r"(?:(?:le |la |il |i |per la |per il |\+ |piu )?(?:spes[ae]\b|spedizion|spedir|spedisc|trasport|consegn|corriere|sub ?-?total|total|tot\b|imponibile|iva\b|i\.v\.a|sconto|scont[io]\b|acconto|caparra|anticipo|saldo|bonifico|contrassegno|imball|ordine minim|minimo|ritiro|importo|netto a|bollo|contributo|ordin[ei] |shipping|delivery|postage|free\b|vat\b|minimum)|(?:da|dai|oltre|sopra|sotto|fino|entro|per ordini|per acquisti|a partire|se |almeno|solo|e' di|e di|gratis|poi|altrimenti|from|over)\b|$)")
 _SPEDIZIONE = re.compile(r"\b(?:spedi(?:zion|sc|am|re\b|t)|trasport|consegn|corriere|porto franco|shipping|delivery)")
+_DI_SPEDIZIONE = r"(?:(?:la|le|il|i|per|con|piu|\+|e) ){0,3}(?:(?:spes[ae]|cost[oi]|contribut[oi]|prezz[oi]|tariff[ae])(?: (?!per\b|di\b|del)[a-z]{3,10})? (?:di|del|della|per|per la|per il) ?)?(?:spediz|spedisc|spediam|consegn|trasport|corrier|porto (?:franco|assegnat)|shipping|delivery)"
+_LA_SPEDISCE = re.compile(r"^(?:il |i |le |la )?(?:cost[oi]|spes[ae]|contribut[oi]|prezz[oi]|tariff[ae]|quot[ae]) (?:[a-z]{3,10} )?(?:di|del|della|dell'|per|per il|per la) ?(?:corrier|spediz|consegn|trasport)")   # «Costo del corriere 12 euro»
+# le parole di una riga che non nomina nessun articolo: «Prezzi IVA compresa.», «Pagamento anticipato.», «Merce pronta in 3 giorni.»
+_DI_CONTORNO = re.compile(r"(?:prezz\w|tutt\w|merce|listino|offert\w|preventiv\w|import\w|articol\w|sono|son|e'?|si|gia|sempre|intend\w{2,4}|compres\w|inclus\w|esclus\w|iva|vat|ivat\w|i|il|lo|la|le|gli|l'?|al|ai|a|di|del|dei|con|senza|e|ed|in|da|per|su|ogni|non|piu|pagament\w|anticipat\w|bonific\w|consegna|contrassegno|cart\w|alla|all'?|ordin\w{1,3}|conferma|validit\w|valid\w|giorn\w|lavorativ\w|settiman\w|mes[ei]|fino|pront\w|disponibil\w|magazzino|subito|grazie|presto|salut\w|cordial\w|distint\w|buon\w{0,5}|giornata|sera|ciao|euro|nett\w|lord\w|ric\w{2,8}|sped\w{2,8}|resta\w{0,4}|attes\w|consegn\w{1,4}|cas[ae]|domicilio|corriere|poste?|pacco|tel\w{0,6}|cell\w{0,7}|fax|orari\w?|p|dispos\w{2,8}|vostr\w|nostr\w|vi|ti|le)")
+
+
+def _solo_contorno(t: str) -> bool:
+    """Non nomina nessuna cosa da comprare: «Vi spedisco tutto con» si', «Vi spedisco la sella a» no."""
+    return all(_DI_CONTORNO.fullmatch(p) for p in re.findall(r"[a-z]+'?", _piano(t, 400)))
+
+
+def _a_frasi(riga: str) -> list[str]:
+    """Una riga lunga, una frase alla volta. E in una corta la spedizione per conto suo: «Prezzi IVA compresa. Consegna 10 euro.» diventava un articolo da 10 euro, e sparivano la spedizione e l'IVA (2/1/2027).
+    Mai se cosi' un articolo resta senza il suo prezzo: «Pittura bianca, consegna gratis, 48 euro»."""
+    parti = re.split(r"(?<=[^\d\s][.;!?])\s{1,3}(?=[A-ZÈ])(?!IVA)", riga) if len(riga) > 60 else [riga]
+    fuori = []
+    for r in parti:
+        if _SPEDIZIONE.search(_piano(r, 1000)):
+            da = 0
+            for m in re.finditer(rf"(?:[.;!?]\s{{1,3}}|,\s{{1,3}}|\s[-–—|]\s{{1,3}}|\s(?=e(?:d)?\s))(?=(?i:{_DI_SPEDIZIONE}))|(?<=[^\d\s])[.;!?]\s{{1,3}}(?=[A-ZÈ])", r[:1000]):
+                sinistra, destra = r[da:m.start()], r[m.end():m.end() + 300]
+                if not re.match(rf"(?i:{_DI_SPEDIZIONE})", destra):   # «Consegna in 3 giorni. Pittura 48 euro»
+                    if sinistra.strip() and _solo_contorno(sinistra) and not destra.startswith("IVA"):
+                        fuori.append(r[da:m.start() + 1])
+                        da = m.end()
+                    continue
+                in_giorni = re.match(r"[^\d]{0,40}\b(?:in|entro|tra|dopo)\s\d", destra) or not re.match(r"[^\d.,;]{0,40}?(?:€|euro|[:\s])\s{0,3}\d", destra)   # fra «consegna» e il prezzo c'e' altro
+                subito, col_prezzo = not _PREZZO.search(sinistra) and not in_giorni, _PREZZO.search(sinistra) or re.search(r"\s\d{1,5}[.,]\d\d\s{0,3}$", sinistra)   # «Nastro carta 3,50 - consegna 10 euro»
+                if sinistra.strip() and (_solo_contorno(sinistra) or _PREZZO.search(destra) and (subito if m[0][0] in ".;!?" else col_prezzo and not in_giorni)):
+                    fuori.append(r[da:m.start() + (m[0][0] in ".;!?")])
+                    da = m.end()
+            r = r[da:]
+        fuori.append(r)
+    return fuori
+
+
 _IVA_FRASE = re.compile(r"\(?\s?(?:(?:\+|piu|più|oltre|con|senza|escl\w{0,3}\.?|incl\w{0,3}\.?|compres\w|gi[aà]'?|qui)\s{0,2}){0,3}(?:l')?\bi\.?v\.?a\b\.?(?:\s(?:al\s)?\d{1,2}\s?%)?(?:\s(?:gi[aà]'?\s|[eè]'?\s|non\s){0,3}(?:compres\w|inclus\w|incl\b\.?|esclus\w|escl\b\.?))?\)?|\bivat[oaie]\b", re.I)
 _PARTITA_IVA = re.compile(r"\b(?:p\.? ?|part(?:ita|\.)? ?)iva\b[^,;]{0,25}")
 _IVA_SENZA = re.compile(r"(?:\b(?:senza|esclusa|escl\.?|piu|oltre|al netto|netto|no|manca|non (?:comprend|inclu[dt]|conten)\w{1,4}|aggiung\w{1,4}|aggiunta|excl\w{0,6}\.?|plus)|\+)\s?(?:a |di |del|la |l)?l?'?\s?(?:iva|vat)\b|\b(?:iva|vat)\b[^.;]{0,25}?\b(?:esclus\w|escl\b|non (?:e |sono )?(?:compres|inclus)|a parte|da aggiungere|va aggiunt|excluded|not included)|\b(?:compres|inclus)\w (?!l'iva)[^.;,]{0,10}\bma non l'iva")
@@ -418,6 +480,8 @@ def _voci_di_riga(riga: str, soldi: bool) -> tuple[list[dict], str]:
             sua, p = voci[-1], _piano(mezzo)
             if re.search(r"\b(?:scontat\w|sconto|ora|adesso|per (?:te|lei|voi))\b", p):
                 sua["prezzo"] = prezzo
+            elif re.fullmatch(r"(?:a|ad|->?|→|=?>)", p) and prezzo < sua["prezzo"] and re.search(r"\bda\s{0,3}$", riga[:trovati[i - 1][0]], re.I):   # «da 60,00 euro a 52,00 euro»: vale quello di adesso (2/1/2027)
+                sua["prezzo"] = prezzo
             elif sua["prezzo"] * sua.get("n", 0) == prezzo:   # «3 x rulli  5,00  15,00»: cinque l'uno
                 del sua["n"], sua["specie"]
             elif not re.search(r"\b(?:invece|anziche|era|prima)\b", p) and prezzo != sua["prezzo"] and not any(sua["prezzo"] * q == prezzo for q in sua["_numeri"]):
@@ -438,7 +502,7 @@ def _voci_di_riga(riga: str, soldi: bool) -> tuple[list[dict], str]:
         if quanti_ == 1 and (davanti := _quanti_davanti(nome))[1] != nome:   # «3 rulli  euro 15,00» (2/1/2027)
             (quanti_, nome), specie = davanti, "davanti"
         intero = next((x for x in numeri if x and x != prezzo and any(x * q == prezzo for q in (*numeri, quanti_) if q and q == int(q))), None)
-        if (no := _NON_UNA_VOCE.match(_piano(nome, 200))) or not re.search(r"[^\W\d_]{2}", nome) or not prezzo:
+        if (no := _NON_UNA_VOCE.match(_piano(nome, 200)) or _LA_SPEDISCE.search(_piano(nome, 200)) or _SPEDIZIONE.search(_piano(nome, 200)) and _solo_contorno(nome)) or not re.search(r"[^\W\d_]{2}", nome) or not prezzo:
             if voci or no:
                 return voci, riga[inizio - len(mezzo) + (taglio.end() if voci and taglio else 0):]
             continue
@@ -622,7 +686,11 @@ def _spedizione_detta(frasi: list[str], altro: list[str]) -> tuple[Decimal | Non
         if not _SPEDIZIONE.search(p) and not (i and _SPEDIZIONE.search(_piano(frasi[i - 1], 1500)) and _SOGLIA.search(p) and _GRATIS.search(p)):   # «Spedizione 9,90. Gratis da 150 euro»
             continue
         if re.search(r"\britir\w{1,4}\b", p) and not re.search(r"\bspedi", p):
-            continue
+            senza = [x for x in re.split(r"[;(]|,(?!\d)|\s(?:o|oppure|mentre|invece)\s", f) if not re.search(r"(?i)\britir", x) and _SPEDIZIONE.search(_piano(x, 600)) and _PREZZO.search(x)]
+            if not senza:
+                continue
+            altro.append(f"si puo' anche ritirare in negozio («{f.strip()[:120]}»): contata la consegna, e se passa lui a ritirare non la paga")   # «Ritiro in negozio gratis, consegna a domicilio 15 euro»
+            p = _piano(_IVA_FRASE.sub(" ", senza[0]), 1500)
         gratis, tagli = bool(_GRATIS.search(p)), []
         for m in _SOGLIA.finditer(p):
             tagli.append(m.span())
@@ -699,7 +767,7 @@ def offerta(dove: str, testo: str) -> dict | None:
             voci += _di_tabella(t, fuori)
             fuori += [" ".join(c for c in r if c) for r in t["righe"] if sum(map(bool, r)) == 1]
         ultima = None
-        sciolte = [x[:1000] for r in sciolte for x in (re.split(r"(?<=[^\d\s][.;!?])\s{1,3}(?=[A-ZÈ])(?!IVA)", r) if len(r) > 60 else [r])][:6000]   # una mail tutta in un paragrafo: una frase alla volta
+        sciolte = [x[:1000] for r in sciolte for x in _a_frasi(r)][:6000]   # una mail tutta in un paragrafo: una frase alla volta
         for k, riga in enumerate(sciolte):
             if _TESTA_MAIL.match(riga) and k < 40 or not riga.strip():
                 ultima = None if not riga.strip() else ultima
@@ -749,7 +817,7 @@ def offerta(dove: str, testo: str) -> dict | None:
     minimo = next((_soldi(m[1]) for f in frasi if (m := _MINIMO.search(_piano(f, 1500)))), None)
     for f in frasi:
         p = _piano(f, 1500)
-        if _ALTRO.search(p) and not (_GRATIS.search(p) and _SPEDIZIONE.search(p)) and len(altro) < 6:
+        if _ALTRO.search(p) and not (_GRATIS.search(p) and _SPEDIZIONE.search(p)) and not re.match(r"(?:spese (?:di )?)?(?:imball\w{1,5} (?:e|\+) (?:trasport|spediz|consegn)|(?:trasport|spediz|consegn)\w{1,5} (?:e|\+) imball)", p) and len(altro) < 6:
             altro.append(f"dice anche «{f.strip()[:160]}»: non e' nel conto")
     intestazione = {*fuori, *(r for r in tutte[:40] if _TESTA_MAIL.match(r) or _FOGLIO.match(r))}
     testa = " ".join(x for x in (re.split(r"[\\/]", str(dove))[-1].rsplit(".", 1)[0], *(r.strip()[:200] for r in fuori[:6])) if x)
@@ -1416,7 +1484,7 @@ def migliore(lista: dict | list, offerte: list[dict], al_massimo: int | None = N
             if j in merce_di:
                 altri, _c = conta([{q: c for q, c in p.items() if q != j} for p in P], modi, max(0.02, fine - time.perf_counter()))
                 quanto = (altri[0][0] - costo) if altri else None
-                dubbi.append((True, f"{nomi[j]} non dice quanto costa la spedizione: contata zero" + (f". Se costa piu' di {_it(Decimal(quanto) / 100)} euro CAMBIA IL RISULTATO; in ogni caso" if quanto is not None and quanto < _INFINITO // 2 else ":") + " il totale sale di quello che costa"))
+                dubbi.append((True, f"{nomi[j]} non dice quanto costa la spedizione: contata zero" + (f". Se costa piu' di {_it(Decimal(quanto) / 100)} euro CAMBIA IL RISULTATO; in ogni caso" if quanto is not None and 0 <= quanto < _INFINITO // 2 and all(len(p) > 1 for p in P if j in p) else ":") + " il totale sale di quello che costa"))
             else:
                 dubbi.append((False, f"{nomi[j]} non dice quanto costa la spedizione: contata zero (non cambia il risultato)"))
         elif iva and o["spedizione"] and not o.get("iva_spedizione") and "iva_spedizione" in o:
@@ -1437,7 +1505,7 @@ def migliore(lista: dict | list, offerte: list[dict], al_massimo: int | None = N
 
 _VERBI_NO = r"(?:esclud\w{1,5}|scart\w{1,5}|evit\w{1,5}|elimin\w{1,5}|tolg\w|togli\w{0,4}|lasci\w{1,5} (?:fuori|stare|perdere|da parte))"
 _DOPO_NO = (rf"(?:no\b(?!\s?\?|\s(?:problem|so\b|ho\b|ha\b))|non (?:lo|la|li|le) (?:voglio|vorrei|consider|cont|mett|prend)|non (?:(?:ci |me ne )?(?:vado|torno|compro|ordino|prendo)|(?:ci|mi|me ne) (?:servo|fido|piace|rivolgo))(?: (?:piu|mai|niente|nulla|proprio|volentieri|da anni|per niente|affatto)){{0,2}}(?=\s?(?:[,.;:!?)]|$)|\s(?:perche|che|e|ma)\b)|"
-            rf"(?:lo|la|li|le) {_VERBI_NO}|(?:e'? |va |sia )?(?:esclus[oaie]|da escludere|da evitare)\b|lasci(?:a|amo|ate)l[oaie] (?:fuori|stare|perdere)|(?:escludi|togli|evita)l[oaie]\b)")
+            rf"(?:lo|la|li|le) (?:{_VERBI_NO}|(?:terrei|tengo|teniamo|lascerei|metterei) (?:fuori|da parte|via))|non (?:mi|ci) (?:ispir|convinc)\w{{1,4}}\b(?! (?:il|la|lo|le|i|gli|l'|quell|che|solo|del|se))|non (?:voglio|vorrei|intendo)(?: (?:comprare|prendere|ordinare))?(?: piu)? (?:niente|nulla|roba)\b(?! d)|(?:e'? |va |sia )?(?:esclus[oaie]|da escludere|da evitare)\b|lasci(?:a|amo|ate)l[oaie] (?:fuori|stare|perdere)|(?:escludi|togli|evita)l[oaie]\b)")
 _DARE = r"(?:dare|soldi|i miei soldi|un euro|un soldo|niente|nulla|andare|tornare|comprare|prendere|ordinare|avere|a che fare|piu|altro|proprio|io|mai|roba|cose|servirmi|passare|rivolgermi|andarci|comprarci)"
 
 
@@ -1450,6 +1518,8 @@ def _non_lo_vuole(negozio: str, tutti: list[str], chiesto: str) -> bool:
         if re.search(rf"\b(?:senza|tranne|esclus[oaie]|escludi|evita|non (?:voglio |vorrei )?(?:comprare |prendere |ordinare )?(?:da|dal|dalla|dall')|(?:lascia|lasciamo) (?:stare|perdere|fuori)|non mi fido (?:di|del|della)) ?(?:contare |considerare |l'|il |la |gli |le |i |[a-z]{{4,12}} )?{p}\b", t):
             return True
         if re.search(rf"\b{p}\b(?: (?:{'|'.join(nome)})){{0,3}}\)?,? (?:(?:io|invece|pero|proprio|stavolta|ormai|ma) ){{0,2}}{_DOPO_NO}", t):   # «Da Aglietti pero' no, non ci vado piu'» (2/1/2027)
+            return True
+        if re.search(rf"\b{p}\b (?:e'? (?:quell[oa]|un|uno|una|il|la) [^.!?;]{{0,60}}?,? ?(?:lascial[oa] (?:stare|perdere|fuori)|escludil[oa]|evital[oa]|toglil[oa])|non [^.!?;,]{{2,40}}, ?(?:e )?(?:quindi|percio|allora|dunque) no)\b(?! ?\?)", t):   # «Moro non fa fattura, quindi no»
             return True
         if re.search(rf"\bnon ci (?:vado|compro|torno|ordino|prendo)(?: (?:piu|mai|proprio)){{0,2}}[ ,(]{{1,3}}(?:da|dal|dalla|dall') ?{suo}|\bnon (?:voglio|vorrei|intendo|ho voglia di|mi va di|do)(?: {_DARE}){{1,6}} (?:da|dal|dalla|ad|a|al|alla|con) {suo}|\b(?:mai piu|niente|basta)(?: (?:da|dal|dalla|con))? {suo}|\b(?:ho|abbiamo) (?:chiuso|litigato) con {suo}|\bcon {suo} (?:ho|abbiamo) (?:chiuso|litigato)|\bnon (?:consider\w{{1,4}}|cont(?:are|ate|iamo)|guard(?:are|ate)|mett(?:ere|ete|erci)|prendere in considerazione) {suo}", t):
             return True
@@ -1476,7 +1546,7 @@ def conto(testi: dict[str, str], chiesto: str) -> dict | None:
     offerte = [o for o in offerte if o["negozio"] not in no] or offerte
     quanti = limite(chiesto)
     m = migliore(li, offerte, quanti)
-    return {"lista": li, "altri": altri, "lette": lette, "offerte": offerte, "no": no, "quanti": quanti, **m} if m["scelta"] else None
+    return {"lista": li, "altri": altri, "lette": lette, "offerte": offerte, "no": no, "quanti": quanti, "preferisce_uno": not quanti and _preferisce_uno(chiesto), **m} if m["scelta"] else None
 
 
 def nota(testi: dict[str, str], chiesto: str, fatto: dict | None = None) -> str:
@@ -1487,6 +1557,8 @@ def nota(testi: dict[str, str], chiesto: str, fatto: dict | None = None) -> str:
     righe = ["\n\nDA CHI CONVIENE COMPRARE, gia' contato da un programma provando tutte le combinazioni (IVA e spedizioni comprese): usa questi, non rifare il conto."]
     if quanti:
         righe.append(f"(L'utente vuole comprare {'da un negozio solo' if quanti == 1 else f'da {quanti} negozi al massimo'}: e' gia' rispettato.)")
+    elif m.get("preferisce_uno") and len({x[0] for x in m["scelta"].values()}) > 1:
+        righe.append("(L'utente preferirebbe un negozio solo, ma non e' un obbligo: qui sotto c'e' la spesa piu' bassa, e anche quanto costa prendendo tutto da uno. Digli tutte e due, con la differenza.)")
     if no and len(no) < len(no | {o["negozio"] for o in offerte}):
         righe.append(f"(L'utente non vuole comprare da {', '.join(sorted(no))}: lasciato fuori dal conto.)")
     for c, (negozio, prezzo, q) in m["scelta"].items():
@@ -1563,25 +1635,42 @@ def chiamate(testi: dict[str, str], fatto: dict | None, chiesto: str) -> list[tu
     return [("pc_foglio", {"file": li["dove"], "foglio": li["foglio"], "che": "compila", "righe": pronte})] if viste == set(fatto["scelta"]) else []
 
 
+_NON_LA_SCELTA = re.compile(r"\b(?:confront\w*|paragon\w*|compar\w*|tutti i prezzi|prezzi (?:a |dei |di tutt|per negoz)|listin[oi]|offerte|preventivi|alternativ\w|tutti i|altr[ie]|second[ao]|ipotes\w|se (?:tutto|prendi|compri)|scartat\w|esclus\w|non convien\w*)\b")
+
+
 def fermo(stato: dict, a: dict) -> str:
-    """Sta per scrivere un pezzo col negozio sbagliato, o il prezzo di un altro: due volte al massimo, e mai la stessa chiamata due volte."""
-    if not (fatto := stato.get("spesa_contata")) or stato.get("spesa_detta", 0) >= 2 or not isinstance(a, dict):
+    """Sta per scrivere un pezzo col negozio sbagliato, o il prezzo di un altro. Una volta sola per documento, e la stessa chiamata ripetuta passa.
+    Il confronto coi prezzi di ogni negozio non e' una scelta sbagliata: la stessa cosa da piu' negozi, o un foglio «Prezzi Alba» accanto a quello giusto (2/1/2027: veniva fermato)."""
+    if not (fatto := stato.get("spesa_contata")) or not isinstance(a, dict):
         return ""
-    righe = []
+    fermati, questo = list(stato.get("spesa_fermati") or []), _piano(a.get("nome") or a.get("file") or a.get("titolo") or "", 200)[:80]
+    if questo in fermati or len(fermati) >= 2:
+        return ""
+    tabelle = []   # [(come si chiama, le righe)]
     for x in (a, *(f for k in ("fogli", "sezioni") if isinstance(a.get(k), list) for f in a[k][:30] if isinstance(f, dict))):
         for k in ("righe", "tabella"):
-            righe += [list(r.values()) if isinstance(r, dict) else r for r in (x.get(k) if isinstance(x.get(k), list) else [])[:600] if isinstance(r, (dict, list, tuple))]
+            if righe := [list(r.values()) if isinstance(r, dict) else r for r in (x.get(k) if isinstance(x.get(k), list) else [])[:600] if isinstance(r, (dict, list, tuple))]:
+                tabelle.append(("" if x is a else _piano(x.get("nome") or x.get("titolo") or "", 200), righe))
     negozi = {_piano(o["negozio"], 80): o["negozio"] for o in fatto["offerte"]}
     teste = {n: [p for p in re.findall(r"[a-z]{4,}", n) if sum(p in x for x in negozi) == 1] for n in negozi}
-    nomi, storte = {_piano(k, 200): k for k in fatto["scelta"]}, []
-    for r in righe:
-        celle = [_piano(str(c), 200) for c in r if c is not None]
-        cosa = next((nomi[c] for c in celle if c in nomi), None)
-        detti = {negozi[n] for n, pp in teste.items() if any(re.search(rf"\b{re.escape(p)}\b", c) for p in pp for c in celle if c not in nomi)}
-        if cosa and len(detti) == 1 and detti != {fatto["scelta"][cosa][0]}:
-            storte.append(f"{cosa}: da {fatto['scelta'][cosa][0]}, {_it(fatto['scelta'][cosa][1])} euro con l'IVA (non da {detti.pop()})")
-    uguale = repr(righe)[:100_000]
-    if not storte or stato.get("spesa_gia") == uguale:
+    nomi, lette = {_piano(k, 200): k for k in fatto["scelta"]}, []
+
+    def chi(celle: list[str]) -> set[str]:
+        return {negozi[n] for n, pp in teste.items() if any(re.search(rf"\b{re.escape(p)}\b", c) for p in pp for c in celle if c not in nomi)}
+    for titolo, righe in tabelle:
+        suoi, sotto = {}, titolo
+        for r in righe:
+            celle = [_piano(str(c)[:400], 200) for c in r[:40] if c is not None]
+            if len(piene := [c for c in celle if c]) == 1 and piene[0] not in nomi:   # una riga che fa da titolo
+                sotto = piene[0]
+            cosa = next((nomi[c] for c in celle if c in nomi), None)
+            if cosa and len(detti := chi(celle)) == 1 and not _NON_LA_SCELTA.search(sotto):
+                suoi.setdefault(cosa, []).append((detti.pop(), sotto))
+        if not any(len({n for n, _s in x}) > 1 for x in suoi.values()):   # la stessa cosa da due negozi: e' un confronto
+            lette.append(suoi)
+    giuste = {cosa for suoi in lette for cosa, x in suoi.items() if x[0][0] == fatto["scelta"][cosa][0]}
+    storte = {f"{cosa}: da {fatto['scelta'][cosa][0]}, {_it(fatto['scelta'][cosa][1])} euro con l'IVA (non da {n})" for suoi in lette for cosa, x in suoi.items() for n, sotto in x if n != fatto["scelta"][cosa][0] and not (n in chi([sotto]) and (cosa in giuste or re.search(r"\b(?:prezz|offert|preventiv|catalog)", sotto)))}
+    if not storte or fatto.get("preferisce_uno") and len({n for suoi in lette for x in suoi.values() for n, _s in x}) == 1:   # preferiva un negozio solo, e cosi' e'
         return ""
-    stato["spesa_detta"], stato["spesa_gia"] = stato.get("spesa_detta", 0) + 1, uguale
-    return "NON SCRITTO ANCORA: il conto piu' basso, spedizioni comprese, e' un altro. " + "; ".join(storte[:20]) + f". Totale {_it(fatto['totale'])} euro. Rifai la stessa chiamata con questi, a meno che l'utente non abbia chiesto lui quel negozio."
+    stato["spesa_fermati"] = [*fermati, questo]
+    return "NON SCRITTO ANCORA: il conto piu' basso, spedizioni comprese, e' un altro. " + "; ".join(sorted(storte)[:20]) + f". Totale {_it(fatto['totale'])} euro. Rifai la stessa chiamata con questi. Se invece l'utente ha chiesto proprio cosi' (quel negozio, o tutti i prezzi a confronto), ripeti la chiamata com'era: questa volta passa."

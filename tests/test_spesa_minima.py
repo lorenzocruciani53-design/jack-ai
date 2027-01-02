@@ -406,8 +406,64 @@ for _ in range(80):   # prezzi tondi: i pari sono tanti
 ver(not male, "80 casi con tanti pari: il totale piu' basso, e fra quelli i negozi di meno", male[:2])
 ver(not [x for x in da_due(off(AG, "Rullo  euro 5,00\nPennello  euro 8,00  euro 4,00\nSecchio  euro 3,00"))["dubbi"] if "17,00 euro invece di 17,00" in x], "«17,00 invece di 17,00» non e' un risultato che cambia")
 
+# ---- il secondo giro di chi l'ha riletto (2/1/2027): spedizione e IVA scritte sulla stessa riga, la preferenza presa per un obbligo, il confronto fermato
+ALBA = "COLORIFICIO ALBA\nPittura bianca 14 litri   euro 48,00\nRullo   euro 6,00\n"
+for coda, sped, iva in (("Prezzi IVA compresa. Consegna 10 euro.", "10", "0"), ("Prezzi IVA inclusa, spedizione 7,50 euro", "7.50", "0"), ("Tutto IVA compresa - spedizione euro 9", "9", "0"), ("I prezzi sono IVA compresa e la spedizione costa 10 euro.", "10", "0"), ("prezzi iva compresa, consegna 10 euro", "10", "0"), ("Prezzi + IVA 22%. Trasporto 15 euro.", "15", "22"),
+                        ("Pagamento anticipato. Spedizione 8 euro", "8", None), ("Validità 30 giorni. Trasporto 15 euro.", "15", None), ("Grazie, a presto. Spedizione: 9,90", "9.90", None), ("Merce pronta in 3 giorni. Spese di spedizione euro 9,90", "9.90", None), ("Siamo aperti anche il sabato. Consegna 10 euro.", "10", None), ("Vi spedisco tutto con 10 euro", "10", None),
+                        ("Costo del corriere 12 euro IVA esclusa", "14.64", None), ("Consegna in 3 giorni, 10 euro.", "10", None), ("Tel. 0521 123456 - consegna 10 euro", "10", None), ("Il prezzo è IVA compresa, la consegna no: 10 euro", "10", "0")):
+    x = S.offerta("alba.txt", ALBA + coda)
+    ver(len(x["voci"]) == 2 and x["spedizione"] == D(sped) and x["iva"] == (iva and D(iva)), f"spedizione {sped}, IVA {iva}: «{coda}»", (x["spedizione"], x["iva"], x["voci"]))
+for coda, voce, sped in (("Pennello, consegna gratis, 7 euro", ("Pennello, consegna gratis", "7"), None), ("Pennello 7 euro, spedizione 8 euro", ("Pennello", "7"), "8"), ("Pennello 7,00 euro - IVA compresa - consegna 10 euro", ("Pennello", "7.00"), "10"), ("Nastro carta 3,50 - consegna 10 euro", ("Nastro carta", "3.50"), "10"), ("Scatola da trasporto 12 euro", ("Scatola da trasporto", "12"), None),
+                         ("Borsa da consegna pizza 25 euro", ("Borsa da consegna pizza", "25"), None), ("Cassetta attrezzi, trasporto facile 30 euro", ("Cassetta attrezzi, trasporto facile", "30"), None), ("Consegna 10 euro. Pennello 7 euro", ("Pennello", "7"), "10"), ("Merce pronta. Consegna in 3 giorni. Pennello 7 euro", ("Pennello", "7"), None),
+                         ("Pennello da 9,00 euro a 7,00 euro", ("Pennello", "7.00"), None), ("Pennello 7,00 euro anziché 9,00 euro", ("Pennello", "7.00"), None)):
+    x = S.offerta("alba.txt", ALBA + coda)
+    ver([(v["nome"], v["prezzo"]) for v in x["voci"][2:]] == [(voce[0], D(voce[1]))] and not x["voci"][2].get("oppure") and x["spedizione"] == (sped and D(sped)), f"l'articolo resta, a {voce[1]}: «{coda}»", (x["spedizione"], x["voci"]))
+ver(S.offerta("alba.txt", ALBA + "Pennelli da 7,00 euro a 9,00 euro")["voci"][2].get("oppure") == 9, "«da 7 a 9 euro» non si sa quale")
+x = S.offerta("alba.txt", ALBA + "Ritiro in negozio gratis, consegna a domicilio 15 euro.")
+ver(x["spedizione"] == 15 and "se passa lui a ritirare" in str(x["altro"]), "il ritiro gratis, e la consegna a 15", x)
+IMB = "Lista della spesa per imbiancare\n- pittura bianca 14 litri\n- 2 rulli\n- nastro carta\n- telo"
+COLORI = "COLORIFICIO ALBA\nPittura bianca 14 litri   euro 48,00\nRullo   euro 6,00\nNastro carta   euro 3,50\nTelo   euro 4,00\nPrezzi IVA compresa. Consegna 10 euro."
+FERRO = "Ferramenta Bosco\nPittura bianca 14 litri   euro 52,00\nRullo   euro 4,00\nNastro carta   euro 2,50\nTelo   euro 3,00\nPrezzi IVA inclusa. Consegna gratis."
+SPENDE = "Da chi compro che cosa per spendere il meno possibile in tutto, spedizioni comprese?"
+
+
+def imb(a=COLORI, b=FERRO, q=SPENDE):
+    return S.conto({"lista.txt": IMB, "alba.txt": a, "bosco.txt": b}, q)
+
+
+for nome, x, voluto in (("tutto da Bosco, che consegna gratis", imb(), ("65.50", 1)), ("gratuita sopra i 60 euro", imb(COLORI.replace("10 euro.", "10 euro, gratuita sopra i 60 euro."), FERRO.replace("Consegna gratis", "Consegna 12 euro")), ("67.50", 1)), ("«da 60 a 52»", imb(b=FERRO.replace("euro 52,00", "da 60,00 euro a 52,00 euro")), ("65.50", 1)), ("i giorni non sono il prezzo", imb(COLORI.replace("Consegna 10", "Consegna in 3 giorni, 10"), FERRO.replace("Consegna gratis", "Consegna in 5 giorni lavorativi, 2 euro")), ("67.50", 1)),
+                        ("la pittura ce l'ha solo Alba", imb(b=FERRO.replace("14 litri   euro 52", "5 litri   euro 22")), ("71.50", 2))):
+    ver(x["totale"] == D(voluto[0]) and len({v[0] for v in x["scelta"].values()}) == voluto[1], f"{voluto[0]}: {nome}", (x["totale"], x["scelta"]))
+x = imb(COLORI.replace(" Consegna 10 euro.", ""), FERRO.replace("14 litri   euro 52", "5 litri   euro 22"))
+ver("piu' di -" not in str(x["dubbi"]) and "non dice quanto costa la spedizione" in str(x["dubbi"]), "«se costa piu' di -48 euro» non si scrive: la pittura ce l'ha solo lui", x["dubbi"])
+for q, voluto in (("preferirei un negozio solo ma se con due spendo meno va bene due", None), ("meglio se da uno solo, ma non è obbligatorio", None), ("se possibile da un solo negozio", None), ("tutto da un negozio solo, se possibile", None), ("tutto da un negozio solo quanto mi costa? e dividendo?", None), ("solo da un fornitore serio però", None), ("un negozio solo però deve fare fattura", None),
+                  ("Da uno solo non riesco, quindi dividi", None), ("magari da uno solo", None), ("voglio un pacco solo di viti", None), ("consegna in due o tre giorni", None), ("da uno o due negozi", 2), ("da due o tre negozi", 3), ("non voglio girare più di due negozi", 2), ("voglio un pacco solo", 1), ("prendo tutto dallo stesso", 1),
+                  ("da un negozio solo, anche se costa di più", 1), ("da un solo fornitore, è obbligatorio", 1), ("Se possibile dimmelo subito. Da un negozio solo.", 1)):
+    ver(S.limite(SPENDE + " " + q) == voluto, f"limite {voluto}: «{q}»", S.limite(SPENDE + " " + q))
+GRATIS = COLORI.replace("Consegna 10 euro", "Consegna 2 euro")
+x = imb(GRATIS, q=SPENDE + " Se possibile da un solo negozio.")
+n_ = S.nota({"lista.txt": IMB, "alba.txt": GRATIS, "bosco.txt": FERRO}, SPENDE + " Se possibile da un solo negozio.", x)
+ver(x["totale"] == D("63.50") and "preferirebbe un negozio solo, ma non e' un obbligo" in n_ and "Ferramenta Bosco 65,50" in n_, "una preferenza: la spesa più bassa, e quanto costa da uno solo", n_)
+for q, voluto in (("in quale sito conviene prenotare l'albergo?", False), ("Ordina il foglio per negozio e metti prima chi costa meno", False), ("Ordina i negozi per prezzo e dimmi da chi compro", True), ("quale sito è più conveniente per i pezzi?", True)):
+    ver(S.vuole(q) is voluto, f"vuole {voluto}: «{q}»")
+TRE_N = ["Ricambi Fonti", "Garage Serra", "Officina Moro"]
+for q, voluto in (("Moro non mi ispira", True), ("Moro è quello che non risponde mai, lascialo stare", True), ("da Moro non voglio niente", True), ("Moro lo terrei fuori", True), ("Moro non fa fattura, quindi no", True), ("Moro non ha la sella, quindi prendila da Serra", False), ("da Moro non voglio niente di usato", False), ("di Moro non mi convince la marmitta", False), ("Moro non risponde, quindi no?", False), ("Moro lo terrei", False)):
+    ver(S._non_lo_vuole("Officina Moro", TRE_N, q) is voluto, f"{'fuori' if voluto else 'dentro'}: «{q}»")
+x, H_ = imb(), ["Cosa", "Da chi", "Prezzo"]
+VA = [[c, "Ferramenta Bosco", p] for c, p in (("Pittura bianca 14 litri", 52), ("Rulli", 4), ("Nastro carta", 2.5), ("Telo", 3))]
+DI_ALBA = [[c, "Colorificio Alba", p] for c, p in (("Pittura bianca 14 litri", 48), ("Rulli", 6), ("Nastro carta", 3.5), ("Telo", 4))]
+for nome, a, si in (("il confronto: una riga per ogni negozio", [("Confronto prezzi", [*VA, *DI_ALBA])], False), ("lo stesso, senza titolo", [("Foglio1", [*VA, *DI_ALBA])], False), ("«Prezzi Alba», e quello giusto", [("Prezzi Alba", DI_ALBA), ("Da comprare", VA)], False), ("un foglio per negozio", [("Alba", DI_ALBA), ("Bosco", VA)], False), ("«Se tutto da Alba», accanto", [("Da comprare", VA), ("Se tutto da Alba", DI_ALBA)], False), ("solo i prezzi di Alba", [("Prezzi Alba", DI_ALBA)], False),
+                    ("la scelta sbagliata", [("Da comprare", [DI_ALBA[0], *VA[1:]])], True), ("sbagliata, col confronto accanto", [("Da comprare", [DI_ALBA[0], *VA[1:]]), ("Confronto", [*VA, *DI_ALBA])], True), ("gli ordini, uno per negozio", [("Ordine Alba", DI_ALBA[:1]), ("Ordine Bosco", VA[1:])], True), ("«Migliori prezzi»", [("Migliori prezzi", [DI_ALBA[0], *VA[1:]])], True)):
+    no = S.fermo({"spesa_contata": x}, {"fogli": [{"nome": n_, "righe": [H_, *r_]} for n_, r_ in a]})
+    ver(bool(no) is si, f"{'ferma' if si else 'passa'}: {nome}", no)
+s_, a = {"spesa_contata": x}, {"nome": "Spesa", "fogli": [{"nome": "Da comprare", "righe": [H_, DI_ALBA[0], *VA[1:]]}]}
+no = S.fermo(s_, a)
+ver("Se invece l'utente ha chiesto proprio cosi'" in no and "ripeti la chiamata com'era" in no and S.fermo(s_, a) == "" and S.fermo(s_, {**a, "fogli": [{"nome": "Altro", "righe": [H_, DI_ALBA[0]]}]}) == "", "una volta sola per documento, e ripetuta passa", no)
+x = imb(GRATIS, q=SPENDE + " Se possibile da un solo negozio.")
+ver(S.fermo({"spesa_contata": x}, {"fogli": [{"righe": [H_, *VA]}]}) == "" and S.fermo({"spesa_contata": x}, {"fogli": [{"righe": [H_, VA[0], *DI_ALBA[1:]]}]}) != "", "preferiva un negozio solo, e l'elenco è tutto da uno: passa")
+
 t0 = time.time()
-for pezzo in ("euro ", "€ 9 ", "1,", "9.9 ", "iva ", "spedizione ", "gratis da ", "| ", "a | 1 | ", "- ", "(", ".", " ", "sella 5 euro, ", "non ", "x;", "a.", "da chi ", "al massimo ", "di "):
+for pezzo in ("euro ", "€ 9 ", "1,", "9.9 ", "iva ", "spedizione ", "gratis da ", "| ", "a | 1 | ", "- ", "(", ".", " ", "sella 5 euro, ", "non ", "x;", "a.", "da chi ", "al massimo ", "di ", "iva compresa. consegna ", "se possibile da un solo negozio ", ", trasporto "):
     lungo_ = pezzo * (200_000 // len(pezzo))
     spezzato = (pezzo * 12 + "\n") * (200_000 // (len(pezzo) * 12 + 1))
     for t in (lungo_, spezzato):
