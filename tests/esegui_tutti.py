@@ -32,7 +32,7 @@ CHIAVI_VUOTE = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "C
                 "STRIPE_WEBHOOK_SECRET", "SUPABASE_URL", "SUPABASE_KEY", "BREVO_API_KEY", "BRAVE_API_KEY", "R2_ACCESS_KEY_ID",
                 "R2_SECRET_ACCESS_KEY", "SMTP_HOST", "JACK_PERSONALE", "MISTRAL_API_KEY")
 # Un browser vero e un utente finto che clicca al momento giusto: in quattro insieme, sulla macchina di GitHub, arrivava tardi (27/12/2026). Queste girano da sole, dopo le altre.
-DA_SOLE = ("test_guida_pc", "test_guida_pulsanti")
+DA_SOLE = ("test_guida_pc", "test_guida_pulsanti", "test_sito_giornata", "test_audio_altoparlante")   # le ultime due misurano secondi e volume: cadute tre volte in due giorni per la macchina carica (2/1/2027)
 DURATA_MASSIMA = 600
 
 

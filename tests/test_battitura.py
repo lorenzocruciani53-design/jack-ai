@@ -27,7 +27,7 @@ def chk(nome, c, extra=""):
 
 for detto, atteso in (("fammi un sudocu", "fammi un sudoku"), ("qunati giorni mancano a natale", "quanti giorni mancano a natale"), ("quando fa 25 per 4", "quanto fa 25 per 4"), ("qnt giorni mancano", "quanti giorni mancano"), ("ricordami dmn alle 9", "ricordami domani alle 9"), ("fammi un cruci verba", "fammi un cruciverba"),
                       ("tabellina 7", "tabellina del 7"), ("fammi un sudoku", ""), ("foglia di quercia", ""), ("la cartella del castello", ""), ("quando arriva Marco?", ""), ("fammi un cartello con scritto: sudocu", ""), ("fammi un cartelo con scritto calendaro", "fammi un cartello con scritto calendaro"),
-                      ("scrivi a pasword@esempio.it", ""), ("apri www.calendaro.it", ""), ("", ""), (None, "")):
+                      ("scrivi a pasword@esempio.it", ""), ("apri www.calendaro.it", ""), ("aprilo adesso", ""), ("quando è san gennaro", ""), ("rimani qui", ""), ("che tempo fa a manzano", ""), ("mio figlio è mancino", ""), ("", ""), (None, "")):
     chk(f"{detto}", B.corretta(detto) == atteso, B.corretta(detto))
 # Nessuna parola vera viene cambiata: tutte quelle usate almeno tre volte nei testi del manuale.
 parole = Counter()
