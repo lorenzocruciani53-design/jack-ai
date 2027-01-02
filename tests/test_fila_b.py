@@ -152,4 +152,7 @@ t0 = time.thread_time()
 for z in ("fila b " * 20000, "verifica stesse domande fila " * 5000, "1 - A " * 50000, "domanda " * 50000, "1. " * 50000, "fila a," * 20000, "(" * 100000, "A) " * 50000):
     F.chiesta(z), F.soluzioni([z], tutte), F._scheletro(z[:200000].split(" ")[:3000]), F._DI_SOPRA.search(z[:3000]), F._PARLA_DI_LETTERE.search(z[:3000]), F.manca({"fila_b": [dict(st["fila_b"][0], ricordate=False)]}, z[:60000])
 ver(time.thread_time() - t0 < 4, "i testi enormi non la fermano", time.thread_time() - t0)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('mescola le domande e le risposte della verifica, così non copiano', 1), ("cambia l'ordine delle domande della verifica per i banchi dispari", 1), ('fammi la fila B della verifica', 0), ('fammi dieci domande nuove per la verifica', 0), ('mescola le carte', 0), ('correggi la verifica', 0)):
+    ver(bool(F.chiesta(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

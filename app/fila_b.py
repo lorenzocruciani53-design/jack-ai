@@ -23,6 +23,7 @@ _FILA = re.compile(r"\b(?:fil[ae]|version[ei]|varian(?:te|ti)|row|version)\s{1,3
 _MESCOLA = re.compile(r"\b(?:mescol\w+|rimescol\w+|mischi\w+|shuffl\w+|scambi\w+)\b|\b(?:in |un |con (?:un |l')?|l')?(?:altro |altr')ordine\b|\bordin[ei] (?:divers\w|differente|cambiat\w)|\bdivers[oi] ordin[ei]\b|\bcambi\w* (?:l')?ordine\b")
 _STESSE = re.compile(r"\b(?:stess[ei]|medesim[ei]|same) (?:\d{1,2} )?(?:domand|quesit|eserciz|question)\w+")
 _NUOVE = re.compile(r"\bdomand[ae] (?:divers[ae]|nuov[ae]|simil[ei]|differenti|equivalenti|in piu)\b|\b(?:altr[ae]|nuov[ae]) domand[ae]\b|\bcambi\w* (?:i numeri|i dati|le domande|i valori)\b|\bpiu (?:facil|difficil|semplic)\w+")
+_COSI_NON_COPIANO = re.compile(r"\b(?:mescol|rimescol|mischi|scambi|cambi)\w{0,8} (?:[\w']{1,15} ){0,4}?(?:domand[ae]|rispost[ae]|quesit[oi])\b[^.!?\n]{0,80}\b(?:cop[io]\w{0,6}|banch\w|vicin\w|dispari|accanto)")   # «…cosi' non copiano»: e' per darne due diverse
 _FERME = re.compile(r"\brispost[ae] (?:lascial[ae]|restano|come (?:sono|stanno)|nello stesso ordine|ferm[ae])|\b(?:senza (?:mescolare|cambiare|toccare)|non (?:mescolare|cambiare|toccare)) (?:l'ordine delle |le )?rispost[ae]")
 _NON_LE_DOMANDE = re.compile(r"\bdomand[ae] (?:lascial[ae]|restano|nello stesso ordine|ferm[ae])|\b(?:senza (?:mescolare|cambiare|toccare)|non (?:mescolare|cambiare|toccare)) (?:l'ordine delle |le )?domand[ae]|\bsolo le rispost[ae]")
 _SOLUZIONI = re.compile(r"\b(?:soluzion[ei]|rispost[ae] (?:giust[ae]|esatt[ae]|corrett[ae])|correttore|chiav[ei]|answer key)\b")
@@ -43,7 +44,7 @@ def chiesta(chiesto) -> dict | None:
     if not _VERIFICA.search(t) or _NUOVE.search(t) or not (_MESCOLA.search(t) or _STESSE.search(t)):
         return None
     lettere = sorted({x.upper() for m in _FILA.finditer(t) for x in m.groups() if x and x != "a"})
-    if not lettere and not re.search(r"\b(?:due|altra|seconda|un'altra) (?:file|versioni|fila|versione)\b", t):
+    if not lettere and not re.search(r"\b(?:due|altra|seconda|un'altra) (?:file|versioni|fila|versione)\b", t) and not _COSI_NON_COPIANO.search(t):
         return None
     return {"file": lettere or ["B"], "domande": not _NON_LE_DOMANDE.search(t), "risposte": not _FERME.search(t), "soluzioni": bool(_SOLUZIONI.search(t))}
 

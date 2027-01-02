@@ -23,6 +23,10 @@ _POSTO = re.compile(r"\b(?:gps|geolocalizza\w*|coordinate|latitudine|longitudine
                     rf"\b(?:punto|(?<!al )posto|luogo|posizione|{_DOVE})\b[^.!?\n]{{0,50}}\b(?:scattat[aeo]|scatto|fatt[aeo]|presa|prese)\b|"
                     rf"\b(?:scattat[aeo]|scatto|fatt[aeo])\b[^.!?\n,]{{0,40}}\b(?:{_DOVE}|punto|(?<!al )posto|luogo|posizione)\b|"
                     r"\b(?:per|in base al|secondo il) (?:luogo|posto|posizione)\b|\bwhere (?:it was|they were|i took)\b")
+# «Abbina le foto alle tappe», «quale foto e' stata scattata in quale tappa?», «assegna ogni foto alla fontana piu' vicina» (2/1/2027)
+_LUOGHI = r"(?:punt[oi]|tapp[ae]|post[oi]|luogh?[oi]|percors[oi]|fontan[ae]|sentier[oi]|ferma(?:ta|te)|monument[oi]|citta|paes[ei]|spiagg[ei]a?|rifugi\w?|coordinate)"
+_A_QUALE = re.compile(rf"\b(?:abbin|assegn|associ|colleg|attribu|divid|smist|raggrupp)\w{{0,8}} (?:[\w']{{1,15}} ){{0,3}}?(?:foto|fotografi[ae]|immagin[ei]|scatt[oi])\b[^.!?\n]{{0,40}}?\b(?:al|alla|allo|ai|alle|agli|per|a|in base al|in base alla|secondo) (?:[\w']{{1,12}} )?{_LUOGHI}\b|"
+                      rf"\b(?:foto|fotografi[ae]|immagin[ei]|scatt[oi])\b[^.!?\n]{{0,40}}?\b(?:in|a|di|da) (?:qual[ei]?|che|ognun[oa]|ogni|ciascun[oa]) {_LUOGHI}\b")
 _RIGA = re.compile(r"(?m)^- ([^\n]{1,200}?\.(?:jpe?g|heic|heif|tiff?|png|webp)) — [^\n]{0,80}?, (?:scattata nel punto (-?\d{1,2}\.\d{1,8}), (-?\d{1,3}\.\d{1,8})|(senza il punto dello scatto))", re.IGNORECASE)
 _TESTA = re.compile(r"^([^\n(]{1,200}) \(([^\n)]{1,300})\)")
 _LAT, _LON, _TUTTE = re.compile(r"lat(?:itudine|itude)?\.?"), re.compile(r"(?:lon|lng|long)(?:gitudine|gitude|g)?\.?"), re.compile(r"(?:coordinate?|posizione|punto|gps)(?: gps)?")
@@ -32,7 +36,7 @@ _VIETATI = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 def vuole(chiesto) -> bool:
     t = liscio(str(chiesto or "")[:6000]).replace("’", "'")
-    return bool(_FOTO.search(t) and _POSTO.search(t))
+    return bool(_FOTO.search(t) and (_POSTO.search(t) or _A_QUALE.search(t)))
 
 
 def visto(stato: dict, testo) -> bool:

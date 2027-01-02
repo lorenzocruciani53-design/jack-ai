@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from .quale_riga import liscio
 
-_SPESE = re.compile(r"\b(?:spes[ae]|ricevut[ae]|scontrin[oi]|fattur[ae])\b[^.!?\n]{0,30}\b(?:medic(?:he|a|o|i)|sanitari[ae]|dal dottore|del dentista|della farmacia|veterinari\w+)\b")
+_SPESE = re.compile(r"\b(?:spes[ae]|ricevut[ae]|scontrin[oi]|fattur[ae])\b[^.!?\n]{0,30}\b(?:medic(?:he|a|o|i)|sanitari[ae]|d(?:al|el|ai|ei|a|i) (?:dottor[ei]|dentist[ai]|medic[oi]|specialist[ai]|ocul?ist[ai]|farmacist[ai])|(?:della|delle|in|dalla) farmaci[ae]|veterinari\w+)\b")
 _DA_SCALARE = re.compile(r"\b(?:caf|730|detra\w{2,8}|detrazion[ei]|scalar\w{1,3}|scaric(?:are|arle|o)|dichiarazione|modello unico|commercialista|patronato)\b")
 _CARTE = re.compile(r"\b(?:spes[ae]|ricevut[ae]|scontrin[oi]|fattur[ae])\b")
 MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")

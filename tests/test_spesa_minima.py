@@ -505,4 +505,7 @@ ver("237,80" in r["reply"], "la risposta c'è", r["reply"])
 fatto_ = {"scelta": {"Sella": ("Ricambi Fonti", SM.Decimal(78), 1)}, "offerte": [{"negozio": "Ricambi Fonti"}, {"negozio": "Ricambi Moro"}], "totale": SM.Decimal(78)}
 ver(SM.fermo({"spesa_contata": fatto_}, {"righe": [["Sella", "Ricambi Fonti", 78]]}) == "" and SM.fermo({}, {"righe": [["Sella", "Moro", 71]]}) == "" and "da Ricambi Fonti" in SM.fermo({"spesa_contata": fatto_}, {"fogli": [{"righe": [["Sella", "Moro", 71]]}]})
     and SM.fermo({"spesa_contata": fatto_}, {"tabella": [["Pezzo", "Ricambi Fonti", "Ricambi Moro"], ["Sella", 78, 71]]}) == "", "quella giusta passa, e la tabella coi prezzi di tutti anche")
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('come divido la spesa fra i due supermercati per risparmiare?', 1), ('dividi gli acquisti tra i tre negozi così spendo meno', 1), ('dividi la spesa fra i tre coinquilini', 0), ('come risparmio sulla bolletta?', 0), ('dividi le cose fra i due armadi', 0)):
+    ver(bool(S.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

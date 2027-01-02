@@ -38,6 +38,8 @@ _DA_CHI = re.compile(r"\ba chi (?:l[aeio] )?ordin(?:o|are|iamo)\b|\bda chi(?: [\
 _DOVE = re.compile(r"\b(?:dove|in che negozio|in quale negozio)(?: [\w']{1,15}){0,3}? (?:convien\w{0,3}|convenga|(?:spend|cost|risparmi)\w{0,5}(?: di)?(?: meno)?)\b")
 _DOVE_COMPRO = re.compile(r"\bdove (?:[\w']{1,8} ){0,2}(?:compr(?:o|are|iamo|ar\w{2,4})|prend(?:o|ere|iamo|er\w{2,4})|ordin(?:o|are|iamo|ar\w{2,4}))\b")
 _MENO = re.compile(r"\bspend\w{1,7} (?:in tutto |proprio )?(?:il |di |al )?(?:meno|minimo)\b|\bspesa minima\b|\b(?:combinazion|mix)\w{0,2}\b.{0,40}\b(?:meno|economic|convenient|miglior)")
+# «Come divido la spesa fra i due supermercati per risparmiare?»
+_DIVIDO = re.compile(rf"\b(?:divid|spart|ripart|split)\w{{1,6}} (?:[\w']{{1,12}} ){{0,3}}?(?:spesa|acquist[oi]|ordin[ei]|lista|cose|roba|material\w|pezzi) (?:[\w']{{1,12}} ){{0,3}}?(?:fra|tra) (?:[\w']{{1,12}} ){{0,3}}?(?:{_NEGOZIO}|supermercat[oi])\b")
 _QUALE = re.compile(r"\b(?:qual[ei]?|che|chi|which)\b.{0,50}\b(?:cost(?:a|ano|erebbe)(?: di)? meno|convien\w{0,3}|convenga|piu convenient\w|piu economic\w|cheap\w{2,3})\b")
 _CONFRONTA = re.compile(r"\b(?:confront|paragon|compar)\w{1,7}\b.{0,80}\b(?:prezz|offert|listin|preventiv|fornitor|negoz)")
 _INGLESE = re.compile(r"\bwhere (?:should|do|can) (?:i|we) (?:buy|order|get)\b|\bcheapest (?:way|combination|supplier|shop|store)\b")
@@ -97,6 +99,8 @@ def vuole(chiesto) -> bool:
         return True
     piano = _IN_ORDINE_PER.sub(" ", piano)
     compra, negozio, meno = bool(_COMPRA.search(piano)), bool(_C_E_UN_NEGOZIO.search(piano)), bool(re.search(r"\b(?:meno|convien|convenga|convenient|risparmi|economic|minim)", piano))
+    if meno and _DIVIDO.search(piano):
+        return True
     if compra and (_DOVE.search(piano) and meno or _DOVE_COMPRO.search(piano) and meno or _MENO.search(piano) or _CONFRONTA.search(piano) and meno):
         return True
     return bool(negozio and _QUALE.search(piano) and not (_PRENOTA.search(piano) and not compra) or any((m[3] or re.fullmatch(_NEGOZIO, m[2] or "")) for m in _TETTO.finditer(piano)))

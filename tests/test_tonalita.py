@@ -141,4 +141,7 @@ ver(not male, "la copia dell'originale, il ritornello in più e il foglietto deg
 male = [(a["file"], uno[:200], due[:60]) for a in ({"file": "Documenti/barche un tono sotto.txt", "testo": CANZONE}, {"file": ["Documenti/barche bassa.txt"], "testo": CANZONE}, {"file": "Documenti/barche in Do.txt", "testo": CANZONE}, {"file": "Documenti/barche2.txt", "testo": CANZONE.replace("Tonalità: Re", "Tonalità: Do")}, {"file": "Documenti/barche abbassata.txt", "testo": CANZONE + IN_PIU})
         for uno, due in [blocca(a)] if "ripeti la chiamata com'era" not in uno or due]
 ver(not male, "chi dice di essere quella spostata e ha gli accordi vecchi si ferma, una volta sola", male)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('mi trasporti gli accordi di tre semitoni in su?', 1), ('portami gli accordi un tono sotto', 1), ('la canto troppo alta: me la fai due toni più bassa?', 1), ('che accordi ha questa canzone?', 0), ('cambia il tono della mail', 0)):
+    ver(bool(T.di_quanto(q_, "Do Sol Lam Fa\nciao mare")) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

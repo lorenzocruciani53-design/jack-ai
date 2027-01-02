@@ -241,4 +241,7 @@ for p in ("ricevuta 1,00 ", "1.000", "Paziente: ", "1/1/", "spese ", "pagato il 
     M.vuole(p * 50_000), M.leggi("a\nb\nricevuta 01/01/2026 1,00\n" + p * 50_000), M._esclusi(p * 50_000, {"Giada Galli"}), M.leggi("a\nricevuta 01/01/2026 1,00\n" + p * (5900 // len(p))), M.non_capita("a.pdf", p * 50_000)
     M._anni(p * 50_000, {2026}), M._parente_fuori((p * 50_000)[:6000]), M._limite_non_sicuro((p * 50_000)[:6000], TRE_P | {"Giada Galli"}, frozenset({2026})), M.fermo({**s3, "spese_mediche_dette": 0}, {"fogli": [{"nome": p * 50_000, "righe": [[p * 5_000, 3]] * 300}]}), M.totale_in_fondo(s3, {"fogli": [{"nome": p, "righe": [[p * 5_000, 3]] * 300}]})
 ver(time.process_time() - t0 < 16, "testi enormi", time.process_time() - t0)
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('devo portare al caf le spese dei dottori, me le sistemi?', 1), ('metti insieme per il 730 le ricevute dal dentista', 1), ('somma gli scontrini in farmacia per la dichiarazione dei redditi', 1), ('quanto costa una visita medica?', 0), ('prenotami una visita dal medico', 0), ("fammi l'elenco delle spese di casa", 0)):
+    ver(bool(M.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

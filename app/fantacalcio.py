@@ -40,7 +40,7 @@ _ORDINALI = {p: i for i, p in enumerate("prima seconda terza quarta quinta sesta
 _FANTA = re.compile(r"\bfanta(?:calcio|lega|campionato|squadr[ae]|punt[oi]|vot[oi])?\b")
 _LEGA = re.compile(r"\b(?:lega|giornata)\b")
 _SCHIERATI = re.compile(r"\b(?:formazion[ei]|vot[oi]|panchin[ae])\b")
-_CHIEDE = re.compile(r"\bpunt(?:i|egg\w{1,3})\b|\brisultat[oi]\b|\bclassific\w{1,6}|\b(?:com'e'?|come (?:e'?|sono|siamo)) (?:finit|andat|mess)\w|\bchi (?:ha vinto|ha perso|vince|e'? (?:prim|in testa|davanti))|\bcont(?:i|eggi) (?:d\w{1,5} )?(?:giornata|fantacalcio|partite)|\bcalcol(?:a|ami|are|i|ale)\b")
+_CHIEDE = re.compile(r"\bpunt(?:i|egg\w{1,3})\b|\brisultat[oi]\b|\bclassific\w{1,6}|\b(?:com'e'?|come (?:e'?|sono|siamo)) (?:finit|andat|mess)\w|\bchi (?:ha vinto|ha perso|vince|e'? (?:prim|in testa|davanti))|\bcont(?:i|eggi) (?:d\w{1,5} )?(?:giornata|fanta\w*|partite|lega|campionato|squadre)|\bcalcol(?:a|ami|are|i|ale)\b")
 _FORTE = re.compile(r"\baggiorn\w{1,8}|\bcalcol(?:a|ami|are|i|ale)\b|\bquanti punti (?:ha|hanno|ho|abbiamo|fa|fanno)\b|\brisultat[oi]\b|\bfa(?:i|mmi|re) i conti\b|\b(?:com'e'?|come (?:e'?|sono)) finit\w")
 # «chi mi consigli da schierare?» e' un consiglio, non un conto
 _CONSIGLIO = re.compile(r"\bconsigl\w{1,8}|\bschier(?:o|are|erei|eresti|iamo)\b|\bchi (?:metto|compro|prendo|faccio giocare|mi conviene|gioca|tolgo)\b|\basta\b|\bquotazion\w|\bsvincolat\w|\bcome (?:funziona|si (?:gioca|calcola\w{0,2}|fa|fanno|conta\w{0,2}))\b")

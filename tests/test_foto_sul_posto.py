@@ -135,4 +135,7 @@ for k in range(F.MOSTRATI + 9):
     Image.new("RGB", (8, 8), (k, 90, 120)).save(tante / f"A_{k:04d}.jpg")
 ver(F.elenca({"cartella": str(tante), "punti": True})["testo"].count("senza il punto dello scatto") == F.MOSTRATI + 9 and "restringi con" in F.elenca({"cartella": str(tante)})["testo"], "coi punti si elencano tutte", F.elenca({"cartella": str(tante), "punti": True})["testo"][-300:])
 
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('abbina le foto ai punti del percorso', 1), ('quale foto è stata scattata in quale tappa?', 1), ('assegna ogni foto alla fontana più vicina', 1), ('rinomina le foto con il nome della tappa dove sono state fatte', 1), ('fammi una foto', 0), ('metti le foto in ordine di data', 0), ('trova un posto per fare foto', 0), ('cancella le foto doppie', 0)):
+    ver(bool(S.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()

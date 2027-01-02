@@ -483,4 +483,7 @@ t = conto_di(LA_6, 7, "GIORNATA 7\n" + I_VOTI)
 ver(t["stato"] == "ferma" and not t["righe"] and any("non sono della stessa giornata" in d for d in t["dubbi"]), "formazioni della 6 coi voti della 7: la classifica non si tocca", (t["stato"], t["dubbi"]))
 t = conto_di(f"{LA_6}\n{LA_7}", 7, "GIORNATA 6\n" + I_VOTI.replace("Monti;A;6;1", "Monti;A;5;0") + "\n\nGIORNATA 7\n" + I_VOTI)
 ver(t["numero"] == 7 and t["giornata"]["squadre"]["Alfa"]["punti"] == 69, "anche i voti di due giornate nello stesso file", (t["numero"], t["giornata"]["squadre"]["Alfa"]["punti"], t["dubbi"]))
+# ---- dette in un altro modo (2/1/2027)
+for q_, si_ in (('fammi i conti della lega, formazioni e voti sono nella cartella fanta', 1), ('quanti punti ha fatto la mia squadra al fantacalcio?', 1), ('chi schiero al fantacalcio?', 0), ('fammi i conti della lega antifumo', 0), ('chi ha vinto ieri Inter Milan?', 0)):
+    ver(bool(F.vuole(q_)) is bool(si_), f"{'parte' if si_ else 'non e per lui'}: {q_}")
 fine()
