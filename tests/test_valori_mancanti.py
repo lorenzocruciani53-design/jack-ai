@@ -301,4 +301,15 @@ for storto in ("svuota " * 2_000, "la colonna " * 1_500, "… " * 3_000, "tutta 
     t0 = time.process_time()
     V._vuole_svuotare(storto, ["Arrivati"]), V._senza_puntini({"righe": [{"a": storto}], "valore": storto}, storto), V._TUTTA.search(storto[:6000]), V.a_vuoto({"che": "scrivi", "valore": ""}, {"gia": True}, storto)
     ver(time.process_time() - t0 < 1.5, f"veloce: {storto[:14]!r}", time.process_time() - t0)
+
+# «quale»: "11" con «=(B11-B9)/C11» e' la riga 11, non quella dove c'e' scritto 11 (AI vera, 2/1/2027)
+import asyncio
+for quale, valore, atteso in (("11", "=(B11-B9)/C11", "riga 11"), (11, "=(B11-B9)/C11", "riga 11"), ("2026", "=B3*2", "2026"), ("5", "=(B5-B3)/C5", "riga 5"), ("Ugo", "=B5", "Ugo"), ("11", "11", "11"), ("11", "", "11"), (["3", "Ugo"], "=C3+1", ["riga 3", "Ugo"]),
+                              ("120", "=LOG10(B7)*120", "120"), ("7", "=SOMMA($B$2:$B$7)", "riga 7"), ("3", '=SE(A2="B3";1;0)', "3"), (True, "=B1", True), (None, "=B1", None), ("riga 4", "=B4", "riga 4")):
+    ver(V._numero_di_riga({"che": "scrivi", "quale": quale, "valore": valore})["quale"] == atteso, f"quale {quale!r} con {valore!r}", V._numero_di_riga({"quale": quale, "valore": valore}))
+async def _niente(*a, **k): return {}
+for valore, male in (("=", True), (" = ", True), ("=B2", False), ("16", False)):
+    no = asyncio.run(V.guarda({}, {"file": "a.xlsx", "che": "scrivi", "colonna": "X", "quale": "Ugo", "valore": valore}, "scrivi i consumi", _niente))[2]
+    ver(no.startswith("NON SCRITTO: «=»") is male, f"valore {valore!r}", no)
+ver(V._senza_uguali({"righe": [{"Chi": "Ugo", "X": "="}, ["a", " = ", "=B2"], "x"]})["righe"] == [{"Chi": "Ugo", "X": ""}, ["a", "", "=B2"], "x"], "nelle righe un «=» da solo e' una casella vuota")
 fine()

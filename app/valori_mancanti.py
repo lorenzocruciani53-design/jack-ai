@@ -280,12 +280,39 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
     return a, in_piu, no
 
 
+_SOLO_UGUALE = re.compile(r"\s{0,5}=\s{0,5}")
+
+
+def _numero_di_riga(a: dict) -> dict:
+    """«quale»: "11" con la formula «=(B11-B9)/C11» e' la riga 11. Il PC cercava prima dove c'era scritto 11, e il conto finiva nella riga 4, accanto agli undici litri (AI vera, 2/1/2027)."""
+    valore, quale = a.get("valore"), a.get("quale")
+    if not isinstance(valore, str) or not valore.lstrip().startswith("=") or isinstance(quale, bool):
+        return a
+    sue = {int(n) for n in re.findall(r"(?<![\w$!'])\$?[A-Z]{1,3}\$?(\d{1,7})(?![\w(])", re.sub(r'"[^"]{0,200}"', " ", valore[:2000]))}
+    come = lambda q: f"riga {int(q)}" if re.fullmatch(r"\d{1,7}", str(q).strip()) and int(q) in sue else q  # noqa: E731
+    nuovo = [come(q) for q in quale] if isinstance(quale, list) else come(quale) if isinstance(quale, (str, int)) else quale
+    return {**a, "quale": nuovo} if nuovo != quale else a
+
+
+def _senza_uguali(a: dict) -> dict:
+    """Un «=» da solo in una riga da scrivere e' una casella lasciata vuota, non una formula."""
+    if not isinstance(righe := a.get("righe"), list):
+        return a
+    via = lambda v: "" if isinstance(v, str) and _SOLO_UGUALE.fullmatch(v) else v  # noqa: E731
+    return {**a, "righe": [{n: via(v) for n, v in r.items()} if isinstance(r, dict) else [via(v) for v in r] if isinstance(r, list) else r for r in righe]}
+
+
 async def _senza_vuoti(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     che = a.get("che")
+    if che in ("compila", "aggiungi"):
+        a = _senza_uguali(a)
     if che not in ("compila", "aggiungi", "scrivi"):
         return a, "", ""
     pulita, tolti = _senza_puntini(a, chiesto)
     if che == "scrivi":
+        if isinstance(a.get("valore"), str) and _SOLO_UGUALE.fullmatch(a["valore"]):
+            return a, "", "NON SCRITTO: «=» da solo non e' una formula. Se quella casella deve restare vuota non c'e' niente da scriverci: passa alle altre. Se ci va un conto, scrivi la formula intera."
+        a = _numero_di_riga(a)
         if tolti:
             return a, "", "NON SCRITTO: al posto dei puntini ci va il valore vero. Rifai la stessa chiamata con «valore» giusto; se non lo sai, chiedilo all'utente."
         if a.get("tutte") and a.get("colonna") and not any(a.get(k) for k in ("quale", "casella", "tranne")):
