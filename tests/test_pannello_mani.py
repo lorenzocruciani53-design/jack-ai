@@ -1219,7 +1219,7 @@ def quella_lasciata_a_lui() -> None:
 
 PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, i_siti_che_non_vanno, quella_lasciata_a_lui, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
-eseguibile = b.trova_browser()
+eseguibile = "" if os.environ.get("JACK_SENZA_BROWSER") else b.trova_browser()   # sul PC di chi lavora non si apre niente, nemmeno nascosto
 if not eseguibile:
     print("SALTATO: su questo computer non c'e' un browser per il resto")
     sys.exit(not ok)

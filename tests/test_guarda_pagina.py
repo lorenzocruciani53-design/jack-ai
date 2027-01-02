@@ -8,7 +8,7 @@ os.environ["PIANI_ASSEGNATI"] = "pia:plus"
 os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
 from app import ai_router, attivita, collegamento_pc, config, diretta, pc_browser, pc_strumenti, push, storage, users, veglia
 assert not config.SUPABASE_URL
-eseguibile = pc_browser.trova_browser()
+eseguibile = "" if os.environ.get("JACK_SENZA_BROWSER") else pc_browser.trova_browser()   # sul PC di chi lavora non si apre niente, nemmeno nascosto
 if not eseguibile:
     print("SALTATO: su questo computer non c'e' un browser")
     sys.exit(0)

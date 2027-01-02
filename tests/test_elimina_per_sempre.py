@@ -63,7 +63,7 @@ schede = {q: domande.domanda({"tipo": "sito", "rischio": "pericoloso", "pc": "Po
 ver([schede[q]["titolo"] for q in schede] == ["Chiudo il tuo account su verdolini.it?", "Elimino per sempre su verdolini.it?", "Premo «Elimina tutto» su verdolini.it?"]
     and all(s["rischio"] == "Non si può annullare." for s in schede.values()) and schede["account"]["testo"] == "«Elimina tutto»\nSei sicuro?", "la scheda dice che cosa succede, dove, e il pulsante vero", schede)
 
-if not pc_browser.trova_browser():
+if os.environ.get("JACK_SENZA_BROWSER") or not pc_browser.trova_browser():
     print("OK   qui non c'e' un browser da guidare: il giro vero si salta")
     sys.exit(0 if all(esiti) else 1)
 
