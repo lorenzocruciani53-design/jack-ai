@@ -1240,5 +1240,11 @@
   "chiede": ["lo schermo del telefono è rotto", "vetro del telefono rotto", "mi è caduto il telefono e non si vede niente", "quanto costa riparare lo schermo del telefono"],
   "anche": ["recuperare i dati con lo schermo rotto", "conviene riparare lo schermo"],
   "sapere": "Se risponde ancora, prima di tutto un backup di foto, contatti e chat: si può spegnere da un momento all'altro. Nastro adesivo trasparente sulle crepe, per non tagliarsi. Se non si vede niente ma squilla o vibra: i dati ci sono ancora, non azzerarlo; guardare dal computer su Google Foto, Contatti o iCloud, e su certi Android basta un adattatore USB-HDMI con TV e mouse. Riparazione: preventivo scritto sia al centro ufficiale sia a un laboratorio, chiedendo se il pezzo è originale e quanta garanzia danno. Se costa più di metà di quanto vale il telefono, meglio un ricondizionato.",
-  "fonte": "https://www.roxmir.it/guide/smartphone-guasto/schermo-rotto/"}
+  "fonte": "https://www.roxmir.it/guide/smartphone-guasto/schermo-rotto/"},
+ {"nome": "SMS con il codice che non arriva",
+  "chiede": ["il codice della banca non arriva", "non mi arriva l'SMS con il codice", "non ricevo il codice OTP", "il codice di verifica non arriva"],
+  "anche": ["non mi arrivano gli sms della banca", "il codice via sms non arriva", "non arriva il codice di conferma"],
+  "sapere": "In ordine: 1) modalità aereo spenta, campo presente, poi riavviare il telefono. 2) Farsi mandare un SMS normale da qualcuno: se non arriva, il problema è la linea e si chiama l'operatore. 3) Se arriva, guardare fra i messaggi bloccati o indesiderati, e liberare spazio se la memoria è piena. 4) Controllare che il numero registrato sia quello di adesso, prefisso compreso. 5) Aspettare qualche minuto prima di chiederne un altro: vale solo l'ultimo. Con la banca guardare anche nella sua app, dove spesso si conferma senza SMS; se no, chiamarla al numero sul retro della carta.",
+  "mai": "Il codice non si dà a nessuno, nemmeno a chi dice di essere della banca. Se il telefono perde la linea di colpo, chiamare subito operatore e banca: può essere una SIM rubata.",
+  "fonte": "https://www.soluzionecomputer.it/non-ricevo-sms-codici-otp/"}
 ]
