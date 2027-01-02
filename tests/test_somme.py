@@ -117,6 +117,8 @@ for testo, che in (("Lunedì 8 ore\nMartedì 7,5 ore\nMercoledì 6 ore\nTotale 2
     ver(f"Tutte insieme fanno {che}" in S.riga_per_riga(testo), f"anche {testo[:20]!r}", S.riga_per_riga(testo))
 for testo in ("Pane, prima 3 €, ora 2,50 €\nLatte, prima 2 €, ora 1,80 €\nUova, prima 4 €, ora 3,50 €", "Una riga da 48 km\nUn'altra da 30 km", "Alle 9 e 30 parto\nAlle 10 arrivo", ""):
     ver(S.riga_per_riga(testo) == "", f"qui non si capisce quali sommare: {testo[:30]!r}", S.riga_per_riga(testo))
+CONTRATTO = "Prezzo: 6.400,00 euro\nAcconto alla firma: 1.920,00 euro\nSaldo alla consegna: 4.480,00 euro"
+ver("12800" not in S.riga_per_riga(CONTRATTO) and "gia' la somma delle altre" in S.riga_per_riga(CONTRATTO) and "in tutto fanno 6400" in S.riga_per_riga(CONTRATTO), "prezzo, acconto e saldo: non si sommano tutti e tre", S.riga_per_riga(CONTRATTO))
 ver(S._righe_con_misura("1 dic 48 km e 3 persone\n2 dic 20 km\n3 dic 30 km")[1][0][1] == [48], "«48 km e 3 persone» sono 48 km")
 # il conto scritto li' accanto, a parole: se torna e i prezzi li ha letti, non si rimanda a uno strumento (25/12/2026)
 SOSTA = "Nove giorni di parcheggio: dimmi con quale spendiamo meno in tutto e quanto viene."
