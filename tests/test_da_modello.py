@@ -429,4 +429,71 @@ for _ in range(3):
     M.riempi(grosso, {"NOME": "Ada", "DATA": "oggi"})
 ver(time.time() - via < 12, "un contratto lunghissimo", round(time.time() - via, 2))
 RIGA[0] = None
+# ---- due modelli, e quale va a chi lo dicono le regole («primo» e «secondo» sollecito: la scuola di musica, 2/1/2027)
+def due_modelli():
+    d = DOC / "modelli"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "primo avviso.docx").write_bytes(word(["Gentile [NOME],", "il libro **[LIBRO]** andava riportato il [SCADENZA]. Lo aspettiamo.", "La biblioteca"], "Biblioteca Le Due Querce"))
+    (d / "secondo avviso.docx").write_bytes(word(["Gentile [NOME],", "è il secondo avviso per **[LIBRO]**. Sono dovuti [PENALE] euro.", "La biblioteca"], "Biblioteca Le Due Querce"))
+    (DOC / "regole avvisi.docx").write_bytes(word(["Come si avvisa", "Dopo 15 giorni di ritardo parte il primo avviso.", "Dopo 60 giorni parte il secondo avviso, con 10 euro di penale.", "Prima dei 15 giorni non si scrive a nessuno."]))
+    excel(DOC / "prestiti fuori.xlsx", Prestiti=[["Nome", "Libro", "Scadenza"], ["Ada Neri", "Il bosco", datetime.datetime(2026, 12, 20)], ["Ivo Conti", "La luna", datetime.datetime(2026, 10, 1)], ["Dina Moro", "Il mare", datetime.datetime(2027, 1, 10)]])
+    return d
+
+
+CHIEDE_2 = ("In biblioteca devo avvisare chi è in ritardo. I prestiti sono in prestiti fuori.xlsx nei Documenti e come si fa è scritto in regole avvisi.docx, lì accanto. Le lettere da usare sono nella cartella modelli, sempre lì. Mi prepari quelle che servono, in Word, una per file, col nome della persona? "
+            "Mettile in una cartella avvisi, nei Documenti. Oggi è il 18 gennaio 2027.")
+LEGGI_2 = [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/prestiti fuori.xlsx", "Documenti/regole avvisi.docx", "Documenti/modelli/primo avviso.docx", "Documenti/modelli/secondo avviso.docx"]})]
+PROG_2 = """```python
+documenti, esclusi = [], []
+for r in fogli['Prestiti']:
+    giorni = (data('18/01/2027') - data(r['Scadenza'])).days
+    if giorni < 15:
+        esclusi.append(f"{r['Nome']}: {giorni} giorni su 15")
+    elif giorni < 60:
+        documenti.append({'modello': 'primo avviso', 'file': 'Avviso ' + r['Nome'], 'NOME': r['Nome'], 'LIBRO': r['Libro'], 'SCADENZA': r['Scadenza'].strftime('%d/%m/%Y')})
+    else:
+        documenti.append({'modello': 'secondo avviso', 'file': 'Avviso ' + r['Nome'], 'NOME': r['Nome'], 'LIBRO': r['Libro'], 'PENALE': 10})
+cartella = 'avvisi'
+note = ['15 giorni il primo, 60 il secondo']
+```"""
+DETTO_2 = "Ho preparato 2 avvisi nella cartella avvisi, nei Documenti: il primo per Ada Neri, il secondo per Ivo Conti con 10 euro di penale. Dina Moro è a 8 giorni e per ora non serve."
+def risponde_2(prog):
+    def riga(messaggi, *_a, **_k):
+        if not any("I MODELLI SONO 2" in str(x["content"]) for x in messaggi):
+            return None
+        RIGA_DETTE.append(messaggi[-1]["content"])
+        return prog
+    RIGA_DETTE[:], RIGA[0] = [], riga
+pulita()
+d = due_modelli()
+prima = {p: p.read_bytes() for p in DOC.rglob("*.*") if p.is_file()}
+risponde_2(PROG_2)
+r, volte = jack(CHIEDE_2, LEGGI_2, [("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/avvisi/DOCUMENTI PREPARATI"], "testo": "DOCUMENTI PREPARATI"})], DETTO_2, cartella=str(DOC))
+fatti = li(DOC / "avvisi") if (DOC / "avvisi").is_dir() else []
+visto = json.dumps(volte[-1], ensure_ascii=False)
+ver(fatti == ["Avviso Ada Neri.docx", "Avviso Ivo Conti.docx"], "due avvisi, nella cartella detta", (fatti, visto[-1500:]))
+if fatti:
+    ver("Il bosco andava riportato il 20/12/2026" in si_legge(DOC / "avvisi" / fatti[0]) and "secondo avviso per La luna. Sono dovuti 10,00 euro" in si_legge(DOC / "avvisi" / fatti[1]).replace("10 euro", "10,00 euro"), "a ognuno la lettera sua", [si_legge(DOC / "avvisi" / x) for x in fatti])
+    ver(si_legge(DOC / "avvisi" / fatti[1], "word/header1.xml") == "Biblioteca Le Due Querce", "con l'intestazione del suo modello")
+ver(all(p.read_bytes() == b for p, b in prima.items()), "il foglio e i modelli come erano")
+ver("dai modelli «primo avviso.docx», «secondo avviso.docx»" in visto and "(dal modello «secondo avviso.docx»)" in visto and len(RIGA_DETTE) == 1 and "(i suoi posti: 'NOME', 'LIBRO', 'PENALE')" in RIGA_DETTE[0] and "regole avvisi.docx" in RIGA_DETTE[0], "che cosa sa l'AI", (RIGA_DETTE[:1], visto[-2500:]))
+mm_ = M.insieme([M.leggi(p.read_bytes(), f"Documenti/modelli/{p.name}") for p in sorted(d.iterdir())])
+TT_2 = {"Prestiti": [{"Nome": "Ada Neri", "Libro": "Il bosco"}, {"Nome": "Ivo Conti", "Libro": "La luna"}]}
+buono_ = "documenti = [{'modello': 'primo avviso', 'file': r['Nome'], 'NOME': r['Nome'], 'LIBRO': r['Libro'], 'SCADENZA': MANCA} for r in fogli['Prestiti']]"
+ver(not non_va(M.fai, buono_, TT_2, mm_, CHIEDE_2) and [x["modello"] for x in M.fai(buono_, TT_2, mm_, CHIEDE_2)["documenti"]] == ["primo avviso.docx"] * 2, "tutti col primo", non_va(M.fai, buono_, TT_2, mm_, CHIEDE_2))
+ver(not non_va(M.fai, buono_.replace("'primo avviso'", "'Primo avviso.docx'"), TT_2, mm_, CHIEDE_2), "il nome col tipo va bene")
+for cambia_, in_, dice in (("'modello': 'primo avviso', ", "", "quale modello usa"), ("'primo avviso'", "'terzo avviso'", "quale modello usa"), ("'primo avviso'", "'secondo avviso'", "'SCADENZA' non c'e'"), (", 'SCADENZA': MANCA", "", "non hai detto che cosa va in 'SCADENZA'")):
+    ver(dice in non_va(M.fai, buono_.replace(cambia_, in_), TT_2, mm_, CHIEDE_2), f"si ferma: {dice}", non_va(M.fai, buono_.replace(cambia_, in_), TT_2, mm_, CHIEDE_2))
+T_ = {"Documenti/prestiti fuori.xlsx": None}
+LETTI_2 = {"Documenti/modelli/primo avviso.docx": "Gentile [NOME], il libro [LIBRO] del [SCADENZA]", "Documenti/modelli/secondo avviso.docx": "Gentile [NOME], il libro [LIBRO], [PENALE] euro", "Documenti/prestiti.csv": "Nome;Libro;Scadenza\nAda;Il bosco;20/12/2026\nIvo;La luna;1/10/2026"}
+ver(M.serve({}, CHIEDE_2, LETTI_2) == (["Documenti/modelli/primo avviso.docx", "Documenti/modelli/secondo avviso.docx"], ["Documenti/prestiti.csv"]), "due modelli insieme", M.serve({}, CHIEDE_2, LETTI_2))
+ver(M.serve({}, "col modello del secondo avviso fammi una lettera per ognuno", LETTI_2) == (["Documenti/modelli/secondo avviso.docx"], ["Documenti/prestiti.csv"]), "ne nomina uno: quello", M.serve({}, "col modello del secondo avviso fammi una lettera per ognuno", LETTI_2))
+ver(M.serve({}, CHIEDE_2, {k.replace("modelli/secondo", "vecchi/secondo"): v for k, v in LETTI_2.items()}) is None, "due modelli in due cartelle diverse: non si sceglie")
+for detta_, chiesto_, dove_ in (("avvisi", CHIEDE_2, "Documenti/avvisi"), ("avvisi, nei Documenti", "", "Documenti/avvisi"), ("Avvisi sul desktop", "", "Desktop/Avvisi"), ("avvisi", "salvali nei Documenti in una cartella avvisi", "Documenti/avvisi"), ("avvisi", "mettile in una cartella nuova che si chiama avvisi", "Documenti/modelli/avvisi"), ("avvisi", "salvale in avvisi, una cartella nuova nei Documenti", "Documenti/avvisi")):
+    ver(M.dove_metterli(mm_, M._col_posto(detta_, chiesto_)) == dove_, f"la cartella: {detta_!r} {chiesto_[-50:]!r}", M.dove_metterli(mm_, M._col_posto(detta_, chiesto_)))
+for q_, si_ in (("mi prepari le lettere col modello, una per file?", True), ("fammi gli attestati dal modello, ognuno nel suo file", True), ("prepara i solleciti dai modelli, una lettera a famiglia", True), ("prepara i contratti che mancano, un Word ciascuno, coi modelli nella cartella", True), ("crea i diplomi dal modello: ognuno in un documento suo", True),
+                ("fammi una lettera dal modello", False), ("fammi un riassunto del modello, una pagina per file", False), ("unisci le lettere in un file solo", False)):
+    ver(M.vuole(q_, "modello.docx") is si_, f"{'uno per ognuno' if si_ else 'no'}: {q_}")
+M._col_posto("a", "a nei " * 2000), M._UNO_PER.search("un per " * 20_000), M._UNO_PER.search("un'" * 30_000)
+RIGA[0] = None
 fine()

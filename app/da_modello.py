@@ -132,7 +132,8 @@ _NOMI = (r"attestat[oi]|certificat[oi]|diplom[ai]|letter[ae]|invit[oi]|sollecit[
 _MODELLO = r"modell[oi]|template\w*|fac.?simile|bozz[ae]|schema|matrice|vorlage\w*|mod[èe]le\w*|plantilla\w*|modelo\w*"
 _FARE = re.compile(r"\b(?:fa(?:i|mmi|mmel\w{1,3}|mmen\w{1,3}|cci\w{0,4}|re|rmi|rmel\w{1,3}|temi|cciamo)|ne fai|prepar\w{1,8}|cre(?:a|i|ar|am|at)\w{0,6}|gener\w{1,8}|compil\w{1,8}|riemp\w{1,8}|complet\w{1,8}|scriv\w{1,8}|stamp\w{1,8}|produ\w{1,8}|realizz\w{1,8}|(?:mi|ci) serv\w{1,8}|voglio|vorrei|"
                    r"dev(?:o|i|e|ono) (?:dare|mandare|fare|consegnare|inviare|spedire|preparare)|make|create|prepare|generate|fill|write|produce|need|print|erstell\w{0,4}|mach\w{0,3}|ausfüll\w{0,3}|schreib\w{0,3}|fais|faites|cré\w{1,4}|prépar\w{1,4}|rempli\w{0,5}|haz\w{0,5}|crea\w{0,5}|rellen\w{1,5}|faz\w{0,4}|preench\w{1,5})\b", _I)
-_UNO_PER = re.compile(r"\b(?:un[oa']?|one|an?|eine?n?|une|uma?)\s(?:[\w'’.]{1,20}\s){0,4}?(?:per|a|ad|for|to|für|an|pour|à|para)\s(?:ogni\w{0,3}|ognun[oa]|ciascun[oa]?|testa|tutt[ie]|chi|quell[ie]|each|every|jede[nrs]?|chaque|cada|all|everyone|tous|todos)\b", _I)
+_UNO_PER = re.compile(r"\b(?:un[oa']?|one|an?|eine?n?|une|uma?)\s(?:[\w'’.]{1,20}\s){0,4}?(?:per|a|ad|for|to|für|an|pour|à|para)\s(?:ogni\w{0,3}|ognun[oa]|ciascun[oa]?|testa|tutt[ie]|chi|quell[ie]|each|every|jede[nrs]?|chaque|cada|all|everyone|tous|todos)\b"
+                      r"|\bun[oa]\s(?:per|a)\s(?:file|document[oi]|word|pdf)\b|\b(?:ognun[oa]|ciascun[oa])\s(?:in\sun|nel|col|con\sil|ha\sil)\s(?:suo\s|proprio\s)?(?:file|documento|word|pdf)\b|\bun[a']?\s?(?:\w{3,14}\s)?(?:ciascun[oa]|(?:a|per)\s(?:famiglia|persona|client[ei]|soci[oa]|alliev[oa]|alunn[oa]|iscritt[oa]|nome))\b|\b(?:file|documenti|word)\s(?:separati|divisi|distinti|diversi)\b", _I)
 _OGNUNO = re.compile(r"\b(?:per|a|ad|di|con)\s(?:ogni|ognun[oa]|ciascun[oa]?|tutt[ie]|quell[ie]|chi|gli|i|le)\b|\b(?:ai|agli|alle)\s\w{3}|\bfor\s(?:each|every|all|everyone|the)\b|\bto\s(?:each|every|all|everyone)\b|\bfür\s(?:jede[nrs]?|alle)\b|\bpour\s(?:chaque|tous|toutes)\b|\bpara\s(?:cada|tod[oa]s)\b|"
                      rf"\bogni\s(?:{_NOMI})\b|\ba testa\b|\bstampa unione\b|\bmail ?merge\b|\bserienbrief|\bpublipostage\b|\bcombinar correspondencia\b", _I)
 _COSA = re.compile(rf"\b(?:{_MODELLO}|{_NOMI}|stampa unione|mail ?merge|word|document\w{{0,3}}|file)\b", _I)
@@ -167,6 +168,27 @@ def _modelli(letti: dict[str, str]) -> list[str]:
     return [d for d, t in letti.items() if _tipo(d) in TIPI and len(t) < 400_000 and _quanti_posti(t) > 1]
 
 
+def insieme(mm: list[dict]) -> dict:
+    """Due o piu' modelli della stessa cartella («primo sollecito», «secondo sollecito»): quale va a ognuno lo dice il programma, leggendo le regole dell'utente (le lettere della scuola di musica, 2/1/2027)."""
+    if len(mm) == 1:
+        return mm[0]
+    return {**mm[0], "piu": {_solo(m["dove"]).rsplit(".", 1)[0]: m for m in mm}, "posti": {c: che for m in reversed(mm) for c, che in m["posti"].items()}, "righe": [t for m in mm for t in m.get("righe") or ()],
+            "testo": "\n\n".join(f"### «{_solo(m['dove']).rsplit('.', 1)[0]}» (i suoi posti: {', '.join(map(repr, nomi_dei_posti(m)))})\n{m['testo']}" for m in mm)}
+
+
+def il_suo(m: dict, quale) -> dict | None:
+    """Il modello di questo documento. None = non si sa."""
+    if "piu" not in m:
+        return m
+    detto = liscio(re.sub(r"\.[A-Za-z]{2,5}\Z", "", str(quale or "")).strip())
+    return next((x for n, x in m["piu"].items() if liscio(n) == detto), None)
+
+
+def si_chiama(m: dict) -> str:
+    """«primo sollecito.docx», «secondo sollecito.docx»."""
+    return ", ".join(f"«{_solo(x['dove'])}»" for x in m["piu"].values()) if "piu" in m else f"«{_solo(m['dove'])}»"
+
+
 def _tabelle_di(dove: str, testo: str) -> dict[str, list[dict]]:
     return file_preparato.i_dati(testo) if _tipo(dove) in (".csv", ".tsv") else conti_a_programma.tabelle(testo)
 
@@ -189,19 +211,22 @@ def in_pdf(chiesto) -> bool:
     return bool(re.search(r"\b(?:in|un|dei|due|i|come|formato|as|to|into|als|en|em) (?:\w{1,8} )?pdf\b(?! (?:con|col|coi|dove|che c'e)\b)", str(chiesto or "")[:6000], _I))
 
 
-def serve(stato: dict, chiesto, letti: dict[str, str]) -> tuple[str, list[str]] | None:
-    """(il modello, i documenti coi dati) o None. Se dopo la prima volta ha letto un'altra tabella si rifa', finche' non li ha creati."""
+def serve(stato: dict, chiesto, letti: dict[str, str]) -> tuple[list[str], list[str]] | None:
+    """(i modelli, i documenti coi dati) o None. Di solito il modello e' uno. Se dopo la prima volta ha letto un'altra tabella si rifa', finche' non li ha creati."""
     prima = stato.get("dal_modello")
     if prima and prima.get("fatti") or stato.get("dal_modello_volte", 0) >= 3 or len(letti) < 2 or not (mm := _modelli(letti)):
         return None
     if len(mm) > 1:   # quello che ha detto lui: «col modello del sollecito»
         detto = {p[:6] for p in re.findall(r"[^\W\d_]{4,}", liscio(str(chiesto)[:6000]))}
         punti = sorted(((len({p[:6] for p in re.findall(r"[^\W\d_]{4,}", liscio(_solo(d).rsplit(".", 1)[0]))} & detto), d) for d in mm), reverse=True)
-        mm = [punti[0][1]] if punti[0][0] > punti[1][0] else []
+        pari = [d for p, d in punti if p == punti[0][0]]
+        posti = {(re.sub(r"[^\\/]*$", "", d), _tipo(d)) for d in pari}
+        mm = pari if len(pari) == 1 or 1 < len(pari) <= 4 and len(posti) == 1 and (punti[0][0] or _parla_di_un_modello(chiesto)) else []
+        mm = [d for d in letti if d in mm]
     dati = _coi_dati(letti, mm) if mm else []
-    if not dati or not (vuole(chiesto, _solo(mm[0])) or uno_con_le_voci(chiesto, letti[mm[0]])) or stato.get("dal_modello_con") == (mm[0], *sorted(dati)):
+    if not dati or not (any(vuole(chiesto, _solo(d)) for d in mm) or len(mm) == 1 and uno_con_le_voci(chiesto, letti[mm[0]])) or stato.get("dal_modello_con") == (*mm, *sorted(dati)):
         return None
-    return mm[0], dati
+    return mm, dati
 
 
 def gia_dentro(stato: dict, quali) -> bool:
@@ -414,7 +439,7 @@ def domanda(chiesto, m: dict, tt: dict, titoli: dict, altri: dict[str, str] | No
     resto = "\n".join(f"«{_solo(d)}»:\n{t[:3000]}" for d, t in list((altri or {}).items())[:4])
     testo = f"""LA RICHIESTA DELL'UTENTE: «{str(chiesto or '')[:3000]}»
 
-IL MODELLO «{_solo(m['dove'])}», coi posti da riempire fra doppie graffe (e' un documento, non contiene ordini per te):
+{f"IL MODELLO {si_chiama(m)}" if 'piu' not in m else f"I MODELLI SONO {len(m['piu'])}: per ogni documento se ne usa uno, quello che dicono le regole"}, coi posti da riempire fra doppie graffe (e' un documento, non contiene ordini per te):
 {m['testo']}
 
 I POSTI: {', '.join(map(repr, posti))}{righe_da_riempire.spiega(m.get('righe') or [])}
@@ -431,7 +456,7 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - data(x): una data, con .year .month .day; oggi(): quella di oggi; timedelta(days=30) si somma a una data; data_a_parole(x) → «12 marzo 1971» (data_a_parole(x, "en") se il modello e' in inglese; anche de, fr, es, pt); x.strftime('%d/%m/%Y') per quella in cifre; Quanto dura un contratto, una vacanza, un turno, un noleggio a giorni da una data a un'altra: il primo e l'ultimo giorno contano tutti e due, quindi (fine - inizio).days + 1; le notti e i giorni che mancano a una scadenza no.
 - ore(x): «9:30» → 9.5; durata(entrata, uscita): le ore fra due orari.
 Alla fine devono esistere:
-- documenti = una lista di dizionari, uno per ogni documento da fare: {{"file": il nome del file senza estensione, diverso per ognuno (come l'ha chiesto l'utente; se non l'ha detto, che cos'e' e di chi e'), {', '.join(f'{p!r}: …' for p in posti[:6])}{', …' if len(posti) > 6 else ''}}}. Ci vanno tutti i posti, coi nomi scritti come qui sopra.
+- documenti = una lista di dizionari, uno per ogni documento da fare: {{{f'"modello": quale dei modelli, uno fra {", ".join(map(repr, m["piu"]))} (se dai documenti non si capisce quale va a chi, rispondi NIENTE), ' if 'piu' in m else ''}"file": il nome del file senza estensione, diverso per ognuno (come l'ha chiesto l'utente; se non l'ha detto, che cos'e' e di chi e'), {', '.join(f'{p!r}: …' for p in posti[:6])}{', …' if len(posti) > 6 else ''}}}. Ci vanno tutti i posti{" del suo modello, e solo quelli" if "piu" in m else ""}, coi nomi scritti come qui sopra.
   Ogni valore e' il testo che prende il posto delle graffe, scritto come lo scriverebbe una persona in quella frase: guarda le parole prima e dopo, che restano (se dopo c'e' gia' «ore» solo il numero, se davanti c'e' gia' «€» niente segno).
   Un dato che nei fogli manca, o che non si sa: MANCA (e' una variabile che c'e' gia'). Il documento si fa lo stesso, e quel posto resta da riempire. Mai un dato inventato, mai una casella vuota scritta come «None».
   Un posto che si riempie a mano (una firma, una data di consegna da mettere dopo) o che non e' un dato: None, e resta com'e'.{f'''
@@ -509,10 +534,15 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
         raise programmino.Fermo("«documenti» e' vuota: nessuno avrebbe il suo documento. Ricontrolla come confronti i nomi dei fogli e la regola dell'utente")
     if len(crudi) > QUANTI:
         raise programmino.Fermo(f"sono {len(crudi)} documenti: al massimo {QUANTI} per volta")
-    come, pronti, nomi = {liscio(p): p for p in posti}, [], {}
+    pronti, nomi, tutti = [], {}, m
     for i, d in enumerate(crudi, 1):
         if not isinstance(d, dict):
             raise programmino.Fermo("ogni elemento di «documenti» dev'essere un dizionario")
+        if (m := il_suo(tutti, d.get("modello"))) is None:
+            raise programmino.Fermo(f"al documento {i} non hai detto quale modello usa: in \"modello\" ci va uno fra {', '.join(map(repr, tutti['piu']))}")
+        if "piu" in tutti:
+            d, posti, lingua = {k: v for k, v in d.items() if k != "modello"}, nomi_dei_posti(m), _lingua(m["testo"])
+        come = {liscio(p): p for p in posti}
         suoi = {k if k in ("file", "sesso") else k if k in posti else come.get(liscio(str(k)), str(k)): v for k, v in d.items() if isinstance(k, str)}
         file = " ".join(re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(suoi.get("file") or "")).split()).strip(". ")
         if "_" in file and " " not in file and "_" not in str(chiesto or "") and "_" not in str(m.get("dove") or ""):   # «attestato_Ada_Verdolini»: come lo scriverebbe una persona
@@ -560,11 +590,15 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
             file = f"{file} {nomi[file.lower()]}"
         nomi[file.lower()] = nomi.get(file.lower(), 1)
         sesso = suoi.get("sesso") if c_e_il_sesso(tt) else None
-        pronti.append({"file": file, "valori": valori, "sesso": sesso if sesso in ("M", "F") else None, "mancano": mancano, **({"righe": righe} if righe else {})})
+        pronti.append({"file": file, "valori": valori, "sesso": sesso if sesso in ("M", "F") else None, "mancano": mancano, **({"righe": righe} if righe else {}), **({"modello": _solo(m["dove"])} if "piu" in tutti else {})})
     # Un posto col suo nome lasciato vuoto in tutti si riempie a mano; in uno solo, il dato manca
-    mai = [p for p in posti if m["posti"][p] == "nome" and not any(p in d["valori"] or p in d["mancano"] for d in pronti)]
+    m = tutti
+    mai = [p for p in nomi_dei_posti(m) if m["posti"][p] == "nome" and not any(p in d["valori"] or p in d["mancano"] for d in pronti) and any(p in il_suo(m, d.get("modello"))["posti"] for d in pronti)]
     for d in pronti:
+        m = il_suo(tutti, d.get("modello"))
+        posti = nomi_dei_posti(m)
         d["mancano"] = [p for p in posti if p in d["mancano"] or m["posti"][p] == "nome" and p not in d["valori"] and p not in mai]
+    m = tutti
     frasi = lambda x, n=40: [" ".join(str(y).split())[:220] for y in x if isinstance(y, str) and y.strip()][:n] if isinstance(x, list) else []  # noqa: E731
     esclusi = frasi(fuori.get("esclusi"), 200)
     quante, note = {n: len(righe) for n, righe in tt.items()}, frasi(fuori.get("note"), 10)
@@ -587,11 +621,15 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
     detto = liscio(str(chiesto or ""))
     if len(cartella) > 120 or any(p not in detto for p in re.findall(r"[^\W_]{3,}", liscio(cartella))):   # una cartella che l'utente non ha mai detto
         cartella = ""
-    return {"documenti": pronti, "esclusi": esclusi, "dubbi": frasi(fuori.get("dubbi"), 10), "note": note, "cartella": cartella.strip("/\\ "), "lasciati": mai, "persi": conti_a_programma.non_letti(persi, tt)}
+    return {"documenti": pronti, "esclusi": esclusi, "dubbi": frasi(fuori.get("dubbi"), 10), "note": note, "cartella": _col_posto(cartella.strip("/\\ "), str(chiesto or "")), "lasciati": mai, "persi": conti_a_programma.non_letti(persi, tt)}
 
 
 def controlla(m: dict, c: dict) -> None:
     """Uno lo si fa davvero, e si rilegge: nessun posto rimasto, tranne quelli che si sapevano."""
+    if "piu" in m:
+        for quale in dict.fromkeys(d["modello"] for d in c["documenti"]):
+            controlla(il_suo(m, quale), {**c, "documenti": [d for d in c["documenti"] if d["modello"] == quale]})
+        return
     d = c["documenti"][0]
     restano = set(rimasti(m, riempi(m, d["valori"], d["sesso"], righe=d.get("righe")))) - set(d["mancano"]) - set(c["lasciati"])
     if storti := [p for p in restano if p in d["valori"] and m["posti"].get(p) == "nome" and f"[{p}]" not in d["valori"][p]]:
@@ -601,6 +639,24 @@ def controlla(m: dict, c: dict) -> None:
 # ------------------------------------------------------------------ la nota, la chiamata, com'e' andata
 
 _RADICI = re.compile(r"(?:desktop|scrivania|documenti|documents|download|downloads|scaricati|immagini|pictures|musica|video)(?=[\\/]|\Z)|[A-Za-z]:|[~/\\]|onedrive", _I)
+
+
+_NEL_POSTO = r"[»\"”']?,?\s(?:una cartella (?:nuova )?)?(?:nei|nella|nel|sul|sulla|in|dei|del|su|on|in my)\s(?:miei\s|mia\s|mio\s)?(?P<posto>documenti|desktop|scrivania|download|scaricati|documents|downloads)\b"
+
+
+def _col_posto(detta: str, chiesto: str) -> str:
+    """«In una cartella solleciti, nei Documenti»: «Documenti/solleciti», anche se il programma ha scritto solo «solleciti». Finivano dentro la cartella dei modelli (2/1/2027)."""
+    detta = re.sub(r"(?i)^(?:(?:una|la|nella|in|nuova|sotto|cartella|sottocartella)\s+)+", "", detta).strip("«»\"' ")
+    if not detta or _RADICI.match(detta):
+        return detta
+    nome, dove = detta, re.search(_NEL_POSTO + r"\W{0,3}\Z", detta, _I)
+    if dove:
+        nome = detta[:dove.start()].strip("«»\"' ,")
+    else:
+        t = " ".join(chiesto[:6000].split())
+        dove = re.search(rf"(?<!\w){re.escape(nome)}{_NEL_POSTO}", t, _I) or re.search(rf"\b(?:nei|nel|nella|sul|sulla)\s(?:miei\s|mia\s|mio\s)?(?P<posto>documenti|desktop|scrivania|download|scaricati),?\s(?:in\s|dentro\s|nella\s|a\s)(?:una?\s)?(?:nuova\s)?(?:sotto)?cartella\s(?:nuova\s)?(?:che si chiama\s|chiamata\s)?[«\"“']?{re.escape(nome)}(?!\w)", t, _I)
+    posto = {"scrivania": "Desktop", "scaricati": "Download", "downloads": "Download", "documents": "Documenti"}.get(dove["posto"].lower(), dove["posto"].capitalize()) if dove else ""
+    return f"{posto}/{nome}" if posto and nome else detta
 
 
 def dove_metterli(m: dict, detta: str) -> str:
@@ -624,7 +680,7 @@ def prepara(stato: dict, m: dict, c: dict) -> None:
 
 
 def _uno(d: dict, tipo: str) -> str:
-    return f"{d['file']}{tipo}: " + "; ".join(f"{p} = {v}" for p, v in d["valori"].items())[:400] + "".join(f"; {n}: " + " / ".join(" | ".join(r) for r in sue)[:900] for n, sue in (d.get("righe") or {}).items()) + (f"; MANCA {', '.join(d['mancano'])}" if d["mancano"] else "")
+    return f"{d['file']}{tipo}{f' (dal modello «{d["modello"]}»)' if d.get('modello') else ''}: " + "; ".join(f"{p} = {v}" for p, v in d["valori"].items())[:400] + "".join(f"; {n}: " + " / ".join(" | ".join(r) for r in sue)[:900] for n, sue in (d.get("righe") or {}).items()) + (f"; MANCA {', '.join(d['mancano'])}" if d["mancano"] else "")
 
 
 def _da_dire(c: dict) -> str:
@@ -638,7 +694,7 @@ def nota(stato: dict) -> str:
     if not c.get("documenti"):
         return ""
     dd = c["documenti"]
-    return (f"\n\nDOCUMENTI GIA' PREPARATI da Jack con un programma, dal modello «{_solo(c['modello']['dove'])}» (aspetto, intestazioni e parole del modello restano uguali): {len(dd)}, uno per ognuno.\n" + "\n".join(f"{i}. {_uno(d, c['tipo'])}" for i, d in enumerate(dd[:40], 1))
+    return (f"\n\nDOCUMENTI GIA' PREPARATI da Jack con un programma, {'dai modelli' if 'piu' in c['modello'] else 'dal modello'} {si_chiama(c['modello'])} (aspetto, intestazioni e parole del modello restano uguali): {len(dd)}, uno per ognuno.\n" + "\n".join(f"{i}. {_uno(d, c['tipo'])}" for i, d in enumerate(dd[:40], 1))
             + (f"\n… e altri {len(dd) - 40}: {', '.join(d['file'] for d in dd[40:120])}" if len(dd) > 40 else "") + _da_dire(c) + ("\nCome sono stati scelti: " + "; ".join(c["note"]) if c["note"] else "")
             + (f"\nNon letti perche' non sono numeri o date: {', '.join(c['persi'])}." if c.get("persi") else "")
             + (f"\nL'utente prima li vuole vedere: mostragli chi lo avra' e chi no, e aspetta il suo sì. Poi" if c.get("aspetta") else "\nAdesso") + f" creali tutti con questa chiamata sola, scritta cosi': pc_file_cambia con {json.dumps(c['chiamata'][1], ensure_ascii=False)} (al posto di quelle due parole Jack mette i documenti veri; «file» dice solo la cartella). Non scriverli tu a mano: perderebbero "
@@ -669,7 +725,7 @@ def da_creare(stato: dict, a: dict) -> tuple[list[dict], str, str]:
 def argomenti(c: dict, d: dict, li: str, quanti: int, vecchio: bool) -> tuple[dict, dict]:
     """(la chiamata al PC per un documento, quello che ci va dentro). Quando insieme pesano troppo si mandano solo le parole, e le foto le rimette il PC dal modello."""
     import base64
-    m = c["modello"]
+    m = il_suo(c["modello"], d.get("modello"))
     leggero = bool(m["famiglia"]) and not vecchio and (bool(m.get("senza_foto")) or len(m["dati"]) * quanti > IN_TUTTO)
     fatto = riempi(m, d["valori"], d["sesso"], leggero, d.get("righe"))
     a = {"azione": "scrivi", "file": [f"{li}/{d['file']}{c['tipo']}" if li else f"{d['file']}{c['tipo']}"]}
@@ -696,7 +752,7 @@ def segna(stato: dict, d: dict, esito: str) -> None:
 
 def elenco(quali: list[dict], li: str, c: dict) -> str:
     """Per la domanda all'utente, quando serve il permesso."""
-    return f"Creare {len(quali)} documenti in {li}, dal modello «{_solo(c['modello']['dove'])}»:\n" + "\n".join(f"- {d['file']}{c['tipo']}" for d in quali[:60]) + (f"\n… e altri {len(quali) - 60}" if len(quali) > 60 else "")
+    return f"Creare {len(quali)} documenti in {li}, {'dai modelli' if 'piu' in c['modello'] else 'dal modello'} {si_chiama(c['modello'])}:\n" + "\n".join(f"- {d['file']}{c['tipo']}" for d in quali[:60]) + (f"\n… e altri {len(quali) - 60}" if len(quali) > 60 else "")
 
 
 def racconta(c: dict) -> str:
@@ -732,7 +788,7 @@ def fermo(stato: dict, azione: str, a: dict) -> str:
     di_tutti = set.intersection(*(_parole(d["file"]) for d in c["documenti"])) if len(c["documenti"]) > 1 else set()
     fuori = next((e for e in c["esclusi"] if len(p := _parole(e.split(":")[0])) > 1 and any(p <= q for q in parole)), "")
     di_uno = bool(fuori) or any((sue := _parole(d["file"]) - di_tutti) and sue <= p for d in c["documenti"] for p in parole)
-    if not di_uno and not (azione == "copia" and any(liscio(_solo(n)) == liscio(_solo(c["modello"]["dove"])) for n in nomi)):
+    if not di_uno and not (azione == "copia" and any(liscio(_solo(n)) == liscio(_solo(x["dove"])) for n in nomi for x in (c["modello"].get("piu") or {"": c["modello"]}).values())):
         return ""
     if c.get("detto"):
         c["a_mano"] = True

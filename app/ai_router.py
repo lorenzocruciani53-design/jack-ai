@@ -8218,17 +8218,20 @@ async def _dal_modello(stato: dict, testi: dict[str, str]) -> tuple[str, bool]:
                 return f"\n\n(Serviva anche «{quale}», li' accanto: l'ha aperto l'app.)\n{testo}\n", bool((stato.get("dal_modello") or {}).get("documenti"))
     if not (quali := da_modello.serve(stato, chiesto, letti)):
         return "", False
-    stato["dal_modello"], stato["dal_modello_con"], stato["dal_modello_volte"] = stato.get("dal_modello") or {}, (quali[0], *sorted(quali[1])), stato.get("dal_modello_volte", 0) + 1
+    stato["dal_modello"], stato["dal_modello_con"], stato["dal_modello_volte"] = stato.get("dal_modello") or {}, (*quali[0], *sorted(quali[1])), stato.get("dal_modello_volte", 0) + 1
     try:
-        letto = await del_pc({"azione": "leggi", "file": [quali[0]]})
-        if not letto.get("ok") or not letto.get("dati"):
-            return "", False
-        m = await argini.in_corsia("documenti", da_modello.leggi, dati := base64.b64decode(str(letto["dati"])), str(letto.get("dove") or quali[0]))
-        m["senza_foto"] = int(letto.get("peso") or 0) > len(dati)
-        if len(da_modello.nomi_dei_posti(m)) < 2 or m["senza_foto"] and _troppo_vecchio(pc, 22):
-            return "", False
+        modelli = []
+        for uno in quali[0]:
+            letto = await del_pc({"azione": "leggi", "file": [uno]})
+            if not letto.get("ok") or not letto.get("dati"):
+                return "", False
+            modelli.append(m := await argini.in_corsia("documenti", da_modello.leggi, dati := base64.b64decode(str(letto["dati"])), str(letto.get("dove") or uno)))
+            m["senza_foto"] = int(letto.get("peso") or 0) > len(dati)
+            if len(da_modello.nomi_dei_posti(m)) < 2 or m["senza_foto"] and _troppo_vecchio(pc, 22):
+                return "", False
+        m = da_modello.insieme(modelli)
         tt, titoli = await argini.in_corsia("documenti", da_modello._tutte_le_tabelle, letti, quali[1])
-        altri, errore, prog, seconda = {d: t for d, t in letti.items() if d != quali[0] and d not in quali[1]}, "", "", False
+        altri, errore, prog, seconda = {d: t for d, t in letti.items() if d not in quali[0] and d not in quali[1]}, "", "", False
         for _volta in range(3):
             try:
                 detto = await _una_riga(da_modello.domanda(chiesto, m, tt, titoli, altri, errore, prog), _solo_riservate(stato), da_modello.TEMPO, da_modello.GETTONI, campo=scelta_ai.RILEGGE, pensa=da_modello.PENSA)
@@ -8283,7 +8286,7 @@ async def _documenti_dal_modello(stato: dict, pc: dict, a: dict) -> str:
     if c["fatti"]:
         da_modello.ritira(stato)
         stato["ricevute"], stato["ricevute_oltre"] = ricevute, oltre
-        _ricevuta(stato, f"Creati {len(c['fatti'])} documenti dal modello «{da_modello._solo(c['modello']['dove'])}» ({pc['nome']})")
+        _ricevuta(stato, f"Creati {len(c['fatti'])} documenti {'dai modelli' if 'piu' in c['modello'] else 'dal modello'} {da_modello.si_chiama(c['modello'])} ({pc['nome']})")
     return f"{pc['nome']}: {da_modello.esito(stato)}" if c["fatti"] else da_modello.esito(stato)
 
 
