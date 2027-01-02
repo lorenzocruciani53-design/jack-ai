@@ -84,6 +84,7 @@ from . import da_rifare  # il documento rifatto prende il posto del suo
 from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
 from . import da_dove_la_differenza  # «mi dà 4601,20, dal quaderno ne vengono 6827,70»: le righe che fanno proprio quella cifra
 from . import mai_provato  # il testo di un file com'è scritto quando Jack Code lo legge: i numeri di riga, e se è a metà
+from . import uscita_guasta  # il programma è girato, e quello che ha scritto ha gli accenti rotti o le colonne spostate
 from . import nomi_nel_sito  # «online mancano le foto»: ogni nome scritto nelle pagine, contro i file che ci sono davvero
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
@@ -8796,6 +8797,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     testo = str(esito.get("testo") or "")
     if nome == "esegui_comando":
+        testo += await _com_e_uscito(stato, luogo, dove, base, esito, testo)
         testo += prova_sui_dati.dopo(stato, esito, str(argomenti.get("comando") or ""))   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
@@ -8820,6 +8822,20 @@ async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
         return await dappertutto.nella_cartella(estranei.intera(stato), a["vecchio"], a["nuovo"], cerca_testo)
     except Exception as exc:  # noqa: BLE001 - il file e' gia' cambiato: un controllo che non riesce non lo rovina
         print(f"[dappertutto] non ricontrollato: {type(exc).__name__}: {exc}")
+        return ""
+
+
+async def _com_e_uscito(stato: dict, luogo: dict, dove: dict, base: dict, esito: dict, stampato: str) -> str:
+    """Quello che il comando ha appena scritto si riapre: accenti rotti, colonne spostate (uscita_guasta.py, 2/1/2027)."""
+    try:
+        scritti, senza_chat = {}, {k: v for k, v in base.items() if k not in ("chat", "titolo")}
+        for p in uscita_guasta.da_riaprire(esito.get("cambiati")):
+            e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": p, "da": 0, "a": 0})
+            scritti[p] = mai_provato._NUMERI.sub("", str(e.get("testo") or "").partition("\n")[2]) if e.get("ok") else ""
+        prima = estranei.intera(stato) + "\n".join(str(per_intero.di(m.get("content")) or "") for m in stato.get("messages") or [] if isinstance(m, dict) and m.get("role") in ("tool", "user"))
+        return await argini.in_corsia("documenti", uscita_guasta.guarda, stato, scritti, stampato, prima)
+    except Exception as exc:  # noqa: BLE001 - il comando e' riuscito: un controllo in piu' non lo rovina
+        print(f"[uscita] non riaperta: {type(exc).__name__}")
         return ""
 
 
