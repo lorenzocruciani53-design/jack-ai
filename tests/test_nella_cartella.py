@@ -438,5 +438,16 @@ for t_, si in (("Fammi il conto delle ore. In Excel ci sono tutte", False), ("Mi
     ver(N.da_creare(t_) == si, f"{'nuovo' if si else 'parla di uno che c\'e\''}: {t_[:60]}")
 ver(L.cartella_chiesta("Crea una presentazione sul desktop publishing") == "" and L.cartella_chiesta("Crea una presentazione sul desktop") == "Desktop", "«desktop publishing» non è la scrivania")
 
+# ---- «mi servono le diapositive, me le prepari tu?»: si fanno con crea_presentazione (2/1/2027: lo strumento non c'era, e l'AI cercava PowerPoint)
+from app import lavoro_pc as _LP, nella_cartella as _NC
+for t, si in (("Lunedì presento la ricerca e mi servono le diapositive, da far vedere con PowerPoint. Me le prepari tu? Mettile sul desktop.", True), ("Fammi delle diapositive sui vulcani", True), ("mi prepari 6 slide sul bilancio?", True), ("prepara le slide per lunedì", True),
+              ("vorrei due diapositive sulla gita", True), ("Create a few slides about bees", True), ("mi servono diapositive per la lezione di domani", True), ("Le diapositive della lezione: riesci a farmele tu?", True),
+              ("Fammi un riassunto delle diapositive del corso", False), ("Mi servono le diapositive di biologia, dove le ho messe?", False), ("Stampa le slide", False), ("Dimmi quante diapositive ci sono", False), ("Togli la terza diapositiva", False),
+              ("Nelle diapositive c'è un errore, correggilo", False), ("Fammi vedere le diapositive", False), ("Traduci le slide in inglese", False)):
+    ver(_NC.le_diapositive(t) is si, f"{'le fa Jack' if si else 'ci sono già'}: {t[:60]}")
+_tutti = [{"type": "function", "function": {"name": n, "description": "", "parameters": {}}} for n in ("crea_file", "crea_presentazione", "pc_apri", "pc_file_leggi", "pc_file_cambia", "genera_immagine", "musica", "posta_scrivi", "crea_promemoria", "calendario_crea", "pc_accendi", "pc_guardami", "ricorda_informazione")]
+_dati = {x["function"]["name"] for x in _LP.scegli("Mi servono le diapositive per lunedì, me le prepari tu? La ricerca è un Word nei Documenti", _tutti, set())}
+ver("crea_presentazione" in _dati, f"lo strumento per le diapositive c'è dalla prima domanda {sorted(_dati)}")
+
 print("TUTTO OK" if all(esiti) else f"CI SONO ERRORI: {esiti.count(False)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

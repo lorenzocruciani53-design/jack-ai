@@ -263,5 +263,12 @@ for frase, a_ in (("Trasforma locandina.pdf in immagini", {}), ("Mi fai una foto
     ver(N.conversione({}, "converti", {**in_foto, "file": ["Download/locandina.pdf"], **a_}, frase) == "", f"si converte: {frase}", N.conversione({}, "converti", {**in_foto, **a_}, frase))
 ver(N.conversione({}, "copia", in_foto, ROCCA) == "", "solo quando converte")
 
+# ---- «le diapositive, da far vedere con PowerPoint»: PowerPoint lo usa lui lunedi', il file lo fa Jack (AI vera, 2/1/2027: «PowerPoint non c'è, quindi non posso prepararle»)
+TESINA = "Lunedì presento la ricerca di scienze e mi servono le diapositive, da far vedere con PowerPoint. La ricerca è vulcani, un Word nei Documenti. Me le prepari tu? Mettile sul desktop."
+for cosa_, t_, si in (("PowerPoint", TESINA, True), ("Word", "Mi prepari una lettera in Word per l'amministratore, che poi la modifico con Word?", True), ("Excel", "Fammi un foglio Excel con le spese, che si apra con Excel anche dal telefono", True),
+                      ("PowerPoint", "Fammi le diapositive sui vulcani, poi aprile con PowerPoint", False), ("PowerPoint", "Fammi le diapositive sui vulcani usando PowerPoint", False), ("Word", "Ho il contratto nei Documenti, lo voglio modificare con Word", False), ("PowerPoint", "Apri la presentazione per farla vedere con PowerPoint", False)):
+    no = N.non_serve(cosa_, f"Errore: Non riesco ad aprire «{cosa_}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'.", t_)
+    ver(bool(no) is si and ("crea_presentazione" in no) is (si and cosa_ == "PowerPoint"), f"{'il file lo fa Jack' if si else 'vuole il programma'}: {t_[:70]}", no)
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

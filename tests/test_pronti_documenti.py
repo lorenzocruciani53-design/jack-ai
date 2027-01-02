@@ -80,5 +80,11 @@ for brutto in ("pdf " + "pagina 1, " * 3000, "pdf " + "1 e " * 5000, "a" * 30000
     D.chiamata(brutto)
 ver(time.perf_counter() - t0 < 3, f"niente testi che lo bloccano ({time.perf_counter() - t0:.2f} s)")
 
+# ---- «le foto sono in Immagini, le regole in un PDF»: nessuno vuole trasformare il PDF in foto (2/1/2027)
+for t, si in (("Mi servono le diapositive. La ricerca è vulcani, un Word nei Documenti, le foto sono in Immagini nella cartella foto vulcani, e le regole stanno in regole diapositive, un PDF nei Download. Me le prepari tu? Mettile sul desktop.", False),
+              ("Le foto sono in Immagini e il PDF delle regole è nei Download: metti tutto sul desktop", False), ("Trasforma il PDF della mappa in immagini", True), ("Mi converti il pdf in foto e le metti sul desktop?", True), ("Salva il PDF delle diapositive in jpg", True)):
+    che = D.chiamata(t)
+    ver(bool(che and che[0].get("formato") in ("jpg", "png")) is si, f"{'in immagini' if si else 'è un posto'}: {t[:60]}")
+
 print("\n" + ("TUTTO OK" if ok else "QUALCOSA NON VA"))
 sys.exit(0 if ok else 1)

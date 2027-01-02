@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_lasciare, lavoro_pc, per_favore, per_intero, quale_fatto, voce
+from . import da_lasciare, lavoro_pc, nella_cartella, per_favore, per_intero, quale_fatto, voce
 from .quale_riga import liscio as _liscio
 
 _I = re.IGNORECASE
@@ -542,6 +542,9 @@ _PARLA_DEL_PROGRAMMA = re.compile(r"\b(?:riapr\w{1,5}|c['’]?\s?[eè]|ho|hai|ab
 
 # «in Word», «un Excel», «con word»: vuole un documento. «Mi serve Word», «Excel è sparito», «mettimi Word in italiano»: vuole il programma
 _E_UN_FORMATO = re.compile(r"(?:\b(?:in|su|con|una?|uno|quel|file|fogli[oa]?|document[oi]|presentazion[ei]|tabell[ae]|letter[ae]|formato|formati)\s|\b(?:un|quell|nell|dell|sull|l)['’]\s?)(?:microsoft\s)?(?:word|excel|power ?point|writer|calc|pages|numbers|keynote)\b", _I)
+# «Le diapositive, da far vedere con PowerPoint», «un foglio che poi apro con Excel»: il programma lo usa lui, dopo. Il file lo fa Jack (2/1/2027)
+_POI_LO_APRE_LUI = re.compile(r"\b(?:da\s(?:far(?:e|gli|le)?\s)?|per\s(?:poter\w{0,3}\s)?(?:far(?:e|gli|le)?\s)?|(?:che|cos[iì])\s(?:poi\s)?(?:(?:l[oaie]|si|posso|possa|riesco a|io|mi)\s){0,3}|(?:l[oaie]|poi)\s)(?:ved|mostr|proiett|apr|us[aoi]|modific|legg|present|stamp|compil|funzion|corregg)\w{0,7}\s"
+                              r"(?:(?:poi|bene|anche|a scuola|in classe|pure)\s){0,2}(?:con|in|su|da)\s(?:il\s)?(?:microsoft\s)?(?:word|excel|power ?point|writer|calc|pages|numbers|keynote)\b", _I)
 _COME_SI_USA = re.compile(r"\b(?:come (?:si|faccio|posso|devo|mai)|insegna\w{0,2}|imparare|spiegami|apr(?:i|imi|irmi|ire)\b[^.?!\n]{0,30}\bnuov[oa])\b", _I)
 
 
@@ -549,7 +552,10 @@ def non_serve(cosa, esito, chiesto) -> str:
     """«Mi prepari la fattura? In Word»: Word li' non c'e', ma il documento Jack lo fa da solo. "" = voleva proprio quel programma (2/1/2027: «Word sul tuo computer non c'e', vuoi che la faccia col Blocco note?»)."""
     m = _CON_NOME.search(str(cosa or ""))
     formato = _PER_I_DOCUMENTI.get(_piatto(m[0]), "") if m else ""
-    if not formato or not _NON_C_E.search(esito or "") or _APRI_QUELLO.search(str(chiesto or "")[:6000]) or _PARLA_DEL_PROGRAMMA.search(str(chiesto or "")[:6000]) or not _E_UN_FORMATO.search(str(chiesto or "")[:6000]) or _COME_SI_USA.search(str(chiesto or "")[:6000]):
+    testo = str(chiesto or "")[:6000]
+    if nella_cartella.da_creare(testo):
+        testo = _POI_LO_APRE_LUI.sub(" in " + (m[0] if m else "") + " ", testo)
+    if not formato or not _NON_C_E.search(esito or "") or _APRI_QUELLO.search(testo) or _PARLA_DEL_PROGRAMMA.search(str(chiesto or "")[:6000]) or not _E_UN_FORMATO.search(str(chiesto or "")[:6000]) or _COME_SI_USA.search(str(chiesto or "")[:6000]):
         return ""
     fa = "crea_presentazione" if formato == "powerpoint" else f"crea_file (formato «{formato}»)"
     return (f"«{m[0]}» su questo PC non c'e', e per questo lavoro non serve: il file lo fai tu, senza aprire programmi. Uno nuovo con {fa}, che lo salva anche nella cartella detta dall'utente; "

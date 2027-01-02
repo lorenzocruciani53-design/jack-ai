@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, in_ordine, lavoro_pc
+from . import da_un_file, in_ordine, lavoro_pc, nella_cartella
 
 _I = re.IGNORECASE
 _DOC = ("docx", "docm", "doc", "odt", "rtf", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp")
@@ -46,6 +46,10 @@ _DOPO_CHE = re.compile(r"\b(?:sotto(?: a| alla| al)?|dopo(?: la riga| la voce| i
 _IN_CIMA = re.compile(r"\b(?:in cima|all['’]inizio|in testa|at the (?:top|beginning|start)|come prima riga|ganz oben|au d[ée]but|al principio|no in[íi]cio)\b", _I)
 
 
+# «Le foto sono in Immagini», «nella cartella Foto in Immagini»: e' un posto, non quello che deve diventare il PDF
+_STANNO_LI = re.compile(r"\b(?:sono|stanno|sta|ho|trovi|trovate|messe|salvate|cartella(?:\s[^\s,.;]{1,30}){0,3})\s{1,3}in\s(?=(?:immagini|foto)\b)", _I)
+
+
 def _testo(chiesto) -> str:
     return " ".join(chiesto[:3000].replace("’", "'").split()) if isinstance(chiesto, str) else ""
 
@@ -71,6 +75,8 @@ def _meta(testo: str) -> dict:
 def chiamata(chiesto) -> tuple[dict, str] | None:
     """(gli argomenti di pc_file_cambia, una nota). None = non e' una di queste cose, o non e' chiara."""
     testo = _testo(chiesto)
+    if nella_cartella.le_diapositive(chiesto):   # «le foto sono in Immagini, le regole in un PDF: mi prepari le diapositive?»: diventava «trasforma il PDF in immagini» (2/1/2027)
+        return None
     if not testo or _PER_GRUPPI.search(testo) or _ZIP.search(testo) or _UNISCE.search(testo) or _CREA_NUOVO.search(testo):
         return None
     if len(in_ordine.regole(testo)) >= 2:   # «le foto in Foto, i PDF in Carte»: sono cartelle. Diventava «converti i PDF in foto», e a cartella divisa Jack diceva che non era ancora fatto (26/12/2026)
@@ -89,7 +95,7 @@ def chiamata(chiesto) -> tuple[dict, str] | None:
         if _ALLEGGERISCE.search(testo) and not quali and not _FOTO.search(testo):
             peso = _PESO.search(testo)
             return {"azione": "converti", **file, "formato": "pdf", **({"peso": f"{peso[1]}{'.' + peso[2] if peso[2] else ''}"} if peso else {}), **_meta(testo)}, nota("lo stesso PDF piu' leggero, col suo nome e «(leggero)»")
-        if (m := _FOTO.search(testo)) and _DIVENTA.search(testo) and not quali:
+        if (m := _FOTO.search(_STANNO_LI.sub(" nella cartella ", testo))) and _DIVENTA.search(testo) and not quali:
             tipo = (m[1] or m[2]).lower()
             return {"azione": "converti", **file, "formato": {"jpeg": "jpg", "tif": "tiff"}.get(tipo, tipo if tipo in ("jpg", "png", "webp", "tiff") else "jpg"), **_meta(testo)}, nota("una immagine per pagina")
         if _DIVIDE.search(testo) or _SINGOLE.search(testo) and _ESTRAE.search(testo):

@@ -49,6 +49,21 @@ _COSA_DA_FARE = (r"(?:fattur|letter|contratt|verbal|ricevut|preventiv|cartell[oi
 _E_POI_IL_FORMATO = re.compile(rf"\b{_CREA}\s(?:il\s|lo\s|la\s|l['’]|i\s|gli\s|le\s|una?\s|uno\s|un['’]|the\s|an?\s)(?:[^\W\d_]{{2,14}}\s)??{_COSA_DA_FARE}[^\W\d_]{{0,12}}\b[^.!?\n]{{0,220}}[.!?\n]\s{{0,3}}(?:(?:lo|la|li|le)\s(?:voglio|vorrei)\s)?(?:in|formato)\s(?:un\s)?(?:word|excel|pdf|power ?point)\b"
                               r"(?=\s{0,3}(?:[.,;:!?)\n]|\Z)|\s{1,3}(?:ugual\w{1,2}|come|con|per|che\s(?:l[oaie]|poi|cos[iì]|si)\b|l[oaie]\b|grazie|cos[iì]|da|d['’]|se|e|ma|n[ei]i?l?|nell[aeo]|negli|sul|sulla|su|accanto|stess\w|possibilmente|magari|perch[eé]|pronto|semplice|bell\w)\b)"   # «In Excel ci sono tutte», «in PDF è troppo lunga»: parla di quello che c'e' gia'
                               r"(?!\s?,?\s(?:nel(?:lo|la|l['’])?\s(?:file|foglio|documento|tabella|elenco)|c['’][eè]|[eè]\s(?:quell|nei|nella|nel|sul)|dove\s|che\s(?:ho|sta|trovi)))", _I)
+# «Mi servono le diapositive per la tesina, me le prepari tu?»: si fanno con crea_presentazione. Non c'era fra gli strumenti, l'AI cercava PowerPoint e si arrendeva (2/1/2027).
+# «Fammi un riassunto delle diapositive», «mi servono le diapositive di biologia, dove sono?»: quelle ci sono gia'.
+_QUANTE_DIAPO = r"(?:delle|qualche|alcune|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{1,2}|un paio di|una serie di|some|a few)\s(?:\w{2,12}\s)??(?:diapositiv[ea]|slides?)\b"
+_DIAPOSITIVE = (re.compile(rf"\b(?:{_CREA[3:-1]})\s(?:(?:tu|anche|subito|poi|adesso|ora|pure|me|per me)\s){{0,2}}(?:{_QUANTE_DIAPO}|(?:una?\s)?(?:diapositiv[ea]|slides?)\b)", _I),
+                re.compile(r"\b(?:fa(?:mmi|i|rmi|re|cci|rci)|crea(?:mi|re|rmi)?|prepar(?:a|ami|i|are|armi|aci)|realizz(?:a|ami|are)|costruisci(?:mi)?|make|create|prepare)\s(?:(?:tu|anche|subito|poi|adesso|ora|pure|me)\s){0,2}(?:le|the)\s(?:\w{2,12}\s)??(?:diapositive|slides?)\b", _I))
+_LE_DIAPO = re.compile(r"\b(?:diapositive|slides?)\b", _I)
+_ME_LE_PREPARI = re.compile(r"\b(?:me|ce)\s(?:le|la)\s(?:prepar|fai\b|fate\b|faresti|cre[ai]|realizz|puoi (?:fare|preparare|creare)|sapresti fare)|\b(?:preparamel|fammel|creamel|facciamol|prepariamol|falle\b|preparale\b|creale\b)|\b(?:puoi|potresti|riesci a|sai) (?:farmel|preparamel|preparar?mel|crearmel|farle\b|prepararle\b|crearle\b)", _I)
+
+
+def le_diapositive(chiesto) -> bool:
+    """Vuole che le diapositive le faccia Jack."""
+    t = str(chiesto or "")[:3000]
+    return bool(_LE_DIAPO.search(t)) and (any(r.search(t) for r in _DIAPOSITIVE) or bool(_ME_LE_PREPARI.search(t)))
+
+
 # «Mettimi tutto in un foglio Excel nei Documenti, un cane per riga»: anche questo ne vuole uno nuovo (26/12/2026). «Nel foglio Excel», «in un foglio Excel che ho già» no: quello c'e'.
 _METTILO_IN_UNO = re.compile(
     r"\b(?:mett\w{1,8}|raccogl\w{1,7}|raccolg\w{1,5}|riport\w{1,7}|salv\w{1,7}|segn\w{1,7}|scriv\w{1,7}|elenc\w{1,7}|riassum\w{1,7}|copi\w{1,7}|trascriv\w{1,7}|organizz\w{1,7}|riun\w{2,8}|raggrupp\w{1,7}|inseri\w{1,7}|"
@@ -106,7 +121,7 @@ def da_creare(chiesto) -> bool:
     if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := lavoro_pc.il_formato(gli_esistenti(chiesto[:3000]))):
         return False
     t = re.sub(r"(?i)\bfa(?:mmi|i|rmi|re|cci)\s(?:vedere|sapere|capire|leggere|sentire)\b", "mostra", t)
-    return bool(_FAMMELO.search(t) or _E_POI_IL_FORMATO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
+    return bool(_FAMMELO.search(t) or _E_POI_IL_FORMATO.search(t)) or le_diapositive(t) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
 
 
 # ------------------------------------------------------------------ se, dove, con che nome
