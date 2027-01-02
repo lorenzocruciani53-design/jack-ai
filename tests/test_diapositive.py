@@ -118,4 +118,32 @@ b, detto = D.a_posto({}, {"titolo": "La rocca", "diapositive": [{"titolo": "La r
 ver(len(b["diapositive"]) == 5 and b["sottotitolo"] == "Agata, 3 B", "due copertine senza foto diventano una anche senza un massimo", b)
 b, detto = D.a_posto({"documenti_letti": CONTATE}, {"titolo": "x", "diapositive": [*MIE, SUE_FONTI, GRAZIE]}, "mi fai le diapositive della tesina entro la fine del mese? Grazie!")
 ver(b["diapositive"][-1] == SUE_FONTI, "«entro la fine del mese, grazie!» non chiede una diapositiva coi ringraziamenti", detto)
+# ---- le fonti vere, e non «le fonti di energia»: i casi del revisore (2/1/2027)
+from app import dentro_i_documenti as DI_, diapositive_contate as DC_  # noqa: E402
+
+
+def fo(tit, dd, testo, chiesto, atteso):
+    vero, DI_.interi = DI_.interi, lambda s: {"t.docx": testo}
+    try:
+        r = DC_.fermo({}, {"diapositive": dd}, chiesto)
+    finally:
+        DI_.interi = vero
+    ver(bool(r) is atteso, f"fonti, {'si ferma' if atteso else 'passa'}: {tit}", r)
+
+
+D=lambda *p: [{"titolo":"Le api","punti":["a"]},{"titolo":"Fonti","punti":list(p)}]
+TT="Le api\nLe api fanno il miele.\n\nFonti\nAda Conti, Il libro delle api, 2019\nwww.apicoltori-esempio.it\nIntervista a Ugo Neri, apicoltore\n\nFine"
+fo("tutte",D("Ada Conti, Il libro delle api","apicoltori-esempio.it","Intervista a Ugo Neri"),TT,"fai la presentazione, nell'ultima metti le fonti",False)
+fo("mancano",D("Lia Moro"),TT,"fai la presentazione, nell'ultima metti le fonti",True)
+fo("sito con https",D("Conti, Il libro delle api","https://www.apicoltori-esempio.it/","Ugo Neri"),TT,"nell'ultima metti le fonti",False)
+fo("fonti dell'acqua",[{"titolo":"Le fonti del fiume","punti":["nasce in montagna"]},{"titolo":"Fine","punti":["ciao"]}],"Il fiume\n\nFonti\nAda Conti, I fiumi d'Italia","fai la presentazione sul fiume",False)
+fo("fonti di energia",[{"titolo":"Le fonti di energia","punti":["sole","vento"]},{"titolo":"Bibliografia","punti":["Ada Conti, L'energia"]}],"L'energia\n\nLe fonti\nSole: gratis e pulito\nVento: dipende dal tempo\nCarbone: inquina\n\nBibliografia\nAda Conti, L'energia","fai la presentazione sulle fonti di energia",False)
+fo("energia: capitolo Fonti",[{"titolo":"Energia pulita","punti":["Il sole scalda","Il vento spinge"]},{"titolo":"Bibliografia","punti":["Ada Conti, L'energia"]}],"L'energia\n\nFonti\nSole, gratis e pulito\nCarbone, che inquina\n\nBibliografia\nAda Conti, L'energia","fai la presentazione, in fondo metti la bibliografia",False)
+fo("fonti nelle note / altra diapositiva in piu'",[{"titolo":"Fonti","punti":["Ada Conti, Il libro delle api","apicoltori-esempio.it","Ugo Neri"]},{"titolo":"Grazie","punti":["ciao"]}],TT,"metti le fonti",False)
+fo("senza titolo: testo",[{"titolo":"Le api","punti":["a"]},{"titolo":"Da dove vengono le notizie","testo":"Ada Conti, apicoltori-esempio.it, Ugo Neri"}],TT,"metti le fonti in fondo",False)
+fo("campo tabella",[{"titolo":"Fonti","tabella":[["Chi","Che"],["Ada Conti","Il libro delle api"],["Ugo Neri","intervista"],["apicoltori-esempio.it","sito"]]}],TT,"metti le fonti in fondo",False)
+fo("non le vuole",[{"titolo":"Le api","punti":["a"]}],TT,"fai la presentazione, non mettere le fonti alla fine",False)
+fo("non le vuole 2",[{"titolo":"Le api","punti":["a"]}],TT,"fai la presentazione senza citare le fonti",False)
+fo("solo tre fonti",D("Ada Conti, Il libro delle api"),TT,"metti nell'ultima solo la fonte principale fra le fonti",False)
+fo("fonti e sotto un capitolo",D("Ada Conti, Il libro delle api"),"Api\nFonti\nAda Conti, Il libro delle api\nCapitolo 2\nLe regine vivono a lungo e depongono uova","metti le fonti in fondo",False)
 fine()

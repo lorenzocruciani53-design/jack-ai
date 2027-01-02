@@ -46,4 +46,41 @@ for nome, testo_, si in (("torre.jpg", "torre: presa da Ada col telefono, stemma
                          ("torre.jpg", "torre: prima era presa da internet, adesso è di Ada", 0), ("torre.jpg", SOPRA_, 1), ("cortile.jpg", SOPRA_, 0), ("cortile.jpg", SOPRA_.replace("\n\n", "\n").replace("- ", ""), 0), ("torre.jpg", "torre. Presa da internet.", 1),
                          ("torre.jpg", "torre, piazza e stemma: prese da internet", 1), ("torre.jpg", "Nome | Da dove viene\ntorre | internet", 1), ("torre.jpg", "torre | scattata da noi | da internet la descrizione", 0)):
     ver(bool(F._di_rete(nome, {"a.txt": testo_})) is bool(si), f"{nome} {'viene' if si else 'non viene'} da internet: {testo_!r}", F._di_rete(nome, {"a.txt": testo_}))
+# ---- i casi del revisore: dove finisce l'elenco, e «prima era nostra, adesso e' presa da internet» (2/1/2027)
+from app import dentro_i_documenti as DI_  # noqa: E402
+
+
+def prova_rev(tit, testi, foto, atteso, chiesto="Fai una presentazione sul paese. Solo foto fatte da noi, quelle prese da internet non le voglio"):
+    vero, DI_.interi = DI_.interi, lambda s: testi
+    try:
+        r = F.fermo({}, {"diapositive": [{"titolo": "a", "foto": f} for f in foto]}, chiesto)
+    finally:
+        DI_.interi = vero
+    ver(bool(r) is atteso, f"{'resta fuori' if atteso else 'va bene'}: {tit}", r)
+
+
+E = lambda *r: {"foto.txt": "\n".join(r)}  # noqa: E731
+prova_rev("elenco sotto un titolo",E("Prese da internet:","- stemma","- veduta","","Fatte da noi:","- torre"),["torre.jpg"],False)
+prova_rev("elenco sotto un titolo 2",E("Prese da internet:","- stemma","- veduta","","Fatte da noi:","- torre"),["stemma.jpg"],True)
+prova_rev("elenco senza riga vuota",E("Prese da internet:","- stemma","Fatte da noi:","- torre"),["torre.jpg"],False)
+prova_rev("due titoli senza i due punti",E("Prese da internet:","- stemma","FATTE DA NOI","- torre","- piazza"),["torre.jpg"],False)
+prova_rev("dopo l'elenco, altro discorso",E("Prese da internet:","- stemma","Le altre sono nostre, per esempio torre"),["torre.jpg"],False)
+prova_rev("dopo l'elenco, frase",E("Da internet ho preso solo:","- stemma","Per la copertina userei torre, è la più bella"),["torre.jpg"],False)
+prova_rev("dopo l'elenco, frase 2",E("Foto prese da internet:","stemma","Ordine delle foto","1. torre","2. piazza"),["torre.jpg"],False)
+prova_rev("titolo grassetto markdown",E("**Prese da internet:**","- stemma","**Nostre:**","- torre"),["torre.jpg"],False)
+prova_rev("titolo markdown",E("## Prese da internet","- stemma","## Nostre","- torre"),["stemma.jpg"],True)
+prova_rev("testi sulle foto",E("Notizie trovate su internet:","torre: costruita nel 1200"),["torre.jpg"],False)
+prova_rev("cose prese da internet",E("Prese da internet:","stemma","","Ordine: torre, stemma"),["torre.jpg"],False)
+prova_rev("prima era, adesso",E("torre: prima era presa da internet, adesso è di Ada"),["torre.jpg"],False)
+prova_rev("prima era nostra, adesso da internet",E("torre: prima era nostra, adesso è presa da internet"),["torre.jpg"],True)
+prova_rev("prima era mossa, poi presa da internet",E("torre: la prima era mossa, poi l'abbiamo presa da internet"),["torre.jpg"],True)
+prova_rev("prima era storta",E("torre: prima era storta, ora ne abbiamo scaricata una da internet"),["torre.jpg"],True)
+prova_rev("tabella due coppie",E("Foto | Chi | Foto | Chi","torre | nostra | stemma | internet"),["torre.jpg"],False)
+prova_rev("tabella due coppie 2",E("Foto | Chi | Foto | Chi","torre | nostra | stemma | internet"),["stemma.jpg"],True)
+prova_rev("tabella nome, di chi, da dove",E("Foto | Autore | Da dove","stemma | mia sorella | presa da internet"),["stemma.jpg"],True)
+prova_rev("punto",E("torre. Presa da internet."),["torre.jpg"],True)
+prova_rev("punto 2",E("Mi piace torre. Presa da internet è invece stemma."),["torre.jpg"],False)
+prova_rev("punto 3",E("In copertina torre. Scattata da Ada, stampata da Ugo."),["torre.jpg"],False)
+prova_rev("due nella riga",E("torre: presa da Ada col telefono, stemma: presa da internet"),["stemma.jpg"],True)
+prova_rev("due nella riga 1",E("torre: presa da Ada col telefono, stemma: presa da internet"),["torre.jpg"],False)
 fine()
