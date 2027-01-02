@@ -288,7 +288,7 @@ else:
         for prova, ora, chi, misura, opzioni, almeno in PROVE:
             comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                        "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
-                       f"--user-data-dir={cartella / 'profilo'}", f"--window-size={misura}", "--virtual-time-budget=160000", "--dump-dom", *opzioni,
+                       f"--user-data-dir={cartella / 'profilo'}", f"--window-size={misura}", "--virtual-time-budget=160000", "--dump-dom", *(opzioni or ["--force-prefers-no-reduced-motion"]),   # i Windows di GitHub hanno le animazioni spente: li' la scena sta ferma apposta (2/1/2027)
                        (cartella / "pagina.html").as_uri() + "?" + urlencode({"prova": prova, "ora": ora, "chi": chi})]
             try:
                 esito = subprocess.run(comando, capture_output=True, timeout=180)
