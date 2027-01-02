@@ -522,7 +522,7 @@ def _apri_documento(dati: bytes, che):
     """«che(lo zip)», e un documento rovinato lo dice invece di fermare tutto (e gli altri file con lui)."""
     try:
         z = zipfile.ZipFile(io.BytesIO(dati))
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, NotImplementedError, EOFError, OSError, ValueError, OverflowError) as exc:   # anche l'indice guasto (2/1/2027)
         raise Errore("e' protetto da una password, o e' rovinato: aprilo col suo programma") from exc
     try:
         return che(z)

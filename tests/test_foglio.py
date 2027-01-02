@@ -1290,6 +1290,19 @@ for quale in ("Marco Grassi 17:00", "Ora: 17:00", "Quando: 09/01/2027 | Ora: 17:
 STRANI = foglio_di(("Cosa", "Note"), ("Maglia riga 3", "blu"), ("Gonna", "a righe"), ("Sciarpa", "riga 2: finita"), ("Nota: 3", "x: y"))
 ver(fai(STRANI, "togli", quale="Maglia riga 3")[1]["righe"] == [2] and fai(STRANI, "togli", quale="Nota: 3")[1]["righe"] == [5], "se il foglio dice proprio quelle parole, valgono come parole")
 
+# ---- il «Totale» sotto ai dati, lasciato vuoto dall'utente: «compila» lo riempie, non ci aggiunge una riga doppia (2/1/2027)
+SPESA = (("Cosa", "Da chi", "Prezzo"), ("Cavo", None, None), ("Filtro", None, None), (None, None, None), ("Spedizioni", None, None), ("Totale", None, None))
+n, r, w, _v = fai(foglio_di(*SPESA), "compila", righe=[{"Cosa": "Cavo", "Da chi": "Ricambi Nove", "Prezzo": 9.5}, {"Cosa": "Filtro", "Da chi": "Ricambi Nove", "Prezzo": 4}, {"Cosa": "Spedizioni", "Prezzo": 6}, {"Cosa": "Totale", "Prezzo": 19.5}])
+ver([w.active[f"C{k}"].value for k in (2, 3, 5, 6)] == [9.5, 4, 6, 19.5] and w.active["A7"].value is None and r["non_trovate"] == [], "il totale va nella riga «Totale» che c'era gia'", r)
+CON_CONTO = foglio_di(*SPESA[:5], ("Totale", None, "=SUM(C2:C5)"))
+try:
+    n, r, w, _v = fai(CON_CONTO, "compila", righe=[{"Cosa": "Cavo", "Prezzo": 9.5}, {"Cosa": "Totale", "Prezzo": 1}])
+    ver(str(w.active["C6"].value).startswith("=SUM"), "una formula li' sotto non si tocca", (w.active["C6"].value, r))
+except F.Errore as e_:
+    ver(True, "una formula li' sotto non si tocca", str(e_))
+n, r, w, _v = fai(foglio_di(*SPESA[:5], ("Totale", None, 99)), "compila", righe=[{"Cosa": "Cavo", "Prezzo": 9.5}, {"Cosa": "Totale", "Prezzo": 1}])
+ver(w.active["C6"].value == 99 and w.active["C2"].value == 9.5, "e nemmeno un totale scritto a mano", r)
+
 # ================================================================== un foglio grande
 
 GRANDE = a_mano("".join([f'<worksheet xmlns="{CASA}"><sheetData><row r="1">', "".join(f'<c r="{conti.lettera(c)}1" t="s"><v>{c - 1}</v></c>' for c in range(1, 16)), "</row>",

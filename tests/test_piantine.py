@@ -88,6 +88,7 @@ ver("fila D" in ferma(DIVISI[:1]) and "fila D" in ferma([{"Fila": "E", **{str(k)
 ver(ferma([GIUSTI]) == "", "quella giusta passa")
 scrive = lambda fila, posto: posti_vicini.fermo({"documenti_letti": {"Documenti/posti teatro.xlsx": t}}, {"file": "Documenti/posti teatro.xlsx", "che": "scrivi", "foglio": "Piantina", "quale": fila, "colonna": posto, "valore": "Bonfanti"}, CHIEDE)  # noqa: E731
 ver(scrive("Fila D", "3") == "" and scrive("D", "6") == "" and "fila D" in scrive("Fila G", "1") and "fila D" in scrive("D", "12"), "anche un posto per volta")
+ver(scrive("Fila: D", "3") == "" and scrive("fila = D", "6") == "" and "fila D" in scrive("Fila: G", "1"), "la fila detta «Fila: D» (2/1/2027)")
 ver(ferma(DIVISI, "metti Bonfanti in C dal 9 al 12 e in D al 2") == "", "se vicini non l'ha detto")
 SENZA = "i Bonfanti sono in cinque, tutti vicini: mettili dove c'è posto"
 ver(ferma([{"Fila": "E", **{str(k): "Bonfanti" for k in range(7, 12)}}], SENZA) == "" and "Ci starebbero anche in" in ferma([{"Fila": "E", **{str(k): "Bonfanti" for k in (5, 6, 7, 8, 9)}}], SENZA), "senza «più avanti» va bene ogni fila, ma non col corridoio in mezzo")

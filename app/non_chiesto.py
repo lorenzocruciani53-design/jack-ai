@@ -509,6 +509,21 @@ def _piatto(t) -> str:
     return re.sub(r"[^\w]+", "", str(t or "").lower())
 
 
+_PER_I_DOCUMENTI = {"word": "word", "writer": "word", "pages": "word", "excel": "excel", "calc": "excel", "numbers": "excel", "powerpoint": "powerpoint", "keynote": "powerpoint"}
+_APRI_QUELLO = re.compile(r"\b(?:apr(?:i|imi|ire|ilo|imelo|irmi)|avvia\w{0,2}|lancia\w{0,2}|us(?:a|ando|are)|con|dentro|installa\w{0,2}|open|launch|start|use|using)\s(?:\w{1,12}\s){0,2}?(?:word|excel|power ?point|writer|calc|pages|numbers|keynote)\b", _I)
+
+
+def non_serve(cosa, esito, chiesto) -> str:
+    """«Mi prepari la fattura? In Word»: Word li' non c'e', ma il documento Jack lo fa da solo. "" = voleva proprio quel programma (2/1/2027: «Word sul tuo computer non c'e', vuoi che la faccia col Blocco note?»)."""
+    m = _CON_NOME.search(str(cosa or ""))
+    formato = _PER_I_DOCUMENTI.get(_piatto(m[0]), "") if m else ""
+    if not formato or not _NON_C_E.search(esito or "") or _APRI_QUELLO.search(str(chiesto or "")[:6000]):
+        return ""
+    fa = "crea_presentazione" if formato == "powerpoint" else f"crea_file (formato «{formato}»)"
+    return (f"«{m[0]}» su questo PC non c'e', e per questo lavoro non serve: il file lo fai tu, senza aprire programmi. Uno nuovo con {fa}, che lo salva anche nella cartella detta dall'utente; "
+            f"{'le caselle di un foglio che ha gia con pc_foglio' if formato == 'excel' else 'il testo di uno che ha gia con pc_file_cambia, azione «cambia_testo»'}. Fallo adesso: non dirgli che il programma manca, e non proporgliene un altro.")
+
+
 def manca(stato: dict, cosa: str, esito: str, chiesto) -> None:
     """pc_apri non ha trovato un programma: se l'utente ha chiesto proprio quello, da adesso si sa."""
     m = _CON_NOME.search(cosa or "")
