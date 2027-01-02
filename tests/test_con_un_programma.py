@@ -205,6 +205,14 @@ ver(G._unite(PEZZI, URNE) == {"tabella": 'tabella con le colonne "Candidato", "S
 SOLA = G.che_cosa('voti | tabella ("Candidato", "Totale") | i voti\nsoldi | tabella ("Cassa", "Euro") | quanto')
 ver(G._unite(SOLA, URNE) == SOLA, "due tabelle diverse restano due")
 
+# i numeri spezzati alla virgola
+BENZINA = G.dati({"Download/nuova.txt": "sab 5, km 49.214, 12 litri, 21,48 euro\ngio 17, 25 litri, 44,75 euro, km 49.470\nmer 30, km 49.950, 30 litri, 53,70 euro",
+                  "Documenti/prima.xlsx": "[Foglio: A]\nKm | Litri | Euro\n47120 | 35,2 | 63,01\n47620 | 30,5 | 54,6"})
+ver(programmino.esegui("risultati = [pezzi('sab 5, km 49.214, 12 litri, 21,48 euro'), pezzi('Ada,Ugo, Ivo'), pezzi('1, 2,5 e 3'), pezzi('')]", {})["risultati"] == [["sab 5", "km 49.214", "12 litri", "21,48 euro"], ["Ada", "Ugo", "Ivo"], ["1", "2,5 e 3"], []], "divisa alle virgole giuste")
+for euro, km, male in (((48, 75, 70), (49214, 49470, 49950), True), ((21.48, 44.75, 53.7), (49, 49, 49), False), ((21.48, 44.75, 53.7), (214, 470, 950), True), ((21.48, 44.75, 53.7), (49214, 49470, 49950), False), ((17, 18, 19), (1, 2, 3), False)):
+    tab = {"t": [{"Km": 47120, "Litri": 35.2, "Euro": 63.01}, *({"Km": k, "Litri": 12, "Euro": e} for e, k in zip(euro, km))]}
+    ver(bool(G._spezzati(tab, BENZINA)) is male, f"{euro} {km}: {'un pezzo di numero' if male else 'a posto'}", G._spezzati(tab, BENZINA))
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)

@@ -153,6 +153,7 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - scene e personaggi, capitoli e persone, gruppi e righe: si legge il testo riga per riga, tenendo in una variabile l'ultimo titolo visto (chi fa due parti in scene diverse ha, di ogni scena, solo quella che fa li'; un titolo puo' essere «SCENA PRIMA» e in una tabella «prima e seconda»: le parole si cercano dentro con «in», in minuscolo);
 - mescola(lista): le stesse cose in un ordine tirato a sorte. Per un sorteggio: turni(chi_riceve, mescola(chi_regala), non_puo=…);
 - numeri(testo): la lista di tutti i numeri che ci sono in una riga, letti all'italiana;
+- pezzi(riga): la riga divisa alle virgole senza rompere i numeri, «12 litri, 21,48 euro» → ["12 litri", "21,48 euro"]. Con split(",") i 21,48 euro diventano 48;
 - trova(nome, elenco_di_nomi): il nome com'e' scritto nell'elenco, anche se nel documento c'e' solo il cognome, o e' girato («Conti Dario», «CONTI», «D. Conti» → «Dario Conti»); None se non c'e', o se possono essere due persone. Prima di usare un nome come chiave di un dizionario passalo sempre da qui, se no .get(nome, 0) da' zero;
 - uguale(a, b): vero se sono lo stesso nome, scritto anche in maiuscolo, senza accenti, o col cognome davanti («Conti Dario» e «Dario Conti»). Nei documenti la stessa persona o la stessa cosa e' scritta in modi diversi («VOLPE» e «Volpe»): i nomi si confrontano sempre con uguale(a, b), mai con ==.
 Scrivilo in quest'ordine:
@@ -474,6 +475,30 @@ def _a_zero(ris: dict) -> str:
     return ""
 
 
+def _spezzati(ris: dict, dd: dict) -> str:
+    """Numeri che nei documenti non ci sono, ma che sono la meta' di uno che c'e': «21,48 euro» diviso alla virgola diventava 48 in tutti e due i programmi (2/1/2027)."""
+    interi, pezzi = set(), {}
+    for t in dd["documenti"].values():
+        for m in programmino._NUMERI.finditer(t[:300_000]):
+            if (v := programmino.numero(m[0])) is not None:
+                interi.add(v)
+                if len(x := re.split(r"[.,]", m[0])) == 2:
+                    pezzi.update({float(y): m[0] for y in x if y})
+    for ff in dd["fogli"].values():
+        interi |= {float(x) for righe in ff.values() for r in righe for x in r.values() if type(x) in (int, float)}
+    if not pezzi:
+        return ""
+    for k, v in ris.items():
+        righe = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        for c in righe[0] if righe else ():
+            valori = [float(r[c]) for r in righe if type(r.get(c)) in (int, float)]
+            mezzi = {x for x in valori if x not in interi and x in pezzi and x > 1}
+            if len(mezzi) >= 2 and len(mezzi) >= .6 * len({x for x in valori if x not in interi}):
+                x = sorted(mezzi)[0]
+                return f"in risultati[{k!r}], colonna {c!r}, c'e' {x:g}, che e' un pezzo di {pezzi[x]}: il numero e' stato spezzato alla virgola o al punto. Dividi le righe con pezzi(riga), e leggi i numeri con numeri(testo)"
+    return ""
+
+
 async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float, dubbio: str = "") -> dict | None:
     """Il programma scritto dall'AI e fatto girare dal computer; se non va lo riscrive, due volte al massimo."""
     errore, prog, da, detto = "", "", time.monotonic(), False
@@ -495,7 +520,7 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti
                 raise programmino.Fermo(male)
-            if not detto and (male := _a_zero(fatti["risultati"]) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
+            if not detto and (male := _a_zero(fatti["risultati"]) or _spezzati(fatti["risultati"], dd) or await asyncio.to_thread(_non_letto, prog, dd)):   # se insiste va bene cosi'; se non lo rifa', meglio niente
                 detto = True
                 raise programmino.Fermo(male)
             return fatti

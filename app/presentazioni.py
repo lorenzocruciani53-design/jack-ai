@@ -18,7 +18,7 @@ _SCURO, _CHIARO, _BLU = RGBColor(0x0F, 0x17, 0x2A), RGBColor(0xF8, 0xFA, 0xFC), 
 
 def _scrivi(diapositiva, x, y, w, h, righe: list[str], punti: int, colore, grassetto=False) -> None:
     cornice = diapositiva.shapes.add_textbox(x, y, w, h).text_frame
-    cornice.word_wrap = True
+    cornice.word_wrap, cornice.margin_left = True, 0   # il testo comincia dove comincia la riga blu
     for i, riga in enumerate(righe):
         p = cornice.paragraphs[0] if i == 0 else cornice.add_paragraph()
         p.text = riga
@@ -81,7 +81,7 @@ def crea(titolo: str, diapositive: list, sottotitolo: str = "") -> bytes:
 
     copertina = p.slides.add_slide(vuota)
     _sfondo(copertina, _SCURO)
-    _scrivi(copertina, margine, Emu(2100000), larghezza, Emu(1900000), [str(titolo).strip()[:150] or "Presentazione"], 44, _CHIARO, True)
+    _scrivi(copertina, margine, Emu(2100000), larghezza, Emu(1900000), [t := str(titolo).strip()[:150] or "Presentazione"], 44 if len(t) < 60 else 36 if len(t) < 100 else 30, _CHIARO, True)
     if sottotitolo:
         _scrivi(copertina, margine, Emu(4300000), larghezza, Emu(700000), [str(sottotitolo)[:200]], 20, _CHIARO)
 
@@ -92,7 +92,8 @@ def crea(titolo: str, diapositive: list, sottotitolo: str = "") -> bytes:
         barra.fill.solid()
         barra.fill.fore_color.rgb = _BLU
         barra.line.fill.background()
-        _scrivi(s, margine, Emu(500000), larghezza, Emu(900000), [nome[:120]], 32, _SCURO, True)
+        barra.shadow.inherit = False
+        _scrivi(s, margine, Emu(500000), larghezza, Emu(900000), [nome[:120]], 32 if len(nome) < 43 else 26 if len(nome) < 90 else 22, _SCURO, True)   # due righe al massimo: la terza finiva sulla riga blu e sul testo (2/1/2027)
         if punti:
             lungo = sum(len(x) for x in punti) * (2 if foto else 1)   # con la foto accanto il posto e' la meta'
             corpo = 22 if lungo < 380 else 18 if lungo < 700 else 14

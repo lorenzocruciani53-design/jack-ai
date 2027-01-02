@@ -568,6 +568,12 @@ class _Giro:
         self._paga(len(t) // 20 + 2)
         return self._nato([int(v) if v == int(v) else v for m in _NUMERI.finditer(t[:200_000]) if (v := numero(m[0], self.punto)) is not None], 40)
 
+    def f_pezzi(self, x):
+        """La riga divisa alle virgole, senza rompere i numeri: «12 litri, 21,48 euro» → ["12 litri", "21,48 euro"] (2/1/2027)."""
+        t = x if isinstance(x, str) else ""
+        self._paga(len(t) // 20 + 2)
+        return self._nato([p.strip() for p in re.split(r"[,;](?!\d)|(?<!\d),", t[:200_000]) if p.strip()], 60)
+
     def f_mescola(self, x):
         """Le stesse cose in un ordine tirato a sorte: per un sorteggio un'AI provava con hash() e id() (2/1/2027)."""
         return self._nato(random.sample(vv := self._fila(x), len(vv)))
