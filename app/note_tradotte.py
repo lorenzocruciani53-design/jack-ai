@@ -279,6 +279,10 @@ FRASI = (
      "Note: in the sheet, comparing “{}” and “{}”, all the rows that have both numbers match.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in allen Zeilen überein, die beide Zahlen haben.",
      "Attention : dans la feuille, entre « {} » et « {} », toutes les lignes qui ont les deux nombres correspondent.", "Atención: en la hoja, entre «{}» y «{}», coinciden todas las filas que tienen los dos números.",
      "Atenção: na folha, entre «{}» e «{}», coincidem todas as linhas que têm os dois números."),
+    ("Questo conto l'ho fatto una volta sola, senza poterlo ricontrollare: prima di usarlo dagli un'occhiata.",
+     "I did this count only once and couldn't double-check it: please have a look at it before you use it.", "Diese Rechnung habe ich nur einmal gemacht und konnte sie nicht noch einmal prüfen: Sieh sie dir bitte an, bevor du sie verwendest.",
+     "Ce calcul, je ne l'ai fait qu'une fois, sans pouvoir le revérifier : jettes-y un œil avant de t'en servir.", "Esta cuenta la he hecho una sola vez, sin poder volver a comprobarla: échale un vistazo antes de usarla.",
+     "Esta conta só a fiz uma vez, sem a poder voltar a verificar: dá-lhe uma vista de olhos antes de a usares."),
     ("Attenzione: in «{}» queste righe non ci sono: {}.",
      "Note: these rows aren't in “{}”: {}.", "Achtung: In „{}“ gibt es diese Zeilen nicht: {}.", "Attention : dans « {} », ces lignes n'y sont pas : {}.", "Atención: en «{}» no están estas filas: {}.",
      "Atenção: em «{}» estas linhas não estão: {}."),
@@ -510,7 +514,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Queste parole le ho scritte io: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Questo conto l'ho fatto una volta sola|Queste parole le ho scritte io: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

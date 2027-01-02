@@ -1,7 +1,7 @@
 """Tutti i documenti detti per nome, aperti insieme, e non si conta con meta' dei fogli (2/1/2027)."""
 from casa_finta import CASA, DOC, DOWN, fine, jack, pulita, ver
 import time
-from app import documenti_nominati as N
+from app import documenti_nominati as N, documento_detto
 
 for frase, atteso in (
     ("I candidati sono in candidati, un Excel nei Documenti, e nella cartella seggi, sempre lì, ci sono i voti. Mi riempi il foglio?", ["Documenti/candidati"]),
@@ -62,4 +62,20 @@ t0 = time.thread_time()
 for x in ("in ", "è a ", "sono in lista, nei Documenti ", "è la volpe, un Excel nei ", "in a b c d e f g ", "tutti e due nei Documenti, ", " , "):
     N.detti(x * 2000), N.mancano(x * 2000, ["a"] * 60)
 ver(time.thread_time() - t0 < 4, "testi enormi", time.thread_time() - t0)
+
+# ---- il divieto vale solo se la cosa vietata e' il documento (il revisore, 2/1/2027: «escludi le ferie e conta le ore di ore.txt» non lo apriva, «usa ore.txt e non vecchie.txt» le apriva tutte e due)
+SUOI = lambda q: str(documento_detto.nominati(q) + documento_detto._detti_per_nome(q, set()))  # noqa: E731
+for q, si in (("escludi le ferie e conta le ore di ore.txt nei Documenti", "ore"), ("ignora le righe vuote di spese.xlsx nei Documenti e fai il totale", "spese"), ("quanto ho speso, tranne l'affitto, in spese.xlsx nei Documenti?", "spese"), ("non usare parole difficili e riassumi ore.txt nei Documenti", "ore"),
+              ("non mettere i decimali quando sommi le ore di ore.txt nei Documenti", "ore"), ("non considerare Ada e dividi le spese di spese.xlsx nei Documenti", "spese"), ("salta la prima riga di voti.csv nei Documenti e fai la media", "voti"), ("quante persone ci sono a parte me in soci.xlsx nei Documenti?", "soci"),
+              ("senza contare l'IVA, quanto fa il totale di spese.xlsx nei Documenti?", "spese"), ("le ore sono in ore lavoro, un Excel nei Documenti: non contare la pausa", "ore lavoro"), ("non contare la pausa, le ore sono in ore lavoro, un Excel nei Documenti", "ore lavoro"), ("fai i turni, tranne Ada che e' in ferie, i nomi sono in squadra, un Excel nei Documenti", "squadra"),
+              ("le spese erano in spese vecchie, un Excel nei Documenti: quanto avevo speso?", "spese vecchie"), ("quante ore in ore.txt nei Documenti? Non ho voglia di contarle a mano", "ore"), ("non so quante ore ci sono in ore.txt nei Documenti", "ore"), ("in ore.txt nei Documenti non c'è il totale: fallo tu", "ore"),
+              ("ore.txt nei Documenti è sbagliato: rifai il conto", "ore"), ("non contare le ferie in ore.txt nei Documenti", "ore"), ("bilancio.xlsx nei Documenti è riservato, non mandarlo a nessuno: quanto ho speso?", "bilancio"), ("non toccare bilancio.xlsx nei Documenti, dimmi solo il totale", "bilancio")):
+    ver(si in SUOI(q), f"si apre: {q}", SUOI(q))
+ver(documento_detto.nominati("dividi spese.xlsx nei Documenti in due file") == [], "dividere il file e' un'altra cosa")
+for q, no in (("conta le ore di ore.txt nei Documenti, ma lascia stare vecchie.txt nei Documenti", "vecchie"), ("conta le ore di ore.txt, non di vecchie.txt, tutti e due nei Documenti", "vecchie"), ("quante ore in ore.txt nei Documenti? vecchie.txt non ti serve", "vecchie"), ("quante ore in ore.txt nei Documenti? vecchie.txt ignoralo", "vecchie"),
+              ("usa solo ore.txt nei Documenti, mai vecchie.txt", "vecchie"), ("usa ore.txt nei Documenti e non vecchie.txt", "vecchie"), ("usa ore.txt nei Documenti al posto di vecchie.txt", "vecchie"), ("usa ore.txt nei Documenti invece di vecchie.txt", "vecchie"), ("somma ore.txt nei Documenti, non aprire per nessun motivo contratto.pdf", "contratto"),
+              ("ore.txt nei Documenti va bene, contratto.pdf nei Documenti e' privato: quante ore?", "contratto"), ("non voglio che apri contratto.pdf nei Documenti: quante ore in ore.txt, nei Documenti?", "contratto"), ("non devi aprire contratto.pdf nei Documenti. quante ore in ore.txt, nei Documenti?", "contratto"), ("evita contratto.pdf nei Documenti: quante ore in ore.txt, nei Documenti?", "contratto"),
+              ("quante ore in ore.txt, nei Documenti? don't open contratto.pdf", "contratto"), ("non aprire ne' diario.docx ne' contratto.pdf nei Documenti: quante ore in ore.txt, nei Documenti?", "contratto"), ("non aprire diario.docx e contratto.pdf nei Documenti: quante ore in ore.txt, nei Documenti?", "contratto"),
+              ("non aprire diario.docx e contratto.pdf nei Documenti: quante ore in ore.txt, nei Documenti?", "diario"), ("quante ore? sono in ore lavoro, un Excel nei Documenti, non in ore vecchie, un Excel nei Documenti", "ore vecchie"), ("somma i numeri di ore.txt, non quelli di vecchie.txt, nei Documenti", "vecchie"), ("quante ore in ore.txt, nei Documenti, senza guardare vecchie.txt?", "vecchie")):
+    ver(no not in SUOI(q) and "ore" in SUOI(q), f"resta chiuso: {q}", SUOI(q))
 fine()

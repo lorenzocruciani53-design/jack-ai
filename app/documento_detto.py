@@ -52,7 +52,7 @@ def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     verbi, piano = [v for v in map(vuole_fare._quale, vuole_fare._frasi(t)) if v], vuole_fare._piatta(t)
     if not verbi:
         return (not _DOV_E.search(piano) or bool(_C_E.search(piano) and _POI_CHIEDE.search(chiesto[fine:fine + 400]))) and not _APRE_E_BASTA.search(liscio(t))
-    if _UN_PEZZO.search(piano):
+    if _UN_PEZZO.search(piano) or re.search(r"\bdivid\w*(?: \w+){0,3} (?:spes[ae]|cost[oi]|cont[oi]|quot[ae]|soldi|ore|turni|import[oi]|total[ei]|bollett[ae]|afit+o|incas+\w|regal[oi]|compiti|post[oi])\b(?![. ](?:xls|csv|txt|doc|ods|pdf))", piano):   # «dividi le spese di spese.xlsx»: non il file
         return True
     return any(not _TUTTO_INTERO.match(vuole_fare._s(v)) for v in verbi) or bool(re.search(r"\b(?:e|poi|così) (?:mi )?(?:dimmi|dici|leggi|leggimi|spiegami|riassumi)", t))
 
@@ -62,7 +62,7 @@ def nominati(chiesto) -> list[str]:
     if not isinstance(chiesto, str) or "." not in chiesto:
         return []
     c = chiesto[:6000]
-    nuovo, fuori = lavoro_pc.salva_come(c).lower(), []
+    nuovo, fuori, meglio_di_no = lavoro_pc.salva_come(c).lower(), [], set()
     for nome, sicuro, inizio, fine in da_un_file.nomi(c)[:12]:
         solo = re.split(r"[\\/]", nome)[-1]
         if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
@@ -71,7 +71,9 @@ def nominati(chiesto) -> list[str]:
             continue
         dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(c, inizio, fine)
         fuori.append(f"{dove}/{'' if sicuro else '*'}{nome}" if dove else nome if sicuro else f"*{nome}")
-    return list(dict.fromkeys(fuori))[:MASSIMO + 1]
+        if documenti_nominati._da_lasciare(c, inizio, fine):   # «contratto.pdf è privato: quante ore in ore.txt?»
+            meglio_di_no.add(fuori[-1])
+    return list(dict.fromkeys([f for f in fuori if f not in meglio_di_no] or fuori))[:MASSIMO + 1]
 
 
 # «scrivi un promemoria ritiro.txt», «crea una nota spesa.txt»: lo deve ancora fare, e prima lo cercava (1/1/2027: «in Documenti non c'e' niente come ritiro.txt»)

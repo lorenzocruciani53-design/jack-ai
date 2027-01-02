@@ -34,14 +34,174 @@ ver(scritto("<p>Totale {{t}} euro, {{chi}}</p>", "D/a.html", t=12.5, chi="<b>") 
 ver("nessuno" in scritto("<table>{{c}}</table>", "D/a.html", c=[]) and scritto("<ul>{{n}}</ul>", "D/a.html", n=[]) == "<ul><li>nessuno</li></ul>", "nessuno, e la pagina resta intera")
 ver(scritto("<div v-for='x in y'>{{c}}</div>", "D/a.html", c=V) == "<div v-for='x in y'>{{c}}</div>", "in un suo modello le graffe sono sue")
 
+ver(scritto("<p>Totale: {{t}} punti</p>", "D/a.html", t=241) == "<p>Totale: 241 punti</p>" and scritto("<p>{{t}}</p>", "D/a.html", t=12.5) == "<p>12,5</p>", "un numero in una pagina: cadeva tutto", scritto("<p>{{t}}</p>", "D/a.html", t=12.5))
+ver(scritto('<script>const v = "{{chi}}"; const w = {{chi}};</script>', "D/a.html", chi='Ada "la rossa"') == '<script>const v = "Ada \\"la rossa\\""; const w = "Ada \\"la rossa\\"";</script>', "fra le virgolette di uno script non se ne aggiungono altre", scritto('<script>const v = "{{chi}}"; const w = {{chi}};</script>', "D/a.html", chi='Ada "la rossa"'))
+ver(scritto("<script>let a = 'Vince {{chi}}', b = {{t}};</script>", "D/a.html", chi="D'Amico", t=3) == "<script>let a = 'Vince D\\'Amico', b = 3;</script>", "e con gli apostrofi", scritto("<script>let a = 'Vince {{chi}}', b = {{t}};</script>", "D/a.html", chi="D'Amico", t=3))
+ver(scritto('<input value="{{chi}}">', "D/a.html", chi='Ada "la rossa"') == '<input value="Ada &quot;la rossa&quot;">', "dentro a un tag le virgolette si scrivono in un altro modo", scritto('<input value="{{chi}}">', "D/a.html", chi='Ada "la rossa"'))
+ver(scritto("<title>{{n}}</title>", "D/a.html", n=["Ada", "Ugo"]) == "<title>Ada, Ugo</title>", "nel titolo della pagina niente elenchi")
+t = scritto("<table>\n<tr>{{c}}</tr>\n</table>", "D/a.html", c=V)
+ver(t == "<table>\n<tr><th>Nome</th><th>Punti</th></tr>\n<tr><td>Bea &amp; C.</td><td>60</td></tr>\n<tr><td>Ivo</td><td>55</td></tr>\n</table>", "dentro a <tr>: una riga per ognuno, non tutti in una", t)
+t = scritto("<table><thead></thead><tbody>{{c}}</tbody></table>", "D/a.html", c=V)
+ver(t.count("<th>") == 2, "<thead> vuoto non e' una testata", t)
+t = scritto("<table><tr><th>Posto</th><th>Nome</th><th>Punti</th></tr>{{c}}</table>", "D/a.html", c=V)
+ver("<th>Nome</th><th>Punti</th></tr>\n<tr><td>Bea" in t, "la testata dell'AI ha una colonna in piu': ci va anche la nostra, se no Bea finisce sotto a «Posto»", t)
+t = scritto("<table><tr><th>Punti</th><th>Nome</th></tr>{{c}}</table>", "D/a.html", c=V)
+ver("<tr><td>60</td><td>Bea &amp; C.</td></tr>" in t and t.count("<th>") == 2, "le stesse colonne in un altro ordine: si seguono", t)
+ver(scritto("Punti;Nome\n{{c}}", "D/a.csv", c=V) == "Punti;Nome\n60;Bea & C.\n55;Ivo", "anche nel .csv", scritto("Punti;Nome\n{{c}}", "D/a.csv", c=V))
+ver(scritto("| Punti | Nome |\n|---|---|\n{{c}}", "D/a.md", c=V).endswith("|---|---|\n| 60 | Bea & C. |\n| 55 | Ivo |"), "e con le barrette", scritto("| Punti | Nome |\n|---|---|\n{{c}}", "D/a.md", c=V))
+for sopra_c in ("Gara;dei sacchi\n", "Ada;promossa\n"):
+    ver("\nNome;Punti\nBea" in scritto(sopra_c + "{{c}}", "D/a.csv", c=V), f"«{sopra_c.strip()}» non e' la testata", scritto(sopra_c + "{{c}}", "D/a.csv", c=V))
+
 # ---- sopra a quello che c'e' gia' scritto
 COL = ("Nome", "Quota", "Versato")
 for q in ("aggiorna il foglio con quello che resta", "aggiorna la quota di ciascuno in soci.xlsx", "guarda soci.xlsx: quanto resta? Poi correggi la colonna Quota", "mi aggiorni soci.xlsx con quello che resta?", "puoi aggiornare la quota col resto?", "ricalcola le quote nel foglio", "apri soci.xlsx e aggiornalo",
-          "correggimela, la tabella", "sistemami la colonna versato", "la colonna Quota va aggiornata", "metti a posto il foglio soci", "riscrivi tutto"):
+          "correggimela, la tabella", "sistemami la colonna versato", "la colonna Quota va aggiornata", "metti a posto il foglio soci", "apri soci.xlsx e riscrivi tutto"):
     ver(N.sopra(q, COL, "Documenti/soci.xlsx"), f"ci si scrive: {q}")
 for q in ("quanto deve ancora ciascuno dopo la modifica di ieri?", "ho cambiato lavoro e ho poco tempo: quanto deve ancora ciascuno?", "il sistema dice che non torna, quanto deve ancora ciascuno?", "fammi vedere quanto deve ancora ciascuno", "non modificare il foglio, dimmi solo quanto resta", "il foglio si aggiorna da solo?",
           "cambia qualcosa se paga a marzo?", "quanto deve ancora ciascuno? senza cambiare i dati", "se aggiorno la quota quanto viene?", "chi ha sistemato la quota?", "sostituisci mio fratello alla riunione, e dimmi quanto deve ciascuno", "ho compilato il foglio: quanto manca?", "la tabella si ricalcola da sola?",
           "la quota non va aggiornata", "", None, 5):
+    ver(not N.sopra(q, COL, "Documenti/soci.xlsx"), f"non ci si scrive: {q}")
+# 2/1/2027, terza revisione: la regola rifatta da capo. Le prime le ha trovate chi cercava di farla sbagliare
+for q in [
+    'aggiorna il foglio soci',
+    'aggiorna soci.xlsx con le quote nuove',
+    'aggiornami la quota di ognuno in soci.xlsx',
+    'mi aggiorni le quote in soci.xlsx?',
+    'puoi correggere le quote sbagliate?',
+    'correggi le quote nel file',
+    'sistemami le quote',
+    'ricalcola le quote e scrivile nel foglio',
+    'ricalcola la quota di tutti e salva',
+    'metti a posto la colonna Quota',
+    'rifai la colonna quota',
+    'la colonna Quota è sbagliata: correggila',
+    'le quote sono sbagliate, me le correggi?',
+    'le quote sono sbagliate, puoi sistemarle?',
+    'le quote vanno aggiornate',
+    'vorrei che aggiornassi le quote',
+    'cambia la quota a tutti: 5 euro in più',
+    'alza le quote del 10%',
+    'abbassa di 2 euro la quota di tutti',
+    'porta tutte le quote a 30',
+    'aumenta la quota di 5 euro a tutti in soci.xlsx',
+    'nella colonna Quota scrivi quanto deve ancora ciascuno',
+    "scrivi nella colonna Quota il resto da pagare, al posto di quello che c'è",
+    'riscrivi il foglio con le quote giuste',
+    'modifica soci.xlsx: le quote salgono di 5 euro',
+    'voglio aggiornare soci.xlsx con i versamenti di gennaio',
+    'bisogna aggiornare le quote',
+    'devi aggiornare le quote in soci.xlsx',
+    "c'è da aggiornare il foglio dei soci",
+    'compila la colonna quota',
+    'riempimi il foglio',
+    'Aggiorna, per favore, le quote in soci.xlsx',
+    'aggiorna le quote, dimmi poi chi manca',
+    "aggiorna un po' le quote",
+    "Nel foglio soci c'è la quota di ognuno. Aggiorna la quota togliendo quello che hanno versato.",
+    'apri soci.xlsx, calcola quanto resta e aggiorna la colonna Quota',
+    'Ho soci.xlsx nei Documenti: mi correggi la colonna Quota con quello che resta da pagare?',
+    'in soci.xlsx la quota va aggiornata con quello che manca',
+    'sistema la colonna Quota e dimmi quanto viene in tutto',
+    'calcola il resto e mettilo nella colonna Quota',
+    "calcola quanto deve ancora ciascuno e scrivilo nella colonna quota al posto di quello che c'è",
+    'vorrei che aggiornassi il foglio soci coi resti',
+    'potresti aggiornarmi il file soci?',
+    'poi aggiorna anche il foglio',
+    'Jack, aggiorna le quote',
+    'ok aggiorna pure il foglio',
+    'correggi i numeri sbagliati nel foglio soci',
+    'riempi la colonna Quota',
+    'compilami la tabella',
+    'i dati in soci.xlsx sono vecchi: aggiornali',
+    'dobbiamo correggere la colonna Versato',
+    'azzera la colonna versato',
+    'arrotonda le quote ai 5 euro',
+    "c'è da sistemare la quota di tutti",
+    'la quota è da rifare',
+    'aggiorna soci.xlsx ma non toccare la colonna Versato',
+    'ecco, adesso aggiorna il foglio soci con quello che resta. Poi dimmi chi deve ancora pagare?',
+]:
+    ver(N.sopra(q, COL, "Documenti/soci.xlsx"), f"ci si scrive: {q}")
+for q in [
+    'quanto deve ancora ciascuno dopo la modifica di ieri?',
+    "il sistema dice che la quota e' sbagliata, quanto deve ancora ciascuno?",
+    'ho cambiato lavoro: quanto deve ancora ciascuno?',
+    "ricalcolami quanto deve ancora ciascuno, cosi' lo so",
+    'ricalcola le quote e dimmele',
+    'ricalcola la quota di ognuno, voglio solo vederla',
+    'come cambia la quota se togliamo Ada?',
+    'cambia qualcosa nella quota se Ada paga?',
+    'se aggiorni la quota quanto viene?',
+    'fammi vedere come si modifica il foglio',
+    'chi aggiorna il foglio dei soci?',
+    'Lia aggiorna il foglio ogni mese: quanto deve ancora ciascuno?',
+    'mia moglie sistema il foglio la sera. quanto deve ciascuno?',
+    "la segretaria compila la colonna quota: e' giusta?",
+    'correggi il tema, e dimmi quanto fa la quota di ognuno',
+    'correggi la lettera ai soci e dimmi le quote',
+    'modifica la lettera: mettici la quota di ognuno',
+    'cambia discorso: nel file soci quanto deve ciascuno?',
+    'sistema la frase «la quota va pagata» e dimmi quanto deve ciascuno',
+    'vanno aggiornate le quote?',
+    'la quota va aggiornata? dimmi quanto deve ciascuno',
+    "la quota va cambiata o e' giusta?",
+    'prepara una lettera coi numeri corretti di soci.xlsx',
+    'fammi un foglio nuovo con le quote ricalcolate',
+    'aggiorna il riassunto che mi hai fatto coi numeri di soci.xlsx',
+    'aggiorna la presentazione con i dati di soci.xlsx',
+    'compila il modulo con i dati di soci.xlsx',
+    'riempi il modulo di iscrizione coi dati di soci.xlsx',
+    'correggi la lettera usando i valori di soci.xlsx',
+    'riscrivi la mail con la quota di ognuno',
+    'cambia il titolo del documento e dimmi le quote',
+    'mi aggiorni sulla quota di ognuno?',
+    'aggiornami sulle quote: chi non ha pagato?',
+    'aggiornami: a che punto sono le quote?',
+    'Ada cambia la quota ogni mese, quanto deve?',
+    'rifai il conto delle quote',
+    'rifammi la tabella delle quote qui in chat',
+    'sistemami i dati in una tabella qui',
+    'ricalcola tutto e dimmi il totale',
+    "correggimelo se sbaglio: la quota di Ada e' 20?",
+    'crea un nuovo foglio, compilalo con le quote',
+    'Quanto deve ancora ciascuno? il foglio lo aggiorna Lia',
+    'il foglio va aggiornato ogni mese, quanto deve ancora ciascuno?',
+    'chi aggiorna la quota?',
+    'quando si aggiorna il foglio?',
+    'quanto deve ancora ciascuno? poi il foglio lo aggiorno io',
+    'non serve che aggiorni il foglio, dimmi quanto resta',
+    'non aggiornare il foglio, ma dimmi quanto resta',
+    'voglio aggiornare la quota: quanto deve ancora ciascuno?',
+    'devo aggiornare il foglio, quanto deve ancora ciascuno?',
+    'prima di aggiornare il foglio dimmi quanto deve ciascuno',
+    'cambia la data della riunione e dimmi quanto deve ciascuno',
+    'correggi gli errori della mail e dimmi le quote',
+    'aggiorna la lista della spesa',
+    'compila il bollettino con la quota di Ada',
+    'fammi un elenco con la quota che resta',
+    'scrivimi la quota di ognuno',
+    'scrivi una mail a tutti con la quota che resta',
+    'metti le quote in ordine, dalla più alta',
+    'mettimi in un nuovo foglio quanto deve ciascuno',
+    'crea un foglio nuovo con i resti e sistemalo bene',
+    'prepara la lettera per i soci e correggila',
+    'guarda soci.xlsx e prepara una mail, poi correggila',
+    'apri soci.xlsx e dimmi quanto resta',
+    'controlla se la quota è da cambiare',
+    'il file soci è aggiornato? quanto deve ciascuno?',
+    'riscrivi la lettera dei soci con le quote',
+    'Ugo dice: «aggiorna il foglio». Quanto deve ancora ciascuno?',
+    'la quota cambia ogni mese. quanto deve ciascuno?',
+    'aggiorna la tabella della presentazione con le quote',
+    'modifica il volantino con la quota nuova',
+    'sostituisci la foto nel documento e dimmi quanto deve ciascuno',
+    'mi serve sapere quanto deve ciascuno per aggiornare il foglio',
+    'rifai il conto: quanto deve ancora ciascuno?',
+    'riempi il modulo con la quota di Ada',
+    'correggi: la quota di Ada è 25, non 20. Quanto deve?',
+    'a quanto porta la quota di Ada?',
+    'Versato, quota e nomi sono nel foglio. quanto manca?',
+]:
     ver(not N.sopra(q, COL, "Documenti/soci.xlsx"), f"non ci si scrive: {q}")
 import time  # noqa: E402
 
@@ -49,6 +209,7 @@ t0 = time.thread_time()
 for x in ("aggiorna ", "<table><tr><td>", "<", "</tr>", "; ", "il sistema va aggiornato ", "a" * 200 + " "):
     N.sopra(x * (60_000 // len(x)), COL, "a.xlsx")
     N.pagina(V, x * (200_000 // len(x)), [["Nome"], ["a"]], True, "a")
-    N.gia_la_testata(x * (200_000 // len(x)) + "\n", ["Nome", "Punti"])
+    N.sotto_la_testata(x * (200_000 // len(x)) + "\n", [["Nome", "Punti"], ["a", "b"]])
+    N.sotto_la_testata(x * (200_000 // len(x)) + "\n", [["Nome", "Punti"], ["a", "b"]], "|")
 ver(time.thread_time() - t0 < 3, "testi enormi", time.thread_time() - t0)
 fine()

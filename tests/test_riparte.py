@@ -176,7 +176,7 @@ async def subito():
     fatto = await riparte.adesso("nino", c1)
     for _ in range(1000):  # la risposta, e poi la riga tolta dalla coda: su un PC occupato ci mette
         await asyncio.sleep(0.02)
-        if storage.tutti_messaggi(c1)[-1]["role"] == "assistant" and len(righe("nino")) < riparte.MASSIMO:
+        if (storage.tutti_messaggi(c1) or [{"role": ""}])[-1]["role"] == "assistant" and len(righe("nino")) < riparte.MASSIMO:   # mentre la riscrive, per un attimo la chat e' vuota (2/1/2027, su Windows)
             return fatto
 ver(asyncio.run(subito()) is True and len(righe("nino")) == riparte.MASSIMO - 1, "ripartito: risponde subito, senza aspettare il giro del minuto", righe("nino"))
 SPOSTA[0] = 0

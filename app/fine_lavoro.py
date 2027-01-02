@@ -1312,4 +1312,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import nomi_veri
         if vero := nomi_veri.verita(stato, risposta, estranei.intera(stato)):
             return risposta.rstrip() + "\n\n" + vero
+    if (stato.get("programma") or {}).get("da_solo"):
+        from . import con_un_programma
+        if vero := con_un_programma.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     return risposta

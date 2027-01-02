@@ -90,16 +90,32 @@ _MISURA = re.compile(r" {0,2}(?:kg|g|gr|hg|mg|l|lt|ml|cl|dl|m|km|cm|mm|mq|mc|lit
 _COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
 
 
-def numeri(testo: str, punto: bool = False) -> list[float]:
+_UN_MENO = re.compile(r"(?m)^ {0,3}(?P<k>[-−–](?:€ ?)?\d[\d.,]*+ {0,2}[^\W\d_]{0,20}+)")
+_UN_CONTO = re.compile(r"(?i)\b(?:sald[oi]|uscit[ae]|entrat[ae]|moviment[oi]|estratto conto|accredit\w*|addebit\w*|stipendio|mutuo|bonific\w|rimborso|prelievo|incass[oi])\b")
+
+
+def coi_segni(testi) -> set[str]:
+    """Le righe «-20 luce» dei documenti dove il meno e' un meno: lo dice il documento intero, e chi legge una riga alla volta non lo sa piu' («+900 stipendio» stava tre righe sotto, e il saldo usciva 1.325 al posto di 475: 2/1/2027)."""
+    fuori: set[str] = set()
+    for t in testi:
+        if isinstance(t, str) and (trovati := [m["k"].rstrip() for m in _UN_MENO.finditer(t[:200_000])]) and (re.search(r"(?m)^ {0,3}\+ ?(?:€ ?)?\d", t[:200_000]) or _UN_CONTO.search(t[:200_000])):
+            fuori.update(trovati)
+    return fuori
+
+
+def numeri(testo: str, punto: bool = False, meno: set[str] | frozenset = frozenset()) -> list[float]:
     """Tutti i numeri di un testo, in fila. «−84,30» e' meno; «-3 uova» in cima alla riga e' un trattino di un elenco; «3,7,12,15» sono quattro numeri; «n.5», «€.12,50» si leggono (2/1/2027)."""
-    fuori, segni = [], bool(re.search(r"(?:^|\n)\+(?:€ ?)?\d", testo[:200_000]))   # «+900,00 stipendio»: in quell'elenco i segni sono segni
+    fuori, segni = [], bool(re.search(r"(?:^|\n) {0,3}\+ ?(?:€ ?)?\d", testo[:200_000]))   # «+900,00 stipendio»: in quell'elenco i segni sono segni
     for m in _MUCCHIO.finditer(testo[:200_000]):
         t, segno = m["n"], 1
         if m["meno"]:
-            in_cima = m.start() == 0 or testo[m.start() - 1] == "\n"
-            staccato = testo[m.end("meno")] == " "
+            in_cima = not testo[max(0, testo.rfind("\n", 0, m.start()) + 1, m.start() - 4):m.start()].strip()
+            if in_cima and meno and (k := _UN_MENO.match(testo[m.start():m.end() + 24])) and k["k"].rstrip() in meno:
+                in_cima = staccato = False
+            else:
+                staccato = testo[m.end("meno")] == " "
             dopo = testo[m.end():m.end() + 12]
-            segno = 1 if staccato or in_cima and not segni and _COSE.match(dopo) and not (re.search(r",\d\d\Z", t) and not _MISURA.match(dopo)) else -1   # «-20,00 luce» e' un'uscita, «-3 uova» e «-1,50 l di latte» sono trattini
+            segno = 1 if staccato or in_cima and not segni and _COSE.match(dopo) and not (re.search(r"[.,]\d\d\Z", t) and not _MISURA.match(dopo)) else -1   # «-20,00 luce» e' un'uscita, «-3 uova» e «-1,50 l di latte» sono trattini
         if t.count(",") >= 2 and not re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,6}", t) or t.count(".") >= 2 and not re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?", t):   # un elenco attaccato, una data
             vv = [numero(x, punto) for x in (re.split(r"[.,]", t) if "." in t else t.split(","))]
         else:
@@ -270,6 +286,19 @@ _DUE_NOMI = re.compile(rf"(?<!\w){_M}(?: (?:e|ed|and|con) | ?[/&+,] ?){_M}|(?<!\
 _DI_BATTESIMO = frozenset("ada adele agnese aldo alessandra alessandro alessia alessio alice amedeo amina anita anna antonella antonio arianna beatrice bea beppe bianca bruno camilla carla carlo carmela carmen caterina cecilia chiara cinzia claudia claudio cristina cristiano daniela daniele dario davide diego donatella edoardo elena eleonora elia elio elisa emanuela emanuele emma enrico enzo erica ernesto ettore eva fabio fabrizio federica federico filippo fiona flavia flavio francesca francesco franco fulvio gabriele gabriella gaia giacomo gianluca gianni ginevra gino giorgia giorgio giovanna giovanni giulia giuliana giulio giuseppe giuseppina grazia greta guido ida ilaria ines irene ivan ivo jacopo laura lea leonardo leo lia lidia linda lino livia lorenza lorenzo luca lucia luciana luciano lucio luigi luisa maddalena manuela marcella marcello marco margherita maria marina mario marisa marta martina massimo matilde matteo maurizio mauro michela michele mirko monica nadia nicola nicolo nina noemi olga omar oscar ottavia paola paolo patrizia pia piero pietro pino raffaele raffaella renata renato renzo riccardo rita roberta roberto rocco romano rosanna salvatore samuele sandra sandro sara sergio silvana silvia silvio simona simone sofia sonia stefania stefano susanna teresa tina tommaso ugo umberto valentina valeria valerio vera veronica vincenzo viola virginia vito vittoria vittorio walter yara zoe".split())
 _UN_LOCALE = frozenset("panificio bar ristorante pizzeria trattoria farmacia studio ditta officina ferramenta panetteria forno macelleria pasticceria gelateria hotel albergo impresa edicola libreria cartoleria lavanderia salumeria autofficina carrozzeria tipografia srl spa snc sas".split())
 _UNA_VIA = re.compile(r"(?i)\s{0,3}(?:via|viale|vicolo|piazza|piazzale|corso|largo|strada|contrada)\s(?!.*\d)")
+
+
+def _netto(x: str) -> str:
+    """Il nome senza il numero che ha accanto: «12 Ada Conti», «Ada Conti 1985», «Conti (interno 4)», «Ditta Conti». «Ada Conti 2» e «Farina 00» restano: sono un'altra persona, e un'altra farina."""
+    y = re.sub(r"\([^()]{0,100}\)", " ", x[:300])
+    y = re.sub(r"\A\s*(?:(?:n|nr)\.? ?)?\d{1,4}\s?[).:°-]?\s+(?=[^\W\d_]{2})", "", y)
+    y = re.sub(r"\A\s*ditta\s+(?=\w)", "", re.sub(r"\s*\+\s*\d{1,2}\s*\Z", "", y), flags=re.I)
+    y = re.sub(r"(?i)(?<=\w)\s+(?:s\.?r\.?l\.?s?|s\.?n\.?c\.?|s\.?p\.?a\.?|s\.?a\.?s\.?|fresc(?:o|a|hi|he)|semolat[oa]|biologic(?:o|a|i|he)|bio)\s*\Z", "", y)   # «Conti srl», «uova fresche»
+    if not _UNA_VIA.match(re.sub(r"\d", "", y)) and len(re.findall(r"[^\W\d_]{2,}", y)) >= 2:
+        y = re.sub(r"\s+(?:\d{2,}(?:[.,]\d{1,2})?|[1-5]\s?[A-Z])\s*\Z", "", y)   # «Ada Conti 1985», «Ada Conti 3 B»
+    return " ".join(y.split()) or x
+
+
 _UN_ALTRO = frozenset("jr junior sr senior figlio figlia padre madre nipote bis ter ii iii iv nuovo nuova vecchio vecchia".split())
 
 
@@ -366,6 +395,7 @@ class _Giro:
         self.passi, self.prossimo, self.fine, self.spazio, self.punto = passi, passi, time.thread_time() + TEMPO, SPAZIO, punto
         self.fondo, self.profonde, self.mondo, self.come = 0, 0, dict(nomi), {}
         self.persi, self.ultimo, self.file, self.accorciati = {}, "", [], {}
+        self.meno = coi_segni((nomi["documenti"] if isinstance(nomi.get("documenti"), dict) else {}).values())
         fogli = nomi.get("fogli")
         self.celle = {id(v) for righe in (fogli.values() if isinstance(fogli, dict) else ()) if isinstance(righe, list) for r in righe if isinstance(r, dict) for v in r.values() if isinstance(v, str)}
         self.sue = {n[2:]: getattr(self, n) for n in dir(type(self)) if n.startswith("f_")}
@@ -656,7 +686,7 @@ class _Giro:
         """Tutti i numeri di un testo, scritti all'italiana: «km 49.214, 12 litri, 21,48 euro» → [49214, 12, 21.48]. Un'AI spezzava 49.214 in 49 e 214 (2/1/2027)."""
         t = x if isinstance(x, str) else ""
         self._paga(len(t) // 20 + 2)
-        return self._nato([int(v) if v == int(v) else v for v in numeri(t, self.punto)], 40)
+        return self._nato([int(v) if v == int(v) else v for v in numeri(t, self.punto, self.meno)], 40)
 
     def f_pezzi(self, x):
         """La riga divisa alle virgole, senza rompere i numeri: «12 litri, 21,48 euro» → ["12 litri", "21,48 euro"] (2/1/2027)."""
@@ -772,7 +802,15 @@ class _Giro:
             return None
         if giusti := [x for x in tutti if self.f_uguale(x, nome)]:
             return giusti[0] if len(giusti) == 1 else nome if nome in giusti else None
+        # «12 Ada Conti», «7) Ada Conti», «Ada Conti 1985», «Conti (interno 4)», «Ada Conti + 1»: un numero accanto al nome non ne fa un altro, se cosi' ce n'e' uno solo
+        netti = {x: _netto(x) for x in tutti if len(x) < 200}
+        if giusti := [x for x, n in netti.items() if (n != x or _netto(nome) != nome) and self.f_uguale(n, _netto(nome))]:
+            if len(giusti) == 1 and re.search(r"\([^()]{0,40}\d", nome) and not stesso_nome(self.accorciati.setdefault(giusti[0], nome), nome):   # «Conti (interno 4)» e «Conti (interno 6)»
+                raise Fermo(f"trova: nell'elenco c'e' solo «{giusti[0][:60]}», e nei documenti ce n'e' piu' d'uno: non si puo' sapere quale dei due e'. Lasciali fuori e scrivilo in note")
+            return giusti[0] if len(giusti) == 1 else None
         nome = re.sub(r"\([^()]{0,100}\)", " ", nome[:300]).strip() or nome[:300]   # «Moro Lidia (presidente)»
+        di_persone = sum(any(p.lower() in _DI_BATTESIMO for p in re.findall(r"[^\W\d_]+", x[:200])) for x in tutti[:400]) * 2 >= min(len(tutti), 400)
+        di_locali = sum(any(p.lower() in _UN_LOCALE for p in re.findall(r"[^\W\d_]+", x[:200])) for x in tutti[:400]) * 2 >= min(len(tutti), 400)
         if (parole := parole_del_nome(nome)) is None or nome.count(",") > 1 or "," in nome and all(len(p.split()) > 1 for p in nome.split(",")):   # «Tozzi, Villa, Fonti», «Ivo Tozzi, Renzo Villa»: piu' persone, non una
             return None
         parole = [p for p in parole if p not in _TITOLI] or parole
@@ -789,8 +827,8 @@ class _Giro:
             """«pasta» e «pasta frolla», «Farina 00» e «farina», «Juventus B» e «Juventus», «Panificio Conti» e «Conti»: la parola in piu' ne fa un'altra."""
             sue = {_il_nome(p) for p in re.findall(r"[^\W_]+", corto)}
             in_piu = [p for p in re.findall(r"[^\W_]+(?![\w.])", lungo) if _il_nome(p) not in sue]
-            return any(p.isdigit() or len(p) == 1 and p.isupper() and not re.search(rf"(?<!\w){p}\.", lungo) or p.lower() in _UN_LOCALE for p in in_piu)
-        if giusti := [x for x, q in suoi.items() if dentro(parole, q) and not un_altra_cosa(nome, x) and not (nome[:1].islower() and any(p[:1].islower() and p not in _DI_BATTESIMO and _il_nome(p) not in {*parole, *_TITOLI, *_PRIMA_DEL_COGNOME} for p in re.findall(r"[^\W\d_]+", re.sub(r"\([^()]{0,100}\)", " ", x))))]:
+            return any(p.isdigit() or len(p) == 1 and p.isupper() and not re.search(rf"(?<!\w){p}\.", lungo) or p.lower() in _UN_LOCALE and not (di_locali and lungo != nome) for p in in_piu)
+        if giusti := [x for x, q in suoi.items() if dentro(parole, q) and not un_altra_cosa(nome, x) and not (nome[:1].islower() and not di_persone and any(p[:1].islower() and p not in _DI_BATTESIMO and _il_nome(p) not in {*parole, *_TITOLI, *_PRIMA_DEL_COGNOME} for p in re.findall(r"[^\W\d_]+", re.sub(r"\([^()]{0,100}\)", " ", x))))]:
             return giusti[0] if len(giusti) == 1 else None
         # nell'elenco c'e' solo «Rossi»: vale per chi si chiama cosi', se e' uno solo. «Farina integrale» non e' «farina»
         if _DUE_NOMI.search(nome) and not ((m := re.fullmatch(r"\s*([^\W\d_]+) ?, ?([^\W\d_]+)\s*", nome)) and m[1].lower() not in _DI_BATTESIMO):   # «Ada Conti e Ugo Neri», con in elenco solo Ada: sono due, e Ugo sparirebbe

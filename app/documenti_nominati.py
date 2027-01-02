@@ -23,11 +23,19 @@ _LO_METTE_LI = re.compile(r"(?i)\b(?:salva\w*|metti\w*|mette\w*|crea\w*|esport\w
 _SI_CHIAMERA = re.compile(rf"(?i)\b(?:(?:vogli\w+|vorre\w+|serv\w+|fammi|facciamo|crea\w*|prepara\w*) (?:(?:anche|pure|solo|subito) )?un[ao']?\s?(?:nuov[oa] )?{_TIPO}(?: nuov[oa])?|(?:{_TIPO}) nuov[oa]|nuov[oa] {_TIPO}|(?:dev\w|dovr\w+'?)),? ?(?:che )?$")
 _SOLO_AGGETTIVO = re.compile(r"(?i)(?:vecchi|nuov|lung|cort|rott|privat|brutt|bell|car|pien|vuot|stran|sbagliat|giust|lent|stanc|malat|allergic)[oaie]|urgente|importante|difficile|facile|grande|successo (?:ieri|oggi)")
 _COME_SI_USA = re.compile(r"(?i)(?:usa|guarda|leggi|apri|prendi|confronta|controlla|riassumi)\s")
-# «non contare quelle in ore vecchie», «lascia stare…», «prima erano in…, che ho buttato»: quello non si apre e non si conta (2/1/2027)
-_NON_QUELLO = re.compile(r"(?i)\b(?:non (?:\w{1,3} )?(?:apr|cont|guard|legg|us|consider|prend|mett|includ|somm|calcol)\w*|(?:lascia\w*|lasci) (?:stare|perdere|fuori)|ignora\w*|salta(?:re)?|tranne|eccetto|escludi\w*|esclus[oaie]|a parte|senza (?:contare|guardare|aprire|usare)|non (?:sono|è|e'|sta|stanno) (?:più |piu' )?(?=in )|(?:erano|era|stavano|stava) (?=in )|(?:ma|e) non (?:quell\w|il|la|lo|i|gli|le|in)\b)[^.;:!?\n]{0,70}$")
+# «non contare quelle in ore vecchie», «lascia stare…», «e non vecchie.txt»: quello non si apre e non si conta. Il divieto vale solo se la cosa vietata e' il documento, attaccato al nome: «escludi le ferie e conta le ore di ore.txt», «tranne l'affitto, in spese.xlsx» (2/1/2027, rifatto dopo tre revisioni)
+_PRIMA_DEL_NOME = (rf"(?:(?:quell[oaie]|quanto|(?:i|le|gli|il|la) (?:\w+ )?(?:dati|righe|ore|spese|cose|numeri|voti|nomi|conti|roba)|niente|nulla|cosa) (?:che (?:sono|sta|stanno|c['’]?(?:è|e')|ci sono|trovi|ho) )?)?"
+                   rf"(?:(?:il|lo|la|i|gli|le|quel|quello|quella|del|dello|della|nel|nello|nella|dal|dallo|dalla|al|a|ai|in|di|su|sul|anche|pure|proprio|più|piu'|mai|assolutamente|per nessun motivo|né|nè|ne'|the|from|in|vecchio|vecchia) |(?:l|dell|nell|dall|quell)['’] ?)*(?:{_TIPO} (?:(?:di nome|chiamato|vecchio) )?)?[«\"“']?")
+_NO_A_LUI = re.compile(rf"(?i)(?<!\w)(?:non (?:(?:mi|ci|ti|lo|la|si|me) )?(?:(?:devi|dovete|voglio|vorrei|serve|occorre|bisogna|stare|sta|c['’]?(?:è|e') bisogno|importa|c['’]?entra) (?:(?:che|di|a) )?(?:tu )?)?(?:apr|cont|guard|legg|us|consider|prend|includ|somm|calcol|mostr)\w*(?: (?:anche|pure|mai|né|nè|ne'))?"
+                       r"|(?:lasci(?:a|are|amo|ate|alo|ala)?) (?:stare|perdere|fuori|da parte)|ignora(?:re|lo|la|te)?|salta(?:re)?|tranne|eccetto|fuorch(?:é|è|e')|meno che|escludi|escludere|esclus[oaie]|a parte|evita(?:re)?(?: di (?:aprire|guardare|usare|leggere|contare))?|senza (?:contare|guardare|aprire|usare|considerare|leggere)"
+                       r"|non (?:sono|è|e'|sta|stanno)(?: più| piu')?(?= in )|prima (?:\w+ ){0,3}(?:erano|era|stavano|stava)(?= in )|al posto d(?:i|el|ello|ella)|invece d(?:i|el|ello|ella)|non|mai"
+                       rf"|(?:do not|don['’]t|never) (?:open|use|read|count|look at|touch)|ignore|skip|except|not) {_PRIMA_DEL_NOME}\Z")
+_UN_NOME_E = re.compile(r"(?i)(?:[«\"“'][^«»\"“”\n]{2,60}[»\"”']|(?<![\w.])[\w'’-]+\.\w{2,5})(?: (?:nei|nel|nella|sul|sulla|in) \w+)? ?(?P<che>,|,? (?:e|ed|o|né|nè|ne'|oppure|nemmeno|neanche|neppure|and|or|nor)) ?(?:(?:il|lo|la|i|gli|le|di|del|nel|quello|in|the|anche) |l['’] ?)?(?:file |foglio |documento )?[«\"“']?\Z")
 _NON_TOCCARLO = re.compile(r"(?i)\bnon (?:\w{1,3} )?(?:tocc|modific|cambi|cancell|sovrascriv)\w*[^.;:!?\n]{0,60}$")
-_POI_PERO = re.compile(r"(?i),? (?:ma|però|pero'|invece)(?! non\b)(?! lascia)(?! ignora)(?! a parte)(?! salta) |, (?:solo|usa|guarda|prendi|conta|leggi|apri) ")
-_ANZI_NO = re.compile(r"(?i)[»\"”']?[,)]?\s(?:che (?:ho (?:buttato|cancellato)|non (?:serve|servono|c'entra|conta|vale)|(?:è|e') (?:vecchi[oa]|privat[oa]|sbagliat[oa]))|(?:(?:quell[oaie] )?non (?:aprirl|toccarl|contarl|guardarl|leggerl|usarl|considerarl)|lascial|ignoral|saltal)[oaie]\b)")
+_DOPO_IL_NOME = r"[»\"”']?[,)]?(?:,? (?:un[ao']? ?(?:\w+ )?|sempre |anche )?(?:\w+ )?(?:nei|nel|nella|sul|sulla) \w+,?|,? sempre (?:lì|là|li'|la'),?)?"
+_ANZI_NO = re.compile(rf"(?i){_DOPO_IL_NOME}\s(?:che (?:ho (?:buttato|cancellato)|non (?:serve|servono|c'entra|conta|vale)|(?:è|e') (?:vecchi[oa]|privat[oa]|sbagliat[oa]))|(?:,? ?(?:e |ma )?(?:(?:quell[oaie]|(?:è|e') \w+,) )?non (?:aprirl|contarl|guardarl|leggerl|usarl|considerarl|prenderl)|lascial|ignoral|saltal|escludil)[oaie]\b|(?:(?:ti|ci|mi) )?non (?:(?:ti|ci|mi) )?(?:serv[eo]\w*|c['’]entra\w*|conta\b|vale\b|interessa\w*))")
+# «contratto.pdf è privato», «non toccare bilancio.xlsx»: si lascia chiuso solo se per il lavoro ce n'e' un altro
+_MEGLIO_DI_NO = re.compile(rf"(?i){_DOPO_IL_NOME}\s(?:è|e') (?:privat|personal|riservat|segret|vecchi|superat)\w*")
 _UNA_CARTELLA = re.compile(r"(?i)\b(?:cartell\w+|sottocartell\w+|folder)\s(?:[\w'’]+\s){0,2}$")
 _FINISCE = frozenset("è e sta stanno che allora io tu lui lei noi nei nel nella nelle negli sul sulla sui sulle in ma ed o oppure devi puoi me mi ti ci si un una uno poi adesso ora dove quando come ho hai ha sempre anche l'excel l'pdf sono era is on and it that which".split())
 _UN_TIPO = re.compile(rf"(?i)(?:\b(?:un[ao']?|due|altr[oa])\s|(?:l|un)['’]\s?|,\s(?:(?:è|e')\s)?(?:il\s|quel\s)?)(?:{_TIPO}|fogli|documenti|testi)\b")
@@ -49,18 +57,34 @@ def _nome(c: str, m) -> tuple[str, int]:
 
 
 def vietato(c: str, inizio: int, fine: int) -> bool:
-    """«Non contare quelle in ore vecchie», «lascia stare vecchie.txt», «l'elenco vecchio, che ho buttato»: di quel documento non vuole che si guardi."""
-    prima = re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 110):inizio])[-1]
-    return bool(_NON_QUELLO.search(_POI_PERO.split(prima)[-1]) or _ANZI_NO.match(c, fine))
+    """«Non contare quelle in ore vecchie», «usa ore.txt e non vecchie.txt», «l'elenco vecchio, che ho buttato»: di quel documento non vuole che si guardi."""
+    prima = re.sub(r"[ \t\xa0]+", " ", re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 160):inizio])[-1]).lstrip("«\"“' ") if inizio else ""
+    if _ANZI_NO.match(c, fine):
+        return True
+    poi = c[fine:fine + 40]
+    for _quanti in range(4):   # «non aprire né diario.docx né contratto.pdf»
+        if (no := _NO_A_LUI.search(prima)) and not (re.match(r"(?i)non (?:sono|è|e'|sta|stanno)\b", no[0]) and re.match(r"[^.;:!\n]{0,60}\?", c[fine:])):   # «il prezzo non è in listino.xlsx?»
+            return True
+        if not (m := _UN_NOME_E.search(prima)) or m["che"] == "," and re.match(r"(?i)[»\"”']?\s(?:è|e'|ha|sono|va|contiene|dice)\b", poi):
+            return False
+        prima = prima[:m.start()]
+        for _parole in range(4):   # «diario segreto.docx»: il nome comincia prima
+            if _NO_A_LUI.search(prima) or not (meno := re.search(r"(?<= )[\w'’-]+ \Z", prima)) or re.search(r"[,;:]", meno[0]):
+                break
+            if _NO_A_LUI.search(prima[:meno.start()]):
+                prima = prima[:meno.start()]
+                break
+    return False
+
+
+def _da_lasciare(c: str, inizio: int, fine: int) -> bool:
+    """Non lo ha vietato, ma se ce n'e' un altro il lavoro e' su quello."""
+    return bool(_NON_TOCCARLO.search(re.split(r",? (?:ma|però|pero'|invece) ", re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 110):inizio])[-1])[-1]) or _MEGLIO_DI_NO.match(c, fine))
 
 
 def sara_nuovo(c: str, inizio: int) -> bool:
     """«Voglio un Excel che si chiama spese casa», «mi serve un foglio nuovo, chiamato turni gennaio»: non c'e' ancora."""
     return bool((m := re.search(r"(?i)(?:si chiama|chiamat[oa]|chiamarsi)\s[«\"“']?\Z", c[max(0, inizio - 20):inizio])) and _SI_CHIAMERA.search(re.split(r"[.!?;\n]", c[max(0, inizio - 130):inizio - len(m[0])])[-1]))
-
-
-def _solo_da_non_toccare(c: str, inizio: int) -> bool:
-    return bool(_NON_TOCCARLO.search(_POI_PERO.split(re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 110):inizio])[-1])[-1]))
 
 
 def detti(chiesto) -> list[str]:
@@ -107,7 +131,7 @@ def detti(chiesto) -> list[str]:
             if coppia[0] and not _NON_E.match(coppia[0]) and f"{posto}/{coppia[0]}" not in fuori:
                 fuori.append(f"{posto}/{coppia[0]}")
             fuori.append(f)
-            if _solo_da_non_toccare(c, m.start()):
+            if _da_lasciare(c, m.start(), d.end()):
                 intoccabili.add(f)
     for m in list(_IL_POSTO_PRIMA.finditer(c))[:10]:   # «nei Documenti ho presenze corso, un Excel: chi e' mancato di piu'?»
         nome = (m["a"] or m["b"]).strip("'’ ")

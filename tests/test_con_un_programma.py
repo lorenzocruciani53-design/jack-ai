@@ -1,6 +1,8 @@
 """L'attrezzo generale: quello che va contato, scelto o diviso lo trova un programma scritto dall'AI, due volte, e va nel file senza ricopiarlo (con_un_programma.py, 2/1/2027)."""
 import asyncio
+import contextlib
 import datetime
+import io
 import json
 import re
 
@@ -45,7 +47,7 @@ ver("tutti identici" in G._tutti_uguali({"parti": {n: "TUTTI: la luna, la luna, 
 
 # ---- due programmi, scritti ognuno per conto suo
 uno = lambda a, b, dd=dd: list(G.in_comune({"risultati": {"x": a}}, {"risultati": {"x": b}}, dd)) == ["x"]  # noqa: E731
-for a, b in (([3, 11, 18], [18, 3, 11]), (15.98, 16.0), ("Ada Pace", "ada pace"), ([{"Nome": "Ada", "Totale": 41}, {"Nome": "Ugo", "Totale": 30}], [{"totale": 30.0, "nome": "UGO"}, {"totale": 41, "nome": "Ada", "Note": "prima"}]),
+for a, b in ((15.98, 16.0), ("Ada Pace", "ada pace"), ([{"Nome": "Ada", "Totale": 41}, {"Nome": "Ugo", "Totale": 30}], [{"totale": 30.0, "nome": "UGO"}, {"totale": 41, "nome": "Ada", "Note": "prima"}]),
              ({"Ada": "sì", "Ugo": "no"}, {"ADA": True, "ugo": False}), (D(2026, 12, 5), "05/12/2026"), ("1.250,50 euro", 1250.5)):
     ver(uno(a, b), f"sono la stessa cosa: {a!r} e {b!r}")
 for a, b in (([3, 11, 18], [3, 11]), (16, 16.4), (41, 42), ("Ada Pace", "Ugo Pace"), ([{"Nome": "Ada", "Totale": 41}], [{"Nome": "Ada", "Totale": 40}]), ({"Ada": "sì"}, {"Ada": "no"}), (True, False), ("Scheda 1", "Scheda 2"), ([], None)):
@@ -445,7 +447,7 @@ ver(suo and len(suo["riempite"]) == 1000 and time.perf_counter() - da_ < 6, "mil
 # due programmi con gli stessi numeri, e una colonna a parole detta in due modi
 PRE = lambda quanto, *m: [{"Chi": n, "Totale": t, "Inizio": i, "Mobili": x} for (n, t, i), x in zip((("Alberti", 1920, "lunedì 1 febbraio 2027"), ("Nuova Tinta", quanto, "15/02/2027"), ("Sarti", 2040, "25/01/2027")), m)]  # noqa: E731
 r_ = lambda v: {"risultati": {"t": v}, "note": []}  # noqa: E731
-ver(G._per_colonne(r_(PRE(1969, "Sposta lui", "Tocca a noi", "lui")), r_([{**r, "Inizio": str(r["Inizio"]).replace("lunedì ", "")} for r in reversed(PRE(1969, "li sposta lui", "noi", "li sposta lui"))]), DS, "t") == ([{"Chi": n, "Totale": t, "Inizio": i} for n, t, i in (("Alberti", 1920, "lunedì 1 febbraio 2027"), ("Nuova Tinta", 1969, "15/02/2027"), ("Sarti", 2040, "25/01/2027"))], ["Mobili"]),
+ver(G._per_colonne(r_(PRE(1969, "Sposta lui", "Tocca a noi", "lui")), r_([{**r, "Inizio": str(r["Inizio"]).replace("lunedì ", "")} for r in reversed(PRE(1969, "li sposta lui", "noi", "li sposta lui"))]), DS, "t") == ([{"Chi": n, "Totale": t, "Inizio": i} for n, t, i in (("Alberti", 1920, "lunedì 1 febbraio 2027"), ("Nuova Tinta", 1969, "15/02/2027"), ("Sarti", 2040, "25/01/2027"))], ["Mobili"], []),
     "i prezzi restano, e la colonna a parole la legge l'AI", G._per_colonne(r_(PRE(1969, "Sposta lui", "Tocca a noi", "lui")), r_(PRE(1969, "li sposta lui", "noi", "li sposta lui")), DS, "t"))
 ver(G._per_colonne(r_(PRE(1969, "a b", "c d", "e")), r_(PRE(1970, "f g", "h", "i")), DS, "t") is None and G._per_colonne(r_(PRE(1969, "a", "b", "c")), r_(PRE(1969, "a", "b", "c")[:2]), DS, "t") is None and G._per_colonne(r_(PRE(1969, "3", "4", "5")), r_(PRE(1969, "3", "4", "6")), DS, "t") is None, "un prezzo, una riga o un numero diverso: niente")
 chiedi, viste_ = ai(*(f"risultati = {{'t': {PRE(1969, *m)!r}}}\nassert documenti, 'x'" for m in (("Sposta lui", "Tocca a noi", "lui"), ("li sposta lui", "noi", "li sposta lui"))), che='t | tabella ("Chi", "Totale", "Inizio", "Mobili") | i preventivi a confronto')
@@ -567,4 +569,107 @@ for frase in ("chi ha vinto la gara di domenica, dei corridori del foglio?", "qu
     ver(G.serve({}, frase, ORE2), f"parte: {frase}")
 for frase in ("leggimi il primo paragrafo", "cancella l'ultimo paragrafo", "com'e' l'ultimo capitolo?"):
     ver(not G.serve({}, frase, ORE2), f"non parte: {frase}")
+
+# 2/1/2027: la parte di ognuno consegnata in modi diversi, e una parte fatta in due
+COPIONE = """Il mulino che parlava
+SCENA PRIMA - Il cortile
+VOCE: Era una notte senza vento, e il mulino girava lo stesso.
+(Entra il Mugnaio.)
+MUGNAIO: Chi c'e' la' dentro a quest'ora?
+GATTO: Io no di sicuro, dormivo sul sacco.
+MUGNAIO: E allora chi macina la mia farina?
+TUTTI: Gira, gira, mulino mio!
+SCENA SECONDA - La soffitta
+VOCE: Salirono piano piano, un gradino alla volta.
+GATTO: Vedo due occhi gialli dietro la finestra.
+MUGNAIO: Sono i tuoi, nello specchio!
+TUTTI: Gira, gira, mulino bello!
+VOCE: E da allora nessuno ebbe piu' paura."""
+CHI = "Parte | Scena | Bambino\nVoce | prima | Ines\nVoce | seconda | Ugo\nMugnaio | tutte | Ada\nGatto | tutte | Ugo"
+DM = {"documenti": {"il mulino.docx": COPIONE, "parti.txt": CHI}, "fogli": {}}
+FM = {"parti": "uno per ognuno: le sue battute, con la battuta prima"}
+INES = ["VOCE: Era una notte senza vento, e il mulino girava lo stesso.", "MUGNAIO: E allora chi macina la mia farina?", "TUTTI: Gira, gira, mulino mio!", "MUGNAIO: Sono i tuoi, nello specchio!", "TUTTI: Gira, gira, mulino bello!"]
+UGO = ["MUGNAIO: Chi c'e' la' dentro a quest'ora?", "GATTO: Io no di sicuro, dormivo sul sacco.", "MUGNAIO: E allora chi macina la mia farina?", "TUTTI: Gira, gira, mulino mio!", "VOCE: Salirono piano piano, un gradino alla volta.",
+       "VOCE: Salirono piano piano, un gradino alla volta.", "GATTO: Vedo due occhi gialli dietro la finestra.", "MUGNAIO: Sono i tuoi, nello specchio!", "TUTTI: Gira, gira, mulino bello!", "TUTTI: Gira, gira, mulino bello!", "VOCE: E da allora nessuno ebbe piu' paura."]
+ADA = ["(Entra il Mugnaio.)", "MUGNAIO: Chi c'e' la' dentro a quest'ora?", "GATTO: Io no di sicuro, dormivo sul sacco.", "MUGNAIO: E allora chi macina la mia farina?", "MUGNAIO: E allora chi macina la mia farina?", "TUTTI: Gira, gira, mulino mio!",
+       "GATTO: Vedo due occhi gialli dietro la finestra.", "MUGNAIO: Sono i tuoi, nello specchio!", "MUGNAIO: Sono i tuoi, nello specchio!", "TUTTI: Gira, gira, mulino bello!"]
+scritte = {"Ines": "\n".join(INES), "Ugo": "\n".join(UGO), "Ada": "\n".join(ADA)}
+a_scatole = [{"bambino": "Ines", "scene": [{"scena": 1, "battute": [{"prima": "", "battuta": INES[0]}, {"prima": INES[1], "battuta": INES[2]}]}, {"scena": 2, "battute": [{"prima": INES[3], "battuta": INES[4]}]}]},
+             {"bambino": "Ugo", "scene": [{"scena": 1, "battute": [{"prima": UGO[0], "battuta": UGO[1]}, {"prima": UGO[2], "battuta": UGO[3]}]}, {"scena": 2, "battute": [{"prima": "", "battuta": UGO[4]}, {"prima": UGO[5], "battuta": UGO[6]}, {"prima": UGO[7], "battuta": UGO[8]}, {"prima": UGO[9], "battuta": UGO[10]}]}]},
+             {"bambino": "Ada", "scene": [{"scena": 1, "battute": [{"prima": ADA[0], "battuta": ADA[1]}, {"prima": ADA[2], "battuta": ADA[3]}, {"prima": ADA[4], "battuta": ADA[5]}]}, {"scena": 2, "battute": [{"prima": ADA[6], "battuta": ADA[7]}, {"prima": ADA[8], "battuta": ADA[9]}]}]}]
+ris = {"parti": a_scatole}
+ver(G._forma_sbagliata(FM, ris) == "" and isinstance(ris["parti"], dict) and [*ris["parti"]] == ["Ines", "Ugo", "Ada"], "un elenco coi nomi davanti e' gia' «uno per ognuno»", str(ris)[:300])
+ver("Scena: 1\nBattuta: VOCE: Era una notte" in ris["parti"]["Ines"] and "{" not in str(ris["parti"]["Ugo"]) and f"Prima: {UGO[2]}\nBattuta: {UGO[3]}" in ris["parti"]["Ugo"], "e si legge, riga per riga", ris["parti"]["Ines"])
+SM = G._righe_dei(DM)
+for chi in scritte:
+    ver(G._stesso(ris["parti"][chi], scritte[chi], SM), f"a scatole o a righe: la stessa parte ({chi})", ris["parti"][chi])
+senza_nomi = "\n".join(r.partition(": ")[2] or r for r in UGO)
+ver(G._stesso(senza_nomi, scritte["Ugo"], SM) and G._stesso(scritte["Ugo"], senza_nomi, SM), "col nome di chi parla o senza: la stessa battuta")
+ver(not G._stesso("\n".join(UGO[:-1]), scritte["Ugo"], SM) and not G._stesso("\n".join(UGO[1:] + UGO[:1]), scritte["Ugo"], SM), "una battuta in meno, o in un altro ordine, no")
+TM = {"documenti": {"turni.txt": "Ada: turno lungo di mattina\nUgo: turno corto di sera\nInes: a casa tutto il giorno"}, "fogli": {}}
+ver(not G._stesso("Ugo: turno lungo di mattina\nAda: turno corto di sera", "Ada: turno lungo di mattina\nUgo: turno corto di sera", G._righe_dei(TM)), "i turni scambiati fra due persone non sono gli stessi")
+ver(not G._stesso("Dina: turno lungo di mattina\nUgo: turno corto di sera", "Ada: turno lungo di mattina\nUgo: turno corto di sera", G._righe_dei(TM)), "e nemmeno il turno di Ada dato a Dina")
+ver(G._a_due(FM, {"parti": scritte}, DM) == "", "ognuno ha la sua scena: niente da dire", G._a_due(FM, {"parti": scritte}, DM))
+tutte = {**scritte, "Ines": scritte["Ines"] + "\n" + "\n".join([UGO[4], UGO[9], UGO[10]])}
+ver("sia a Ines sia a Ugo" in (d := G._a_due(FM, {"parti": tutte}, DM)) and "VOCE" in d, "la Voce della seconda scena a tutti e due: si dice", d)
+ver(G._a_due(FM, {"parti": tutte}, {"documenti": {"il mulino.docx": COPIONE, "parti.txt": "Voce: Ines e Ugo insieme\nMugnaio: Ada\nGatto: Ugo"}, "fogli": {}}) == "", "se la Voce la fanno insieme no")
+avvisi = {n: "Gentile " + n + ",\nData: sabato 9 gennaio\nLuogo: palestra comunale di Montalto\nOrario: dalle 9 alle 12\nPortare: scarpe pulite" for n in ("Ada", "Ugo")}
+ver(G._a_due(FM, {"parti": avvisi}, {"documenti": {"gara.txt": "\n".join(["Data: sabato 9 gennaio", "Luogo: palestra comunale di Montalto", "Orario: dalle 9 alle 12", "Portare: scarpe pulite"] * 3), "b.txt": "Data e luogo, data"}, "fogli": {}}) == "", "lo stesso avviso a tutti va bene")
+piana = [{"Nome": "Ada", "Ore": 12}, {"Nome": "Ugo", "Ore": 9}]
+ver(G._coi_nomi_davanti(piana) == {"Ada": 12, "Ugo": 9} and G._coi_nomi_davanti([{"Nome": "Ada", "Ore": 12}, {"Nome": "Ada", "Ore": 9}]) == [{"Nome": "Ada", "Ore": 12}, {"Nome": "Ada", "Ore": 9}] and G._coi_nomi_davanti([1, 2]) == [1, 2], "due righe della stessa persona restano un elenco")
+
+# ---- il terzo giro del revisore (2/1/2027): quello che passava per uguale e non lo era
+SUE = G._righe_dei({"documenti": {"d": "Ada Conti, classe 3A\nUgo Neri, classe 2A\nBea Pace, classe 1A\nLia Moro, classe 2A"}, "fogli": {}}, "un biglietto per ognuno: chi porta la torta e chi le bibite")
+CH_ = lambda a, u: {"Ada": "Ada Conti, classe 3A\n" + a, "Ugo": "Ugo Neri, classe 2A\n" + u}  # noqa: E731
+for a, b, uguali in ((CH_("In stanza con Bea", "In stanza con Lia"), CH_("In stanza con Lia", "In stanza con Bea"), False), (CH_("Porta la torta", "Porta le bibite"), CH_("Porta le bibite", "Porta la torta"), False),
+                     (CH_("Esito: idoneo", "Esito: respinto"), CH_("Esito: respinto", "Esito: idoneo"), False), ({"Ada": "Ada Conti, classe 3A\nMenu vegetariano"}, {"Ada": "Ada Conti, classe 3A\nMenu di pesce"}, False),
+                     (CH_("Mattina: Bea\nSera: Lia", "Mattina: Lia\nSera: Bea"), CH_("Mattina: Lia\nSera: Bea", "Mattina: Lia\nSera: Bea"), False),
+                     (CH_("Porta la torta", "Porta le bibite"), CH_("Ciao Ada, tu porti: torta", "Ciao Ugo, tu porti: bibite"), True), (CH_("In stanza con Bea", "In stanza con Lia"), CH_("Il tuo compagno di stanza: Bea", "Il tuo compagno di stanza: Lia"), True),
+                     (CH_("Esito: idoneo", "Esito: respinto"), CH_("Sei idoneo", "Sei respinto"), True), (CH_("Porta la torta", "Porta le bibite"), CH_("Porta la torta\nA domani!", "Porta le bibite\nA domani!"), True)):
+    ver(G._stesso(a, b, SUE) is uguali and G._stesso(b, a, SUE) is uguali, f"{'lo stesso biglietto, detto in due modi' if uguali else 'due biglietti diversi'}: {b}")
+for a, b, uguali in (([120, 80, 95], [80, 120, 95], False), (["3-1", "0-2"], ["0-2", "3-1"], False), (["3/1/2027", "5/1/2027"], ["5/1/2027", "3/1/2027"], False), (["12 euro", "30 euro"], ["30 euro", "12 euro"], False), ([3, 11, 18], [18, 3, 11], False),
+                     (["Ada Conti", "Ugo Neri"], ["Ugo Neri", "Ada Conti"], True), (["3A", "Ada"], ["3A", "Ada"], True), ([3, 11], [3, 11], True)):
+    ver(G._stesso(a, b, SUE) is uguali, f"{a} e {b}: {'uguali' if uguali else 'un altro ordine e vuol dire altro'}")
+for a, b, contro in (("squadra rossa", "squadra blu", True), ("menu di carne", "menu di pesce", True), ("deve pagare", "a posto", True), ("Sposta lui", "li sposta lui", False), ("Tocca a noi", "noi", False), ("da chiamare", "chiamare", False)):
+    ver(G._si_contraddicono(a, b) is contro, f"«{a}» e «{b}»: {'dicono due cose' if contro else 'la stessa cosa'}")
+q1 = [{"Nome": n, "Quota": q, "Versati": v, "Stato": s} for n, q, v, s in (("Ada", 40, 10, "deve pagare"), ("Ugo", 40, 40, "a posto"), ("Bea", 50, 0, "deve pagare"))]
+q2 = [{**r, "Stato": s} for r, s in zip(q1, ("a posto", "deve pagare", "deve pagare"))]
+st = {}
+with contextlib.redirect_stdout(io.StringIO()):
+    fatti = asyncio.run(G.ricava("chi e' a posto e chi deve ancora pagare?", G.dati({"Documenti/d.txt": "Ada 40 10\nUgo 40 40\nBea 50 0"}), "Oggi e' sabato 2 gennaio 2027.", {"quote": 'tabella con le colonne "Nome", "Quota", "Versati", "Stato"'},
+                                     ai(f"risultati = {{'quote': {q1!r}}}", f"risultati = {{'quote': {q2!r}}}", "risultati = boh(")[0]))
+    n, _ch = G.nota(st, fatti, G.dati({"Documenti/d.txt": "Ada 40 10\nUgo 40 40\nBea 50 0"}), None, "chi e' a posto e chi deve ancora pagare?")
+ver(fatti["contrarie"] == {"quote": ["Stato"]} and st["programma"]["dubbi"] == ["la colonna «Stato» di quote"] and "non si sa chi ha ragione" in n and "sono cose da dire a parole" not in n, "la colonna su cui non vanno d'accordo si dice che e' in dubbio", (fatti, n[-600:]))
+
+# ---- un programma solo: nel foglio dell'utente non ci finisce da se', e in fondo si dice
+SOLO = {"risultati": {"soci": [{"Nome": "Ada", "Deve": 99}, {"Nome": "Ugo", "Deve": 20}, {"Nome": "Bea", "Deve": 25}]}, "note": [], "dubbi": [], "a_voce": {}}
+FOGLIO_ = G.dati({"Documenti/soci.xlsx": "[Foglio: Soci]\nNome | Quota | Versato | Deve\nAda | 20 | 20 | \nUgo | 30 | 10 | \nBea | 25 | 0 | "})
+for solo in (False, True):
+    st = {}
+    n, ch = G.nota(st, {**SOLO, "uno_solo": solo}, FOGLIO_, {"soci": "Documenti/soci.xlsx"}, "compila la colonna Deve in soci.xlsx")
+    ver(bool(ch) is not solo and "pc_foglio con" in n, f"{'uno solo: la chiamata la decide chi risponde' if solo else 'in due: la fa anche l app'}", (ch, n[-500:]))
+    detta = G.verita(st, "Ecco quanto deve ognuno: Ada 99, Ugo 20, Bea 25.")
+    ver(bool(detta) is solo, "se l'ha trovato uno solo, in fondo si dice", detta)
+    ver(not G.verita(st, "Ada 99, Ugo 20, Bea 25: dagli un'occhiata prima di usarlo.") and not G.verita(st, "Ciao! Dimmi pure.") and not G.verita({}, "Ada 99"), "se lo dice gia' l'AI, o non c'entra, niente")
+# ---- una colonna sola del suo foglio: la chiamata e' pronta, e la fa l'app solo con un ordine chiaro
+for frase, tabella, quante, fa in (("compila la colonna Deve in soci.xlsx", SOLO["risultati"]["soci"], 3, True), ("quanto deve ancora ciascuno? guarda soci.xlsx", SOLO["risultati"]["soci"], 3, False), ("compila la colonna Deve in soci.xlsx", [{"Nome": "Ada", "Deve": 9}], 1, True),
+                                   ("compila la colonna Deve in soci.xlsx", [{"Nome": "Ada", "Deve": 9}, {"Nome": "Ivo", "Deve": 2}], 0, False), ("compila la colonna Deve in soci.xlsx", [{"Nome": "Ada", "Manca": 9}], 0, False)):
+    suo = G._nel_suo_foglio(tabella, FOGLIO_)
+    _n, ch = G.nota({}, {**SOLO, "risultati": {"soci": tabella}, "uno_solo": False}, FOGLIO_, {"soci": "Documenti/soci.xlsx"}, frase)
+    ver(len((suo or {}).get("riempite") or []) == quante and bool(ch) is fa, f"«{frase}» con {len(tabella)} righe: {quante} da riempire, {'le riempie' if fa else 'decide chi risponde'}", (suo, ch))
+
+# ---- «numeri» su una riga alla volta: il segno lo dice il documento intero; e i nomi con un numero accanto (il revisore, 2/1/2027)
+RIGHE_ = lambda d: programmino.esegui("risultati = [numeri(r) for r in documenti['a'].splitlines()]", {"documenti": {"a": d}})["risultati"]  # noqa: E731
+for d, giusti in (("-20 luce\n-45 spesa\n-300 affitto\n+900 stipendio\n-60 benzina", [[-20], [-45], [-300], [900], [-60]]), ("Saldo di gennaio\n-20.00 luce\n-1.250 mutuo\n-12,5 benzina", [[], [-20], [-1250], [-12.5]]), ("Movimenti\n- 20 luce\n+ 30 paga", [[], [20], [30]]),
+                  ("-20.00 luce", [[-20]]), ("Da comprare\n-3 uova\n-1,50 l di latte\n-2 pani", [[], [3], [1.5], [2]]), ("- 3 uova\n- 20,00 luce", [[3], [20]]), ("Spesa\n-12 uova\n-1.50 kg di mele", [[], [12], [1.5]])):
+    ver(RIGHE_(d) == giusti, f"i meno di «{d[:40]!r}»", RIGHE_(d))
+N12 = ["12 Ada Conti", "13 Ugo Neri", "14 Bea Pace"]
+for nome, elenco, atteso in (("Ada Conti", N12, "12 Ada Conti"), ("Ada Conti 40", ["Ada Conti", "Bea Pace"], "Ada Conti"), ("7) Ada Conti", ["Ada Conti"], "Ada Conti"), ("Ada Conti 1985", ["Ada Conti"], "Ada Conti"), ("ada", ["ada conti", "bea pace"], "ada conti"), ("Conti", ["Conti (interno 4)", "Neri (interno 5)"], "Conti (interno 4)"),
+                             ("Conti", ["Conti (interno 4)", "Conti (interno 5)"], None), ("Conti", ["Panificio Conti", "Bar Neri"], "Panificio Conti"), ("Ditta Conti", ["Conti"], "Conti"), ("Ada Conti + 1", ["Ada Conti"], "Ada Conti"), ("12 uova", ["uova", "latte"], "uova"), ("Conti", ["Panificio Conti", "Ada Pace", "Ugo Neri"], None),
+                             ("Gruppo 1", ["Gruppo 1", "Gruppo 2"], "Gruppo 1"), ("Gruppo", ["Gruppo 1", "Gruppo 2"], None), ("3 B", ["3 A", "3 B"], "3 B")):
+    try:
+        e = programmino.esegui(f"risultati = trova({nome!r}, {elenco!r})", {})["risultati"]
+    except programmino.Fermo:
+        e = None
+    ver(e == atteso, f"trova «{nome}» in {elenco}", e)
 fine()

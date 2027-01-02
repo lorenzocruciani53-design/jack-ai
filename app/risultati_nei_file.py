@@ -1,6 +1,6 @@
 """Il risultato di un conto scritto dentro a una pagina web, a un .csv, o sopra ai dati dell'utente (2/1/2027).
 
-pagina(): in un .html la tabella usciva con le barrette; qui diventano righe, celle o voci, secondo dove sta {{nome}}. gia_la_testata(): «Nome;Punti» scritto dall'AI, e sotto di nuovo «Nome;Punti».
+pagina(): in un .html la tabella usciva con le barrette; qui diventano righe, celle o voci, secondo dove sta {{nome}}. sotto_la_testata(): «Nome;Punti» scritto dall'AI, e sotto di nuovo «Nome;Punti».
 sopra(): l'utente ha chiesto davvero di cambiare quello che c'e' gia' scritto nel suo foglio? «Quanto deve ancora ciascuno dopo la modifica di ieri?» e' una domanda, e la quota vera diventava il resto da pagare. Nel dubbio no. Solo regole, sul server."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 
 from .quale_riga import liscio
 
-_SEGNO = re.compile(r"<(/?)(table|thead|tbody|tr|td|th|ul|ol|li|select|script|style|textarea)\b[^<>]{0,400}>", re.I)
+_SEGNO = re.compile(r"<(/?)(table|thead|tbody|tr|td|th|ul|ol|li|select|option|script|style|textarea|title|h1|h2|h3|button|label)\b[^<>]{0,400}>", re.I)
 
 
 def _dentro(prima: str) -> str:
@@ -30,12 +30,21 @@ def pagina(v, prima: str, righe: list[list[str]], testata: bool, in_fila: str) -
     """v scritto in quel punto della pagina. righe: il risultato come tabella di parole; testata: la prima riga sono i nomi delle colonne; in_fila: su una riga sola."""
     dove = _dentro(prima)
     if dove == "script":
+        fra = re.search(r"""(["'`])[^"'`\n]{0,400}\Z""", prima.rpartition("\n")[2]) if not isinstance(v, (list, dict)) else None
+        if fra and len(re.findall(re.escape(fra[1]), prima.rpartition("\n")[2])) % 2:   # const v = "{{chi}}": le virgolette le ha gia' messe lui
+            return json.dumps(in_fila, ensure_ascii=False)[1:-1].replace("</", "<\\/").replace("'" if fra[1] != '"' else "\0", "\\'").replace("`" if fra[1] == "`" else "\0", "\\`")
         return json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
-    if not isinstance(v, (list, dict)) or dove in ("td", "th", "li", "style", "textarea"):
+    if prima.rfind("<") > prima.rfind(">"):   # <input value="{{chi}}">
+        return html.escape(in_fila, quote=True)
+    if not isinstance(v, (list, dict)) or dove in ("td", "th", "li", "style", "textarea", "title", "option", "h1", "h2", "h3", "button", "label"):
         return html.escape(in_fila, quote=False)
     if not v:
         return "<li>nessuno</li>" if dove in ("ul", "ol") else f"<tr><td>{'nessuno'}</td></tr>" if dove in ("table", "thead", "tbody") else "nessuno"
     scritte = [[html.escape(x, quote=False) for x in r] for r in righe]
+    if dove == "tr" and (testata or len(scritte) > 1) and re.search(r"<tr\b[^<>]{0,400}>\s*\Z", prima, re.I):   # <tr>{{righe}}</tr>: una riga per ognuno, e la prima e' gia' aperta
+        gia = bool(re.search(r"<th[\s>]", prima[max(0, prima.lower().rfind("<table")):], re.I))
+        mette = ([] if not testata or gia else ["".join(f"<th>{x}</th>" for x in scritte[0])]) + ["".join(f"<td>{x}</td>" for x in r) for r in scritte[1 if testata else 0:]]
+        return "</tr>\n<tr>".join(mette)
     if dove == "tr":
         return "".join(f"<td>{x}</td>" for r in scritte for x in r)
     if dove in ("ul", "ol"):
@@ -44,51 +53,132 @@ def pagina(v, prima: str, righe: list[list[str]], testata: bool, in_fila: str) -
         return "\n".join(f"<option>{r[0]}</option>" for r in scritte[1 if testata else 0:])
     una = lambda r, che="td": "<tr>" + "".join(f"<{che}>{x}</{che}>" for x in r) + "</tr>"  # noqa: E731
     if dove in ("table", "thead", "tbody"):
-        gia = "<th" in prima[prima.lower().rfind("<table"):].lower()   # la testata l'ha gia' scritta l'AI
-        return "\n".join(([] if not testata or gia else [una(scritte[0], "th")]) + [una(r) for r in scritte[1 if testata else 0:]])
+        della_tabella = prima[max(0, prima.lower().rfind("<table")):]
+        sue = [re.sub(r"<[^<>]{0,400}>", " ", x) for x in re.findall(r"(?is)<th(?:\s[^<>]{0,400})?>([^<>]{0,200}(?:<(?!/?t[hr])[^<>]{0,100}>[^<>]{0,200}){0,4})</th>", della_tabella[-20_000:])[-60:]]
+        come = _ordine([html.unescape(x) for x in sue], righe) if testata and sue else None   # la testata l'ha gia' scritta l'AI, magari in un altro ordine
+        return "\n".join(([] if not testata or come else [una(scritte[0], "th")]) + [una([r[i] for i in come] if come else r) for r in scritte[1 if testata else 0:]])
     if isinstance(v, list) and not testata and all(len(r) == 1 for r in scritte):
         riga = prima.rpartition("\n")[2]
         return "<ul>\n" + "\n".join(f"<li>{r[0]}</li>" for r in scritte) + "\n</ul>" if not re.sub(r"<[^<>]{0,400}>", "", riga).strip() and not re.search(r"<(?:p|span|h[1-6]|b|strong|em|a)\b[^<>]{0,400}>\s*\Z", riga, re.I) else html.escape(in_fila, quote=False)
     return "<table>\n" + "\n".join(([una(scritte[0], "th")] if testata else []) + [una(r) for r in scritte[1 if testata else 0:]]) + "\n</table>"
 
 
-def gia_la_testata(prima: str, testata: list[str], segno: str = ";") -> bool:
-    """La riga subito sopra a {{nome}} e' gia' quella coi nomi delle colonne? Uguale; o la prima del file, con tante caselle quante le nostre e senza numeri."""
-    if not prima.endswith("\n"):
-        return False
-    righe = [r for r in prima.split("\n") if r.strip()]
-    if segno == "|" and righe and re.fullmatch(r"[\s|:-]{3,}", righe[-1]) and "-" in righe[-1]:
-        righe = righe[:-1]
-    if not righe:
-        return False
-    caselle = [liscio(x).strip(' "') for x in (righe[-1].strip().strip("|") if segno == "|" else righe[-1]).split(segno)]
-    return caselle == [liscio(x).strip() for x in testata] or len(caselle) == len(testata) >= 2 and all(caselle) and not any(re.search(r"\d", x) for x in caselle) and (segno == "|" or len(righe) == 1)
+# come si chiama di solito una colonna: «Chi;Quanto» al posto di «Nome;Punti» e' una testata, «Gara;dei sacchi» no
+_COLONNA = re.compile(r"(?:chi|cosa|che cosa|quando|dove|quant[oaie]|nom[ei]|cognome|data|giorn[oi]|mes[ei]|ann[oi]|or[ae]|punt[io]|punteggio|total[ei]|euro|import[oi]|prezz[oi]|cost[oi]|spes[ae]|person[ae]|categori[ae]|voc[ei]|squadr[ae]|class[ei]|quantita|numer[oi]|n|posto|posizione|codic[ei]|tipo|stato|rest[oi]|quot[ae]|"
+                      r"bambin[oi]|alunn[oi]|prodott[oi]|articol[oi]|descrizione|motivo|perche|note|telefono|indirizzo|eta|vot[oi]|media|tempo|resta|mancano|email|deve|versato|pagato|saldo)\b")
 
 
-_LO = r"(?:m[ei]|ce|ve|te)?(?:l[oaie]|ne)?"
-# un ordine, «aggiorna», «correggimelo»; o «puoi aggiornare», «mi aggiorni», «va aggiornata»
-_ORDINE = re.compile(rf"\b(?:aggiorna|sistema|compila|modifica|ricalcola|correggi|riempi|sostituisci|riscrivi|cambia|rifa|rifai|rifam){_LO}\b"
-                     r"|\b(?:aggiorna|sistema|compila|modifica|ricalcola|correg?ge|riempi|sostitui|riscrive|cambia|rifa)r(?:e|l[oaie]|mel[oaie])\b"
-                     r"|\bmi (?:aggiorni|sistemi|compili|modifichi|ricalcoli|correggi|riempi|sostituisci|riscrivi|cambi|rifai)\b"
-                     r"|\b(?:va|vanno|sia|siano) (?:aggiornat|sistemat|compilat|modificat|ricalcolat|corrett|riempit|sostituit|riscritt|cambiat|rifatt)[oaie]\b|\bmetti(?:mel[oaie]|l[oaie]|mi)? (?:a posto|in ordine|giust[oaie])\b")
-_NOME = re.compile(r"(?:\b(?:il|la|lo|una?|uno|del|della|nel|nella|dal|dalla|al|alla|col|questo|questa|quel|quella|ogni|che|chi|si|se|non|senza|dopo|prima|quando|lui|lei|nuovo|nuova|ultima|ultimo|ho|hai|ha|e' stata|e' stato) |l'|un')\Z")   # «il sistema dice», «la modifica di ieri», «non cambiare»
-_DI_CHE = re.compile(r"\b(?:fogli[oa]|file|excel|tabella|colonn[ae]|casell[ae]|cell[ae]|document[oi]|elenco|lista|registro|prospetto|valor[ei]|numeri|dati|cifre|riga|righe|tutto)\b|\.xlsx?\b")
+def _ordine(scritte: list[str], righe: list[list[str]]) -> list[int] | None:
+    """Le colonne che ha scritto l'AI nella testata, e quali sono delle nostre: [1, 0] = al contrario. None = non e' la nostra testata, o ne ha di piu': ci va anche la nostra."""
+    nostre, sue = [_PIANO(x) for x in righe[0]], [_PIANO(x) for x in scritte]
+    if len(sue) != len(nostre) or not all(sue) or len({*nostre}) < len(nostre) or len({*sue}) < len(sue):
+        return None
+    if sue == nostre:
+        return [*range(len(nostre))]
+    if {*sue} == {*nostre}:
+        return [nostre.index(x) for x in sue]
+    dentro = {_PIANO(x) for r in righe[1:400] for x in r}
+    if len(sue) < 2 or any(x in dentro or re.search(r"\d", x) for x in sue) or not all(x in nostre or _COLONNA.match(x) for x in sue):
+        return None
+    libere = [i for i, x in enumerate(nostre) if x not in sue]
+    return [nostre.index(x) if x in nostre else libere.pop(0) for x in sue]
+
+
+_PIANO = lambda x: " ".join(re.findall(r"[^\W_]+", liscio(str(x))))  # noqa: E731
+
+
+def sotto_la_testata(prima: str, righe: list[list[str]], segno: str = ";") -> list[list[str]] | None:
+    """La riga subito sopra a {{nome}} e' gia' quella coi nomi delle colonne? Allora le nostre righe senza la testata, e nell'ordine che ha scelto l'AI. None = no."""
+    if not prima.endswith("\n") or not righe:
+        return None
+    sopra = [r for r in prima.split("\n") if r.strip()]
+    if segno == "|" and sopra and re.fullmatch(r"[\s|:-]{3,}", sopra[-1]) and "-" in sopra[-1]:
+        sopra = sopra[:-1]
+    if not sopra:
+        return None
+    come = _ordine([x.strip(' "') for x in (sopra[-1].strip().strip("|") if segno == "|" else sopra[-1]).split(segno)], righe)
+    return None if come is None else [[r[i] for i in come] for r in righe[1:]]
+
+
+def riga_csv(r: list[str], segno: str = ";") -> str:
+    return segno.join(f'"{x}"'.replace('"', '""')[1:-1] if re.search(rf'[{segno}"\n]', x) else x for x in r)
+
+
+# ---- sopra ai dati dell'utente. La frase deve COMINCIARE con l'ordine («Lia aggiorna il foglio ogni mese» no), e la cosa da cambiare venire subito dopo («riscrivi la mail con la quota di ognuno» no)
+_GARBO = r"(?:(?:e|ed|ok|okay|bene|jack|ecco|poi|dopo|quindi|infine|allora|adesso|ora|subito|intanto|anche|pure|tu|a questo punto|gia' che ci sei|una volta fatto|alla fine|se riesci|se puoi),? ){0,4}"
+_RADICI = {"aggiorna": ("aggiorna", "aggiorni", "aggiornare", "aggiornassi", "aggiornat"), "sistema": ("sistema", "sistemi", "sistemare", "sistemassi", "sistemat"), "compila": ("compila", "compili", "compilare", "compilassi", "compilat"), "modifica": ("modifica", "modifichi", "modificare", "modificassi", "modificat"),
+           "correggi": ("correggi", "correggi", "correggere", "correggessi", "corrett"), "riempi": ("riempi", "riempi", "riempire", "riempissi", "riempit"), "sostituisci": ("sostituisci", "sostituisci", "sostituire", "sostituissi", "sostituit"), "riscrivi": ("riscrivi", "riscrivi", "riscrivere", "riscrivessi", "riscritt"),
+           "cambia": ("cambia", "cambi", "cambiare", "cambiassi", "cambiat"), "rifai": ("rifai", "rifai", "rifare", "rifacessi", "rifatt"), "alza": ("alza", "alzi", "alzare", "alzassi", "alzat"), "aumenta": ("aumenta", "aumenti", "aumentare", "aumentassi", "aumentat"), "abbassa": ("abbassa", "abbassi", "abbassare", "abbassassi", "abbassat"),
+           "riduci": ("riduci", "riduci", "ridurre", "riducessi", "ridott"), "raddoppia": ("raddoppia", "raddoppi", "raddoppiare", "raddoppiassi", "raddoppiat"), "azzera": ("azzera", "azzeri", "azzerare", "azzerassi", "azzerat"), "arrotonda": ("arrotonda", "arrotondi", "arrotondare", "arrotondassi", "arrotondat"),
+           "ricalcola": ("ricalcola", "ricalcoli", "ricalcolare", "ricalcolassi", "ricalcolat"), "porta": ("porta", "porti", "portare", "portassi", "portat")}
+_IMPERATIVO, _MI_FAI, _INFINITO, _CHE_TU, _FATTO = ("|".join(sorted({r[n] for r in _RADICI.values()}, key=len, reverse=True)) for n in range(5))
+_INFINITO = "|".join(x[:-1] for x in _INFINITO.split("|"))   # «aggiornar», per «aggiornarmi» e «aggiornarle»
+_LO = r"(?P<lo>(?:m[ei]|ce|ve|te|glie)?(?:l[oaie]|ne))"
+_COMINCIA = re.compile(rf"{_GARBO}(?:(?:{_IMPERATIVO})(?:mi|ci|{_LO})?|(?:(?:mi |ci )?(?:puoi|potresti|riesci a|riusciresti a|devi|dovresti|bisogna|bisognerebbe|c'e'? da|ci sarebbe da|ti chiedo di|voglio|vorrei|vogliamo|dobbiamo|devo|dovrei)) (?:{_INFINITO})(?:e|mi|ci|{_LO.replace('<lo>', '<lo2>')})"
+                       rf"|(?:voglio|vorrei) che (?:tu )?(?:mi )?(?:{_CHE_TU})|(?:mi|ci) (?:{_MI_FAI})|(?:me|ce) (?P<lo3>l[oaie]) (?:{_MI_FAI}))\b(?P<dopo>.*)", re.S)
+_ARTICOLI = r"(?:\s?(?:il|lo|la|i|gli|le|l'|un po'|tutt[oaie]|quest[oaie]|quell[oaie]|quel|quei|mi[oa]|miei|mie|nostr[oaie]|tu[oa]|suo|sua|anche|pure|solo|subito|bene|per bene|direttamente|a tutti|di \d+ euro|stess[oaie]))*"
+_COSE = r"(?:fogli[oa]?|file|excel|tabell[ae]|colonn[ae]|casell[ae]|cell[ae]|elenco|elenchi|list[ae]|registro|prospetto|valor[ei]|numeri|dati|cifre|righ[ae])"
+_ALTRA_COSA = re.compile(r"\b(?:letter[ae]|mail|email|messaggi\w*|presentazion[ei]|diapositiv[ae]|volantin\w|riassunt\w|tem[ai]|word|pdf|chat|rispost[ae]|test[oi]|titol[oi]|discors\w|modul[oi]|nuov[oa] (?:fogli|file|excel|tabell)\w*|(?:fogli|file|excel|tabell)\w* nuov[oa]|cre[ai]\w*|fammi|preparami|prepara)\b")
+_SPESSO = re.compile(r"\b(?:ogni (?:mese|giorno|sera|settimana|anno|volta|mattina|lunedi|venerdi)|sempre|di solito|tutti i (?:mesi|giorni)|tutte le (?:sere|settimane|mattine)|la (?:sera|domenica|mattina)\Z|da sol[oa])\b")
+_SOLO_VEDERE = re.compile(r"\b(?:(?:solo|soltanto|solamente|giusto) (?:di |per )?(?:veder|saper|guardar|dir|legger)\w*|(?:qui |solo )in chat|qui nella risposta|a voce|senza (?:salvar|cambiar|toccar|modificar|scriver|aggiornar)\w*)\b")
+_NON_SI_TOCCA = re.compile(rf"\bnon (?:\w{{2,3}} )?(?:tocc|modific|cambi|aggiorn|sovrascriv|scriver\w* su|salv|corregg|sistem)\w*{_ARTICOLI}\s?(?P<che>[\w.]+(?: altro)?)?")
+
+
+def _la_sua(c: str) -> str:
+    """Il nome di una sua colonna, al singolare e al plurale: «Quota» e «le quote»."""
+    return re.escape(c[:-1]) + "[aeio]" if re.fullmatch(r"[a-z]{3,}[aeio]", c) else re.escape(c)
 
 
 def sopra(chiesto, colonne=(), documento: str = "") -> bool:
-    """Ha chiesto di cambiare quello che nel suo foglio c'e' gia'? Serve un ordine, e che parli del foglio, di una sua colonna o di quel documento."""
-    t = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").split())
-    sue = [c for c in (" ".join(liscio(str(x)).split()) for x in colonne) if len(c) >= 3]
-    if documento and len(nome := re.sub(r"\.\w{2,5}\Z", "", re.split(r"[\\/]", liscio(documento))[-1]).strip()) >= 3:
-        sue.append(nome)
-    for pezzo in re.split(r"(?<=[?!;])\s|(?<=\w)\.\s|\n", t):
-        for m in _ORDINE.finditer(pezzo):
-            if _NOME.search(pezzo[max(0, m.start() - 14):m.start()]):
-                continue
-            dopo = re.split(r"[,;:]| e (?:poi|dimmi|fammi|mandami)\b| ma\b", pezzo[m.end():m.end() + 110])[0]
-            attaccato = re.search(r"(?:l[oaie])\Z", m[0]) and len(m[0]) > 7 and not re.fullmatch(r"ricalcola|compila", m[0])
-            if re.match(r"va|sia", m[0]):   # «la colonna Quota va aggiornata»
-                dopo = pezzo[max(0, m.start() - 60):m.start()]
-            if attaccato or _DI_CHE.search(dopo) or any(re.search(rf"(?<!\w){re.escape(s)}(?!\w)", dopo) for s in sue):
-                return True
+    """Ha chiesto di cambiare quello che nel suo foglio c'e' gia'? Ci vuole un ordine, e che la cosa da cambiare sia il foglio, una sua colonna o quel documento. Nel dubbio no: la scrittura pronta l'AI ce l'ha lo stesso, e decide lei (2/1/2027, rifatto dopo tre revisioni)."""
+    t = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").replace("\n", " ; ").split())
+    t = re.sub(r",? ?\b(?:per (?:favore|piacere|cortesia)|grazie|please)\b ?,?(?: |(?=[.;!?]|\Z))", " ", t)
+    sue = [_la_sua(c) for c in (" ".join(liscio(str(x)).split()) for x in colonne) if len(c) >= 3]
+    nome = re.sub(r"\.\w{2,5}\Z", "", re.split(r"[\\/]", liscio(str(documento or "")))[-1]).strip()
+    file = rf"{re.escape(nome)}(?:\.\w{{2,5}})?" if len(nome) >= 3 else r"(?!)"
+    il_file = rf"(?:{file}|(?:fogli[oa]?|file|excel|tabella|documento|elenco|registro)\b(?: (?:excel|dei|delle|degli|di))?(?: {file})?)"
+    cosa = rf"(?:{file}|{'|'.join(sue)})" if sue else file
+    quella = re.compile(rf"{_ARTICOLI}\s?(?:(?P<cosa>{_COSE})|(?P<sua>{cosa})|(?P<tutto>\btutto))(?!\w)(?P<resto>.*)", re.S)
+    if _SOLO_VEDERE.search(t) or any((che := m["che"] or "") and not che.endswith(" altro") and (re.fullmatch(rf"(?:niente|nulla|originale|{_COSE}|documento)", che) and che not in ("colonna", "colonne", "casella", "caselle", "riga", "righe") or nome and che.startswith(nome)) for m in _NON_SI_TOCCA.finditer(t)):
+        return False
+    prima, era_altro = "", False   # quello che ha detto fin li': «apri soci.xlsx e aggiornalo»
+    for frase in re.findall(r"[^.;!?]*(?:\.(?=\w)[^.;!?]*)*(?:[.;!?]|\Z)", t):
+        domanda = frase.endswith("?")
+        for pezzo in re.split(rf", |: | (?:e|ed|ma|poi) (?={_GARBO}(?:{_IMPERATIVO}|scriv|mett|salv|riport|insert|inserisc|dimm|fammi|mi |me |puoi |nell))", frase.rstrip(".;!? ").strip()):
+            pezzo = pezzo.strip()
+            lontano = _SPESSO.search(pezzo) or _ALTRA_COSA.search(pezzo)
+            if (m := _COMINCIA.match(pezzo)) and not lontano:
+                chiede = re.match(rf"{_GARBO}(?:mi |ci |me |ce |puoi|potresti|riesci|riusciresti)", pezzo)
+                if not domanda or chiede:
+                    dopo, lo = m["dopo"], m["lo"] or m["lo2"] or m["lo3"]
+                    conto = re.match(rf"{_GARBO}(?:mi |ci |(?:puoi|potresti|devi|vorrei|voglio) )?(?:ricalcol|port)", pezzo)
+                    if lo and not conto:   # «aggiornalo»: che cosa, l'ha detto prima
+                        if not re.match(r" (?:se|quando|come)\b", dopo) and not era_altro and re.search(rf"\b{il_file}(?!\w)|\b{cosa}(?!\w)|\b{_COSE}\b", prima + " " + t[t.find(pezzo) + len(pezzo):][:30]):
+                            return True
+                    elif q := quella.match(dopo):
+                        resto = q["resto"] or ""
+                        di_altro = re.match(r" (?:del |della |dell')(?!\d)(\w+)", resto)
+                        if (di_altro and not re.match(rf"(?:{_COSE}|{file}|soc\w+|document\w+)\Z", di_altro[1])) or re.match(r" (?:se|quando)\b", resto) and re.match(rf"{_GARBO}cambia", pezzo):
+                            pass
+                        elif conto:   # «ricalcola le quote» da solo vuol dire «dimmele»: serve che dica dove, o «e salva»
+                            dopo_ancora = t[t.find(pezzo) + len(pezzo):]
+                            if not q["tutto"] and (re.search(rf"\b(?:nel|nello|nella|sul|sullo|sulla|in) {il_file}", resto) or re.match(r" e (?:salva(?:l[oaie])?|aggiorna(?:l[oaie])?)\b(?! (?:tutto )?in un)", dopo_ancora) or "port" in conto[0] and q["sua"] and re.match(r" a (?:tutti )?\d", resto)):
+                                return True
+                        elif re.match(r"(?: [\w.]+){0,4} in (?:una?|qualche) ", resto):   # «sistemami i dati in una tabella qui»
+                            pass
+                        elif not q["tutto"] or not resto.strip() and re.search(rf"\b{il_file}(?!\w)", prima):
+                            return True
+            if not domanda and not lontano:
+                if re.match(rf"{_GARBO}(?:in {file} |(?:nel|nello|nella|sul) {il_file} )?{_ARTICOLI}\s?(?:{_COSE} )?(?:{cosa}|{_COSE})(?: [\w.]+){{0,3}} (?:(?:va|vanno) (?:{_FATTO})[oaie]|(?:e'? da|sono da|sarebbe da|sarebbero da) (?:{_INFINITO})e)\b(?! o\b)", pezzo) and " non " not in f" {pezzo} ":
+                    return True   # «la colonna Quota va aggiornata»
+                if re.match(rf"{_GARBO}(?:metti|rimetti)(?:mi)?{_ARTICOLI}\s?(?:a posto)?{_ARTICOLI}\s?(?:{cosa}|{_COSE})\b.{{0,40}}", pezzo) and " a posto" in pezzo:
+                    return True
+                scrive = re.match(rf"{_GARBO}(?:(?:nella|sulla) colonna (?:{cosa})\s(?:mi |ci )?)?(?:scriv|mett|inserisc|riport|salv|segn)(?:i|a)(?:mi|ci|{_LO})?\b", pezzo)
+                if scrive and (re.match(rf"{_GARBO}(?:nella|sulla) colonna", pezzo) or re.search(rf"\b(?:nella|sulla) colonna (?:{cosa})(?!\w)|\bal posto d(?:i|el|ella|elle|ei)\b", pezzo) or scrive["lo"] and not era_altro and re.search(rf"\b(?:nel|nello|nella|sul|sullo|sulla|in) (?:stess[oa] )?{il_file}", pezzo) and re.search(rf"\b{cosa}(?!\w)", prima)):
+                    return True   # «nella colonna Quota scrivi…», «ricalcola le quote e scrivile nel foglio»
+            if _ALTRA_COSA.search(pezzo):
+                era_altro = True
+            elif re.search(rf"\b(?:{il_file}|{cosa})(?!\w)", pezzo):
+                era_altro = False
+            prima += " " + pezzo
     return False
