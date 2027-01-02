@@ -265,21 +265,32 @@ def _intero(file: Path) -> str:
     return _riprova(lambda: file.read_text(encoding="utf-8"))
 
 
+_FRECCE_VISTE: set[Path] = set()   # i file letti bene l'ultima volta
+
+
 def _leggi_frecce() -> list:
+    """Le frecce da disegnare adesso. Su Windows, nell'istante in cui un file prende il posto di un altro, quel nome puo' non esserci (1 lettura su 3.000, 2/1/2027): se un attimo fa c'era si riguarda subito."""
     tutte: list = []
-    for file in (_FRECCE, *sorted(_FRECCE.parent.glob(f"{_FRECCE.stem}_*.json"))):
-        try:
-            vecchia = time.time() - _riprova(file.stat).st_mtime
-            if vecchia > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
-                if vecchia > 3600 and file != _FRECCE:
-                    file.unlink(missing_ok=True)  # di un Jack spento mentre le mani lavoravano
-                continue
-            # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
-            tutte += [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
-                       str(p[3]) if len(p) > 3 else "")
-                      for i, p in enumerate(json.loads(_intero(file))[:MAX_FRECCE])]
-        except (OSError, ValueError, TypeError, IndexError):
-            continue
+    for file in (_FRECCE, *sorted({*_FRECCE.parent.glob(f"{_FRECCE.stem}_*.json"), *(f for f in _FRECCE_VISTE if f != _FRECCE)})):
+        for ancora in ((0.002, 0.004, 0.008, 0) if file in _FRECCE_VISTE else (0,)):
+            try:
+                vecchia = time.time() - _riprova(file.stat).st_mtime
+                if vecchia > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
+                    _FRECCE_VISTE.discard(file)
+                    if vecchia > 3600 and file != _FRECCE:
+                        file.unlink(missing_ok=True)  # di un Jack spento mentre le mani lavoravano
+                    break
+                # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
+                tutte += [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
+                           str(p[3]) if len(p) > 3 else "")
+                          for i, p in enumerate(json.loads(_intero(file))[:MAX_FRECCE])]
+                _FRECCE_VISTE.add(file)
+                break
+            except (OSError, ValueError, TypeError, IndexError):
+                if ancora:
+                    time.sleep(ancora)
+                else:
+                    _FRECCE_VISTE.discard(file)   # non c'e' piu' davvero
     return tutte[:MAX_FRECCE]
 
 

@@ -88,4 +88,9 @@ for tit, righe, foto, si in (("elenco, una voce lunga", ("Prese da internet:", "
                              ("adesso e' di internet", ("torre: prima era nostra, adesso è di internet",), "torre.jpg", True), ("adesso viene da internet", ("torre: prima era nostra, adesso viene da internet",), "torre.jpg", True), ("adesso e' nostra", ("torre: prima era presa da internet, adesso è nostra, non presa da internet",), "torre.jpg", False),
                              ("il punto", ("torre. Presa da internet, è la più bella.",), "torre.jpg", True), ("il punto e il perche'", ("torre. Presa da internet perché la nostra era mossa.",), "torre.jpg", True), ("il punto, la nostra", ("torre. Scattata da Ada, è la più bella.",), "torre.jpg", False)):
     prova_rev(tit, {"foto.txt": "\n".join(righe)}, [foto], si)
+from app import foto_di_chi as _F2
+for si_, frase_ in ((False, "Solo foto nostre; se non bastano usa quelle di internet."), (False, "Ci sono solo foto nostre o anche prese da internet?"), (False, "Il sito del paese ha solo foto nostre. Fai la presentazione con tutte le foto."),
+                    (False, "Solo foto fatte da voi, al limite quelle di internet se mancano"), (True, "Fai la presentazione con solo foto nostre"), (True, "Solo foto nostre, quelle di internet non le voglio"),
+                    (True, "Usa solo foto nostre. Se non bastano, chiedimi."), (True, "Ci sono solo foto nostre? Quelle prese da internet non le voglio")):
+    ver(_F2._vietate(frase_, {}) is si_, f"{'vietate' if si_ else 'non vietate'}: {frase_}")
 fine()

@@ -514,7 +514,7 @@ for frase in ("riscrivi la lettera all'amministratore un po' piu' gentile, che s
 s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}}}
 ver(not G.serve(s_, "quante ore in tutto?", ORE2) and s_["programma"]["risultati"], "gli stessi documenti non si ricontano")
 ver(G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nRita: 50 ore il 9/12/2026"}) and "risultati" not in s_["programma"], "il foglio e' cambiato: i risultati di prima non valgono piu'", s_["programma"])
-s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": ["Documenti/ore.txt"]}}
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": ["D/ore.txt"]}}
 ver(not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}) and s_["programma"]["risultati"] == {"ore": 36} and not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}), "se i risultati ce li abbiamo scritti noi, non si rifa' tutto", s_["programma"])
 # ---- i venti errori trovati da un secondo controllo (2/1/2027)
 n_ = programmino.numeri
@@ -900,4 +900,7 @@ LUNGA_ = "Ho caricato il sito sul server nuovo, copiato pari pari da questa cart
 for nome_, chiede_, si_ in (("index.html", LUNGA_, False), ("stile.css", LUNGA_, False), ("galleria.js", LUNGA_, False), ("spese.csv", "Quanto ho speso in tutto, e quante volte al supermercato?", True), ("ordini.html", "Quanti letti ci sono in tutto nelle camere sopra i 25 euro?", True)):
     ver(G.serve({}, chiede_, {nome_: SITO_}) is si_ or G.serve({}, chiede_, {nome_: SITO_}) is si_, f"{'si conta' if si_ else 'non si conta'}: {nome_}", chiede_[:60])
 
+for d_, a_, si_ in (("Documenti/ore.txt", ["ore"], True), ("Gennaio/ore.txt", ["Febbraio/ore.txt"], False), ("Documenti/Gennaio/ore.txt", ["Gennaio/ore.txt"], True), (r"C:\Users\ines\Documents\ore.txt", ["Documenti/ore.txt"], True),
+                    ("ore.txt", ["Gennaio/ore.txt"], True), ("Documenti/ore.txt", ["Documenti/spese.txt"], False)):
+    ver(G._stesso_file(d_, a_) is si_, f"{'lo stesso' if si_ else 'un altro'} file: {d_} e {a_[0]}")
 fine()

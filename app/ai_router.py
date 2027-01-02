@@ -240,6 +240,7 @@ from . import prova_sui_dati  # un programma provato sui dati veri: finite le pr
 from . import lavoro_codice  # «metti il titolo in rosso», con una pagina aperta: si lavora sui file, non sullo schermo
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import accenti_rotti  # «giŕ scaduto», «al piů presto»: gli accenti che un'AI scrive storti, prima che finiscano in un documento
+from . import note_interne  # l'avviso da appendere non ha «Note per chi organizza»
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
 from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
@@ -6244,7 +6245,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, parti_in_ordine.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa, spese_mediche.totale_in_fondo):
+    for passa in (scritto_grande.pulito, parti_in_ordine.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, note_interne.pulito, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa, spese_mediche.totale_in_fondo):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no

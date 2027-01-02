@@ -996,7 +996,9 @@ def _a_due(forma: dict, ris: dict, dd: dict) -> str:
             if len(dette) < 8:
                 continue
             altrove = liscio("\n".join([x for n, x in dd["documenti"].items() if n != nome] + [str(x) for x in dd["fogli"].values()])[:200_000])
-            divisi = {c for c in {liscio(d[0]) for d in dette} if not re.search(r"\b(?:tutt[ie]|insieme|coro|ognuno|all)\b", c) and len(re.findall(rf"\b{re.escape(c)}\b", altrove)) > 1}   # di chi fa il Narratore c'e' scritto due volte
+            divisi = {c for c in {liscio(d[0]) for d in dette} if not re.search(r"\b(?:tutt[ie]|insieme|coro|ognuno|all)\b", c) and len(re.findall(rf"\b{re.escape(c)}\b", altrove)) > 1   # di chi fa il Narratore c'e' scritto due volte
+                      # «Narratore: Ada il venerdi', Bea il sabato (sostituta)»: fanno tutti e due tutte le battute, in sere diverse
+                      and not any(re.search(rf"\b{re.escape(c)}\b", r) and re.search(r"\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|sostitut\w+|riserva|supplente|replica|repliche|al posto di|se manca|a turno|serat[ae]|pomeridian\w|secondo cast|doppio cast)\b", r) for r in altrove.split("\n"))}
             doppie = []
             for chi, intera, dopo, poi in dette if divisi else ():
                 if liscio(chi) not in divisi:
@@ -1344,10 +1346,22 @@ def _nome_solo(d) -> str:
     return re.split(r"[\\/]", liscio(str(d)))[-1].strip()
 
 
+_COME_SI_CHIAMA = {"documents": "documenti", "downloads": "download", "scaricati": "download", "scrivania": "desktop", "pictures": "immagini", "music": "musica", "videos": "video"}
+
+
+def _cartelle(d) -> list[str]:
+    return [_COME_SI_CHIAMA.get(x.strip(), x.strip()) for x in re.split(r"[\\/]+", liscio(str(d)))[:-1] if x.strip(" .")]
+
+
 def _stesso_file(d, altri) -> bool:
-    """«Documenti/ore.txt» e «ore»: e' lo stesso documento."""
-    n = _nome_solo(d)
-    return any(x and x in (n, n.rpartition(".")[0]) for x in map(_nome_solo, altri))
+    """«Documenti/ore.txt» e «ore»: e' lo stesso documento. «Gennaio/ore.txt» e «Febbraio/ore.txt» no, anche se il nome e' uguale."""
+    n, dove = _nome_solo(d), _cartelle(d)
+    for a in altri:
+        x, la = _nome_solo(a), _cartelle(a)
+        k = min(len(dove), len(la))
+        if x and x in (n, n.rpartition(".")[0]) and (not k or dove[-k:] == la[-k:]):
+            return True
+    return False
 
 
 def _in_che_file(a: dict) -> list[str]:

@@ -48,6 +48,8 @@ _FINTA_DI_NIENTE = re.compile(rf"(?i){_DOPO_IL_NOME},? (?:(?:fai|facciamo|fate) 
 _LO_DICE_DI_SE = re.compile(rf"(?i){_DOPO_IL_NOME},? non (?:l[oaie] |ci )?(?:leggo|apro|guardo|uso|tocco|apriamo|leggiamo|guardiamo|ritrovo|capisco)\b")   # «non lo leggo da mesi: quando scade?»
 # «contratto.pdf è privato», «non toccare bilancio.xlsx»: si lascia chiuso solo se per il lavoro ce n'e' un altro
 _MEGLIO_DI_NO = re.compile(rf"(?i){_DOPO_IL_NOME}\s(?:è|e') (?:privat|personal|riservat|segret|vecchi|superat)\w*")
+# «in ore vecchie, un Excel nei Documenti, ci sono quelle dell'anno scorso: non contarle» (2/1/2027); «ci sono anche quelli che se ne sono andati: non contarli» invece parla di alcune righe
+_CI_SONO_LE_VECCHIE = re.compile(rf"(?i){_DOPO_IL_NOME},?\s(?:ci sono|c['’]?\s?(?:è|e')|ho messo|tengo|trovi|stanno) (?:solo |tutt[eio] )?(?:quell[aeio]|roba|(?:le|i|gli|la|il|l['’]) ?\w+) (?:(?:dell|del|di|della|dei|delle) ?)?['’]?(?:anno scorso|mese scorso|stagione scorsa|(?:l['’])?anno prima|20\d\d|19\d\d|prima|vecchi\w|una volta|anni fa)\b[^.;:!?\n]{{0,30}}[.,;:]? (?:(?:quindi|perciò|e|ma) )?(?:(?:quell[aeio]|di quell[aeio]) )?(?:non (?:(?:mi|ci|le|li|la|lo) )?(?:cont|guard|legg|us|consider|prend|includ|serv|interess|mett|somm)\w*|lascia(?:l[aeio])? (?:perdere|stare|fuori)|ignora(?:l[aeio])?|escludi(?:l[aeio])?|salta(?:l[aeio])?)")
 _UNA_CARTELLA = re.compile(r"(?i)\b(?:cartell\w+|sottocartell\w+|folder)\s(?:[\w'’]+\s){0,2}$")
 _FINISCE = frozenset("è e sta stanno che allora io tu lui lei noi nei nel nella nelle negli sul sulla sui sulle in ma ed o oppure devi puoi me mi ti ci si un una uno poi adesso ora dove quando come ho hai ha sempre anche l'excel l'pdf sono era is on and it that which".split())
 _UN_TIPO = re.compile(rf"(?i)(?:\b(?:un[ao']?|due|altr[oa])\s|(?:l|un)['’]\s?|,\s(?:(?:è|e')\s)?(?:il\s|quel\s)?)(?:{_TIPO}|fogli|documenti|testi)\b")
@@ -106,7 +108,7 @@ def vietato(c: str, inizio: int, fine: int) -> bool:
 
 def _da_lasciare(c: str, inizio: int, fine: int) -> bool:
     """Non lo ha vietato, ma se ce n'e' un altro il lavoro e' su quello."""
-    return bool(_NON_TOCCARLO.search(re.split(r",? (?:ma|però|pero'|invece) ", re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 110):inizio])[-1])[-1]) or _MEGLIO_DI_NO.match(c, fine) and not _MA_SERVE.match(c, fine))
+    return bool(_NON_TOCCARLO.search(re.split(r",? (?:ma|però|pero'|invece) ", re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 110):inizio])[-1])[-1]) or _MEGLIO_DI_NO.match(c, fine) and not _MA_SERVE.match(c, fine) or _CI_SONO_LE_VECCHIE.match(c, fine))
 
 
 def sara_nuovo(c: str, inizio: int) -> bool:
