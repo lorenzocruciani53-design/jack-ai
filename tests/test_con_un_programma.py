@@ -182,6 +182,13 @@ sorte = [programmino.esegui("x = list(range(30))\nrisultati = mescola(x)\nassert
 ver(all(sorted(x) == list(range(30)) for x in sorte) and len({str(x) for x in sorte}) == 3, "a sorte: le stesse cose, ogni volta in un altro ordine")
 ver(programmino.esegui("n = ['Ugo', 'Ada', 'Ivo', 'Bea', 'Zoe']\nt = turni(n, mescola(n), non_puo={x: [x] for x in n}, massimo=1)\nrisultati = [{'chi': t[x][0], 'a_chi': x} for x in n]\nassert all(r['chi'] != r['a_chi'] for r in risultati)", {})["risultati"][4]["a_chi"] == "Zoe", "un sorteggio con turni()")
 
+# una domanda corta su un documento solo si legge e basta
+UNO, DUE = {"Documenti/a.txt": "\n".join(f"voce {i}: {i * 3}" for i in range(12))}, {"Documenti/a.txt": "\n".join(f"voce {i}: {i * 3}" for i in range(12)), "Documenti/b.txt": "altre: 3\ne: 4"}
+for frase, doc, va in (("aggiungi il sale alla lista.txt nei documenti", UNO, False), ("quanto costa rifare le suole? guarda listino.xlsx", UNO, False), ("chi c'e' al banco il 6 gennaio mattina? sta in turni.xlsx", UNO, False),
+                       ("metti soci.xlsx in ordine alfabetico", UNO, False), ("quante ore ha fatto Ugo in ore.xlsx?", UNO, True), ("a chi manca il telefono in contatti.csv?", UNO, True), ("dividi le spese a testa", UNO, True),
+                       ("quali stanno in tutti e due gli elenchi?", DUE, True)):
+    ver(G.serve({}, frase, doc) is va, f"{'si' if va else 'no'}: {frase}")
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)

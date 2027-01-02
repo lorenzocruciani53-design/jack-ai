@@ -577,6 +577,9 @@ async def ricava(chiesto, dd: dict, oggi: str, forma: dict, chiedi) -> dict | No
 _RICAVA = re.compile(r"\b(?:quant[aeio]|cont(?:a|ami|are|arl\w+|eggi\w*|i)|somm\w+|total\w+|medi[ae]|percentual\w+|calcol\w+|manc\w+|dopp\w+|duplicat\w+|ripet\w+|confront\w+|divers\w+|differen\w+|ugual\w+|scegl\w+|scelt\w+|quali|chi|abbin\w+|accoppi\w+|assegn\w+|"
                      r"divi\w+|spart\w+|distribu\w+|ognun\w+|ciascun\w*|ogni|a testa|turn\w+|ordin\w+|fila|classific\w+|vinc\w+|elett\w*|vot\w+|meglio|peggio|di piu|di meno|massim\w+|minim\w+|almeno|stess\w+|aggiorn\w+|riemp\w+|compil\w+|colonn\w+|aggiung\w+|"
                      r"tabell\w+|elenc\w+|prepar\w+|pian\w+|programm\w+|calendar\w+|bast\w+|avanz\w+|spend\w+|spes[ae]|cost\w+|incass\w+|pag(?:a|ato|are|ano|ati|hi)|dove|quando|how many|which|who|each|total|sum|missing)\b")
+# le parole che da sole dicono che c'e' da contare o da scegliere. «Aggiungi il sale alla lista», «dove sta la chiave?»: una domanda corta su un documento solo si legge e basta, senza i cinque secondi in piu'
+_FORTE = re.compile(r"\b(?:quant[aei]|cont(?:a|ami|are|arl\w+|eggi\w*)|somm\w+|total\w+|medi[ae]|percentual\w+|calcol\w+|manc\w+|dopp\w+|duplicat\w+|confront\w+|differen\w+|dividi\w*|spart\w+|distribu\w+|a testa|turn[io]|sorteggi\w*|"
+                    r"classific\w+|vinc\w+|elett[io]|(?:per|a) ogn(?:uno|i)|ciascun\w*|almeno|di piu|di meno|how many|total|missing)\b")
 _DATI = re.compile(r"\d|^[^\n:]{1,40}:\s?\S|\s\|\s|^\s*[-•*]\s")
 VOLTE = 3   # quante volte si fa la domanda corta in una richiesta: i documenti si leggono anche uno alla volta
 SCRIVONO = ("crea_file", "crea_presentazione", "pc_file_cambia", "pc_foglio")
@@ -587,8 +590,11 @@ def serve(stato: dict, chiesto, testi: dict[str, str]) -> bool:
     c = stato.get("programma") or {}
     if stato.get("modo") == "piano" or c.get("volte", 0) >= VOLTE or not testi or set(testi) <= set(c.get("visti", ())) or not 15 <= len(t := " ".join(liscio(str(chiesto or "")[:6000]).split())) or not _RICAVA.search(t):
         return False
+    forte = _FORTE.search(re.sub(r"[\w-]{1,60}\.(?:xlsx?|xlsm|docx?|pdf|txt|csv|ods|odt|eml)\b", " ", t))   # «turni.xlsx» e' il nome di un file
+    if len(testi) == 1 and len(t) < 130 and not forte:
+        return False
     righe = [r for d in testi.values() for r in _pulito(str(d)[:400_000]).split("\n") if r.strip()]
-    return len(righe) >= 5 and sum(bool(_DATI.search(r)) for r in righe[:3000]) >= 4
+    return len(righe) >= 5 and (sum(bool(_DATI.search(r)) for r in righe[:3000]) >= 4 or bool(forte) and len(righe) >= 8)   # un sorteggio si fa da un elenco di nomi
 
 
 # ---- i risultati nella risposta e nei file
