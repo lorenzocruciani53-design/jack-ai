@@ -27,7 +27,7 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, play_store, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, una_casella_alla_volta, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import bozze, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import bozze, gia_scritto_li, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -6111,7 +6111,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
         argomenti, riempite = vuoto_ma_c_era.nel_foglio(stato, argomenti)   # il telefono che nell'altro elenco c'era (1/1/2027)
-        if no := conti_a_programma.una_per_ognuno(stato, argomenti, estranei.intera(stato)):
+        if no := conti_a_programma.una_per_ognuno(stato, argomenti, estranei.intera(stato)) or gia_scritto_li.fermo(stato, argomenti, estranei.intera(stato)):
             return no
         argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi", "confronta") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
