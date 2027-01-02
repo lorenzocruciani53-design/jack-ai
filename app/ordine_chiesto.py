@@ -245,8 +245,10 @@ def voluti(chiesto) -> list[dict]:
     if not fuori and (m := _PRIMA_ULTIMA.search(testo) or _ULTIMA_PRIMA.search(testo)) and (_HA_UN_GIORNO.search(m[0]) or _HA_UN_GIORNO.search(testo[max(0, m.start() - 80):m.start()])) \
             and not _HA_UN_POSTO.search(_DI_UN_POSTO.sub(" ", testo[max(0, m.start() - 80):m.start()]) + m[0]) and not _A_QUANTITA.search(testo[max(0, m.start() - 80):m.end()]):
         return [{"che": "", "tipo": "data", "da": m.start(), "a": m.end(), "indietro": m.re is _ULTIMA_PRIMA}]
+    from . import ordine_doppio
     for o in fuori:
-        vicino = testo[max(0, o["da"] - 30):o["a"] + 90]
+        o["dopo"] = lambda testa, corpo, i, o=o: ordine_doppio.seconda(testo, o, testa, corpo, i)
+        vicino = testo[max(0, o["da"] - 30):o["a"] + (90 if not ordine_doppio._DENTRO.match(liscio(testo[o["a"]:o["a"] + 90])) else 0)]   # «e per ogni cliente dal più recente»: al contrario va solo il secondo
         o["indietro"] = bool(numeri_in_ordine._ALL_INDIETRO.search(vicino) or _INDIETRO.search(vicino))
     return fuori
 
@@ -309,6 +311,8 @@ def in_fila(righe, ordini: list[dict]) -> str:
                 continue   # qualcuna si legge e qualcuna no
             come = _chiave_naturale
         ora = [r for r, v in zip(corpo, valori) if not _vuoto(v)]
+        if dopo := o.get("dopo") and o["dopo"](testa, corpo, i):   # «e per ogni cantante dal più vecchio»: a parita' restano in quest'ordine (2/1/2027)
+            ora = _a_parita(ora, *dopo)
         chiavi = _notte([_orario(r[i]) for r in ora]) if come is _orario else [come(r[i]) for r in ora]
         fila = [r for _k, r in sorted(zip(chiavi, ora), key=lambda x: x[0], reverse=o["indietro"])] + [r for r, v in zip(corpo, valori) if _vuoto(v)]
         if fila == corpo:
@@ -318,6 +322,17 @@ def in_fila(righe, ordini: list[dict]) -> str:
         righe[1:fine] = fila
         return str(testa[i]).strip()[:60]
     return ""
+
+
+def _a_parita(righe: list[list], i: int, indietro: bool) -> list[list]:
+    """Le righe in ordine della seconda colonna; se non si legge tutta, come stavano."""
+    valori = [r[i] if i < len(r) else None for r in righe]
+    pieni = [v for v in valori if not _vuoto(v)]
+    come = next((f for f in (_giorno, _numero, _orario) if pieni and all(f(v) is not None for v in pieni)), None) or (None if any(_giorno(v) is not None or _numero(v) is not None for v in pieni) else _chiave_naturale)
+    if not come:
+        return righe
+    fila = sorted((r for r, v in zip(righe, valori) if not _vuoto(v)), key=lambda r: come(r[i]), reverse=indietro)
+    return fila + [r for r, v in zip(righe, valori) if _vuoto(v)]
 
 
 def nel_documento(argomenti: dict, chiesto) -> str:

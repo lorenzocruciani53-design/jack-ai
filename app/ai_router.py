@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, ieri_di_quando, preventivo_e_conto, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -7105,6 +7105,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += tolte
         if no := una_riga_ognuno.da_aggiungere(stato, estranei.intera(stato), a):
             return no
+        if a.get("che") == "aggiungi" and not pronto and not stato.get("righe_gia_li") and (no := righe_gia_li.fermo(stato, a, estranei.intera(stato), await _foglio_com_e(stato, pc, a))):   # le cose dello scaffale riscritte sotto, e in cima le caselle vuote (2/1/2027)
+            return no
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
         return no
     if azione == "foglio" and a.get("che") in ("aggiungi", "scrivi", "compila") and await _caselle_dette(stato, pc, a):   # «mi restano 4 bottiglie, non 6», e sta per aggiungere una riga (26/12/2026)
@@ -7180,6 +7182,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if a.get("stesse_cartelle") and _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE):
         esito = await stesse_cartelle.col_vecchio(a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=300))
     else:
+        if azione == "foglio" and a.get("che") == "ordina":
+            in_piu += await _il_secondo_ordine(stato, pc, a)
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if azione == "cambia_testo" and not esito.get("ok") and (intera := resta_nel_testo.la_riga_intera(a, esito.get("errore"), estranei.intera(stato))):   # «togli il servizio audio»: tutta la riga della tabella (1/1/2027)
         a = intera
@@ -7530,6 +7534,17 @@ async def _conti_dopo(stato: dict, pc: dict, a: dict) -> str:
         stato.setdefault("letti_pc", []).append(conti)
         return "\nCom'e' il foglio adesso, dopo il cambiamento." + conti
     return ""
+
+
+async def _il_secondo_ordine(stato: dict, pc: dict, a: dict) -> str:
+    """«Per cantante, e per ogni cantante dal più vecchio»: prima per anno, e subito dopo per cantante (2/1/2027)."""
+    detto = ""
+    for x in ordine_doppio.prima_di(a, estranei.intera(stato), await _foglio_com_e(stato, pc, a)):
+        r = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {**{k: a[k] for k in ("file", "cartella", "parole_sue") if a.get(k)}, "azione": "foglio", **x}, attesa=120)
+        verso = ", dal piu' grande o dal piu' recente" if x.get("al_contrario") else ""
+        detto += f"\n(Dall'app: a parita' di «{a['colonna']}» le righe sono in ordine di «{x['colonna']}»{verso}, come vuole l'utente: l'ordine e' finito.)" if r.get("ok") \
+            else f"\n(Dall'app: a parita' di «{a['colonna']}» le righe NON sono in ordine di «{x['colonna']}»: {str(r.get('errore') or '')[:300]} Dillo.)"
+    return detto
 
 
 async def _foglio_com_e(stato: dict, pc: dict, a: dict) -> str:
@@ -7980,6 +7995,10 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
     fuori += await argini.in_corsia("documenti", questionari.nota, stato, estranei.intera(stato), testi)   # dieci questionari contati a occhio, e due domande su tre sbagliate (1/1/2027)
     fuori += await argini.in_corsia("documenti", che_si_ripete.nota, stato, estranei.intera(stato), testi)   # gli abbonamenti nell'estratto conto (1/1/2027)
     fuori += await argini.in_corsia("documenti", da_ogni_data.nota, stato, estranei.intera(stato), testi)   # una scadenza per ogni cosa (1/1/2027)
+    vuole, pronte = ordine_doppio.nota(stato, estranei.intera(stato), testi, not al_posto_suo.non_vuole_che_scriva(estranei.intera(stato)) and not estranei.solo_leggere(stato))   # «me li metti in ordine di cantante e per ogni cantante dal più vecchio» (2/1/2027)
+    if pronte:
+        al_posto_suo.promessa(stato, pronte)
+        fuori += vuole + f" La chiamata: {pronte[0][0]} {json.dumps(pronte[0][1], ensure_ascii=False)}"
     fuori += await argini.in_corsia("documenti", preventivo_e_conto.nota, stato, estranei.intera(stato), testi)   # la fattura piu' alta del preventivo, voce per voce (2/1/2027)
     fuori += await argini.in_corsia("documenti", piano_a_settimane.nota, stato, estranei.intera(stato), testi)   # il piano a settimane, con le date vere (1/1/2027)
     fuori += await argini.in_corsia("documenti", entro_giorni.nota, stato, estranei.intera(stato), testi)   # «entro 5 giorni da quando è successo»: che giorno e' (1/1/2027)
