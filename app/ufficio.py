@@ -724,12 +724,18 @@ def _coi_giorni(riga: list, griglia) -> str:
 
 
 def _coi_posti(riga: list, testata: list, numeri: list[int]) -> str:
-    """«D | 1: Tosi | 7: Ughetti | 8: Ughetti | liberi: 2, 3, 4, 5, 6, 9, 10, 11, 12»: di una piantina si dice chi c'e' in ogni posto, e quali sono vuoti."""
+    """«D | 1: Tosi | 7: Ughetti | 8: Ughetti | vuoti: dal 2 al 6 (5 di fila), dal 9 al 12 (4 di fila)»: di una piantina si dice chi c'e' in ogni posto, e quali sono vuoti. Una colonna in mezzo (il corridoio) spezza la fila."""
     dentro = [(i, riga[i] if i < len(riga) else None) for i in numeri]
     if not any(v is not None for v in riga[:numeri[0]]) or any(v is not None for _i, v in dentro) and not any(isinstance(v, str) for _i, v in dentro):   # «Posti liberi | 76»
         return " | ".join(str(v) for v in riga if v is not None)
     altri = [f"{' '.join(str(testata[i]).split()) if i < len(testata) and testata[i] is not None else 'colonna ' + foglio.lettera(i + 1)}: {v}" for i, v in enumerate(riga) if i > numeri[0] and i not in numeri and v is not None]
-    vuoti = [str(testata[i]) for i, v in dentro if v is None]
+    vuoti = []
+    for i, v in dentro:
+        if v is None and vuoti and vuoti[-1][-1] == i - 1:
+            vuoti[-1].append(i)
+        elif v is None:
+            vuoti.append([i])
+    vuoti = [f"dal {testata[v[0]]} al {testata[v[-1]]} ({len(v)} di fila)" if len(v) > 1 else str(testata[v[0]]) for v in vuoti]
     return " | ".join([*(str(v) for v in riga[:numeri[0]] if v is not None), *(f"{testata[i]}: {v}" for i, v in dentro if v is not None), *altri, *([f"vuoti: {', '.join(vuoti)}"] if vuoti else [])])
 
 

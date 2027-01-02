@@ -55,6 +55,22 @@ ver("Un telefono non si inventa" in str(volte) and (DOC / "Iscritti.xlsx").exist
 if (DOC / "Iscritti.xlsx").exists():
     import openpyxl
     ver([c.value for c in openpyxl.load_workbook(DOC / "Iscritti.xlsx").worksheets[0]["B"]][-1] == "manca", "e nel foglio c'è «manca»")
+# ---- «quelli già venduti non metterceli»
+QUADRI = "[Foglio: Quadri]\nNumero | Titolo | Misure | Prezzo | Note\n1 | Il molo | 30 x 40 | 180 | (vuota)\n2 | La casa | 20 x 20 | 90 | venduto a settembre\n3 | Papaveri | 30 x 40 | 190 | esposto a Montalto\n4 | La casa del custode | 30 x 40 | 150 | non ancora venduto\n5 | La bicicletta | 30 x 30 | 140 | Venduto il 12/12\n"
+MOSTRA = "Mi serve il catalogo in Word: per ogni quadro il titolo e il prezzo. Quelli già venduti non metterceli."
+ver(L.gia_fatti(MOSTRA, [QUADRI]) == ({"La casa": "venduto a settembre", "La bicicletta": "Venduto il 12/12"}, ["Il molo", "Papaveri", "La casa del custode"]), "chi è già venduto lo dice la nota", L.gia_fatti(MOSTRA, [QUADRI]))
+for t in ("Il catalogo di tutti i quadri tranne quelli venduti", "Fammi il catalogo; i quadri già venduti lasciali fuori", "Il catalogo, ma non quelli già venduti"):
+    ver(set(L.gia_fatti(t, [QUADRI])[0]) == {"La casa", "La bicicletta"}, t, L.gia_fatti(t, [QUADRI]))
+for t in ("Fammi il catalogo dei quadri venduti", "I quadri non venduti lasciali fuori", "Quelli già incorniciati non metterceli", "Non lasciare fuori quelli venduti", "Il catalogo che ho stampato non mi piace, rifallo"):
+    ver(L.gia_fatti(t, [QUADRI]) == ({}, []), f"zitto: {t}", L.gia_fatti(t, [QUADRI]))
+ver(set(L.gia_fatti("Scrivi a tutti, tranne quelli che hanno pagato", ["Nome | Quota | Pagato\nAda Neri | 20 | sì\nUgo Bini | 20 | no\nIda Poli | 20 | (vuota)\n"])[0]) == {"Ada Neri"}, "una colonna sì e no")
+st = {"documenti_letti": {"quadri.xlsx": QUADRI}}
+catalogo = lambda *tt: {"formato": "word", "titolo": "Catalogo", "sezioni": [{"titolo": "Catalogo", "testo": "\n".join(f"Titolo: {x} — Prezzo: 100" for x in tt)}]}  # noqa: E731
+no = L.fermo(st, catalogo("Il molo", "Papaveri", "La casa del custode", "La bicicletta"), MOSTRA)
+ver("«La bicicletta»" in no and "«La casa» (" not in no and "sono 3" in no, "la bicicletta è venduta, e «La casa del custode» non è «La casa»", no)
+ver(L.fermo(st, catalogo("Il molo", "La bicicletta", "Papaveri"), MOSTRA) == "", "una volta sola")
+ver(L.fermo({"documenti_letti": {"q": QUADRI}}, catalogo("Il molo", "Papaveri", "La casa del custode"), MOSTRA) == "", "quello giusto passa")
+ver(L.fermo({"documenti_letti": {"q": QUADRI}}, {"formato": "word", "sezioni": [{"testo": "Ricevuta per La bicicletta, 140 euro"}]}, MOSTRA) == "", "un altro documento che ne nomina uno passa")
 # ---- lo stesso documento salvato due volte
 from app import letto_due_volte as D  # noqa: E402
 lungo = "Camminata del 27 settembre, 14,69 chilometri, partenza alle 7:40 dal parcheggio e ritorno alle 11:52 passando dal rifugio. " * 2
@@ -76,6 +92,6 @@ for t, dove in (("Le mail me le sono salvate nei Download, nella cartella mail c
     ver(lavoro_pc.cartella_chiesta(t) == dove, f"{dove}: {t[:60]}", lavoro_pc.cartella_chiesta(t))
 t0 = time.thread_time()
 for z in ("sotto i 5 " * 20000, "ho 10 posti " * 20000, "quelle " * 50000, "333 5550711 " * 15000, "sono salvate " * 20000):
-    L.soglie(z), L._troppe_persone(z, L.tabelle(troppi)), T.manca(sa(), z), lavoro_pc.cartella_chiesta(z)
+    L.soglie(z), L.gia_fatti(z + " lasciali fuori quelli venduti " + z, [QUADRI]), L.gia_fatti(MOSTRA, [QUADRI * 2000]), L._troppe_persone(z, L.tabelle(troppi)), T.manca(sa(), z), lavoro_pc.cartella_chiesta(z)
 ver(time.thread_time() - t0 < 5, "i testi enormi non li fermano", time.thread_time() - t0)
 fine()

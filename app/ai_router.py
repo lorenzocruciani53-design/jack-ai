@@ -27,7 +27,7 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, numeri_di_registro, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -7014,6 +7014,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione == "foglio" and not pronto and (no := dal_listino.fermo(stato, a)):   # la prolunga col prezzo della multipresa (1/1/2027)
         return no
     if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (no := casella_di_altri.fermo(stato, a)):   # «Dario» sopra a «Posturale - Irma» (1/1/2027)
+        return no
+    if azione == "foglio" and not pronto and a.get("che") == "compila" and not a.get("come_prova") and (no := casella_di_altri.posti_presi(stato, a, estranei.intera(stato))):   # «Bonfanti» sopra a «Pasini» (2/1/2027)
+        return no
+    if azione == "foglio" and not pronto and a.get("che") == "aggiungi" and not a.get("come_prova") and (no := numeri_di_registro.fermo(stato, a, estranei.intera(stato))):   # la lettera 208 registrata di nuovo, e i numeri a caso (2/1/2027)
         return no
     la_colonna = (re.split(r"[\\/]", str((a["file"] or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower(), quale_riga.liscio(str(a.get("nome_colonna") or "")).strip()) if azione == "foglio" and a.get("che") == "colonna" else None
     if la_colonna in stato.get("colonne_mie", ()):   # l'ha aggiunta Jack poco fa, e la rifa' coi conti giusti (1/1/2027: «c'e' gia'», e restavano quelli sbagliati)

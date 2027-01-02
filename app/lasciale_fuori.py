@@ -2,14 +2,16 @@
 
 La risposta diceva «le due uscite sotto i 5 chilometri le ho lasciate fuori», e il totale le contava. Confrontare un numero con cinque lo fa un programma, prima che il foglio nasca:
 - soglie():  quello che l'utente non vuole, detto con un numero e la sua cosa («sotto i 5 chilometri», «con meno di 3 presenze», «solo quelle sopra i 100 euro»);
+- gia_fatti: «quelli gia' venduti non metterceli», e nel catalogo c'era un quadro con accanto scritto «venduto il 12/12»;
 - posti:     «ho dieci posti», e nel foglio di chi viene le persone fanno dodici;
 - fermo():   le righe di troppo dette una per una, una volta sola.
 Solo se la colonna si chiama come la cosa detta, e solo per un foglio nuovo. Nel dubbio zitto. Solo regole, sul server."""
 from __future__ import annotations
 
+import json
 import re
 
-from . import conti_detti
+from . import come_nel_foglio, conti_detti
 from .quale_riga import liscio
 
 _NUMERO = r"(\d{1,6}(?:[.,]\d{1,2})?)"
@@ -118,9 +120,66 @@ def _troppe_persone(chiesto, tt) -> str:
     return ""
 
 
+_TRANNE = re.compile(r"\b(?:tranne|eccetto|a parte|escluso|esclusi|escluse|ma non|except)\b")
+_PARTICIPIO = re.compile(r"\b([a-z]{2,14}(?:at|ut|it|ess|ett|ott|ert|ort|ust|pers|chius|res)[oaie])\b")
+_SI = re.compile(r"\W*(?:si'?|x|ok|yes|true|vero|1|✓|✔|☑)\W*")
+
+
+def gia_fatti(chiesto, letti) -> tuple[dict[str, str], list[str]]:
+    """({chi non ci va: che cosa c'e' scritto accanto}, chi resta), dal foglio letto. ({}, []) = non l'ha detto, o non si capisce."""
+    parole = []
+    for frase in re.split(r"[;!?\n]|[.:](?=\s|$)", _piatto(chiesto)):
+        dopo = [frase[x.end():] for x in _TRANNE.finditer(frase)][:1]
+        if not dopo and not any(not re.search(r"\bnon (?:\w{1,3} ){0,2}$", frase[:x.start()]) for x in _FUORI.finditer(frase)):
+            continue
+        for m in _PARTICIPIO.finditer(dopo[0] if dopo else frase):
+            prima = (dopo[0] if dopo else frase)[:m.start()]
+            if re.search(r"\b(?:quell[ei]|chi|gli|i|le)\b(?: [\w']{1,10}){0,2} $", prima) and not re.search(r"\bnon (?:\w{1,8} ){0,2}$", prima):
+                parole.append(m[1][:-1])
+    trovati = []
+    for testo in letti:
+        for testa, righe in come_nel_foglio.tabelle(testo):
+            nomi = next((k for k in range(len(testa)) if not re.match(r"not[ae]\b|osserv|stato\b|comment|situaz", liscio(testa[k])) and len({liscio(r[k]) for r in righe}) == len(righe) and all(re.search(r"[^\W\d_]{3}", r[k]) for r in righe)), None)
+            if nomi is None or len(righe) < 3:
+                continue
+            for radice in dict.fromkeys(parole):
+                come = re.compile(rf"(?<![a-z]){re.escape(radice)}[oaie]\b")
+                for k in range(len(testa)):
+                    if k == nomi:
+                        continue
+                    si_no = bool(come.search(liscio(testa[k])))
+                    via = {r[nomi]: (f"{testa[k]}: {r[k]}" if si_no else r[k]) for r in righe if (_SI.fullmatch(liscio(r[k])) if si_no else (m := come.search(liscio(r[k]))) and not re.search(r"\b(?:non|mai|quasi|forse|da)\b[^,;]{0,15}$", liscio(r[k])[:m.start()]))}
+                    if 0 < len(via) < len(righe):
+                        trovati.append((via, [r[nomi] for r in righe if r[nomi] not in via]))
+    return trovati[0] if len(trovati) == 1 else ({}, [])
+
+
+def _ci_sono_lo_stesso(stato: dict, a: dict, chiesto) -> str:
+    if not (a.get("formato") or a.get("sezioni") or a.get("fogli") or a.get("azione") == "scrivi"):
+        return ""
+    via, restano = gia_fatti(chiesto, list((stato.get("documenti_letti") or {}).values())[:12])
+    if not via:
+        return ""
+    scritto = liscio(json.dumps({k: v for k, v in a.items() if k in ("sezioni", "fogli", "tabella", "testo", "contenuto", "righe")}, ensure_ascii=False, default=str)[:300_000].replace("\\n", " \n ").replace('\\"', '"'))
+    for n in sorted(restano, key=len, reverse=True):   # «Ulivi al sole» resta, «Ulivi» no
+        if any(liscio(v) in liscio(n) for v in via):
+            scritto = scritto.replace(liscio(n), " § ")
+    c_e = lambda n: bool(re.search(rf"(?<![^\W_]){re.escape(liscio(n))}(?![^\W_])", scritto))  # noqa: E731
+    male = [n for n in via if len(n) > 2 and c_e(n)]
+    if not male or sum(c_e(n) for n in restano) + scritto.count("§") < min(2, len(restano)):
+        return ""
+    return ("NON CREATO ANCORA: l'utente ha detto di lasciarli fuori, e nel documento ci sono " + "; ".join(f"«{n}» (accanto c'e' scritto «{via[n][:60]}»)" for n in male[:20]) + f". Toglili del tutto, anche dalle note in fondo. Quelli che ci vanno sono {len(restano)}: "
+            + ", ".join(f"«{n[:60]}»" for n in restano[:40]) + ". Nella risposta di' lo stesso numero.")
+
+
 def fermo(stato: dict, a: dict, chiesto) -> str:
     """Prima di creare il foglio. Una volta per le righe, una per i posti; la stessa chiamata ripetuta passa."""
-    if not isinstance(a, dict) or not (tt := tabelle(a)):
+    if not isinstance(a, dict):
+        return ""
+    if not stato.get("gia_fatti_detti") and (no := _ci_sono_lo_stesso(stato, a, chiesto)):
+        stato["gia_fatti_detti"] = True
+        return no
+    if not (tt := tabelle(a)):
         return ""
     if not stato.get("lasciate_fuori_dette"):
         male, scritto = _di_troppo(chiesto, tt)

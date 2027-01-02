@@ -4,7 +4,7 @@ import io
 import openpyxl
 from casa_finta import DOC, fine, jack, pulita, ver
 
-from app import foglio, ufficio
+from app import casella_di_altri, foglio, ufficio
 
 FILE, PRESI = "ABCDEFGHIL", [("Ferrero", "B", 1, 3), ("Lodi", "B", 9, 12), ("Marangoni", "C", 1, 6), ("Pasini", "C", 7, 8), ("Tosi", "D", 1, 1), ("Ughetti", "D", 7, 10), ("Valli", "D", 11, 11)]
 
@@ -39,8 +39,8 @@ X = libro()
 t = ufficio.testo_excel(X, 50_000)[0]
 righe = t.split("\n")
 ver("Fila | 1 | 2 | 3 | 4 | 5 | 6 | corridoio | 7 | 8 | 9 | 10 | 11 | 12" in righe, "la riga dei numeri", t)
-ver("D | 1: Tosi | 7: Ughetti | 8: Ughetti | 9: Ughetti | 10: Ughetti | 11: Valli | vuoti: 2, 3, 4, 5, 6, 12" in righe, "chi c'è, e i posti vuoti", t)
-ver("I | vuoti: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12" in righe and "Ferrero | 333 5550741 | B | dal 1 al 3 | 3 | 36" in righe, "una fila tutta libera, e l'altro foglio com'era", t)
+ver("D | 1: Tosi | 7: Ughetti | 8: Ughetti | 9: Ughetti | 10: Ughetti | 11: Valli | vuoti: dal 2 al 6 (5 di fila), 12" in righe, "chi c'è, e i posti vuoti", t)
+ver("I | vuoti: dal 1 al 6 (6 di fila), dal 7 al 12 (6 di fila)" in righe and "Ferrero | 333 5550741 | B | dal 1 al 3 | 3 | 36" in righe, "una fila tutta libera, e l'altro foglio com'era", t)
 ver("vuoti" in ufficio.testo_excel(libro(corridoio=None), 50_000)[0] and "9: Ughetti" in ufficio.testo_excel(libro(corridoio=None, sopra=False), 50_000)[0], "col corridoio vuoto")
 ver("D | 8: Tosi" in ufficio.testo_excel(libro(numeri=range(8, 20)), 50_000)[0], "le ore dalle 8 alle 19")
 ver("Foglio «Piantina»: nomi delle colonne alla riga 3: A «Fila», B «1»" in foglio.racconta(X, "t.xlsx"), "il PC sa quali sono i nomi", foglio.racconta(X, "t.xlsx"))
@@ -66,5 +66,32 @@ r, volte = jack("la piantina di sabato è posti teatro un excel nei documenti do
                 [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/posti teatro.xlsx"]})], [("pc_foglio", {"file": "Documenti/posti teatro.xlsx", "che": "compila", "foglio": "Piantina", "righe": [{"Fila": "D", **{str(k): "Bonfanti" for k in range(2, 7)}}]})],
                 "Ho messo i Bonfanti in fila D, posti dal 2 al 6.")
 w = openpyxl.load_workbook(DOC / "posti teatro.xlsx")["Piantina"]
-ver([w.cell(7, c).value for c in range(3, 8)] == ["Bonfanti"] * 5 and "vuoti: 2, 3, 4, 5, 6, 12" in str(volte), "in una richiesta vera", str(volte)[-900:])
+ver([w.cell(7, c).value for c in range(3, 8)] == ["Bonfanti"] * 5 and "vuoti: dal 2 al 6 (5 di fila), 12" in str(volte), "in una richiesta vera", str(volte)[-900:])
+# ---- sopra a chi c'è già non si scrive, se nessuno l'ha chiesto
+pulita()
+DOC.mkdir(parents=True, exist_ok=True)
+(DOC / "posti teatro.xlsx").write_bytes(X)
+CHIEDE = "nei documenti c'è posti teatro, un excel: dove c'è un nome il posto è preso. I Bonfanti sono in cinque e vogliono stare attaccati nella stessa fila: trovami la fila più avanti dove ci stanno, la A no, e scrivici Bonfanti"
+MALE = {"Fila": "C", **{str(k): "Bonfanti" for k in range(7, 12)}}
+GIUSTI = {"Fila": "D", **{str(k): "Bonfanti" for k in range(2, 7)}}
+metti = lambda q: [("pc_foglio", {"file": "Documenti/posti teatro.xlsx", "che": "compila", "foglio": "Piantina", "righe": [q]})]  # noqa: E731
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/posti teatro.xlsx"]})], metti(MALE), metti(GIUSTI), "Ho messo i Bonfanti in fila D, posti dal 2 al 6.")
+w = openpyxl.load_workbook(DOC / "posti teatro.xlsx")["Piantina"]
+ver([w.cell(6, c).value for c in (9, 10, 11)] == ["Pasini", "Pasini", None] and w.cell(7, 3).value == "Bonfanti", "Pasini resta al suo posto", [w.cell(6, c).value for c in range(1, 15)])
+ver("NON SCRITTO ANCORA" in str(volte) and "7 (c'e' «Pasini»)" in str(volte) and "D (dal 2 al 6)" in str(volte), "dice chi c'è, e dove ci stanno", str(volte)[-1500:])
+L_ = {"documenti_letti": {"Documenti/posti teatro.xlsx": t}}
+chiama = lambda q, **k: {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": [q], **k}  # noqa: E731
+st = {"documenti_letti": dict(L_["documenti_letti"])}
+ver(casella_di_altri.posti_presi(st, chiama(MALE), CHIEDE) and not casella_di_altri.posti_presi(st, chiama(MALE), CHIEDE), "una volta sola: ripetuta passa")
+for testo in ("Al posto di Pasini metti Bonfanti in fila C dal 7 all'11", "Sostituisci i Pasini coi Bonfanti in fila C", "I Pasini hanno disdetto: in fila C dal 7 all'11 scrivi Bonfanti", "Sposta i Pasini e metti Bonfanti in C dal 7 all'11"):
+    ver(casella_di_altri.posti_presi({"documenti_letti": dict(L_["documenti_letti"])}, chiama(MALE), testo) == "", f"lo vuole lui: {testo}")
+ver(casella_di_altri.posti_presi({"documenti_letti": dict(L_["documenti_letti"])}, chiama(GIUSTI), CHIEDE) == "", "i posti vuoti passano")
+ver(casella_di_altri.posti_presi({"documenti_letti": dict(L_["documenti_letti"])}, chiama({"Fila": "C", "7": "Pasini", "8": "Pasini", "9": "Pasini"}), "Pasini viene con un amico in più, aggiungi il 9") == "", "chi c'era già resta lui")
+ver(casella_di_altri.posti_presi({}, chiama(MALE), CHIEDE) == "" and casella_di_altri.posti_presi({"documenti_letti": {"Documenti/altro.xlsx": t}}, chiama(MALE), CHIEDE) == "", "il foglio non letto")
+ELENCO = "[Foglio: Soci]\nNome | Quota | Stato | Telefono\nAda Neri | 20 | da pagare | 333 5550101\nUgo Bini | 20 | pagato | (vuota)\nIda Poli | 20 | da pagare | 333 5550102"
+ver(casella_di_altri.posti_presi({"documenti_letti": {"Documenti/soci.xlsx": ELENCO}}, {"file": "Documenti/soci.xlsx", "che": "compila", "righe": [{"Nome": "Ada Neri", "Stato": "pagato"}]}, "Ada Neri ha pagato, segnalo") == "", "un elenco normale: si cambia e basta")
+TURNI = "[Foglio: Turni]\nTurno | Lunedì | Martedì | Mercoledì | Giovedì | Venerdì\nMattina | Ada | Ugo | (vuota) | Ida | Ada\nSera | (vuota) | (vuota) | Ugo | Ida | Ugo"
+q = {"file": "Documenti/turni.xlsx", "che": "compila", "righe": [{"Turno": "Mattina", "Martedì": "Elio", "Mercoledì": "Elio"}]}
+ver("«Ugo»" in casella_di_altri.posti_presi({"documenti_letti": {"Documenti/turni.xlsx": TURNI}}, q, "metti Elio due mattine dove non c'è nessuno"), "anche nei turni: metà vuoti e metà no")
+ver(casella_di_altri.posti_presi({"documenti_letti": {"Documenti/turni.xlsx": TURNI}}, q, "metti Elio martedì e mercoledì mattina") == "", "i giorni li ha detti lui")
 fine()
