@@ -385,5 +385,13 @@ for x in ("Conti " * 8000, "a | " * 9000, "1" * 40000, "gli " * 9000, "x di " * 
     Q.fermo(s, "pc_clicca_elemento", {"numero": 61, "nome": "b | Conti Sara"}, "segna " + x, None)
 ver(time.time() - t0 < 5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---- chi fa lezione e chi paga, nella stessa riga: lo stesso cognome due volte non sono due scelte (le lettere della scuola di musica, 2/1/2027)
+SCUOLA = "Allievo | Chi paga | Pagato\nBruno Verdi | Elsa Verdi | no\nSara Conti | Paolo Conti | no\nIvo Neri | Ivo Neri | sì"
+VERSATO = "Nel foglio rate.xlsx segna che Verdi ha pagato"
+for letto, ferma in ((SCUOLA, False), (SCUOLA + "\nElsa Verdi | Elsa Verdi | no", True), ("Allievo | Pagato\nBruno Verdi | no\nElsa Verdi | no", True)):
+    s = stato("Documenti/rate.xlsx", VERSATO)
+    s["letti_pc"].insert(0, letto)
+    ver(bool(no := Q.nel_file(s, {"che": "scrivi", "quale": "Bruno Verdi", "colonna": "Pagato", "valore": "sì"}, VERSATO, VERSATO)) is ferma, f"{'sono due: si chiede' if ferma else 'e la stessa riga: si fa'}", no)
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

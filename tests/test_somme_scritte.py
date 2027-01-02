@@ -71,4 +71,12 @@ for s in ("1 a " * 29000, "- 3 uova\n" * 12000 + "Totale: 3 uova", "totale" + " 
     ver(time.time() - ini < 1, f"un testo enorme non blocca: {s[:9]!r}", round(time.time() - ini, 2))
 st = {}
 ver("9, non 10" in S.manca(st, "- Ines: 3 vasi\n- Rita: 2 vasi\n- Ugo: 4 vasi\n\nTotale: 10 vasi") and S.manca(st, "- Ines: 3 vasi\n- Rita: 2 vasi\n- Ugo: 4 vasi\n\nTotale: 10 vasi") == "", "nella risposta: una volta sola")
+# ---- «Totale mese» in fondo ai giorni di quel mese e' il totale di tutto (le uova di dicembre, 2/1/2027)
+UOVA_ = [6, 7, 5, 7, 8, 6, 7, 9, 6, 7, 8, 7, 5, 6]
+def mese_(nome, tot, mesi=(12,)):
+    return {"formato": "excel", "titolo": "uova", "fogli": [{"nome": "Uova", "righe": [["Data", "Uova", "Note"], *[[f"{i:02}/{mesi[i % len(mesi)]:02}/2026", u, ""] for i, u in enumerate(UOVA_, 1)], ["15/12/2026", "", "via"], [nome, tot, "su 14 giorni contati"]]}]}
+for nome_ in ("Totale mese", "Totale del mese", "Totale dicembre", "Totale dicembre 2026", "Totale 2026", "Totale settimana", "Totale"):
+    ver([x[1:] for x in S.nel_documento(mese_(nome_, 90))] == [("uova", "90", "94")] and not S.nel_documento(mese_(nome_, 94)), f"si rifa' la somma: {nome_}", S.nel_documento(mese_(nome_, 90)))
+for nome_, mesi_ in (("Totale dicembre", (11, 12)), ("Totale mese", (11, 12)), ("Totale pulcini", (12,)), ("Totale mese scorso", (12,)), ("Totale previsto mese", (12,))):
+    ver(not S.nel_documento(mese_(nome_, 90, mesi_)), f"non si sa, e si tace: {nome_} {mesi_}", S.nel_documento(mese_(nome_, 90, mesi_)))
 fine()

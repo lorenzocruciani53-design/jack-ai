@@ -147,6 +147,18 @@ def _torna(scritto: float, k: int, sopra: list[list], testa: list[str], r: list)
     return False
 
 
+_PERIODO = re.compile(r"(?:mese|mensile|anno|annuale|settimana|settimanale|periodo|stagione|viaggio|vacanza|gita|festa|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|(?:19|20)\d\d)")
+_DATA_SCRITTA = re.compile(r"\b(?:(\d{4})-(\d{1,2})-\d{1,2}|\d{1,2}[/.-](\d{1,2})[/.-](\d{2,4}))\b")
+
+
+def _di_quel_periodo(parole: list[str], testi: list[str]) -> bool:
+    """«Totale mese», «Totale dicembre» in fondo a tutti i giorni di quel mese: e' il totale di tutto (le uova di dicembre, 2/1/2027). Se le righe sono di due mesi non si sa quale conta."""
+    if not parole or not all(map(_PERIODO.fullmatch, parole)):
+        return False
+    mesi = {(m[1] or m[4][-2:], int(m[2] or m[3])) for t in testi for m in _DATA_SCRITTA.finditer(t)}
+    return len(mesi) <= 1 or not any(re.match(r"mes|men|sett|[a-z]+(?:aio|zo|ile|gio|gno|lio|sto|bre)$", p) for p in parole) and len({a[-2:] for a, _m in mesi}) == 1
+
+
 def _nella_tabella(righe: list[list]) -> list[tuple[str, str, str, str]]:
     """La riga «Totale» contro la somma della sua colonna."""
     if len(righe) < 4 or len(righe) > 2000:
@@ -162,8 +174,10 @@ def _nella_tabella(righe: list[list]) -> list[tuple[str, str, str, str]]:
         sopra, primo = righe[da:i], da == 1
         da = i + 1
         parole = [p for p in re.findall(r"[a-z]{2,}|\d+", _TOTALE.sub("", nomi[i])) if not _NIENTE_DI_NUOVO.match(p) and not any(_radice(p) == _radice(q) for c in testa for q in c.split())]
+        if primo and len(dei_totali) == 1 and _di_quel_periodo(parole, [scritta(s) for s in sopra]):
+            parole = []
         # «Totale alimentari» e «Totale bollette» sono due pezzi della stessa tabella; un «Totale previsto» da solo e' un'altra cosa
-        if len(sopra) < 2 or _ALTRO_DENTRO.search(nomi[i]) or _NON_SOLO_SOMMA.search(nomi[i]) or _ALTRO_TOTALE.search(nomi[i]) or parole and (len(dei_totali) < 2 or not primo and i == dei_totali[-1] and len(parole) > 2) or not primo and not parole:
+        if len(sopra) < 2 or _ALTRO_DENTRO.search(nomi[i]) or _NON_SOLO_SOMMA.search(nomi[i]) or _ALTRO_TOTALE.search(re.sub(r"\b(?:anno|(?:19|20)\d\d)\b", "", nomi[i]) if not parole else nomi[i]) or parole and (len(dei_totali) < 2 or not primo and i == dei_totali[-1] and len(parole) > 2) or not primo and not parole:
             continue
         testi = [scritta(s) for s in sopra]
         if any(_NON_SOLO_SOMMA.search(s) or _RIGA_INCERTA.search(s) or _TOGLIE.search(s) for s in testi) or any(map(_ENTRA.search, testi)) and any(map(_ESCE.search, testi)):

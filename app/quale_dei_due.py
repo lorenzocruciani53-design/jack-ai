@@ -347,6 +347,18 @@ _LO_METTE = re.compile(r"\b(?:spost|mett|segn|assegn|pass|cambi|port|aggiung|isc
 _DICE_QUALE = re.compile(r" ?\(|\s?,|[\s,(–-]{1,4}(?:quell[oa]\b|di\b|del\b|dello\b|della\b|dell'|dei\b|degli\b|delle\b|che\b|from\b|of\b)")
 
 
+def _stessa_riga(stato: dict, suo: frozenset, altro: frozenset) -> bool:
+    """«Irene Verdi» fra gli allievi e «Ugo Verdi» fra chi paga, nella stessa riga: non sono due scelte, e' la stessa cosa (le lettere della scuola di musica, 2/1/2027)."""
+    insieme = False
+    for t in [*(stato.get("letti_pc") or [])[-20:], *list((stato.get("documenti_letti") or {}).values())[-10:]]:
+        for riga in str(t)[-60_000:].splitlines():
+            if len(riga) < 2000 and "|" in riga and altro <= (pp := set(_in_fila(riga))):
+                if not suo <= pp:
+                    return False
+                insieme = True
+    return insieme
+
+
 def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto: str) -> frozenset | None:
     """Chi e', da quello che l'utente ha detto subito dopo il nome e che sta scritto solo nella riga di uno di loro. None = non si sa (1/1/2027: «Bruno quello del magazzino», e chiedeva quale dei due Bruno)."""
     piano = " ".join(liscio(tutto[:6000]).split())
@@ -392,6 +404,7 @@ def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     if frozenset(suo) not in trovati:
         return set(), []
     altri = [k for k in trovati if not suo <= k and not any(x < k and x != nome for x in trovati)]   # «Conti Paolo ha versato» e' ancora Conti Paolo
+    altri = [k for k in altri if not _stessa_riga(stato, frozenset(suo), k)]
     if not altri or len(altri) > MASSIMO - 1:
         return set(), []
     if giusto := _della_sua_riga(stato, [frozenset(suo), *altri], nome, tutto):
