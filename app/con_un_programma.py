@@ -1370,7 +1370,7 @@ def nota(stato: dict, fatti: dict, dd: dict, doc_veri: dict[str, str] | None = N
                     pronte.append(("pc_foglio", {"file": doc, "che": che, "foglio": suo["foglio"], "righe": f"{{{{{k}.{pezzo}}}}}"}))
             if c["da_solo"]:   # un programma solo, e nessuno l'ha ricontrollato: nel foglio dell'utente non ci finisce da solo
                 pass
-            elif not (suo["sopra"] or suo.get("solo_alcune")) or not chiesto or risultati_nei_file.sopra(chiesto, [x for r in v[:1] for x in r], doc):   # «fammi vedere quanto deve ancora ciascuno»: la quota vera nel suo foglio era diventata il resto da pagare (2/1/2027)
+            elif not (suo["sopra"] or suo.get("solo_alcune")) or not chiesto or risultati_nei_file.sopra(chiesto, [x for r in v[:1] for x in r], doc) or not suo["sopra"] and risultati_nei_file.scrivilo_li(chiesto, doc):   # «fammi vedere quanto deve ancora ciascuno»: la quota vera nel suo foglio era diventata il resto da pagare (2/1/2027)
                 chiamate += pronte
             if pronte:
                 fuori.append(f"  E' la tabella del suo foglio «{suo['foglio']}», con {len(suo['nuove'])} righe da aggiungere e {len(suo['riempite'])} righe con caselle da riempire" + (f" ({suo['sopra']} caselle hanno gia' scritto altro: sopra ci si scrive solo se l'ha chiesto)" if suo["sopra"] else "")

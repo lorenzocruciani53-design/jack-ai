@@ -129,6 +129,15 @@ def _la_sua(c: str) -> str:
     return re.escape(c[:-1]) + "[aeio]" if re.fullmatch(r"[a-z]{3,}[aeio]", c) else re.escape(c)
 
 
+_SCRIVILO_LI = re.compile(r"(?:\A|[.;:!?,\n] ?|\b(?:e|poi) )(?:(?:per favore|jack|poi|puoi|potresti|me|mi),? )?(?:scriv|segn|mett|riport|inseri|aggiung)(?!\w*(?:vo|vano|to|ta|ti|te)\b(?! nel))\w{0,9}\b(?P<cosa>[^.;:!?\n]{0,80}?)\b(?:(?:nel|nello|nella|sul|dentro al|dentro alla) (?P<dove>foglio|file|excel|tabella)|(?:in|su|dentro) (?=[\w .-]{2,60}?\.xls[xm]\b))(?P<file>(?: ?[\w-]{1,30}){1,5}?\.xls[xm]\b)?(?! (?:nuov|bianc|a parte))")
+
+
+def scrivilo_li(chiesto, doc: str) -> bool:
+    """«Scrivi nel foglio quanto deve ognuno»: le caselle vuote di quel foglio si riempiono."""
+    nome = re.split(r"[\\/]", liscio(doc))[-1]
+    return any((not m["file"] or m["file"].strip() == nome) and not re.search(r"\bnon\b", m["cosa"]) for m in _SCRIVILO_LI.finditer(" ".join(liscio(str(chiesto or "")[:6000]).split())))
+
+
 def sopra(chiesto, colonne=(), documento: str = "") -> bool:
     """Ha chiesto di cambiare quello che nel suo foglio c'e' gia'? Ci vuole un ordine, e che la cosa da cambiare sia il foglio, una sua colonna o quel documento. Nel dubbio no: la scrittura pronta l'AI ce l'ha lo stesso, e decide lei (2/1/2027, rifatto dopo tre revisioni)."""
     t = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").replace("\n", " ; ").split())

@@ -212,4 +212,9 @@ for x in ("aggiorna ", "<table><tr><td>", "<", "</tr>", "; ", "il sistema va agg
     N.sotto_la_testata(x * (200_000 // len(x)) + "\n", [["Nome", "Punti"], ["a", "b"]])
     N.sotto_la_testata(x * (200_000 // len(x)) + "\n", [["Nome", "Punti"], ["a", "b"]], "|")
 ver(time.thread_time() - t0 < 3, "testi enormi", time.thread_time() - t0)
+# ---- «scrivi nel foglio quanto deve ognuno»: le caselle vuote di quel foglio (2/1/2027)
+for q, si in (("scrivi nel foglio quanto deve ognuno", 1), ("segna nel file chi ha pagato", 1), ("quanto deve ognuno? scrivilo nel foglio", 1), ("calcola quanto deve ognuno e mettilo in soci.xlsx", 1), ("calcola quanto deve ognuno e mettilo nel file soci.xlsx", 1), ("riportami nella tabella quello che manca", 1), ("scriviamo nel foglio il totale", 1),
+              ("quanto è scritto nel foglio?", 0), ("c'è scritto nel foglio quanto deve ognuno?", 0), ("ho messo nel foglio le quote, quanto deve ognuno?", 0), ("scrivilo in un foglio nuovo", 0), ("mettilo nel foglio nuovo", 0), ("non scrivere niente nel foglio", 0), ("scrivi qui quanto deve ognuno", 0), ("le quote scritte nel foglio sono giuste?", 0),
+              ("metti nel foglio presenze.xlsx le ore", 0), ("mettilo in presenze.xlsx", 0), (None, 0)):
+    ver(N.scrivilo_li(q, "Documenti/soci.xlsx") is bool(si), f"{'si scrive li' if si else 'non lo ha chiesto'}: {q}")
 fine()
