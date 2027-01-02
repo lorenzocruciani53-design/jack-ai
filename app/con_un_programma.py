@@ -664,8 +664,30 @@ def _stesso(a, b, sue: set[str], fondo: int = 0, soldi: bool = False) -> bool:
             return _vale(next(fuori)) == _vale(next(fuori)) is not None and not _CAMBIA_TUTTO.search(liscio(tra))
         if a.count(":") == b.count(":") == 1 and re.search(r"[^\W\d_]", a.split(":")[0]) and all(p.strip() for t in (a, b) for p in t.split(":")):   # «Ada: 70,5» e «ADA: 70.5»
             return all(_stesso(p.strip(), q.strip(), sue, fondo + 1, soldi or bool(_SOLDI.search(liscio(a.split(":")[0])))) for p, q in zip(a.split(":"), b.split(":")))
-        return programmino.stesso_nome(a, b)
+        return programmino.stesso_nome(a, b) or bool(_IL_TOTALE.fullmatch(liscio(a).strip(" :.")) and _IL_TOTALE.fullmatch(liscio(b).strip(" :.")))
     return x == y
+
+
+_IL_TOTALE = re.compile(r"tot(?:ale|ali)?(?: (?:generale|complessivo|finale|in tutto|(?:del )?mese|di (?:tutto|tutti)))?")   # «Totale» e «Totale mese», in fondo alla stessa tabella (2/1/2027)
+
+
+def _con_le_parole(v, w, sue: set[str], testi: str) -> list | None:
+    """Il giorno che non conta, uno lo scrive vuoto, uno 0 e uno «via» come nel documento, e tutto il resto e' uguale: vale la tabella con la parola. None = non e' questo il caso (le uova di dicembre, 2/1/2027)."""
+    if not (isinstance(v, list) and isinstance(w, list) and 4 <= len(v) == len(w) <= 400 and all(isinstance(r, dict) for r in v + w)) or len(coppie := _colonne_pari(v, w, sue)) < 2 or any(len({k for r in t for k in r}) != len(coppie) for t in (v, w)):
+        return None
+    di_parole, buchi = {0: 0, 1: 0}, 0
+    for k, q in coppie:
+        numeri = sum(type(_vale(r.get(k))) in (int, float) and type(_vale(s.get(q))) in (int, float) for r, s in zip(v, w))
+        for r, s in zip(v, w):
+            x, y = r.get(k), s.get(q)
+            if x in (None, "") and y in (None, "") or _stesso(x, y, sue, 1, bool(_SOLDI.search(liscio(str(k))))):
+                continue
+            parole = [isinstance(z, str) and bool(re.fullmatch(r"[^\W\d_]{2,20}(?: [^\W\d_]{2,20}){0,2}", z.strip())) and bool(re.search(rf"(?<!\w){re.escape(liscio(z.strip()))}(?!\w)", testi)) for z in (x, y)]
+            if sum(parole) != 1 or (y if parole[0] else x) not in (None, "", 0) or numeri * 3 < len(v) * 2:
+                return None
+            di_parole[parole.index(True)] += 1
+            buchi += 1
+    return None if not buchi or buchi * 4 > len(v) or all(di_parole.values()) else v if di_parole[0] else w
 
 
 def _corta(k) -> str:
@@ -755,6 +777,10 @@ def _nomi_in_fila(t) -> list[str]:
     return [liscio(p) for p in pezzi] if len(pezzi) >= 2 and all(len(p) <= 40 and len(p.split()) <= 4 and not re.search(r"\d", p) and not _CAMBIA_TUTTO.search(liscio(p)) for p in pezzi) else []
 
 
+def _lisci(dd: dict) -> str:
+    return liscio("\n".join(str(t)[:60_000] for t in list(dd["documenti"].values())[:12]))
+
+
 def in_comune(a: dict, b: dict, dd: dict, forma: dict | None = None, chiesto="") -> dict:
     """I risultati che hanno trovato tutti e due, uguali. Un elenco vuoto in tutti e due vuol dire «nessuno»."""
     sue, fuori, forma = _righe_dei(dd, chiesto), {}, forma or {}
@@ -774,6 +800,9 @@ def in_comune(a: dict, b: dict, dd: dict, forma: dict | None = None, chiesto="")
                 if solo is uno or len(tenute) >= 2 and all(_corta(c) in tenute for c in _colonne_dette(forma.get(k, "")) if any(_corta(x) == _corta(c) for r in uno[:1] for x in r)):
                     fuori[k] = solo
                 break
+        else:
+            if (con := _con_le_parole(v, w, sue, _lisci(dd))) is not None:
+                fuori[k] = con
     if girone.uguali(a.get("girone"), b.get("girone")):   # le stesse squadre, gli stessi giorni, gli stessi impegni: le partite le ha combinate girone(), e in che ordine sono uscite non conta
         quante = len(a["girone"]["squadre"]) * (len(a["girone"]["squadre"]) - 1) // 2
         for k, v in a["risultati"].items():

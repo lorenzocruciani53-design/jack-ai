@@ -881,4 +881,13 @@ risultati = {'primo': [r[0] for r in righe if int(r[2]) > 30]}"""
 DUE_ = {"documenti": {"regole.docx": REGOLE_, "rate.csv": RATE_}, "fogli": {}}
 ver(G._non_letto(con_regole_, DUE_) == "", "le regole scritte nel programma: va bene", G._non_letto(con_regole_, DUE_))
 ver("regole.docx" in G._non_letto(senza_regole_, DUE_), "le regole mai usate: si dice")
+# ---- il giorno saltato: uno lo lascia vuoto, uno scrive 0, uno «via» come nel documento; il resto e' uguale (le uova di dicembre, 2/1/2027)
+from app import con_un_programma as CUP_
+UOVA_ = [6, 7, 5, 7, 8, 6, 7, 9, 6, 7, 8, 7, None, None, 6]
+def uova_(buco, tot="Totale", iso=False, val=None):
+    return {"risultati": {"mese": [*({"data": f"2026-12-{i:02}" if iso else f"{i:02}/12/2026", "uova": buco if u is None else u} for i, u in enumerate(UOVA_, 1)), {"data": tot, "uova": val or sum(u or 0 for u in UOVA_)}]}}
+DOC_ = {"documenti": {"uova.docx": "LUN | MAR\n13: via | 14: via"}}
+for a_, b_, si_ in ((uova_(None, iso=True), uova_("via", "Totale mese"), True), (uova_("via"), uova_(0), True), (uova_("via"), uova_("via", "Totale del mese"), True), (uova_(None), uova_(0), False), (uova_(0), uova_("via", val=90), False), (uova_(0), uova_("boh"), False)):
+    r_ = CUP_.in_comune(a_, b_, DOC_, {"mese": 'tabella ("data";"uova") | un giorno per riga'}, "le uova di dicembre")
+    ver(bool(r_) is si_ and (not si_ or r_["mese"][12]["uova"] == "via"), f"il giorno saltato: {a_['risultati']['mese'][12]['uova']!r} e {b_['risultati']['mese'][12]['uova']!r}", r_ and r_["mese"][12])
 fine()
