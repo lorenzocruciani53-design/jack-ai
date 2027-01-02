@@ -27,7 +27,7 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, play_store, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, una_casella_alla_volta, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import bozze, gia_scritto_li, nome_al_rovescio, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import battute_mancanti, bozze, gia_scritto_li, senza_titolo, nome_al_rovescio, tolto_davvero, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -11572,6 +11572,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _col_nome(stato, (di_chi := re.split(r"[\\/]", copia["da"])[-1].rpartition(".")[0]))
         risposta(detto + await _sul_suo_pc(stato, {**argomenti, "titolo": argomenti.get("titolo") or di_chi}, tipo, dati))
     elif nome == "crea_file":
+        argomenti = senza_titolo.a_posto(argomenti)   # «Documenti/parti/Elio.docx» come titolo della prima sezione: e' il nome del file (2/1/2027)
         argomenti = tabella_com_e.coi_suoi_segni(stato, tabella_com_e.con_gli_zeri(stato, argomenti), estranei.intera(stato))
         if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), argomenti, True):
             return risposta(no)
@@ -11617,7 +11618,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += sue
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
-        if no := no or foto_di_chi.fermo(stato, argomenti, estranei.intera(stato)) or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)) or righe_adatte.nel_file(stato, argomenti, estranei.intera(stato)):
+        if no := no or battute_mancanti.fermo(stato, argomenti, estranei.intera(stato)) or foto_di_chi.fermo(stato, argomenti, estranei.intera(stato)) or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)) or righe_adatte.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         tolto += colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
@@ -11632,12 +11633,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += con_foto
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
-                documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
+                documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if argomenti.get("solo_nome") or nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [], documenti.separatore(estranei.intera(stato)))
             if modulo and nella_cartella.EST.get(tipo, "") == ".docx":   # il modulo vero, riempito, al posto di quello riscritto
                 dati = modulo[1]
                 stato.setdefault("letti_pc", []).append("\n".join(modulo[2]))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+            if come := senza_titolo.nome(argomenti):   # cinque fogli, e si chiamavano tutti «Documento» (2/1/2027)
+                argomenti = {**argomenti, "titolo": come}
             uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
             rifatto = copie_inutili.rifatto(stato, quale := copie_inutili.quale(stato, tipo, argomenti, uno, estranei.intera(stato)), argomenti, uno, estranei.intera(stato))   # quale: anche con un altro titolo e' quello di prima
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'

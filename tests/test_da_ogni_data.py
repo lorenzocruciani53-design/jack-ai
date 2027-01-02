@@ -200,5 +200,8 @@ for pezzo in (" ", "\t", "a", "1", "1.", "prima ", "fine ", "dal ", "l'", "giorn
     ver(time.thread_time() - t0 < 1, f"sessantamila volte {pezzo!r}", round(time.thread_time() - t0, 2))
 ver(bene == 200, "duecento conti giusti", bene)
 ver(fermi == 0, "duecento documenti giusti, mai fermati", fermi)
+CURRICULUM = "Ivana Conti\nnata a Latina il 4 giugno 1995\n\nCommessa, negozio di scarpe\ndal 12 marzo 2024, contratto di un anno\n\nBabysitter\ndal 3 maggio 2025, contratto di un anno"
+ver("1995" not in (n := D.nota({}, "aggiorna il curriculum, scrivi quando scadono i contratti", {"Documenti/curriculum.docx": CURRICULUM}, OGGI)) and "giugno" not in n, "la data di nascita non è l'inizio di niente", n)
+ver(D._date("il 4 giugno 1995") == [] and len(D._date("il 4 giugno 2025")) == 1 and len(D._date("il 4 giugno, 1200 euro")) == 1, "un anno del novecento non si perde per strada", D._date("il 4 giugno 1995"))
 ver(visti >= 190, "e quelli sbagliati di un mese si vedono", visti)
 fine()

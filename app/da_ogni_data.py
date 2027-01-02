@@ -31,7 +31,7 @@ _CHIEDE = re.compile(r"\b(?:scad\w+|entro|dura(?:no|ta)?|valid\w+|vale|valgono|g
                      r"quando (?:va|vanno|devo|dobbiamo|bisogna|tocca|finisc\w+|termin\w+))")
 _SI_RIFA = re.compile(r"\b(?:scad\w+|rinnov\w+|rifa\w*|revision\w*|controll\w+|manutenzion\w*|tagliand\w*|richiam\w*|vaccin\w+|prossim\w+|sostitui\w+|cambia\w*|ricaric\w+|puli\w+|verific\w+)")
 # accanto alla data del documento: qui la data e' gia' l'arrivo, o non c'entra
-_E_UNA_FINE = re.compile(r"\b(?:scad\w*|entro|fino a\w*|termin\w+|consumare\w*|valid\w* fino|prossim\w*|nat[oaie]|nascita|compleann\w*|appuntament\w*|riunion\w*)\W{0,3}(?:\w{1,12}\W{1,2}){0,2}$")
+_E_UNA_FINE = re.compile(r"\b(?:scad\w*|entro|fino a\w*|termin\w+|consumare\w*|valid\w* fino|prossim\w*|nascita|compleann\w*|appuntament\w*|riunion\w*)\W{0,3}(?:\w{1,12}\W{1,2}){0,2}$|\bnat[oaie]\W{0,3}(?:\w{1,20}\W{1,2}){0,6}$")
 _ETICHETTA = (r"(?:fatt\w|preparat\w|confezionat\w|invasat\w|prodott\w|produzione|imbottigliat\w|comprat\w|pres[oaie]|acquistat\w|acquisto|consegn\w+|installat\w|installazione|montat\w|messo|messa|cambiat\w|sostituit\w|apert\w|iniziat\w|ricevut\w|arrivat\w|stipulat\w|firmat\w|rinnovat\w|revision\w+|"
               r"controll\w+|verific\w+|vaccin\w+|richiam\w+|collaudat\w|ritirat\w|cominciat\w|raccolt\w|congelat\w|data|ultim\w|di|in|il|lo|la|le|l'|l'ho|le ho|li ho|del|dell'|della|al|dal|dall'|nel|giorno|e'|e|era|sono|stat\w|anno|a|volta)")
 _CODA = re.compile(rf"(?:[\s,:;(\[|–—-]|(?<![\w']){_ETICHETTA}(?![\w']))+$")
@@ -192,7 +192,7 @@ def _giorno(m: re.Match, anno: int | None, oggi: datetime.date, passato: bool) -
 
 def _date(piana: str) -> list[re.Match]:
     """Le date di una riga. «4/7» senza l'anno vale solo dopo «il», «del», «fatta»; «3.5» e' un numero."""
-    return [m for m in _DATA.finditer(piana) if not m["g2"] or m["a2"] and not (m["s"] == "." and len(m["a2"]) == 2) or m["s"] == "/" and re.search(r"\b(?:il|del|dal|fatt\w|data|comprat\w|apert\w)\s?:?\s$", piana[max(0, m.start() - 14):m.start()])]
+    return [m for m in _DATA.finditer(piana) if not (m["m"] and not m["a"] and re.match(r"\s?(?:del\s)?1\d{3}\b", piana[m.end():])) and (not m["g2"] or m["a2"] and not (m["s"] == "." and len(m["a2"]) == 2) or m["s"] == "/" and re.search(r"\b(?:il|del|dal|fatt\w|data|comprat\w|apert\w)\s?:?\s$", piana[max(0, m.start() - 14):m.start()]))]
 
 
 def _nome(testo: str) -> str:
