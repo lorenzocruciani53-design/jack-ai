@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, una_casella_alla_volta, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -7105,6 +7105,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += tolte
         if no := una_riga_ognuno.da_aggiungere(stato, estranei.intera(stato), a):
             return no
+        if a.get("che") == "scrivi" and not pronto and (no := una_casella_alla_volta.fermo(stato, a, estranei.intera(stato))):   # 23 chiamate per mezzo modulo, e poi «tutto inserito» (2/1/2027)
+            return no
         if a.get("che") == "aggiungi" and not pronto and not stato.get("righe_gia_li") and (no := righe_gia_li.fermo(stato, a, estranei.intera(stato), await _foglio_com_e(stato, pc, a))):   # le cose dello scaffale riscritte sotto, e in cima le caselle vuote (2/1/2027)
             return no
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
@@ -7225,6 +7227,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if totale_rimasto.serve(stato, azione, a, esito):   # tolta una riga dal preventivo, e sotto c'e' ancora il totale di prima (1/1/2027)
         in_piu += totale_rimasto.nota(stato, a, await _foglio_com_e(stato, pc, a))
     una_sola_riga.segna(stato, azione, a, esito)
+    if azione == "foglio":
+        una_casella_alla_volta.segna(stato, a, esito)
+    elif azione == "annulla":
+        stato.pop("una_casella", None)
     riga_nominata.segna(stato, azione, a, esito)
     aggiunti_da_me.segna(stato, {**a, "azione": azione}, esito.get("testo"))
     in_piu += aggiunti_da_me.nota(stato, esito.get("testo")) if azione == "foglio" else ""
