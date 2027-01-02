@@ -15,7 +15,8 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, conti_giusti, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
+from . import al_posto_suo, azioni_pc, chi_non_compare, conti_giusti, dappertutto, estranei, mai_provato, nomi_nel_sito, pagine_sorelle, per_intero, prima_riga, programma_intero, prova_riletta
+from .quale_riga import liscio
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -455,6 +456,25 @@ def spiega_soltanto(stato: dict, risposta) -> str:
             f"{strumento.replace('scrivi', 'modifica')} e prova che funzioni. Se davvero non si puo', dillo in due frasi e di' perche'.")
 
 
+_CARTELLA = r"(?:cartell[ae]|progett[oi]|percors[oi]|file|codice|sorgent[ei]|folder|project|path|directory)"
+_NON_CE_L_HO = re.compile(rf"\bnon (?:ho|vedo|trovo|riesco a (?:vedere|aprire|raggiungere)|mi risulta|c'e) (?:\w+ ){{0,5}}?{_CARTELLA}\b|\b(?:dimmi|dammi|indicami|mandami|scrivimi|passami|condividi|inviami|caricami|carica|incollami|incolla|allegami|allega|fammi (?:sapere|avere)|specifica|"
+                          rf"ho bisogno (?:di|del|della|dei)|mi serv(?:e|ono)) (?:\w+ ){{0,6}}?{_CARTELLA}\b|\b(?:qual e|quale|in quale|in che|dov'e|dove (?:si trova|sta|e|sono)) (?:\w+ ){{0,4}}?{_CARTELLA}\b"
+                          r"|\b(?:i (?:don't|do not) (?:have|see)|tell me|give me|send me|what is|where is|share) (?:\w+ ){0,5}?(?:folder|project|path|files?|code)\b")
+
+
+def ce_l_ha_davanti(stato: dict, risposta) -> str:
+    """«Non ho ancora la cartella del progetto: dimmi il percorso», e la cartella era quella aperta (2/1/2027, AI vera: aveva chiesto due volte lo strumento per guardarla, senza usarlo). Una volta sola, e solo se non ha aperto niente."""
+    if not isinstance(risposta, str) or stato.get("davanti_detto") or stato.get("detto_no") or stato.get("schermo_fermato") or not (strumento := _strumento(stato)):
+        return ""
+    if any(s != "altri_strumenti" and not _ANDATA_MALE.match(e) for s, _a, e in _passi(stato)) or not _NON_CE_L_HO.search(" ".join(liscio(_BLOCCO.sub(" ", risposta[:3000])).replace("’", "'").split())):
+        return ""
+    stato["davanti_detto"] = True
+    dove = str((stato.get("luogo_pc") or {}).get("cartella") or "")
+    elenca = "elenca_cartella" if strumento == "scrivi_file" else "elenca_file_progetto"
+    return (f"(Controllo automatico di Jack, non dell'utente) La cartella c'e' gia': e' quella aperta in questa sessione{f' («{dove}»)' if dove else ''}, e gli strumenti dei file lavorano li' dentro. Non chiedere all'utente dove sta: chiama adesso {elenca} "
+            f"senza percorso, leggi con {strumento.replace('scrivi', 'leggi')} i file che servono e fai quello che ha chiesto. Se li' dentro quello che serve non c'e' davvero, solo allora diglielo, con quello che hai trovato.")
+
+
 def senza_il_fatto(stato: dict, risposta: str) -> str:
     """Due spinte, e ancora «ho aggiunto» senza aver scritto niente: le frasi false si tolgono, e si dice com'e' davvero. Il codice che ha preparato resta."""
     blocchi = list(_BLOCCO.finditer(risposta))
@@ -513,6 +533,8 @@ def manca(stato: dict, risposta) -> str:
         return f"(Controllo automatico di Jack, non dell'utente) {nomi}"
     if isinstance(risposta, str) and stato.get("pagine_sorelle") and (altre := pagine_sorelle.manca(stato)):   # lo script cambiato lo usano anche altre pagine, e li' si ferma (2/1/2027)
         return f"(Controllo automatico di Jack, non dell'utente) {altre}"
+    if stato.get("spariti_in_uscita") and (spariti := chi_non_compare.manca(stato, risposta)):   # le barche ritirate sparite dalla classifica, e non lo dice (2/1/2027)
+        return spariti
     if isinstance(risposta, str) and (falso := conto_falso(stato, risposta)):   # «4.601,20 + 2.686,50 = 6.827,70» (2/1/2027)
         return falso
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
@@ -520,7 +542,7 @@ def manca(stato: dict, risposta) -> str:
     if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
         stato["scritto_detto"] = stato.get("scritto_detto", 0) + 1
         return niente
-    if spiegato := spiega_soltanto(stato, risposta):
+    if spiegato := ce_l_ha_davanti(stato, risposta) or spiega_soltanto(stato, risposta):
         return spiegato
     if stato.get("file_detti", 0) >= SPINTE or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""

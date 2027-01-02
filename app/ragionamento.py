@@ -481,7 +481,7 @@ class Quaderno:
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
     # Chi dice «rifai questa stessa chiamata: questa volta parte», e chi ferma una volta sola per come e' scritta una cosa: rifatta uguale trovava «hai gia' provato esattamente questa azione»,
     # e il promemoria delle 17 non nasceva mai (26/12/2026). Le altre fermate restano ferme: chi ripete uguale di solito sta girando a vuoto.
-    _INVITA = re.compile(r"\b(?:rifai|ripeti|rimanda) (?:questa|la) stessa (?:identica )?(?:chiamata|azione)(?! (?:con|co[il]|ma|senza|usando)\b)|^NON FATTO: mentre lo diceva l'utente si e' corretto|"
+    _INVITA = re.compile(r"\b(?:rifai|ripeti|rimanda) (?:questa|la) stessa (?:identica )?(?:chiamata|azione)(?! (?:con|co[il]|ma|senza|usando)\b)|\b(?:richiamala|rimandala|rifalla|ripetila) uguale\b|^NON FATTO: mentre lo diceva l'utente si e' corretto|"
                          r"^NON SCRITTO: (?:nel testo hai lasciato «|«[^\n]{1,400}» (?:racconta una cosa che l'utente ha detto solo a te|dice agli altri una cosa che negli appunti))")
 
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:

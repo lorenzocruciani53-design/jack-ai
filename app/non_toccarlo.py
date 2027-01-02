@@ -79,11 +79,15 @@ def _parole_del_nome(nome: str) -> list[str]:
     return re.findall(r"[a-z]{3,}|\d{2,4}", nome.rpartition(".")[0] or nome)
 
 
+_GENERICHE = frozenset("resto altro altra altri altre vero vera veri vere riga righe parola parole numero numeri colonna colonne pagina pagine cosa cose casella caselle testo testi dato dati nome nomi diverso diversi diversa diverse cifra cifre importo importi "
+                       "somma somme totale totali normale normali data date foto cartella cartelle".split())   # «gli altri lasciali cosi'», e c'e' un file «altri lavori.xlsx»
+
+
 class _Detto:
     """La richiesta, frase per frase, in parole. I nomi dei file letti, anche senza «.xlsx», valgono una parola sola: «§2»."""
 
     def __init__(self, chiesto, file: list[str]):
-        testo = re.sub(r"[ \t\xa0]+", " ", liscio(str(chiesto or "")[:8000]).replace("’", "'"))
+        testo = re.sub(r"[ \t\xa0]+", " ", liscio(str(chiesto or "")[:8000]).replace("’", "'").replace("§", " "))   # il segno e' nostro: «§5» scritto dall'utente faceva cadere tutto
         self.nomi = list(dict.fromkeys(_corto(f) for f in file))[:60]
         per_intero = {}
         for n, nome in enumerate(self.nomi):
@@ -113,7 +117,7 @@ def _che_tipo(p: str, d: _Detto) -> str:
         return "originale"
     if re.fullmatch(r"(?:modell|registr|listin|preventiv|contratt|verbal|calendari|scadenzari|statut|curricul|inventari|diari|bilanc|rendicont|volantin|quadern|regolament|testament)(?:[oiae]|um)|elenc(?:o|hi)|(?:letter|list|fattur|ricett|ricevut|tes|relazion|pagell|rubric|agend|regol)[aei]|csv", p):
         return "fogli" if p == "csv" else p[:6]
-    return p[:6] if p in d.dai_nomi else ""
+    return p[:6] if p in d.dai_nomi and p not in _GENERICHE else ""
 
 
 def _gruppo(t: list[str], i: int, d: _Detto, articolo: bool = False):
@@ -210,6 +214,18 @@ def _in_riga(t: list[str]) -> tuple[str, list[int]]:
     return " ".join(t), posti
 
 
+_SE = re.compile(r"(?:\A|[,:(] |\b(?:e|ma|che|perche|cioe|attento|attenta|invece|poi) )(?:anche )?(?:se|qualora|nel caso|in caso|casomai)\b(?! (?:puoi|possibile|riesci|vuoi|ti va|non ti dispiace|ce la fai|per te))")
+_E_POI_BASTA = re.compile(r" : |\b(?:ma|pero|invece|comunque|intanto|dimmelo|dillo|avvisami|avvertimi|segnalamelo|segnalalo|scrivimelo|chiedimi|chiedimelo|fammelo sapere|fammi sapere)\b")
+
+
+def _solo_se(davanti: str) -> bool:
+    """«Se un messaggio non torna lascia il turno com'e'»: vale solo in quel caso. «Dimmi se torna, ma non toccarlo» e «se non torna dimmelo, non toccarlo» invece valgono sempre."""
+    ultimo = None
+    for ultimo in _SE.finditer(davanti):
+        pass
+    return bool(ultimo) and not _E_POI_BASTA.search(davanti[ultimo.end():])
+
+
 def _dopo_cosi(resto: list[str]) -> bool:
     """«… com'e'», «… cosi'», «… stare» da qui, e non «cosi' ordinato», «cosi' poi lo stampo»."""
     if resto[:1] and resto[0] in ("come",) and resto[1:2] and resto[1] in ("e", "sono", "sta", "stanno", "era", "erano"):
@@ -236,12 +252,14 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
         for j in range(len(t)):   # «la lettera ai soci» e' una cosa sola, anche se c'e' un file dei soci
             if (j == 0 or t[j - 1] not in _ARTICOLI and not (t[j - 1] in _DI | _IN and nominate and nominate[-1][1][0] in (j - 1, j - 2))) and (not nominate or j >= nominate[-1][1][0]) and (g := _gruppo(t, j, d)) is not None:
                 nominate.append((j, g))
-        fuori_luogo = bool(_ALTRO_MOMENTO.search(s)) or s.startswith("se non ") or domanda and bool(re.match(r"(?:e |ma )?(?:perche|come mai|posso|devo|chi|cosa|che|quando|dove|conviene)\b", s))
+        fuori_luogo = bool(_ALTRO_MOMENTO.search(s)) or s.startswith("se non ") and not _E_POI_BASTA.search(s) or domanda and bool(re.match(r"(?:e |ma )?(?:perche|come mai|posso|devo|chi|cosa|che|quando|dove|conviene)\b", s))
         for r in _PRIMA if not fuori_luogo else ():
             for m in list(r.finditer(s))[:5]:
                 lo, k, fine = m.groupdict().get("lo") or "", inizio_di.get(m.start(), 0), sum(1 for x in posti if x < m.end())
                 resto = t[fine:]
                 if "vuole_cosi" in m.groupdict() and not _dopo_cosi(resto) or "nudo" in m.groupdict() and not (not resto or _dopo_cosi(resto) or resto[0] in _DOPO_VA_BENE - {"per", "come"}):
+                    continue
+                if _solo_se(s[:m.start()]):
                     continue
                 if m[0].endswith(" io") and re.search(r"\bnon \Z", s[:m.start()]) or not m[0].startswith("non") and re.search(r"\bnon (?:\w+ )?\Z", s[:m.start()]):
                     continue
@@ -260,6 +278,8 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                         break
                 if trovato:
                     a, cose = trovato
+                    if t[a - 1:a] == ["senza"] and not m[0].startswith(("senza", "lasc")):   # «senza quella regola non si tocca niente»
+                        continue
                     if {"ma", "e"} & set(t[j:k]):   # «Dimmi se la tesi fila, ma non modificarla»
                         cose = [(x[0], [q for q in x[1] if q in d.dai_nomi or q.isdigit()], x[2]) for x in cose]
                     if not ("nessuno" in m.groupdict() and t[a] not in ("nessun", "nessuno")) and not (len(cose) == 1 and not _va_d_accordo(cose[0][2], lo)) and not _PER_IL_RESTO.search(s[max(0, posti[a] - 40):m.start()]) and not (re.search(r"\bbasta\b", s[:posti[a]]) and ordini_qui(s[:posti[a]])):
@@ -273,7 +293,7 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                 if re.match(r"non (?:si|va|vanno|deve|devono|dev'essere|puo) ", m[0]) and len(nominate) == 1 and nominate[0][0] == 0 and bool(re.match(r"non (?:vanno|devono|si possono|si toccano)", m[0])) == (nominate[0][1][3] in ("i", "e")):   # «Il verbale e' firmato, non si puo' cambiare»
                     mette([nominate[0][1][1:]], mostra)
                     continue
-                if m[0].endswith(" io") and t[:1] and t[0] in _IN and (g := _gruppo(t, 1, d)):   # «Nel foglio i pagamenti li segno io»
+                if m[0].endswith(" io") and t[:1] and t[0] in _IN and (g := _gruppo(t, 1, d)) and k - g[0] <= 6 and not re.search(r"\b(?:crea|fai|fammi|duplica|prepara)\b", " ".join(t[g[0]:k])) and not ordini_qui(" ".join(t[g[0]:k])):   # «Nel foglio i pagamenti li segno io»
                     mette([g[1:]], mostra)
                     continue
                 if re.search(r"corregger", m[0]) and "errori" in t[:k] and nominate and not ordini:   # «Dimmi che errori ci sono nella lettera senza correggerli»
@@ -289,6 +309,8 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                         mette([next((x for x in possibili if "." in x[0]), possibili[-1])], mostra)
         for r in (*_DOPO, _NIENTE, _LASCIA) if not fuori_luogo else ():
             for m in list(r.finditer(s))[:5]:
+                if _solo_se(s[:m.start()]):
+                    continue
                 fine = sum(1 for x in posti if x < m.end())
                 if r is _LASCIA:
                     stare = t[fine:fine + 1] in (["stare"], ["intatto"], ["perdere"]) or t[fine:fine + 2] in (["in", "pace"], ["cosi", "com'e"], ["tutto", "com'e"])
@@ -302,7 +324,7 @@ def vietati(chiesto, file=()) -> list[tuple[str, str, str]]:
                     if r is _NIENTE:
                         if t[a:a + 1] and t[a] in _IN | _DI:
                             a += 1
-                        elif re.search(r"\b(?:niente|nulla)\Z", m[0]) and not nominate and not t[a:] and not any(ordini_qui(" ".join(x)) for x, _q in d.frasi):   # «Dimmi chi deve pagare. Non toccare nulla.»
+                        elif re.search(r"\b(?:niente|nulla)\Z", m[0]) and not nominate and not t[a:] and not any(ordini_qui(" ".join(x)) for x, _q in d.frasi) and not (re.search(r"scriv|aggiung|mett|segn|inser", m[0]) and re.search(r"\w", re.sub(_RIEMPIE, "", re.split(r" [,:(] ", s[:m.start()])[-1]))):   # «al posto dei finocchi non mettere niente»; «Dimmi chi deve pagare. Non toccare nulla.»
                             mette([("file", [], "")], mostra)
                             continue
                         elif re.search(r"\b(?:niente|nulla|una \w+)\Z", m[0]) and not ordini and t[a:a + 1] != ["altro"] and len({g[1] for _q, g in nominate}) == 1:   # «Apri il foglio, non cambiare niente, e dimmi…»
@@ -400,6 +422,8 @@ def nel_progetto(stato: dict, nome: str, percorso: str, a: dict, intera) -> str:
 def fermo(stato: dict, azione: str, a: dict, intera) -> str:
     """Il rifiuto. "" = puo'."""
     if azione not in _CAMBIA and not (azione == "foglio" and a.get("che") not in (None, "", "guarda")) or a.get("nuovo_nome") and azione != "rinomina":
+        return ""
+    if azione == "sposta" and any(n == "pc_file_cambia" and all(x.get(k) == a.get(k) for k in ("azione", "file", "in")) for n, x in stato.get("fatte_dall_app") or ()):   # l'AI l'ha spostato lo stesso, e l'app lo rimette dov'era
         return ""
     file = _file_di(stato)
     valgono = _valgono(stato, intera)

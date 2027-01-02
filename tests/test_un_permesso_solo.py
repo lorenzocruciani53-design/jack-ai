@@ -38,8 +38,11 @@ for modo, attese in (("auto", 0), ("accetta", 1), ("manuale", 2)):
     ver((quante, adesso) == (attese, [85, 40, 99, 29, 80, 40, 95, 29]), f"{modo}: {attese} conferme per due caselle dello stesso foglio", (quante, adesso))
 quante, adesso = prova(CHIESTO + ", e anche in quelli di ufficio", [metti("B2", "85"), metti("B2", "86", "ufficio"), metti("B3", "41", "ufficio")], "accetta")
 ver((quante, adesso) == (2, [85, 40, 95, 29, 86, 41, 95, 29]), "un altro foglio e' un altro permesso", (quante, adesso))
-quante, _adesso = prova("Guarda i conti di casa, un Excel nei Documenti, e dimmi se c'è qualcosa che non va, senza cambiare niente", DUE, "accetta")
-ver(quante >= 2, "se non l'ha chiesto, si chiede ogni volta", quante)
+SENZA = "Guarda i conti di casa, un Excel nei Documenti, e dimmi se c'è qualcosa che non va, senza cambiare niente"
+quante, adesso = prova(SENZA, DUE, "accetta")
+ver((quante, adesso[:4]) == (0, [80, 40, 95, 29]), "ha detto di non cambiare niente: la prima volta non si chiede nemmeno, e non si tocca (non_toccarlo.py)", (quante, adesso))
+quante, _adesso = prova(SENZA, [DUE[0], DUE[0], DUE[1], DUE[1]], "accetta")
+ver(quante >= 2, "se insiste si chiede ogni volta", quante)
 quante, _adesso = prova(CHIESTO, [DUE[0], [("pc_foglio", {"file": "Documenti/casa.xlsx", "che": "togli", "foglio": "Conti", "quale": "internet"})]], "accetta")
 ver(quante == 2, "togliere una riga si chiede a parte", quante)
 fine()

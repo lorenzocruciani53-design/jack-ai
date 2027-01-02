@@ -68,4 +68,23 @@ for nome, percorso, arg, frase, ferma_ in (("modifica_file", "dati/prezzi.csv", 
     ver(bool(N.nel_progetto({}, nome, percorso, arg, frase)) is ferma_, f"{nome} {percorso or arg['comando']}: {frase}")
 for s in ("il foglio " * 9000, "non toccare " * 8000, "lascia il foglio e " * 6000, "aggiungi " * 9000, "il foglio della " * 6000, "a" * 90000):
     ini = time.time(); N.vietati(s); ver(time.time() - ini < 1, f"un testo enorme non blocca: {s[:12]!r}", round(time.time() - ini, 2))
+# ---- trovati provando le 78.000 frasi scritte nelle altre prove (2/1/2027)
+TURNI = ["turni gennaio.xlsx", "spese.xlsx", "altri lavori.xlsx", "numeri utili.txt"]
+for frase, si in (
+        ("Riportami i cambi in turni gennaio. Se un messaggio non torna lascia il turno com'è e dimmelo", False),
+        ("Segna i cambi in turni gennaio, e se c'è un messaggio che non torna lascia il turno com'è", False),
+        ("Se un prezzo manca lascia il listino com'è", False),
+        ("Se non torna dimmelo, il foglio dei turni non toccarlo", True),
+        ("Dimmi se i conti tornano, ma non toccare il foglio", True),
+        ("Se puoi, non toccare il foglio", True),
+        ("Guarda chi manca: il foglio lascialo com'è", True),
+        ("In spese.xlsx crea una copia del foglio 2026 e chiamala 2027, non vuota: i numeri li correggo io", False),
+        ("Nel foglio i pagamenti li segno io", True),
+        ("Al posto dei finocchi non mettere niente", False),
+        ("Dimmi chi deve pagare. Non toccare nulla.", True),
+        ("Segna che Rosa ha pagato, gli altri lasciali così", False),
+        ("In spese.xlsx cambia 480 in 510 e lascia i numeri vecchi come sono", False),
+        ("Il §5 del regolamento dice 30 giorni: il foglio non toccarlo", True),
+        ("§12 e §3", False)):
+    ver(bool(N.vietati(frase, TURNI)) is si, f"{'vietato' if si else 'libero'}: {frase}", N.vietati(frase, TURNI))
 fine()

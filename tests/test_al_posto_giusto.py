@@ -88,7 +88,7 @@ d = cartella()
 s = guardata()
 for ff, c in [*TUTTI, (["listino vecchio.pdf"], "Vecchi")]:
     sposta(s, ff, f"{VIVAIO}/{c}")
-sposta(s, ["orari.pdf"], f"{VIVAIO}/Carte", volte=2)
+sposta(s, ["orari.pdf"], f"{VIVAIO}/Carte", volte=3)
 ver(com_e(d)["orari.pdf"] == "Carte", "l'ha spostato lo stesso", com_e(d))
 chiude(s)
 ver(com_e(d) == ROBA, "«orari.pdf non toccarlo»: torna dov'era", com_e(d))
