@@ -14,7 +14,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import archivio, crediti, credito, dispositivi, due_passaggi, email_sender, fatto_lingue, lingue, pagamenti, piani, preferenze, users, voce
+from . import archivio, crediti, credito, dispositivi, due_passaggi, email_sender, fatto_lingue, lingue, pagamenti, play_store, piani, preferenze, users, voce
 
 DOMANDE_AL_GIORNO = 40
 MAX_DOMANDA = 500
@@ -144,7 +144,8 @@ def conoscenza() -> str:
                     "Jack Code da Plus in su; il ragionamento profondo col modello piu' potente per ora non e' attivo "
                     "per nessun piano: non prometterlo")
     return (CONOSCENZA.replace("{connettori}", _connettori_pronti()).replace("{gratis}", _gratis())
-            .replace("{credito}", _credito()).replace("{ragionamento}", ragionamento))
+            .replace("{credito}", _credito()).replace("{ragionamento}", ragionamento)
+            + (play_store.ALL_AI if play_store.qui() else ""))
 
 
 def _credito() -> str:

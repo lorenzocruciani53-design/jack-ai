@@ -15,10 +15,11 @@ router = APIRouter()
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-30"
-_DATA_LEGALE = "31 dicembre 2026"  # «Avvisami quando apre» sul sito; prima: niente piu' prove gratuite nuove, di Plus e del Team; prima: l'avviso quando apre Plus; la lista d'attesa; i messaggi all'assistenza, anche dal sito; prima: l'anno costa 11 mesi, il passaggio tra mese e anno; prima: allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+_DATA_LEGALE = "2 gennaio 2027"  # chi gestisce Jack nella privacy, la pagina per eliminare l'account; prima: «Avvisami quando apre» sul sito; prima: niente piu' prove gratuite nuove, di Plus e del Team; prima: l'avviso quando apre Plus; la lista d'attesa; i messaggi all'assistenza, anche dal sito; prima: l'anno costa 11 mesi, il passaggio tra mese e anno; prima: allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
-                  "team": "Condizioni di Jack Team", "note": "Note legali"}
-_INDIRIZZI = {"privacy": "/privacy", "termini": "/termini", "vendita": "/vendita", "team": "/condizioni-team", "note": "/note-legali"}
+                  "team": "Condizioni di Jack Team", "note": "Note legali", "elimina": "Elimina il tuo account"}
+_INDIRIZZI = {"privacy": "/privacy", "termini": "/termini", "vendita": "/vendita", "team": "/condizioni-team", "note": "/note-legali",
+              "elimina": "/elimina-account"}
 # Quello che si legge nei motori di ricerca e quando si manda il link a qualcuno.
 _DESCRIZIONI = {
     "privacy": "Quali dati usa Jack, a cosa servono, chi li tratta, per quanto restano e come cancellarli.",
@@ -26,13 +27,15 @@ _DESCRIZIONI = {
     "vendita": "Prezzi, rinnovo, disdetta con un clic, rimborsi e recesso entro 14 giorni.",
     "team": "Le condizioni di Jack Team: prezzi, crediti in comune e dati del Team.",
     "note": "Chi gestisce Jack, come contattarlo e di chi sono marchio e contenuti.",
+    "elimina": "Come eliminare il tuo account di Jack e i tuoi dati, anche se non riesci più a entrare.",
 }
 
 
-def _dati_titolare() -> str:
-    """«Mario Rossi, Via Roma 1, Roma, partita IVA 012...»: chi gestisce (e vende), con quello che c'e'."""
+def _dati_titolare(nome: str = "") -> str:
+    """«Mario Rossi, Via Roma 1, Roma, partita IVA 012...»: chi gestisce (e vende), con quello che c'e'. nome: se sul
+    server non e' scritto chi vende (per la privacy, config.TITOLARE_PRIVACY)."""
     v = pagamenti.venditore()
-    parti = [f"<strong>{html.escape(v['nome'] or 'il gestore di Jack')}</strong>"]
+    parti = [f"<strong>{html.escape(v['nome'] or nome or 'il gestore di Jack')}</strong>"]
     if v["indirizzo"]:
         parti.append(html.escape(v["indirizzo"]))
     if v["piva"]:  # senza partita IVA non si scrive niente: dire «persona fisica» lo deve decidere chi vende
@@ -175,7 +178,7 @@ def _pagina_legale(nome: str) -> HTMLResponse:
     else:
         for frase, nuova in _SENZA_EMAIL:
             corpo = frase.sub(nuova, corpo)
-    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare()).replace("{{TITOLARE}}", titolare)
+    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare(config.TITOLARE_PRIVACY if nome == "privacy" else "")).replace("{{TITOLARE}}", titolare)
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
     con_mistral = bool(config.MISTRAL_API_KEY)  # si nomina solo se c'e' davvero
     corpo = (corpo.replace("{{MISTRAL}}", " Mistral AI (Francia)," if con_mistral else "")
@@ -228,6 +231,12 @@ def pagina_vendita():
 @router.get("/note-legali", response_class=HTMLResponse)
 def pagina_note_legali():
     return _pagina_legale("note")
+
+
+@router.get("/elimina-account", response_class=HTMLResponse)
+def pagina_elimina_account():
+    """L'indirizzo che il Play Store chiede a ogni app con un account: come si elimina, anche senza riaprire l'app."""
+    return _pagina_legale("elimina")
 
 
 @router.get("/cookie")

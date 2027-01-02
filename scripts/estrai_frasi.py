@@ -254,7 +254,7 @@ def frasi() -> list[str]:
     # Gli avvisi scritti sulle schede dal codice.
     for s in _tabella("attese.py", "_CORPI").values():   # la notifica «Jack ha bisogno di te»
         aggiungi(s)
-    for s in [_tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI")]:
+    for s in [_tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI"), _tabella("play_store.py", "NON_SI_COMPRA")]:
         aggiungi(s)
     # «Tema: scuro» in una scheda di permesso: intera, se no il valore restava in italiano.
     for s in ("Tema: scuro", "Tema: chiaro", "Spegnimento dello schermo: mai", "Sospensione: mai"):

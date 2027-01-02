@@ -19,6 +19,8 @@ window.JackCredito = (() => {
     return r.ok ? d : { errore: d.error || "Qualcosa non ha funzionato, riprova.", manca: d.manca || 0 };
   }
 
+  const negozio = !!window.dalNegozio?.(); // l'app del Play Store: niente prezzi e niente ricariche
+
   // ---- il saldo: la pastiglia e il numero nell'orbita scorrono insieme fino a quello nuovo
   const pastiglia = premi("", "credito-pastiglia", () => window.apriImpostazioni?.("credito"));
   pastiglia.title = "Credito";
@@ -41,6 +43,7 @@ window.JackCredito = (() => {
     if (!c) return;
     conti = { ...conti, ...c };
     if (c.pacchetti) pacchi = c.pacchetti;
+    if (negozio && !(conti.saldo > 0)) conti.mostra = false; // li' si usa quello che si ha gia', non si ricarica
     pastiglia.hidden = !conti.mostra;
     porta(conti.saldo);
   }
@@ -155,16 +158,16 @@ window.JackCredito = (() => {
       d.da_parte > 0 && crea("p", "imp-nota credito-parte", tr(`${E(d.da_parte)} messi da parte per un lavoro in corso.`)),
       d.senza_limiti && crea("section", "imp-gruppo", righe(riga(tr("Vedi Jack come un cliente"), leva(d.prova, tr("Vedi Jack come un cliente"), prova), tr("Con soldi finti: vedi i prezzi, ricarichi e provi tutto senza pagare niente.")),
         d.prova && riga(tr("Fai finta che il limite sia finito"), leva(d.limite_finto, tr("Fai finta che il limite sia finito"), limiteFinto), tr("Per mezz'ora vedi la scheda che vede un cliente. Un lavoro lungo già partito va in pausa.")))),
-      cliente && d.ricariche && blocco("Aggiungi", crea("div", "credito-pacchi", d.pacchetti.map((p) => tasto(p, () => aggiungi({ scelto: p }))))),
+      cliente && d.ricariche && !negozio && blocco("Aggiungi", crea("div", "credito-pacchi", d.pacchetti.map((p) => tasto(p, () => aggiungi({ scelto: p }))))),
       d.siti.length > 0 && blocco("Online adesso", righe(d.siti.map(sito))),
-      blocco("Listino", righe(LISTINO.map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota))),
+      !negozio && blocco("Listino", righe(LISTINO.map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota))),
         d.continua > 0 && riga(tr("Continua subito"), E(d.continua), tr("Altro uso, quando finisci il limite e non vuoi aspettare. Non scade."))),
         crea("p", "imp-nota", d.piano !== "gratis" && !d.prova ? tr("Con il tuo piano i lavori sono compresi finché hai uso della settimana, e un sito vivo è compreso sempre.")
           : tr("Domande normali e bozze sono gratis. Se un lavoro non ti piace non lo paghi: puoi dire di no tre volte al mese."))),
       d.spesi.length > 0 && blocco("Dove l'hai speso", speso(d)),
       d.lavori.length > 0 && blocco("Ultimi lavori", righe(d.lavori.slice(0, 5).map((l) => riga(l.nome, E(l.c), l.nota ? `${quando(l.t)} · ${tr(l.nota)}` : quando(l.t))))),
       cliente && pagamenti(d),
-      cliente && d.ricariche && blocco("Per non spendere troppo", righe(riga(tr("Al massimo ogni mese"), massimo(d), tr(`Questo mese hai ricaricato ${E(d.ricaricato)}`)),
+      cliente && d.ricariche && (!negozio || d.auto) && blocco("Per non spendere troppo", righe(!negozio && riga(tr("Al massimo ogni mese"), massimo(d), tr(`Questo mese hai ricaricato ${E(d.ricaricato)}`)),
         riga(tr("Ricarica da sola"), leva(d.auto, tr("Ricarica da sola"), (si) => daSola(d, si)), d.auto_errore && !d.auto ? `${tr("L'ultima ricarica non è riuscita.")} ${tr(d.auto_errore)}`
           : tr(`Sotto ${E(d.auto_soglia)} aggiunge ${E(d.auto_euro * 100)}, mai oltre il massimo`)))),
     ].filter(Boolean));
@@ -222,6 +225,7 @@ window.JackCredito = (() => {
   // manca: quanti centesimi servono; poi: cosa fare appena il credito c'e' (pagando davvero lo fa il ritorno da Stripe, con lavoro e stile).
   // conv: la chat a cui tornare; prima: cosa salvare un attimo prima di lasciare la pagina (limite.js).
   function aggiungi({ manca = 0, lavoro = "", stile = "", poi, scelto, conv = "", prima } = {}) {
+    if (negozio) return avviso("Nel credito non c'è abbastanza per finirlo.", 6000);
     let p = scelto || pacco(manca);
     const bottoni = pacchi.map((x) => { const b = tasto(x, () => { p = x; scegli(); }); b.setAttribute("role", "radio"); return b; }), gruppo = crea("div", "credito-pacchi", bottoni);
     gruppo.setAttribute("role", "radiogroup");
@@ -251,5 +255,5 @@ window.JackCredito = (() => {
 
   addEventListener("jack-account", (e) => prendi(e.detail?.credito));
   if (typeof statoAccount !== "undefined") prendi(statoAccount.credito); // i dati erano gia' arrivati
-  return { pacco, aggiungi, apri, prendi, rileggi, tornato, saldo: () => (conti?.mostra ? E(conti.saldo) : "") };
+  return { pacco, aggiungi, apri, basta: (centesimi) => !negozio || (conti?.saldo || 0) >= centesimi, prendi, rileggi, tornato, saldo: () => (conti?.mostra ? E(conti.saldo) : "") };
 })();

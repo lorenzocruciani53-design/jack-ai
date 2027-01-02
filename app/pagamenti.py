@@ -48,7 +48,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import config, conferme, crediti, email_limiti, email_sender, piani, preferenze, users
+from . import config, conferme, crediti, email_limiti, email_sender, play_store, piani, preferenze, users
 from . import ambiente_prova  # Jack di prova: solo le chiavi di prova di Stripe
 
 API = "https://api.stripe.com/v1"
@@ -154,7 +154,9 @@ def _controlla_attivi(username: str) -> None:
 
 def _controlla_vendita() -> None:
     """Coi soldi veri non si vende niente finche' manca il cervello a pagamento (ANTHROPIC_API_KEY): chi paga avrebbe le stesse
-    risposte di Gratis. Solo per chi COMPRA: disdire, scendere di piano e spegnere la ricarica si puo' sempre."""
+    risposte di Gratis. Solo per chi COMPRA: disdire, scendere di piano e spegnere la ricarica si puo' sempre. Dall'app del Play Store non si compra."""
+    if play_store.qui():
+        raise PagamentoError(play_store.NON_SI_COMPRA)
     if _env("STRIPE_SECRET_KEY").startswith(("sk_live_", "rk_live_")) and not piani.ragionamento_profondo_attivo():
         raise PagamentoError("Gli abbonamenti non sono ancora aperti: arrivano presto.")
 
@@ -1397,6 +1399,8 @@ async def _chiudi_sospeso(username: str, ab: dict) -> dict:
 
 async def portale(username: str, base: str = "") -> str:
     """«Carta e fatture»: il portale clienti di Stripe (cambiare carta, scaricare le fatture)."""
+    if play_store.qui():
+        raise PagamentoError(play_store.NON_SI_COMPRA)
     if not attivi():
         raise PagamentoError("I pagamenti non sono ancora attivi.")
     cliente = ((await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}).get("cliente")

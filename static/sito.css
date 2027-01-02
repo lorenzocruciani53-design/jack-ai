@@ -1363,7 +1363,7 @@ html[dir="rtl"] :is(.seguito, .riquadro .vai, .fs-vai)::after { content: " ←";
 /* Finche' Jack non e' aperto (app/sito_chiuso.py): il cartello in cima e la frase grande in fondo */
 .non-ancora { display: table; max-width: 100% !important; margin: 0 auto 26px !important; padding: 12px 24px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: var(--testo); color: #111 !important; font-size: clamp(17px, 2.2vw, 22px) !important; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; text-align: center; }
 .g-fisso .non-ancora { margin: 16px 0 0 !important; }
-.avvisami-su { margin: -14px 0 26px !important; text-align: center; font-size: 17px !important; }
+.avvisami-su { margin: -14px auto 26px !important; text-align: center; font-size: 17px !important; }
 .g-fisso .avvisami-su { margin: 12px 0 0 !important; text-align: left; }
 .avvisami-su a { color: var(--testo); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 #avvisami { scroll-margin-top: 80px; }

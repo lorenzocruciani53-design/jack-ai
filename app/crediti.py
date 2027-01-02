@@ -97,7 +97,8 @@ MARGINE = 0.15
 
 def _frase_gratis(quale: str) -> str:
     """«riserve» o «finiti»: con la proposta di Plus solo se Plus si puo' prendere davvero."""
-    return FRASI_GRATIS[quale if _si_vende() else f"{quale}_e_basta"]
+    from . import play_store
+    return FRASI_GRATIS[quale if _si_vende() and not play_store.qui() else f"{quale}_e_basta"]
 
 
 def _si_vende() -> bool:

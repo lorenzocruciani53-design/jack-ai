@@ -160,6 +160,8 @@ const sistemaScuro = window.matchMedia ? matchMedia("(prefers-color-scheme: dark
 const eScuro = (a) => a.tema === "scuro" || (a.tema === "auto" && !!sistemaScuro?.matches);
 // Jack aperto come app: sul telefono, col programma per computer (pywebview) o dalla schermata Home. Li' «Scarica l'app» non si dice.
 window.dentroApp = () => !!(window.Capacitor || window.pywebview || navigator.standalone || window.matchMedia?.("(display-mode: standalone)").matches);
+// L'app presa dal Play Store (app/play_store.py): li' non si compra niente, e prezzi e pulsanti per pagare non si vedono.
+window.dalNegozio = () => navigator.userAgent.includes("JackNegozio");
 // Una cosa da dire alle schede del Browser di Jack Code (desktop/jack_windows.py, Ponte.browser), da qualunque pagina di Jack: il ponte ce l'ha solo la
 // pagina intera, non i riquadri, e arriva un attimo dopo di lei. Nel browser, e con un programma che non la capisce, non succede niente.
 window.alProgramma = (comando) => new Promise((ok) => {

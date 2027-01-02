@@ -18,7 +18,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.requests import HTTPConnection
 
-from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, guida_pulsanti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage, temporanee
+from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, guida_pulsanti, lavori, moduli, play_store, proattivo, promemoria, push, quotidiano, sito_chiuso, storage, temporanee
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import neuroni, preferenze, regole_pagine, team_tavoli, trasloco, voce  # noqa: F401
@@ -64,7 +64,7 @@ def salute():
 _PAGINE_PUBBLICHE = ("/scopri", "/scopri/funzioni", "/scopri/team", "/scopri/piani", "/scopri/sicurezza", "/scopri/aiuto",
                      "/scopri/novita", "/scopri/artigiani", "/scopri/professionisti", "/scopri/studenti", "/scopri/attivita",
                      "/scarica", "/termini", "/privacy",
-                     "/vendita", "/note-legali", "/condizioni-team")
+                     "/vendita", "/note-legali", "/condizioni-team", "/elimina-account")
 # Le stesse, meno i programmi da scaricare, si aprono anche dall'indirizzo pulito dei social (config.VETRINA).
 _IN_VETRINA = frozenset(_PAGINE_PUBBLICHE) - {"/scarica"}
 # Se static/robots.txt non si legge: mai un errore (per un motore di ricerca vorrebbe dire «non leggere niente»).
@@ -94,7 +94,8 @@ def sitemap(request: Request):
     from xml.sax.saxutils import escape
     from . import accesso_esterno
     base = accesso_esterno.indirizzo_base(request)
-    voci = "".join(f"<url><loc>{escape(base + p)}</loc></url>" for p in _PAGINE_PUBBLICHE)
+    # Finche' Jack non e' aperto «Scarica» rimanda al sito: un indirizzo che porta altrove nella mappa non ci va.
+    voci = "".join(f"<url><loc>{escape(base + p)}</loc></url>" for p in _PAGINE_PUBBLICHE if p != "/scarica" or sito_chiuso.aperto())
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{voci}</urlset>',
                     media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
@@ -346,7 +347,7 @@ class _InFila:
         (re.compile(r"/api/(?:conversations/?$|team/(?:righe/|(?:documenti|scelte|resoconto|oggi)/?$))"), argini.DI_ELENCHI, None),
         # Solo queste: l'anteprima di Code e i file da scaricare aspettano altri, e non occupano il processore.
         (re.compile(r"/(?:chat|code|team|(?:scopri|scarica|reset-password)(?:/[^/]*)?|password-dimenticata|privacy|termini|cookie|vendita|"
-                    r"note-legali|condizioni-team|sitemap\.xml)?$"), argini.PAGINE, None),
+                    r"note-legali|condizioni-team|elimina-account|sitemap\.xml)?$"), argini.PAGINE, None),
     ]
     PESANTI = (argini.DI_FILE, argini.DI_TESTI, argini.DI_COPIE)
     # I file dell'app pesano poco e sono di tutti.
@@ -397,6 +398,7 @@ class _InFila:
             if finito:
                 return await _LimiteCorpo._rifiuta(conta, 429, finito)
             argini.CHI.set(chi)
+            play_store.segna(scope)
             try:
                 turni.append(await corsia.entra(chi))
                 if di_tutti:

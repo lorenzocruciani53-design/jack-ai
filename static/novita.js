@@ -516,13 +516,15 @@
     document.body.appendChild(giro);
     vai(0);
   }
+  // Dall'app del Play Store non si compra niente: le novita' sui piani e sul credito li' non si dicono.
+  const valePerTe = (p) => (!p.solo || p.solo()) && !(window.dalNegozio?.() && /"(?:abbonamento|credito)"/.test(p.dove));
   // Da Impostazioni → Assistenza: rivede le ultime novità, anche se già viste.
   window.rivediNovita = () => {
     if ($("#novita")) return;
     saltata = false;
     // Come al primo giro: ognuno rivede solo i passi che valgono per lui (Gestione solo a chi
     // gestisce, quelli di Jack Code solo in Code...).
-    daVedere = PASSI.filter((p) => !p.solo || p.solo()).slice(0, 5);
+    daVedere = PASSI.filter(valePerTe).slice(0, 5);
     mostra(true);
   };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
@@ -538,7 +540,7 @@
       }
     } catch {}
     // solo(): passi che valgono solo per qualcuno (es. Jack Code, dal piano Plus): gli altri non li vedono.
-    daVedere = PASSI.filter((p) => !viste.has(p.id) && (!p.solo || p.solo()));
+    daVedere = PASSI.filter((p) => !viste.has(p.id) && valePerTe(p));
     // Dopo tanto tempo (o al primo accesso) un giro lungo non serve: se sono 6 o piu', viste e basta.
     if (assente && daVedere.length > MASSIMO) { segna(daVedere.map((p) => p.id)); daVedere = []; }
     // Anche chi c'e' spesso ne vede al massimo 5, le piu' recenti (PASSI parte dalla piu' nuova).

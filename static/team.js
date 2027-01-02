@@ -214,7 +214,7 @@
     } else if (!team.attivo) {
       sezioni.push(h("div", { class: "tm-fascia tm-fascia-ferma" },
         h("strong", { testo: "Il Team è fermo." }),
-        h("span", { testo: team.io.soldi ? " Scegli una fascia per ripartire: i dati sono tutti lì." : " Chi si occupa del pagamento può farlo ripartire: i dati sono tutti lì." })));
+        h("span", { testo: team.io.soldi && !window.dalNegozio?.() ? " Scegli una fascia per ripartire: i dati sono tutti lì." : " Chi si occupa del pagamento può farlo ripartire: i dati sono tutti lì." })));
     }
     if (team.senza_capo) {
       // chi decideva ha eliminato l'account e nessuno poteva prenderne il posto: ognuno resta coi suoi permessi
@@ -605,13 +605,14 @@
 
   // Un Team nuovo parte pagando la fascia. Finche' non si puo' pagare lo si dice qui, prima di far compilare qualcosa.
   function nonAncora() {
+    const negozio = !!window.dalNegozio?.(); // un Team si crea pagando: dall'app del Play Store no
     $("tm-cambia").hidden = false;
     titolo.textContent = "Jack Team";
     document.title = "Jack Team · Jack";
-    contenuto.replaceChildren(h("div", { class: "tm-avvio" }, h("h2", { class: "tm-avvio-titolo", testo: "Jack Team arriva presto" }),
-      h("p", { testo: "Per ora non si può creare un Team nuovo: Jack Team apre insieme agli abbonamenti." }),
+    contenuto.replaceChildren(h("div", { class: "tm-avvio" }, h("h2", { class: "tm-avvio-titolo", testo: negozio ? "Jack Team" : "Jack Team arriva presto" }),
+      negozio ? null : h("p", { testo: "Per ora non si può creare un Team nuovo: Jack Team apre insieme agli abbonamenti." }),
       h("p", { class: "tm-muto", testo: "Se qualcuno ti invita nel suo Team, l'invito lo trovi qui." }),
-      h("div", { class: "tm-azioni" }, h("a", { class: "tm-bottone", href: "/scopri/team", testo: "Guarda cosa fa Jack Team" }))));
+      negozio ? null : h("div", { class: "tm-azioni" }, h("a", { class: "tm-bottone", href: "/scopri/team", testo: "Guarda cosa fa Jack Team" }))));
   }
 
   // ------------------------------------------------------------------ avvio guidato: 4 schermate

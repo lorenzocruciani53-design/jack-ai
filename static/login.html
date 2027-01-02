@@ -343,6 +343,8 @@
   const togliScarica = () => { if (window.dentroApp()) document.querySelector('.a-piede-legale a[href="/scarica"]')?.remove(); };
   togliScarica();
   addEventListener("pywebviewready", togliScarica);
+  // Nell'app del Play Store le pagine del sito, coi prezzi, non si aprono: niente collegamenti che riportano qui.
+  if (window.dalNegozio()) document.querySelectorAll('a[href="/scopri"]').forEach((a) => a.remove());
 
   // App Android: Google non permette l'accesso dentro le app, la pagina si apre in Chrome. L'app tiene un segreto
   // e manda solo la sua impronta; Chrome alla fine riapre l'app con un codice, che vale solo con il segreto.
@@ -354,7 +356,7 @@
       const segreto = b64(crypto.getRandomValues(new Uint8Array(32)));
       try { localStorage.setItem("jack_entra_app", segreto); } catch { return; }
       const impronta = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(segreto))));
-      location.href = a.getAttribute("href") + "?app=" + impronta;
+      location.href = a.getAttribute("href") + "?app=" + impronta + (window.dalNegozio() ? "&dal=negozio" : "");
     }));
     const entra = (url) => {
       const m = /[?&]entra=([A-Za-z0-9_-]+)/.exec(url || "");

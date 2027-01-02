@@ -32,10 +32,10 @@ jobs:
       - name: Accetta le licenze dell'SDK Android (gia' preinstallato sul runner)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      # Indirizzo, nome e pagina di riserva sono quelli di mobile/: scritti in un posto solo.
+      # Indirizzo, nome e pagina di riserva sono quelli di mobile/: scritti in un posto solo. Il nome interno e' quello del negozio.
       - name: Installa dipendenze e crea il progetto
         run: |
-          cp mobile/capacitor.config.json negozio/
+          python3 negozio/prepara_negozio.py config
           cp -r mobile/www negozio/www
           cd negozio
           npm ci --ignore-scripts --no-audit --no-fund
