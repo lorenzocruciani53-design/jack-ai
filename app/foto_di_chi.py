@@ -11,14 +11,28 @@ from . import dentro_i_documenti, foto_nei_documenti
 from .quale_riga import liscio
 
 _FOTO = r"(?:foto\w*|immagin\w+|figure)"
-_RETE = r"(?:internet|web|google|pinterest|wikipedia|instagram|facebook|rete|siti|un sito|on ?line)"
-_DI_RETE = rf"(?:pres[ae]|trovat[ae]|scaricat[ae]|copiat[ae]|tirat[ae] giu|cercat[ae]|salvat[ae]|vengono|viene)\s(?:\w{{1,12}}\s){{0,2}}?(?:da|dal|dalla|su|sul|sulla|in|con|di)\s?{_RETE}\b|\bda (?:internet|google|pinterest|wikipedia)\b"
+_RETE = r"(?:internet|web|google(?! (?:foto|photos|drive))|pinterest|wikipedia|instagram|facebook|rete|siti|on ?line)"
+_UN_SITO = r"(?:dal|dai|da un|da una|su un|sul|dalla) (?:sit[oi]|pagina (?:web|facebook|internet))\b"
+_PRESA = r"(?:pres|trovat|scaricat|copiat|tirat|cercat)[aeio](?: giu)?"
+_DI_RETE = rf"(?:{_PRESA}\s(?:\w{{1,12}}\s){{0,2}}?(?:(?:da|dal|dalla|su|sul|sulla|in|con)\s?{_RETE}\b|{_UN_SITO})|(?:viene|vengono|arriva|arrivano|salvat[aeio])\s(?:\w{{1,12}}\s)?(?:da|dal|dalla)\s?{_RETE}\b|\b(?:da|di|dal) (?:internet|web|google(?! (?:foto|photos|drive))|pinterest|wikipedia)\b)"
 _MIE = r"(?:fatt[ae] (?:da (?:voi|te|noi|me|loro)|con le (?:vostre|nostre|tue) mani)|scattat[ae] da (?:voi|te|noi|me|loro)|vostre|nostre|(?:le )?(?:mie|tue)|original[ei])"
-_VIETATO = (re.compile(rf"\b(?:solo|soltanto|solamente|unicamente|esclusivamente)\s(?:\w{{1,12}}\s){{0,2}}?{_FOTO}\s(?:\w{{1,12}}\s){{0,2}}?{_MIE}\b"), re.compile(rf"\b{_FOTO}\s(?:\w{{1,12}}\s){{0,3}}?(?:solo|soltanto|solamente)\s(?:\w{{1,12}}\s){{0,2}}?{_MIE}\b"),
-            re.compile(rf"\b(?:niente|nessuna|mai|non (?:voglio|metter\w{{0,3}}|usar\w{{0,2}}|ci devono essere|sono ammesse|accetto|valgono|vanno))\s(?:\w{{1,12}}\s){{0,3}}?{_FOTO}?\s?(?:\w{{1,12}}\s){{0,3}}?(?:{_DI_RETE})"),
-            re.compile(rf"\b(?:quelle|{_FOTO})\s(?:\w{{1,12}}\s){{0,2}}?(?:{_DI_RETE}) (?:\w{{1,12}}\s){{0,2}}?(?:no\b|non\b|sono vietate|sono escluse|restano fuori|vanno tolte|lasciale)"))
-_VIENE_DA = re.compile(rf"\b(?:{_DI_RETE})|\bnon (?:le ho|l'ho|le abbiamo|sono|e') (?:fatt[ae] (?:io|noi)|mi[ae]|nostr[ae])\b")
-_E_SUA = re.compile(r"\b(?:fatt[ae]|scattat[ae]) (?:da )?(?:io|me|noi|lei|lui|mio|mia)\b|\b(?:le ho|l'ho|le abbiamo|l'abbiamo) (?:fatt[ae]|scattat[ae])\b|\bsono (?:mie|nostre)\b")
+_SOLO = r"(?<!non )\b(?:solo|soltanto|solamente|unicamente|esclusivamente)"
+_NON_LE_VUOLE = (r"(?:no\b(?! e)|non (?:le |la |si |ne )?(?:voglio|vogliamo|vuole|metto|mettere|metterle|metterla|metterne|mettiamo|metta|usare|usarle|usarla|usi|uso|accetto|accettiamo|accettano|accetta|possono|valgono|contano|ammett\w+)\b|non (?:sono|vanno|verranno|saranno|vengono) (?:ammess|accettat|permess|valid|mess|usat|bene|considerat|consentit)\w*"
+                 r"|(?:sono|e'|saranno|vengono) (?:vietat|esclus|proibit|scartat)\w*|restano fuori|vanno (?:tolte|escluse|scartate|evitate)|lasciale (?:fuori|stare|perdere)|toglile|escludile|evitale|scartale)")
+_VIETATO = (re.compile(rf"{_SOLO}\s(?:\w{{1,12}}\s){{0,2}}?{_FOTO}\s(?:\w{{1,12}}\s){{0,2}}?{_MIE}\b"), re.compile(rf"{_SOLO}\s(?:\w{{1,12}}\s){{0,2}}?(?:vostre|nostre|mie|tue) {_FOTO}"), re.compile(rf"{_SOLO}\s(?:\w{{1,12}}\s){{0,2}}?{_FOTO} che (?:\w{{1,12}}\s){{1,2}}?(?:fatto|scattato)(?: (?:noi|voi|io|tu))?\b"),
+            re.compile(rf"\b{_FOTO}\s(?:\w{{1,12}}\s){{0,3}}?(?<!non )(?:solo|soltanto|solamente|tutte)\s(?:\w{{1,12}}\s){{0,2}}?{_MIE}\b(?! anche)"),
+            re.compile(rf"\b(?:(?:niente|nessuna|mai) (?:piu )?|non (?:\w{{1,3}} )?(?:voglio|vogliamo|metter\w{{0,3}}|usar\w{{0,2}}|usate|mettete|ci devono essere|sono ammesse|accett\w+|valgono) )(?:\w{{1,6}}\s){{0,2}}?(?:{_FOTO}|quelle|roba)\s(?:\w{{1,12}}\s){{0,3}}?(?:{_DI_RETE})"),
+            re.compile(rf"\b(?:quelle|{_FOTO})\s(?:\w{{1,12}}\s){{0,2}}?(?:{_DI_RETE}),? (?:per favore,? |grazie,? )?(?:\w{{1,12}}\s){{0,2}}?{_NON_LE_VUOLE}"))
+_PERO_SI = re.compile(rf"\b(?:usale|mettile|vanno bene|va bene) (?:lo stesso|comunque|uguale)|\blo stesso\b|\b(?:poi|anche|pure) (?:\w{{1,8}} )?(?:quelle|{_FOTO}) (?:{_DI_RETE})|\b(?:prima|seconda|ultima) (?:diapositiva|pagina|slide)\b|\b(?:non|nessuna|niente)\b[^,;]{{0,40}}\bmigliori\b")
+_E_SUA = re.compile(r"\b(?:fatt[aeio]|scattat[aeio]) (?:da |dal |dalla |dallo )?(?:io|me|noi|lei|lui|mio|mia|zi[ao]|nonn[ao]|papa|mamma)\b|\b(?:le ho|l'ho|le abbiamo|l'abbiamo) (?:fatt[aeio]|scattat[aeio])\b|\bsono (?:mie|nostre)\b")
+_NON_FATTA = re.compile(r"\bnon (?:le ho|l'ho|le abbiamo|l'abbiamo|sono|e') (?:fatt[aeio] (?:io|noi)|mi[aeo]|nostr[aeo])\b")
+_VIENE_DA = re.compile(_DI_RETE)
+_DICE_NO = re.compile(r"\b(?:non|nessuna|nessuno|niente|mai|ne)\b")
+# «la descrizione e' copiata da Wikipedia»: quella viene da internet, la foto no
+_ALTRO_CHE_LA_FOTO = re.compile(r"\b(?:test[oi]|dat[oi]|data|date|notizi\w|informazion\w|descrizion\w|stori\w|ricett\w|didascali\w|parol\w|titol[oi]|frase|frasi|spiegazion\w|leggend\w|nome|nomi|misur\w|altezza)\b")
+# quello che puo' venire subito dopo al nome di una foto: se c'e' un'altra parola, «torre vecchia», e' un'altra foto
+_DOPO_IL_NOME = re.compile(rf"(?:\.\w{{2,5}})?(?:\s?(?:[:;,.|()=–»\"-]|\Z)|\s(?:e|ed|o|sono|e'|era|erano|l'ho|l'abbiamo|le|non|{_PRESA}|salvat[aeio]|fatt[aeio]|scattat[aeio]|viene|vengono|arriva|arrivano|da|dal|dalla|di {_RETE})(?!\w))")
+_COMINCIA_COL_VERBO = re.compile(rf"(?:e |ma |pero |anche |tutt[aeio] |sono |e' |l'ho |le ho |l'abbiamo |le abbiamo |foto |immagine ){{0,3}}(?:{_DI_RETE}|{_RETE}\W*\Z)")
 
 
 def _piano(t) -> str:
@@ -27,9 +41,16 @@ def _piano(t) -> str:
 
 def _vietate(chiesto, testi: dict) -> bool:
     for t in (str(chiesto or "")[:6000], *(str(x)[:20_000] for x in list(testi.values())[:20])):
-        if any(come.search(r) for r in re.split(r"\n|(?<=[a-z)»\"][.!?]) ", _piano(t)) if len(r) < 600 for come in _VIETATO):
-            return True
+        for r in re.split(r"\n|(?<=[a-z)»\"][.!?;]) ", _piano(t)):
+            if len(r) < 600 and any(come.search(r) for come in _VIETATO) and not _PERO_SI.search(r):
+                return True
     return False
+
+
+def _della_foto(pezzo: str) -> bool:
+    """In queste parole c'e' scritto che la foto viene da internet? Non «la descrizione copiata da Wikipedia», non «non viene da internet»."""
+    m = _VIENE_DA.search(pezzo)
+    return bool(m) and not _ALTRO_CHE_LA_FOTO.search(pezzo[:m.start()]) and not _DICE_NO.search(pezzo[:m.start()][-40:])
 
 
 def _di_rete(nome: str, testi: dict) -> str:
@@ -37,19 +58,45 @@ def _di_rete(nome: str, testi: dict) -> str:
     chi = re.sub(r"\.\w{2,5}$", "", re.split(r"[\\/]", _piano(nome))[-1]).strip()
     if len(chi) < 3 or not re.search(r"[a-z]{3}", chi):
         return ""
-    io = re.compile(rf"(?<!\w){re.escape(chi)}(?!\w)")
+    io = re.compile(r"(?<!\w)" + r"[ _-]{1,3}".join(re.escape(x) for x in re.split(r"[ _-]+", chi) if x) + r"(?!\w)")
     trovata = ""
     for t in list(testi.values())[:30]:
         for riga in str(t)[:40_000].split("\n"):
             r = _piano(riga)[:600]
-            if not io.search(r):
+            mio = next((m for m in io.finditer(r) if _DOPO_IL_NOME.match(r, m.end())), None)
+            if not mio:
                 continue
-            for pezzo in re.split(r"[;.](?= )|, (?:invece|mentre|ma) ", r):   # «torre: mia; stemma: presa da internet»
-                if io.search(pezzo):
-                    if _E_SUA.search(pezzo) and not re.search(r"\bnon (?:le|l'|sono)", pezzo):
-                        return ""
-                    if _VIENE_DA.search(pezzo):
-                        trovata = trovata or riga.strip()[:200]
+            prima, dopo = r[:mio.start()], r[mio.end():]
+            # «prese da internet: stemma, veduta»: vale per tutto l'elenco
+            if (testa := re.search(r"(?:\A|[;.|] ?)([^;.|:]{3,120}): ?[^;.:|]{0,300}\Z", prima)) and not re.match(r"\s?(?:\.\w{2,5})?\s?[:(]", dopo) and _della_foto(testa[1]):
+                trovata = trovata or riga.strip()[:200]
+                continue
+            if "|" in r:   # una tabella: la casella che dice solo da dove viene
+                caselle = [x.strip() for x in r.split("|")]
+                if any(_COMINCIA_COL_VERBO.match(x) for x in caselle):
+                    trovata = trovata or riga.strip()[:200]
+                elif any(_E_SUA.search(x) for x in caselle):
+                    return ""
+                continue
+            if (fra := re.match(r"(?:\.\w{2,5})?\s?\(([^()]{3,120})\)", dopo)) and re.match(rf"{_DI_RETE}|(?:internet|web)\Z", fra[1]):   # «stemma (da internet)»
+                trovata = trovata or riga.strip()[:200]
+                continue
+            suo = re.split(r"[;.](?= )|, (?:invece|mentre|ma) |[()]", dopo)[0]   # «torre: mia; stemma: presa da internet»
+            pezzi = suo.split(", ")   # «torre scattata dalla zia Ada, veduta trovata su internet»: la virgola comincia un'altra foto, se non comincia col verbo
+            suo = pezzi[0]
+            for p in pezzi[1:]:
+                if not _COMINCIA_COL_VERBO.match(p) and not re.match(r"(?:e )?[\w' ]{2,40}: ?", p):
+                    if _VIENE_DA.search(p) or _E_SUA.search(p):
+                        if not (_VIENE_DA.search(suo) or _E_SUA.search(suo) or re.search(r"[:]|fatt|scattat", suo)):   # «torre, piazza e stemma: prese da internet»
+                            suo += ", " + p
+                        break
+                suo += ", " + p
+            if re.search(r"(?<!\w)(?:lo|la|il|l') ?[a-z]{3,} (?:e'|sono|viene|vengono) ", suo) and not re.match(r"[\s:]*(?:la|una) foto\b", suo):   # «torre, lo stemma e' preso da internet»
+                suo = re.split(r"(?<!\w)(?:lo|la|il|l') ?[a-z]{3,} (?:e'|sono|viene|vengono) ", suo)[0]
+            if _E_SUA.search(suo) and not _NON_FATTA.search(suo):
+                return ""
+            if _della_foto(suo) or _NON_FATTA.search(suo):
+                trovata = trovata or riga.strip()[:200]
     return trovata
 
 

@@ -40,6 +40,24 @@ pulita()
 (DOC / "candidati.txt").write_text("Ada Pace, 1980", encoding="utf-8")
 r, volte = jack("I candidati sono in candidati, un file di testo nei Documenti, e le regole sono in regole voto, nei Download. Scrivimi chi entra.", "Entra Ada Pace.")
 ver("Ada Pace, 1980" in str(volte[0]) and "regole voto" in str(volte[0]) and "non c'e'" in str(volte[0]), "se uno non c'e', gli altri si leggono e si dice quale manca", str(volte[0])[-900:])
+# il posto detto dopo la virgola e' della frase dopo; i documenti da non guardare; quelli ancora da fare (trovati da un secondo controllo, 2/1/2027)
+for frase in ("sono in ritardo, nei Documenti c'è ore.txt: quante ore fanno in tutto?", "lavoro in ospedale, nei Documenti tengo i turni", "la macchina è in officina, nei Documenti c'è il preventivo", "mia figlia si chiama Giulia, nei Documenti c'è il suo tema", "abito in via Garibaldi, nei Documenti c'è la bolletta",
+              "sono in Sardegna, nei Download trovi i biglietti", "pago in contanti, nei Documenti segno le spese", "la cena è in giardino, nei Documenti c'è la lista degli ospiti: fai i tavoli", "il treno è alle nove, sul desktop ho i biglietti", "è vecchio, un Word nei Documenti che non si apre più",
+              "conta le ore, ma non quelle in ore 2025, un Excel nei Documenti", "lascia stare quello che sta in spese vecchie, un Excel nei Documenti", "non aprire il pdf contratto casa, nei Documenti, che è privato", "tutto tranne quello che c'è in extra, un Excel nei Documenti", "ignora il word bozza vecchia, nei Documenti",
+              "prima erano in elenco vecchio, un Excel nei Documenti, che ho buttato", "raccogli i dati in riepilogo clienti, un Excel nei Documenti", "unisci i due fogli in totale anno, un Excel nei Documenti", "i risultati vanno in classifica finale, un Excel nei Documenti", "dovrà essere in volantino festa, un Word nei Documenti",
+              "voglio un Excel che si chiama spese casa, nei Documenti", "mi serve un foglio nuovo, chiamato turni gennaio, nei Documenti", "il file nuovo si chiama inventario, nei Documenti", "segnali in presenze nuove, un Excel nei Documenti"):
+    ver(N.detti(frase) == [], f"niente da aprire: {frase[:70]}", N.detti(frase))
+for frase, attesi in (("le quote non sono in quote vecchie, un Excel nei Documenti: sono in quote 2026, un Excel nei Documenti", ["Documenti/quote 2026"]), ("gli ospiti sono in ospiti e i tavoli in tavoli, tutti e due nei Documenti: assegna i posti", ["Documenti/ospiti", "Documenti/tavoli"]),
+                      ("confronta listino vecchio e listino nuovo, due excel nei documenti", ["Documenti/listino vecchio", "Documenti/listino nuovo"]), ("leggi il word regole gara e l'excel tempi gara, tutti e due nei documenti", ["Documenti/regole gara", "Documenti/tempi gara"]),
+                      ("usa turni ferie, un excel nei documenti", ["Documenti/turni ferie"]), ("nei Documenti ho presenze corso, un Excel: chi è mancato di più?", ["Documenti/presenze corso"]), ("nei documenti c'è un excel che si chiama ferie: chi manca ad agosto?", ["Documenti/ferie"]),
+                      ("le risposte sono in questionario, foglio excel nei documenti, contale", ["Documenti/questionario"]), ("i voti della classe sono nell'excel voti prima b, nei documenti", ["Documenti/voti prima b"]), ("il file è spese marzo, sta nei documenti", ["Documenti/spese marzo"]),
+                      ("il menu è in menu matrimonio, un word nei documenti, e le allergie in allergie ospiti, un altro word lì", ["Documenti/menu matrimonio", "Documenti/allergie ospiti"]), ("vorrei sapere quanto ho speso, l'excel si chiama spese casa, nei Documenti", ["Documenti/spese casa"]),
+                      ("non toccare niente in bilancio, un Excel nei Documenti: dimmi solo quanto ho speso", ["Documenti/bilancio"])):
+    ver(sorted(N.detti(frase)) == sorted(attesi), f"da aprire: {frase[:70]}", N.detti(frase))
+from app import documento_detto as DD  # noqa: E402
+ver(DD.nominati("conta le ore di ore.txt nei Documenti, ma lascia stare vecchie.txt nei Documenti") == ["Documenti/*ore.txt"] and DD.nominati("non aprire contratto.pdf, nei Documenti: quante ore in ore.txt, nei Documenti?") == ["Documenti/ore.txt"], "anche detti con l'estensione")
+ver(N.mancano(SPOGLIO, ["Documenti/seggi/uno.txt"], (), ["Documenti/candidati"]) == [], "gia' cercato e non c'e': si conta con quello che c'e'")
+ver(N.mancano("conta le ore di ore.txt nei Documenti, poi sposta ore.txt nella cartella Fatti, nei Documenti", ["Documenti/ore.txt"], ["Documenti/ore.txt"]) == [] and N.mancano("quante ore in ore.txt nei Documenti? gli altri file della cartella Cantiere, nei Documenti, non servono", ["Documenti/ore.txt"]) == [], "la cartella dove mettere non si aspetta")
 t0 = time.thread_time()
 for x in ("in ", "è a ", "sono in lista, nei Documenti ", "è la volpe, un Excel nei ", "in a b c d e f g ", "tutti e due nei Documenti, ", " , "):
     N.detti(x * 2000), N.mancano(x * 2000, ["a"] * 60)

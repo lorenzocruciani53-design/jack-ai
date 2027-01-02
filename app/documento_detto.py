@@ -67,7 +67,7 @@ def nominati(chiesto) -> list[str]:
         solo = re.split(r"[\\/]", nome)[-1]
         if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
             continue
-        if not _serve_dentro(c, inizio, fine):
+        if not _serve_dentro(c, inizio, fine) or documenti_nominati.vietato(c, inizio, fine):   # «ma lascia stare vecchie.txt»
             continue
         dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(c, inizio, fine)
         fuori.append(f"{dove}/{'' if sicuro else '*'}{nome}" if dove else nome if sicuro else f"*{nome}")
@@ -280,6 +280,8 @@ def _detti_per_nome(chiesto: str, visti: set[str]) -> list[str]:
     for f in dict.fromkeys([*documenti_nominati.detti(chiesto), *il_documento_c_e.nominato(chiesto)]):
         nome = f.partition("/")[2]
         i = chiesto.find(nome)
+        if i >= 0 and (documenti_nominati.vietato(chiesto, i, i + len(nome)) or documenti_nominati.sara_nuovo(chiesto, i)):
+            continue
         if i >= 0 and _serve_dentro(chiesto[:6000], i, i + len(nome)) and not any(v.rpartition(".")[0] == nome.lower() or v == nome.lower() for v in visti):
             fuori.append(f)
     return fuori
@@ -305,4 +307,6 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
     if not file and not stesse_cartelle.chiamata(chiesto) and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)
         return "pc_file_leggi", {"azione": "elenca", "cartella": li}
+    if 1 <= len(file) <= MASSIMO:
+        stato["aperti_subito"] = list(file)
     return ("pc_file_leggi", {"azione": "leggi", "file": file}) if 1 <= len(file) <= MASSIMO else None

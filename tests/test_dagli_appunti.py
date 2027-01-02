@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from richiesta_intera import ARRIVATI, FATTI, esci, jack, ver, visti  # noqa: E402
-from app import dagli_appunti as A  # noqa: E402
+from app import ai_router as R, dagli_appunti as A  # noqa: E402
 
 G, OGGI = datetime.date, datetime.date(2026, 12, 25)
 for detto, voglio, altrove in (("copia nel programma le letture che ho scritto in letture.txt", "letture.txt", True), ("le trovi nell'elenco soci.xlsx, inseriscile nel gestionale", "soci.xlsx", True), ("prendi i nomi da soci 2027.csv e mettili nel modulo del sito", "soci 2027.csv", True),
@@ -76,7 +76,11 @@ GUARDA = [("pc_elementi", {})]
 r, v = jack(Quaderno(), CHIESTO, GUARDA, riga(*VECCHIA), riga(*R1), riga(*R2), riga(*R3), riga(*R4), riga(*R5), "Fatto: ho riportato i cinque lavori di novembre.")
 ver([f[0] for f in FATTI] == ["03/11/2026", "09/11/2026", "17/11/2026", "21/11/2026", "28/11/2026"], "ogni lavoro ha il suo giorno, e non quello lasciato dal programma", FATTI)
 ver(len(FATTI) == 5 and FATTI[0][1:] == R1 and not any(f[1:] == VECCHIA for f in FATTI), "la riga che c'era gia' non viene aggiunta un'altra volta", FATTI)
-ver(any("NON SCRITTO" in x and "mar 3 - oliveto" in x for x in visti(v)), "gli appunti li legge l'app, prima di scrivere", visti(v)[:3])
+ver("mar 3 - oliveto" in visti(v)[0] and not visti(v)[0].startswith("FATTI"), "gli appunti detti per nome li legge l'app, prima di tutto", visti(v)[:3])
+_da_solo, FATTI[:], R.documento_detto.subito = R.documento_detto.subito, [], lambda stato: None   # come quando l'app non ha capito da sola quale documento leggere
+r, v = jack(Quaderno(), CHIESTO, GUARDA, riga(*VECCHIA), riga(*R1), riga(*R2), riga(*R3), riga(*R4), riga(*R5), "Fatto: ho riportato i cinque lavori di novembre.")
+ver(any("NON SCRITTO" in x and "mar 3 - oliveto" in x for x in visti(v)) and len(FATTI) == 5, "o li legge l'app un attimo prima di scrivere", visti(v)[:3])
+R.documento_detto.subito = _da_solo
 ver(any("La data l'ho messa io" in x and "03/11/2026" in x for x in visti(v)), "e lo dice", visti(v)[-1][:900])
 r, v = jack(Quaderno(), CHIESTO, GUARDA, [("pc_file_leggi", {"azione": "leggi", "file": "appunti novembre.txt", "cartella": "Desktop"})], riga(*VECCHIA), riga(*R1, data="3 novembre 2026"), riga(*R2, data="09/11/2026"), "Fatto.", riga(*R3), riga(*R4), riga(*R5), "Fatto: cinque lavori.")
 ver(any("lo metteresti due volte" in x for x in visti(v)) and not any(f[1:] == VECCHIA for f in FATTI), "la copia di una riga vecchia si ferma anche dopo aver letto", FATTI)

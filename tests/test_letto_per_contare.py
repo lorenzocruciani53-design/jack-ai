@@ -1,7 +1,7 @@
 """Il foglio su cui bisogna contare lo apre l'app, e un nome con le parole girate si trova lo stesso (1/1/2027)."""
 import datetime
 
-from casa_finta import DOC, RIGA, SC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
+from casa_finta import DOC, RIGA, SC, R, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
 
 import openpyxl
 
@@ -43,8 +43,14 @@ ver(quante(volte, "CONTI GIA' FATTI da Jack con un programma") == 1, "guarda sol
 ver(any("Ore 4" in str(m.get("content")) for v in volte for m in v) and colonna() == [3, 4, 2.75], "e finiscono nel foglio", colonna())
 
 casa("febbraio")
+_da_solo, R.documento_detto.subito = R.documento_detto.subito, lambda stato: None   # come quando l'app non ha capito da sola quale foglio leggere
 r, volte = jack(CHIEDE, [("pc_foglio", {**SUO, "che": "aggiungi", "righe": [{"Giorno": "Totale ore", "Entrata": "=SOMMA(B2:B4)"}]})], METTI(), DICE)
 ver(quante(volte, "NON SCRITTO ANCORA: questo foglio non l'avevi mai letto") == 1 and colonna() == [3, 4, 2.75], "scrive senza aver letto: prima si legge", (quante(volte, "NON SCRITTO ANCORA"), colonna()))
+R.documento_detto.subito = _da_solo
+
+casa("febbraio")
+r, volte = jack(CHIEDE.replace("gennaio", "febbraio"), METTI(), DICE)
+ver(quante(volte, "NON SCRITTO ANCORA") == 0 and quante(volte, "CONTI GIA' FATTI da Jack con un programma") == 1 and colonna() == [3, 4, 2.75], "il foglio detto per nome l'app lo legge subito, e fa gia' i conti", (quante(volte, "NON SCRITTO ANCORA"), quante(volte, "CONTI GIA' FATTI da Jack con un programma"), colonna()))
 
 casa("marzo")
 r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", **SUO})], METTI(), DICE)

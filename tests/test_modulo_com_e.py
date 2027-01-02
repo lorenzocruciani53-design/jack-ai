@@ -62,7 +62,8 @@ ver(any(x.bold for p in d.paragraphs if p.text.startswith("Nome e cognome") for 
 ver((DOC / "modulo tessera.docx").read_bytes() == modulo() or docx.Document(str(DOC / "modulo tessera.docx")).paragraphs[3].text.endswith(R), "il modulo vuoto e' com'era")
 ver("333 5550813" not in r["reply"] and "333 5550814" not in r["reply"], "non gli racconta i dati che non servivano", r["reply"][:400])
 strumento = [str(m["content"]) for m in volte[-1] if m.get("role") == "tool"]
-ver("e' il modulo vero" in strumento[1] and "NON SCRITTO" not in strumento[1], "lo sa anche chi risponde, al primo colpo", strumento[1][:300])
+scritto = next((t for t in strumento if t.startswith(("PC1: Scritto", "Scritto", "NON SCRITTO"))), "")
+ver("e' il modulo vero" in scritto and not scritto.startswith("NON SCRITTO"), "lo sa anche chi risponde, al primo colpo", [t[:200] for t in strumento])
 
 # lo stesso, creato con crea_file
 prepara()

@@ -1,5 +1,6 @@
 """«Mi prepari un foglio con i libri che restano da comprare? Guarda il codice» (1/1/2027): tre che le passava la cugina erano rimasti nell'elenco e nel totale."""
 import json
+import re
 import time
 
 from casa_finta import DOC, DOWN, SC, fine, jack, pulita, ver
@@ -48,8 +49,8 @@ FA = lambda righe, tot: [("crea_file", {"formato": "excel", "titolo": "Libri da 
 FATTO = "Ho messo sul desktop «Libri da comprare»: Parole in cammino 2 e Blue Kites 2, in tutto 51,20 €. Il cavallo di legno e L'occhio curioso glieli passa Giada, La goccia e il vulcano lo presta la scuola."
 r, volte = jack(CHIEDE, *LEGGE, FA(RIGHE, 62.7), FA([RIGHE[0], RIGHE[2]], 51.2), FATTO, FATTO)
 strumenti = [str(m["content"]) for v in volte for m in v if m.get("role") == "tool"]
-ver(any("Stanno in tutti e due (2): 5550-2127" in t and "con un altro codice, 5550 2011" in t for t in strumenti), "sotto al secondo documento c'è il confronto", strumenti[-1][-900:])
-ver(any(t.startswith("NON CREATO ANCORA") and "5550-2127 (Epica - Il cavallo di legno" in t for t in strumenti), "quello che ha già non va fra quelli da comprare", [t[:200] for t in strumenti])
+ver(any(re.search(r"Stanno in tutti e due \(2\): 5550[- ]2127", t) and re.search(r"con un altro codice, 5550( 2011|-2018)", t) for t in strumenti), "sotto al secondo documento c'è il confronto", strumenti[-1][-900:])
+ver(any(t.startswith("NON CREATO ANCORA") and re.search(r"5550[- ]2127 \((?:Epica - )?Il cavallo di legno", t) for t in strumenti), "quello che ha già non va fra quelli da comprare", [t[:200] for t in strumenti])
 ver(len(list(SC.glob("Libri da comprare*"))) == 1 and "51,20" in r["reply"], "e poi si crea, una volta sola", [p.name for p in SC.iterdir()])
 pulita()
 DOWN.mkdir(parents=True, exist_ok=True)

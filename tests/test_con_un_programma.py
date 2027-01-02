@@ -512,6 +512,59 @@ for frase in ("riscrivi la lettera all'amministratore un po' piu' gentile, che s
 s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}}}
 ver(not G.serve(s_, "quante ore in tutto?", ORE2) and s_["programma"]["risultati"], "gli stessi documenti non si ricontano")
 ver(G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nRita: 50 ore il 9/12/2026"}) and "risultati" not in s_["programma"], "il foglio e' cambiato: i risultati di prima non valgono piu'", s_["programma"])
-s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": True}}
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": ["Documenti/ore.txt"]}}
 ver(not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}) and s_["programma"]["risultati"] == {"ore": 36} and not G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nTotale: 36"}), "se i risultati ce li abbiamo scritti noi, non si rifa' tutto", s_["programma"])
+# ---- i venti errori trovati da un secondo controllo (2/1/2027)
+n_ = programmino.numeri
+for testo, attesi in (("-20,00 luce", [-20.0]), ("-45,50 spesa\n+900,00 stipendio\n-60 benzina", [-45.5, 900.0, -60.0]), ("-3 uova\n-2 mele", [3.0, 2.0]), ("-1,50 l di latte", [1.5]), ("-1,5 kg farina", [1.5]), ("- 20,00 luce", [20.0]), ("-20,00 € luce", [-20.0])):
+    ver(n_(testo) == attesi, f"il meno in cima alla riga: {testo!r}", n_(testo))
+for nome, elenco, atteso in (("Ada Conti e Ugo Neri", ["Ada Conti", "Bea Pace"], None), ("Ada Conti / Ugo Neri", ["Ada Conti"], None), ("Ada Conti - Ugo Neri", ["Ada Conti"], None), ("Ada, Ugo", ["Ada", "Bea"], None), ("Via Roma", ["Via Roma 10"], None), ("via Roma 10", ["Via Roma 10"], "Via Roma 10"), ("Panificio Conti", ["Conti", "Neri"], None),
+                            ("Juventus B", ["Juventus", "Inter"], None), ("Farina 00", ["farina"], None), ("pasta", ["pasta frolla"], None), ("Ada Conti 2", ["Ada Conti"], None), ("conti", ["Dario Conti"], "Dario Conti"), ("conti", ["dario conti", "ugo neri"], "dario conti"), ("Ada Conti - Presidente", ["Ada Conti"], "Ada Conti"),
+                            ("stanza 2", ["Stanza 2 (mare)"], "Stanza 2 (mare)"), ("Bar Pane e Vino", ["Bar Pane e Vino"], "Bar Pane e Vino"), ("Bar Sport", ["Bar Sport", "Bar Roma"], "Bar Sport")):
+    ver((r := programmino.esegui(f"risultati = {{'a': trova({nome!r}, {elenco!r})}}", {})["risultati"]["a"]) == atteso, f"due nomi, o un altro: «{nome}» in {elenco}", r)
+ver(programmino.esegui("r = {'Data': '5/12', 'Km': None, 'Litri': 12.5}\nrisultati = {'a': 'tanica' in str(r).lower(), 'b': str(r), 'c': f\"{['Ada', 'Ugo']}\"}", {})["risultati"] == {"a": False, "b": "Data: 5/12, Km: , Litri: 12.5", "c": "Ada, Ugo"}, "una riga intera fatta testo: «'tanica' in str(riga)»")
+rotto = "risultati = {\n    'a': 1,\n}\nnote = [\n    'L'assegnazione e' unica: l'aiuola 3 (mezz'ombra) prende i cavoli perché l'insalata e' vietata.',\n    'Nelle altre aiuole va bene',\n]\n"
+ver((r := programmino.esegui(rotto, {}))["risultati"] == {"a": 1} and "l'aiuola 3 (mezz'ombra)" in str(r["note"]), "l'apostrofo italiano in un elenco su piu' righe", r)
+for a, b in (({"Ada": 3, "Ugo": 0}, {"Ada": 3, "Bea": 0}), (["vinto", "perso"], ["perso", "vinto"]), ("Ada", "Ada (in ferie)"), ("quota", "quota (da pagare)"), ("Ugo", "Ugo (malato)"), ("Ivo", "Ivo (rinuncia)")):
+    ver(st_(a, b) == (False, False), f"non sono uguali: {a} e {b}", st_(a, b))
+ver(st_({"Ada": 3, "Ugo": 0}, {"Ada": 3}) == (True, True), "«Ugo: 0» e Ugo che non c'e' si'", st_({"Ada": 3, "Ugo": 0}, {"Ada": 3}))
+DQ = {"documenti": {"q.txt": "Ada Pace: interno 1, quota 40 euro\nUgo Neri: interno 2, quota 50 euro"}, "fogli": {}}
+for a, b in (("Ha gia' pagato.", "Deve ancora pagare."), ("Turno: lunedì", "Turno: martedì"), ("Tavolo 1", "Tavolo 2"), ("Squadra 1", "Squadra 2"), ("Parte da pagare: 40 euro", "Parte da pagare: 60 euro")):
+    ver(not G._stesso(f"Ada Pace: interno 1, quota 40 euro\n{a}", f"Ada Pace: interno 1, quota 40 euro\n{b}", G._righe_dei(DQ)), f"la riga scritta dal programma conta: «{a}» e «{b}»")
+ver(G._stesso("Ada Pace: interno 1, quota 40 euro\nGrazie", "Gentile condomino\nAda Pace: interno 1, quota 40 euro", G._righe_dei(DQ)), "i saluti no")
+CL = lambda *v: [{"Nome": n, "Assenze": a, "Esito": e} for n, a, e in v]  # noqa: E731
+ver(G._per_colonne(r_(CL(("Ada", 1, "promossa"), ("Ugo", 9, "bocciato"))), r_(CL(("Ada", 1, "bocciata"), ("Ugo", 9, "promosso"))), DS, "t", False, False) is None, "promosso e bocciato al contrario: non e' un modo di dire")
+ver(G._per_colonne(r_(CL(("Ada", 1, "deve pagare"), ("Ugo", 9, "a posto"))), r_(CL(("Ada", 1, "a posto"), ("Ugo", 9, "deve pagare"))), DS, "t", False, False) is None, "chi deve pagare e chi e' a posto")
+for ch in ("chi è arrivato primo, secondo e terzo?", "in che ordine cantano?", "prepara l'ordine di partenza", "mettili per età", "chi parte prima e chi dopo?", "in quale sequenza entrano?", "fammi il giro delle consegne"):
+    ver(ic(["Ada", "Ugo", "Bea"], ["Ugo", "Ada", "Bea"], "elenco: i nomi", ch) == "no" and ic(["Ada", "Ugo"], ["Ada", "Ugo"], "elenco: i nomi", ch) == ["Ada", "Ugo"], f"qui l'ordine conta: {ch}")
+PA = lambda *r: [{"Nome": n, "Presenze": p} for n, p in r]  # noqa: E731
+ver(ic(PA(("Ada", 9), ("Ugo", 7), ("Bea", 7)), PA(("Ada", 9), ("Bea", 7), ("Ugo", 7)), 'tabella con le colonne "Nome", "Presenze": la graduatoria', "fai la graduatoria: a pari presenze passa il più giovane") == "no", "a pari merito c'e' una regola: l'ordine deve essere lo stesso")
+ver(ic(PA(("Ada", 9), ("Ugo", 7), ("Bea", 7)), PA(("Ada", 9), ("Bea", 7), ("Ugo", 7)), 'tabella con le colonne "Nome", "Presenze": la graduatoria', "fai la graduatoria") != "no", "senza regola chi e' a pari puo' stare prima o dopo")
+ver(ic(45.5, 45.46, "numero: quanto paga ognuno, in euro") == "no" and ic(45.5, 45.46, "numero: la temperatura media") == 45.5, "in euro 45,50 non e' 45,46, anche se il nome non lo dice")
+TU = lambda **v: {"risultati": {"turni": v}, "note": []}  # noqa: E731
+TRE = [TU(lun=["Ada Pace", "Ugo Neri", "Bea Lodi di Monte"], mar=["Ivo Sala"]), TU(lun=["Ada Pace", "Ugo Neri", "Bea Lodi di Monte"], mar=["Lia Moro"]), TU(lun=["Ivo Sala", "Lia Moro", "Ugo Neri di Valle"], mar=["Lia Moro"])]
+TRE[0]["risultati"]["turni"]["mer"] = TRE[2]["risultati"]["turni"]["mer"] = ["Zoe Riva"]
+TRE[1]["risultati"]["turni"]["mer"] = ["Ada Pace"]
+ver(G._uno_per_uno(TRE, "turni", DC, "un elenco per ogni giorno: i turni") is None, "i turni non si cuciono da programmi diversi")
+# uno solo ce l'ha fatta, e gli altri si sono rotti: vale, e si dice
+chiedi, viste_ = ai("risultati = {'ore': 27}\nassert documenti, 'x'", "risultati = {", "risultati = {", "risultati = {", "risultati = {", "risultati = {", "risultati = {", che="ore | numero | le ore in tutto")
+stato = {}
+detto_, _ch = asyncio.run(G.pronta(stato, "quante ore sono in tutto?", ORE2, "Oggi e' sabato 2 gennaio 2027.", chiedi))
+ver("{{ore}} = 27" in detto_ and "un programma solo" in detto_ and "merita un'occhiata" in detto_ and "hanno trovato le stesse cose" not in detto_, "un programma solo: lo dice", detto_[:600])
+chiedi, viste_ = ai(*(f"risultati = {{'ore': {k}}}\nassert documenti, 'x'" for k in (27, 31, 44, 50, 61, 70)), che="ore | numero | le ore in tutto")
+stato = {}
+detto_, _ch = asyncio.run(G.pronta(stato, "quante ore sono in tutto?", ORE2, "Oggi e' sabato 2 gennaio 2027.", chiedi))
+ver("27" not in detto_ and not (stato.get("programma") or {}).get("risultati"), "se non vanno d'accordo, niente", detto_[:300])
+# il documento dove abbiamo scritto noi non si riconta; se poi ci si aggiunge una riga si'
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "usati": ["Documenti/rapporto.txt"]}}
+ver(G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nRita: 50 ore il 9/12/2026"}), "i risultati erano andati in un altro documento: questo e' cambiato davvero")
+s_ = {"programma": {"volte": 1, "visti": G._impronta(ORE2), "risultati": {"ore": 36}, "pezzi": {}}}
+G.metti(s_, "pc_file_cambia", {"azione": "aggiungi", "file": "D/ore.txt", "testo": "Totale: {{ore}}"})
+ver(s_["programma"]["usati"] == ["D/ore.txt"], "dove sono andati i risultati", s_["programma"])
+G.metti(s_, "pc_file_cambia", {"azione": "aggiungi", "file": "D/ore.txt", "testo": "Rita: 50 ore"})
+ver(G.serve(s_, "quante ore in tutto?", {"D/ore.txt": ORE2["D/ore.txt"] + "\nRita: 50 ore il 9/12/2026"}), "una riga nuova nello stesso documento: si riconta")
+for frase in ("chi ha vinto la gara di domenica, dei corridori del foglio?", "quali voci superano i 20 euro?", "abbina ogni bambino a un adulto", "dimmi i primi tre"):
+    ver(G.serve({}, frase, ORE2), f"parte: {frase}")
+for frase in ("leggimi il primo paragrafo", "cancella l'ultimo paragrafo", "com'e' l'ultimo capitolo?"):
+    ver(not G.serve({}, frase, ORE2), f"non parte: {frase}")
 fine()

@@ -86,18 +86,20 @@ def numero(x, punto: bool = False) -> float | None:
 
 
 _MUCCHIO = re.compile(r"(?<!\d)(?<!\d[.,])(?:(?<![^\s(|;:=€])(?P<meno>[-−–]) {0,1}(?:€ {0,2})?(?=\d))?(?P<n>\d++(?:[.,]\d++)*+)")
+_MISURA = re.compile(r" {0,2}(?:kg|g|gr|hg|mg|l|lt|ml|cl|dl|m|km|cm|mm|mq|mc|litr[io]|chil[io]|metr[io]|etti|etto|grammi)\b", re.I)
 _COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
 
 
 def numeri(testo: str, punto: bool = False) -> list[float]:
     """Tutti i numeri di un testo, in fila. «−84,30» e' meno; «-3 uova» in cima alla riga e' un trattino di un elenco; «3,7,12,15» sono quattro numeri; «n.5», «€.12,50» si leggono (2/1/2027)."""
-    fuori = []
+    fuori, segni = [], bool(re.search(r"(?:^|\n)\+(?:€ ?)?\d", testo[:200_000]))   # «+900,00 stipendio»: in quell'elenco i segni sono segni
     for m in _MUCCHIO.finditer(testo[:200_000]):
         t, segno = m["n"], 1
         if m["meno"]:
             in_cima = m.start() == 0 or testo[m.start() - 1] == "\n"
             staccato = testo[m.end("meno")] == " "
-            segno = 1 if staccato or in_cima and _COSE.match(testo[m.end():m.end() + 12]) else -1
+            dopo = testo[m.end():m.end() + 12]
+            segno = 1 if staccato or in_cima and not segni and _COSE.match(dopo) and not (re.search(r",\d\d\Z", t) and not _MISURA.match(dopo)) else -1   # «-20,00 luce» e' un'uscita, «-3 uova» e «-1,50 l di latte» sono trattini
         if t.count(",") >= 2 and not re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,6}", t) or t.count(".") >= 2 and not re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?", t):   # un elenco attaccato, una data
             vv = [numero(x, punto) for x in (re.split(r"[.,]", t) if "." in t else t.split(","))]
         else:
@@ -263,6 +265,11 @@ def stesso_nome(a: str, b: str) -> bool:
 
 
 _PRIMA_DEL_COGNOME = frozenset("de di del della dello dei degli d da dal dalla dalle lo la li van von".split())
+_M = r"[A-ZÀ-ÖØ-Þ][\w'’.]{0,30}"
+_DUE_NOMI = re.compile(rf"(?<!\w){_M}(?: (?:e|ed|and|con) | ?[/&+,] ?){_M}|(?<!\w){_M} [-–] {_M} {_M}")
+_DI_BATTESIMO = frozenset("ada adele agnese aldo alessandra alessandro alessia alessio alice amedeo amina anita anna antonella antonio arianna beatrice bea beppe bianca bruno camilla carla carlo carmela carmen caterina cecilia chiara cinzia claudia claudio cristina cristiano daniela daniele dario davide diego donatella edoardo elena eleonora elia elio elisa emanuela emanuele emma enrico enzo erica ernesto ettore eva fabio fabrizio federica federico filippo fiona flavia flavio francesca francesco franco fulvio gabriele gabriella gaia giacomo gianluca gianni ginevra gino giorgia giorgio giovanna giovanni giulia giuliana giulio giuseppe giuseppina grazia greta guido ida ilaria ines irene ivan ivo jacopo laura lea leonardo leo lia lidia linda lino livia lorenza lorenzo luca lucia luciana luciano lucio luigi luisa maddalena manuela marcella marcello marco margherita maria marina mario marisa marta martina massimo matilde matteo maurizio mauro michela michele mirko monica nadia nicola nicolo nina noemi olga omar oscar ottavia paola paolo patrizia pia piero pietro pino raffaele raffaella renata renato renzo riccardo rita roberta roberto rocco romano rosanna salvatore samuele sandra sandro sara sergio silvana silvia silvio simona simone sofia sonia stefania stefano susanna teresa tina tommaso ugo umberto valentina valeria valerio vera veronica vincenzo viola virginia vito vittoria vittorio walter yara zoe".split())
+_UN_LOCALE = frozenset("panificio bar ristorante pizzeria trattoria farmacia studio ditta officina ferramenta panetteria forno macelleria pasticceria gelateria hotel albergo impresa edicola libreria cartoleria lavanderia salumeria autofficina carrozzeria tipografia srl spa snc sas".split())
+_UNA_VIA = re.compile(r"(?i)\s{0,3}(?:via|viale|vicolo|piazza|piazzale|corso|largo|strada|contrada)\s(?!.*\d)")
 _UN_ALTRO = frozenset("jr junior sr senior figlio figlia padre madre nipote bis ter ii iii iv nuovo nuova vecchio vecchia".split())
 
 
@@ -776,13 +783,20 @@ class _Giro:
                 if not (q := next((q for q in lunghe if q == p), None) or next((q for q in lunghe if len(p) == 1 and p.isalpha() and q.isalpha() and q.startswith(p) and len(corte) > 1), None)):
                     return False
                 lunghe.remove(q)
-            return any(len(p) > 1 and p.isalpha() for p in corte) and not _UN_ALTRO & {*lunghe}
+            return any(len(p) > 1 and p.isalpha() for p in corte) and not _UN_ALTRO & {*lunghe} and not (_UNA_VIA.match(nome) and any(p.isdigit() for p in lunghe))   # «via Roma» non e' «via Roma 10»
         suoi = {x: q for x in tutti if len(x) < 200 and (q := parole_del_nome(x))}
-        if giusti := [x for x, q in suoi.items() if dentro(parole, q)]:
+        def un_altra_cosa(corto: str, lungo: str) -> bool:
+            """«pasta» e «pasta frolla», «Farina 00» e «farina», «Juventus B» e «Juventus», «Panificio Conti» e «Conti»: la parola in piu' ne fa un'altra."""
+            sue = {_il_nome(p) for p in re.findall(r"[^\W_]+", corto)}
+            in_piu = [p for p in re.findall(r"[^\W_]+(?![\w.])", lungo) if _il_nome(p) not in sue]
+            return any(p.isdigit() or len(p) == 1 and p.isupper() and not re.search(rf"(?<!\w){p}\.", lungo) or p.lower() in _UN_LOCALE for p in in_piu)
+        if giusti := [x for x, q in suoi.items() if dentro(parole, q) and not un_altra_cosa(nome, x) and not (nome[:1].islower() and any(p[:1].islower() and p not in _DI_BATTESIMO and _il_nome(p) not in {*parole, *_TITOLI, *_PRIMA_DEL_COGNOME} for p in re.findall(r"[^\W\d_]+", re.sub(r"\([^()]{0,100}\)", " ", x))))]:
             return giusti[0] if len(giusti) == 1 else None
         # nell'elenco c'e' solo «Rossi»: vale per chi si chiama cosi', se e' uno solo. «Farina integrale» non e' «farina»
+        if _DUE_NOMI.search(nome) and not ((m := re.fullmatch(r"\s*([^\W\d_]+) ?, ?([^\W\d_]+)\s*", nome)) and m[1].lower() not in _DI_BATTESIMO):   # «Ada Conti e Ugo Neri», con in elenco solo Ada: sono due, e Ugo sparirebbe
+            return None
         in_piu = lambda q: any(p[:1].islower() for p in re.findall(r"[^\W\d_]+", nome) if _il_nome(p) not in {*q, *_TITOLI, *_PRIMA_DEL_COGNOME})  # noqa: E731
-        giusti = [x for x, q in suoi.items() if q and dentro(q, parole) and (len(re.findall(r"(?<!\w)[^\W\d_a-zà-ÿ]", x)) >= 2 or not in_piu(q))]   # «Lidia Moro presidente» e' Lidia Moro
+        giusti = [x for x, q in suoi.items() if q and dentro(q, parole) and not un_altra_cosa(x, nome) and (len(re.findall(r"(?<!\w)[^\W\d_a-zà-ÿ]", x)) >= 2 or not in_piu(q))]   # «Lidia Moro presidente» e' Lidia Moro
         if len(giusti) != 1:
             return None
         gia = self.accorciati.setdefault(giusti[0], nome)
@@ -812,7 +826,21 @@ class _Giro:
     def _testo(self, v) -> str:
         if isinstance(v, _SEMPLICI):
             return v if isinstance(v, str) else str(v)
-        raise Fermo("un testo si fa da un valore solo, non da una lista")
+        if not isinstance(v, (*_PIENE, _Pronto)):
+            raise Fermo("questo non si puo' scrivere in un testo")
+        # «'tanica' in str(riga)»: una riga intera in un testo, com'e' da leggere e non com'e' scritta in Python (2/1/2027: due programmi giusti buttati per questo)
+        self._costa(v)
+        pezzi, lungo = [], 0
+        for x in v:
+            t = (f"{self._pezzo_scritto(x)}: " if isinstance(v, dict) else "") + self._pezzo_scritto(v[x] if isinstance(v, dict) else x)
+            pezzi.append(t)
+            lungo += len(t) + 2
+            if lungo > GRANDE:
+                raise Fermo("qualcosa e' diventato troppo grande")
+        return self._nato(", ".join(pezzi))
+
+    def _pezzo_scritto(self, x) -> str:
+        return "" if x is None else self._testo(x)
 
     def _chiama(self, f, a: list, k: dict):
         self._paga(1)
@@ -1467,6 +1495,35 @@ def _all_italiana(riga: str) -> str:
     return senza if senza != riga else re.sub(r"\bper (\w{1,30}(?:, ?\w{1,30}){0,3}) in\b", r"for \1 in", riga)
 
 
+def _sta_in_piedi(riga: str) -> bool:
+    """Questa riga, da sola, si legge? Un pezzo di elenco o di dizionario vale."""
+    r = riga.strip().rstrip(",")
+    for prima, dopo in (("", ""), ("[", "]"), ("{", "}"), ("", " pass")):
+        try:
+            ast.parse(prima + r + dopo)
+            return True
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+    return False
+
+
+def _righe_all_italiana(righe: list[str], da: int) -> list[str]:
+    """«note = [» mai chiusa: l'errore e' qualche riga sotto, dove 'L'aiuola e' unica' chiude il testo a meta' (AI vera, 2/1/2027). Si tocca solo la riga che da sola non si legge e raddrizzata si'."""
+    fuori = list(righe)
+    for i in range(da, min(len(righe), da + 200)):
+        if "'" not in righe[i] or len(righe[i]) > 2000 or _sta_in_piedi(righe[i]):
+            continue
+        r = righe[i]
+        for _volta in range(4):
+            if (dopo := _all_italiana(r)) == r:
+                break
+            r = dopo
+            if _sta_in_piedi(r):
+                fuori[i] = r
+                break
+    return fuori
+
+
 def _albero(codice: str) -> ast.Module:
     """ast.parse, con le due sviste che un'AI fa di continuo messe a posto: «])» al posto di «})», e «dal = data(…)» scritto sotto a dove serve (1/1/2027)."""
     for _volta in range(16):
@@ -1478,6 +1535,9 @@ def _albero(codice: str) -> ast.Module:
             if _volta < 15 and 0 < (exc.lineno or 0) <= len(righe) and (nuova := _all_italiana(righe[exc.lineno - 1])) != righe[exc.lineno - 1]:   # 'non c'e' nessuno': l'apostrofo chiudeva il testo (2/1/2027)
                 righe[exc.lineno - 1] = nuova
                 codice = "\n".join(righe)
+                continue
+            if _volta < 15 and "never closed" in str(exc.msg) and (dritte := _righe_all_italiana(righe, max(0, (exc.lineno or 1) - 1))) != righe:
+                codice = "\n".join(dritte)
                 continue
             if _volta == 15 or not (m := _PARENTESI.search(str(exc.msg))) or not 0 < (exc.lineno or 0) <= len(righe) or (exc.offset or 0) < 1:
                 raise

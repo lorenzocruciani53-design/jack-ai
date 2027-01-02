@@ -15,7 +15,7 @@ _COLONNE = ("colonne", "intestazioni", "intestazione", "columns", "headers", "he
 _NOMI = ("nome", "titolo", "name", "title", "heading")
 _PUNTI = ("punti", "elenco", "voci", "items", "bullets", "list")
 _TESTI = ("testo", "contenuto", "content", "text", "corpo", "body", "paragrafi", "paragrafo", "paragraphs", "righe", "lines")
-_LINEA = re.compile(r"^[\s|:+=_-]{3,}$")   # |---|---|
+_LINEA = re.compile(r"^(?=[^=_-]*[=_-])[\s|:+=_-]{3,}$")   # |---|---|
 _CENTESIMI, _INTERI = re.compile(r"\d{2}(?:\s?(?:€|euro|eur|%))?|\d\s?%", _I), re.compile(r"(?:€\s?)?-?\d{1,3}(?:\.?\d{3}){0,5}")
 _NUMERO = re.compile(r"[€$\s]*-?\d[\d.]*\s*[€$%]?")
 # Le colonne dove una virgola puo' essere quella dei decimali: «Importo», «Prezzo»; «Eta'» e «Quantita'» no.

@@ -8010,7 +8010,7 @@ async def _con_un_programma(stato: dict, letti: dict[str, str], gia: bool) -> st
         c["altri"] = True
     if c.get("altri") or not con_un_programma.serve(stato, chiesto, letti):
         return ""
-    if not c.get("aspettati") and (no := documenti_nominati.mancano(chiesto, {**letti, **(stato.get("documenti_letti") or {})}, documento_detto.nominati(chiesto))):   # «i candidati sono in candidati»: con meta' dei fogli si conta il falso
+    if not c.get("aspettati") and (no := documenti_nominati.mancano(chiesto, {**letti, **(stato.get("documenti_letti") or {})}, documento_detto.nominati(chiesto), stato.get("aperti_subito") or ())):   # «i candidati sono in candidati»: con meta' dei fogli si conta il falso
         c["aspettati"] = no
         return f"\n\n(Dall'app, non dall'utente) Prima di contare o di scrivere apri anche, tutto insieme: {', '.join(no)}. L'utente l'ha nominato: quando ci sono tutti, i conti li faccio io."
     try:
