@@ -189,6 +189,7 @@ _MASCHIO = re.compile(r"(?:m|masch?i?o?|maschile|uomo|sig\.?r?|signor|signore|do
 
 
 _NUMERI = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3}){1,4}+(?:,\d{1,4})?|\d{1,15}(?:[.,]\d{1,6})?)(?!\d)")
+_TITOLI = {"sig", "ra", "ssa", "signor", "signora", "signorina", "sigra", "sign", "dott", "dottor", "dottoressa", "ing", "avv", "geom", "prof", "professor", "professoressa", "don", "maestra", "maestro", "mr", "mrs"}
 _VIAGGIO = {"a", "ad", "al", "alla", "da", "dal", "dalla", "per", "in", "contro", "e", "o", "non", "con", "su"}   # «da Roma a Milano» girato e' un'altra cosa
 
 
@@ -661,6 +662,29 @@ class _Giro:
         self._paga((len(a) + len(b)) // 20 + 2)
         a, b = _il_nome(a), _il_nome(b)
         return a == b or 2 <= len(x := a.split()) <= 4 and sorted(x) == sorted(b.split()) and all(y.isalpha() for y in x) and not _VIAGGIO & {*x}   # «Conti Dario» e «Dario Conti»
+
+    def f_trova(self, nome, nomi):
+        """Il nome com'e' scritto nell'elenco: «Conti Dario», «CONTI», «D. Conti» → «Dario Conti». None se non c'e', o se possono essere due (2/1/2027)."""
+        tutti = list(dict.fromkeys(x for x in self._fila(nomi) if isinstance(x, str)))
+        self._paga(len(tutti) + 2)
+        if not isinstance(nome, str) or not (suo := _il_nome(nome)) or len(suo) > 200:
+            return None
+        if giusti := [x for x in tutti if self.f_uguale(x, nome)]:
+            return giusti[0] if len(giusti) == 1 else nome if nome in giusti else None
+        parole = [p for p in suo.split() if p not in _TITOLI] or suo.split()
+
+        def dentro(corte, lunghe) -> bool:   # ogni parola dell'uno sta nell'altro, e almeno una e' intera: «D. Conti» in «Dario Conti»
+            lunghe = list(lunghe)
+            for p in sorted(corte, key=len, reverse=True):
+                if not (q := next((q for q in lunghe if q == p or len(p) == 1 and q.startswith(p) and len(corte) > 1), None)):
+                    return False
+                lunghe.remove(q)
+            return any(len(p) > 1 for p in corte)
+        suoi = {x: _il_nome(x).split() for x in tutti if len(x) < 200}
+        for prova in (lambda q: dentro(parole, q), lambda q: q and dentro(q, parole)):
+            if giusti := [x for x, q in suoi.items() if prova(q)]:
+                return giusti[0] if len(giusti) == 1 else None
+        return None
 
     def f_oggi(self, *_x):
         return oggi()
@@ -1335,6 +1359,8 @@ def _all_italiana(riga: str) -> str:
     """La riga che non si legge, con gli apostrofi dentro alle parole («c'e'», «l'ha») che non chiudono piu' il testo, e «per x in» al posto di «for x in»."""
     riga = riga[:4000]
     senza = _APOSTROFO.sub(lambda m: m[0] if m[1].lower() in ("f", "r", "b", "fr", "rf", "u", "in", "not", "or", "and", "if", "else", "return") else m[1] + "\\'", riga)
+    if senza == riga:   # «gia' scritto», «e' vuota»: gli accenti fatti con l'apostrofo
+        senza = re.sub(r"(?<= )((?:c'|c\\'|cos'|dov')?(?:e|gia|piu|puo|cosi|perche|sara|meta|ne|finche|poiche|giu|la|li|si|cioe|citta|qualita|quantita|pero|da|di|do|fa|va|po))'(?=[ ,.;:])", r"\1\\'", riga)
     return senza if senza != riga else re.sub(r"\bper (\w{1,30}(?:, ?\w{1,30}){0,3}) in\b", r"for \1 in", riga)
 
 

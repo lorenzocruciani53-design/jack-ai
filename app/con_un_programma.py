@@ -112,7 +112,24 @@ def che_cosa(risposta) -> dict[str, str] | str:
             colonne = [next(filter(None, x)) for x in re.findall(r"\"([^\"\n]{1,60})\"|«([^»\n]{1,60})»|“([^”\n]{1,60})”", pezzi[1])] if re.match(r"(?i)(?:una )?(?:tabella|disposizione)", pezzi[1]) else []
             forma = re.match(r"(?i)[^(:;]{3,40}", pezzi[1])[0].strip().lower()
             fuori[nome] = forma + (" con le colonne " + ", ".join(f'"{x}"' for x in colonne[:30]) if colonne else "") + (f": {che}" if che else "")
-    return dict(list(fuori.items())[:8])
+    buoni = {k: v for k, v in fuori.items() if not _DOVE_VA.search(v)}   # in che cartella vanno i file non e' una cosa da calcolare
+    return dict(list((buoni or fuori).items())[:8])
+
+
+_DOVE_VA = re.compile(r": (?:il |la |l')?(?:percorso|cartella|nome del(?:la)? (?:file|cartella|documento)|titolo del)\b")
+
+
+def _unite(forma: dict[str, str], dd: dict) -> dict[str, str]:
+    """Tre tabelle con un pezzo per una dello stesso foglio (il seggio 1, il seggio 2, il totale) diventano quel foglio, tutto intero: cosi' si riempie in una volta."""
+    colonne = {k: re.findall(r'"([^"]{1,60})"', v.split(": ")[0]) for k, v in forma.items() if re.match(r"(?:una )?tabella", v)}
+    for ff in dd["fogli"].values():
+        for foglio, righe in ff.items():
+            sue = {liscio(k): k for r in righe[:50] for k in r}
+            dentro = [k for k, cc in colonne.items() if len(cc) >= 2 and all(liscio(x) in sue for x in cc)]
+            if len(dentro) >= 2 and len({liscio(colonne[k][0]) for k in dentro}) == 1:
+                tutta = "tabella con le colonne " + ", ".join(f'"{x}"' for x in sue.values()) + f": il foglio «{foglio}» con le caselle vuote riempite"
+                return {(k if k != dentro[0] else "tabella"): (v if k != dentro[0] else tutta) for k, v in forma.items() if k not in dentro[1:]}
+    return forma
 
 
 def domanda(chiesto, dd: dict, oggi: str, errore: str = "", prima: str = "", forma: dict | None = None) -> list[dict]:
@@ -136,6 +153,7 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - scene e personaggi, capitoli e persone, gruppi e righe: si legge il testo riga per riga, tenendo in una variabile l'ultimo titolo visto (chi fa due parti in scene diverse ha, di ogni scena, solo quella che fa li'; un titolo puo' essere «SCENA PRIMA» e in una tabella «prima e seconda»: le parole si cercano dentro con «in», in minuscolo);
 - mescola(lista): le stesse cose in un ordine tirato a sorte. Per un sorteggio: turni(chi_riceve, mescola(chi_regala), non_puo=…);
 - numeri(testo): la lista di tutti i numeri che ci sono in una riga, letti all'italiana;
+- trova(nome, elenco_di_nomi): il nome com'e' scritto nell'elenco, anche se nel documento c'e' solo il cognome, o e' girato («Conti Dario», «CONTI», «D. Conti» → «Dario Conti»); None se non c'e', o se possono essere due persone. Prima di usare un nome come chiave di un dizionario passalo sempre da qui, se no .get(nome, 0) da' zero;
 - uguale(a, b): vero se sono lo stesso nome, scritto anche in maiuscolo, senza accenti, o col cognome davanti («Conti Dario» e «Dario Conti»). Nei documenti la stessa persona o la stessa cosa e' scritta in modi diversi («VOLPE» e «Volpe»): i nomi si confrontano sempre con uguale(a, b), mai con ==.
 Scrivilo in quest'ordine:
 1) In commenti «#»: che cosa vuole l'utente, cosa per cosa. Poi OGNI regola che conta, presa dai documenti e dalla richiesta, una per riga, con le eccezioni.
@@ -875,7 +893,7 @@ async def pronta(stato: dict, chiesto, testi: dict[str, str], oggi: str, chiedi,
     if not che or isinstance(che, str):
         print(f"[con un programma] {str(che or 'niente da contare')[:120]}")
         return "", []
-    fatti = await ricava(chiesto, dd, oggi, che, chiedi)
+    fatti = await ricava(chiesto, dd, oggi, _unite(che, dd), chiedi)
     if not fatti:
         return "", []
     print(f"[con un programma] trovati {sorted(fatti['risultati'])}" + (f", in dubbio {fatti['dubbi']}" if fatti["dubbi"] else ""))

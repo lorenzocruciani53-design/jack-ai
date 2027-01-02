@@ -189,6 +189,22 @@ for frase, doc, va in (("aggiungi il sale alla lista.txt nei documenti", UNO, Fa
                        ("quali stanno in tutti e due gli elenchi?", DUE, True)):
     ver(G.serve({}, frase, doc) is va, f"{'si' if va else 'no'}: {frase}")
 
+# la persona giusta in un elenco
+ELENCO = ["Dario Conti", "Ada Pace", "Ugo Pace", "Lidia Moro", "Nonna Ines", "Anna Maria Riva", "Zio Berto"]
+for scritto, atteso in (("Conti Dario", "Dario Conti"), ("CONTI", "Dario Conti"), ("D. Conti", "Dario Conti"), ("Pace", None), ("Ugo Pace", "Ugo Pace"), ("U. Pace", "Ugo Pace"), ("sig.ra Moro", "Lidia Moro"), ("Moro Lidia (presidente)", "Lidia Moro"), ("Renzo", None),
+                        ("ines", "Nonna Ines"), ("Riva Anna Maria", "Anna Maria Riva"), ("Anna Riva", "Anna Maria Riva"), ("A. Riva", "Anna Maria Riva"), ("Ada Conti", None), ("", None), ("A", None), ("13", None)):
+    trovato = programmino.esegui("risultati = trova(nome, nomi)", {"nome": scritto, "nomi": list(ELENCO)})["risultati"]
+    ver(trovato == atteso, f"«{scritto}» → {atteso}", trovato)
+ver(programmino.esegui("risultati = [trova('ada', {'Ada': 1, 'Ugo': 2}), trova(None, ['Ada']), trova('Ada', [None, 3, 'ADA'])]", {})["risultati"] == ["Ada", None, "ADA"], "anche dalle chiavi di un dizionario")
+
+ver(programmino.esegui("x = 3\nassert x == 3, 'il primo calcolo gia' scritto, e' dell'utente'\nrisultati = x", {})["risultati"] == 3, "anche gli accenti fatti con l'apostrofo")
+# tre pezzi dello stesso foglio diventano il foglio
+URNE = G.dati({"Documenti/candidati.xlsx": "[Foglio: Candidati]\nCandidato | Seggio 1 | Seggio 2 | Totale | Eletto\nAda Pace | (vuota) | (vuota) | (vuota) | (vuota)\nUgo Pace | (vuota) | (vuota) | (vuota) | (vuota)"})
+PEZZI = G.che_cosa('voti_1 | tabella ("Candidato", "Seggio 1") | i voti\nvoti_2 | tabella ("Candidato", "Seggio 2") | i voti\nfuori | testo | chi resta fuori\neletti | tabella ("Candidato", "Eletto") | si o no\ndove | testo | percorso della cartella')
+ver(G._unite(PEZZI, URNE) == {"tabella": 'tabella con le colonne "Candidato", "Seggio 1", "Seggio 2", "Totale", "Eletto": il foglio «Candidati» con le caselle vuote riempite', "fuori": "testo: chi resta fuori"}, "una tabella sola per il suo foglio", G._unite(PEZZI, URNE))
+SOLA = G.che_cosa('voti | tabella ("Candidato", "Totale") | i voti\nsoldi | tabella ("Cassa", "Euro") | quanto')
+ver(G._unite(SOLA, URNE) == SOLA, "due tabelle diverse restano due")
+
 # ---- i risultati nei file
 panda = {"Documenti/benzina.xlsx": "[Foglio: Benzina]\nData | Km | Litri | Pieno | Km con un litro\n2026-10-04 00:00:00 | 47120 | 35.2 | sì | (vuota)\n2026-10-17 00:00:00 | 47620 | 30.5 | sì | 16.4\n2026-11-05 00:00:00 | 48220 | 24 | sì | (vuota)"}
 pp = G.dati(panda)
