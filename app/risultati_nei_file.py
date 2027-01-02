@@ -26,13 +26,27 @@ def _dentro(prima: str) -> str:
     return aperti[-1] if aperti else ""
 
 
+_PEZZO_JS = re.compile(r"""//[^\n]*+|/\*(?:[^*]++|\*(?!/))*+(?:\*/)?|(?P<q>')(?:[^'\\\n]++|\\[\s\S])*+(?P<f>'?)|(?P<d>")(?:[^"\\\n]++|\\[\s\S])*+(?P<g>"?)|(?P<b>`)(?:[^`\\]++|\\[\s\S])*+(?P<h>`?)|(?<=[=(,:\[!&|?{};])[ \t]{0,4}/(?![/*])(?:[^/\\\[\n]++|\\.|\[(?:[^\]\\\n]|\\.){0,120}+\]){1,300}+/""")
+
+
+def _virgolette(prima: str) -> str:
+    """Le virgolette dentro cui si scrive, in uno script: "" se non ce ne sono. Conta solo lo script, e salta «\\'» e i commenti: «<h1>L'elenco</h1><script>const dati = {{punti}}», e l'apostrofo del titolo rompeva la pagina (2/1/2027)."""
+    da = max(prima.lower().rfind("<script"), 0)
+    js = prima[prima.find(">", da) + 1:][-400_000:]
+    fine = None
+    for m in _PEZZO_JS.finditer(js):
+        fine = m
+    if not fine or fine.end() != len(js) or not (quale := fine["q"] or fine["d"] or fine["b"]) or fine["f"] or fine["g"] or fine["h"]:
+        return ""
+    return "" if quale == "`" and (dopo := fine[0].rpartition("${"))[1] and "}" not in dopo[2] else quale
+
+
 def pagina(v, prima: str, righe: list[list[str]], testata: bool, in_fila: str) -> str:
     """v scritto in quel punto della pagina. righe: il risultato come tabella di parole; testata: la prima riga sono i nomi delle colonne; in_fila: su una riga sola."""
     dove = _dentro(prima)
     if dove == "script":
-        fra = re.search(r"""(["'`])[^"'`\n]{0,400}\Z""", prima.rpartition("\n")[2])
-        if fra and len(re.findall(re.escape(fra[1]), prima.rpartition("\n")[2])) % 2:   # const v = "{{chi}}": le virgolette le ha gia' messe lui
-            return json.dumps(json.dumps(v, ensure_ascii=False, default=str) if isinstance(v, (list, dict)) else in_fila, ensure_ascii=False)[1:-1].replace("</", "<\\/").replace("'" if fra[1] != '"' else "\0", "\\'").replace("`" if fra[1] == "`" else "\0", "\\`")
+        if fra := _virgolette(prima):   # const v = "{{chi}}": le virgolette le ha gia' messe lui
+            return json.dumps(json.dumps(v, ensure_ascii=False, default=str) if isinstance(v, (list, dict)) else in_fila, ensure_ascii=False)[1:-1].replace("</", "<\\/").replace("'" if fra != '"' else "\0", "\\'").replace("`" if fra == "`" else "\0", "\\`")
         return json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     if prima.rfind("<") > prima.rfind(">"):   # <input value="{{chi}}">
         return html.escape(in_fila, quote=True)
@@ -168,6 +182,11 @@ def scrivilo_li(chiesto, doc: str) -> bool:
     return any((not m["file"] or m["file"].strip() == nome) and not re.search(r"\bnon\b", m["cosa"]) for m in _SCRIVILO_LI.finditer(" ".join(liscio(str(chiesto or "")[:6000]).split())))
 
 
+# «sistema le quote dalla più alta alla più bassa», «correggi la quota di Ada se è sbagliata», «modifica le quote per vedere quanto deve», «aggiorna le quote solo a mente»: non e' un ordine di riscriverle (2/1/2027: le riscriveva, e senza chiedere)
+_NON_DAVVERO = re.compile(r"\bdal(?:la|le)? (?:piu|meno|prim\w|a)\b|\bin ordine\b|\balfabetic|\bper (?:vedere|capire|sapere|prova|finta|ipotesi)\b|\ba mente\b|\bse (?:e'?|sono|serve|servono|necessari|c'e'|ci sono|vedi|trovi|noti|non|sbagliat|qualcos|ti sembra|pensi)|\b(?:eventual|ipotizz|simul|facciamo finta|proviamo)\w*")
+_POI_SI_VEDE = re.compile(r"[ ,;:.]{0,3}(?:(?:e|poi|cosi'?) ){0,2}(?:vediamo|guardiamo|vedi un po|si vede|vedo|(?:cosi'? )?per (?:vedere|capire|sapere|prova))\b")
+
+
 def sopra(chiesto, colonne=(), documento: str = "") -> bool:
     """Ha chiesto di cambiare quello che nel suo foglio c'e' gia'? Ci vuole un ordine, e che la cosa da cambiare sia il foglio, una sua colonna o quel documento. Nel dubbio no: la scrittura pronta l'AI ce l'ha lo stesso, e decide lei (2/1/2027, rifatto dopo tre revisioni)."""
     t = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").replace("\n", " ; ").split())
@@ -193,8 +212,9 @@ def sopra(chiesto, colonne=(), documento: str = "") -> bool:
             dopo_di_lui = t[t.find(pezzo) + len(pezzo):]
             if _DI_SE.match(pezzo) and _IO_E_POI.search(pezzo + dopo_di_lui[:40]) or not col_file and (_IN_ALTRO_MODO.search(pezzo) or _POI_LO_DICE.search(pezzo) or _POI_LO_DICE.match(dopo_di_lui) or _SE_FOSSE.match(pezzo) and "colonna" not in pezzo and _E_QUANTO_VIENE.match(dopo_di_lui)):
                 lontano = True
+            lontano = lontano or _NON_DAVVERO.search(pezzo) or _POI_SI_VEDE.match(dopo_di_lui) or re.search(r" (?:e|poi|cosi'?) (?:vediamo|guardiamo|si vede)\b", pezzo)
             if not domanda and not lontano and (
-                    re.match(rf"{_GARBO}(?:in {file_vero} |nel (?:mio )?(?:foglio|file|excel) )(?:togli|leva|sottrai|aggiungi|somma|dividi|moltiplica)\w* (?:[^;]{{0,60}} )?d?(?:al|alla|alle|ai|agli|il|la|le)\w* ?{cosa}(?!\w)", pezzo)
+                    not re.search(r"\b(?:dimm\w+|quant[oaie]|dire|sapere)\b", dopo_di_lui) and re.match(rf"{_GARBO}(?:in {file_vero} |nel (?:mio )?(?:foglio|file|excel) )(?:togli|leva|sottrai|aggiungi)\w* (?:[^;]{{0,60}} )?d?(?:al|alla|alle|ai|agli|il|la|le)\w* ?{cosa}(?!\w)", pezzo)
                     or re.match(rf"{_GARBO}(?:la |le |il |i )(?:colonna )?{cosa} l[aeio] (?:voglio|vorrei) (?:{_FATTO})[oaie]\b", pezzo) and col_file
                     or col_file and re.match(rf"{_GARBO}(?:salva|scrivi|metti)(?:l[oaie])? (?:tutto )?(?:nel|sul|nello|in) ", pezzo) and re.search(rf"(?:\A|[.;:!?,] ?| e |  ?){_GARBO}(?:togli|leva|sottrai|aggiungi|somma|dividi|moltiplica)\w* (?:[^.;:!?]{{0,60}} )?d?(?:al|alla|alle|ai|agli|il|la|le)\w* ?{cosa}(?!\w)[^.;:!?]{{0,60}}\Z", prima.strip())):
                 return True   # «togli dalla quota quello che hanno versato e salva nel foglio»

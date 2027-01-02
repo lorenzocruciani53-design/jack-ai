@@ -506,24 +506,39 @@ _ESITO = re.compile(r"(?:vin(?:to|ta|ce)|vittoria|pers[oa]|perde|sconfitta|pari|
 _UNA_LETTERA = re.compile(r"\b[A-Z]\b(?![.'’]| [a-zà-ù])")
 
 
-def _per_chi(v: str, sue, nome: str, gente: list[str], turni: bool) -> tuple[frozenset, tuple, frozenset]:
+def _per_chi(v: str, sue, nome: str, gente: set[str], turni: bool) -> tuple[frozenset, tuple, frozenset]:
     """(quello che gli dice con parole sue, i nomi nell'ordine, le righe copiate dai documenti)"""
     salvo = {*re.findall(r"[^\W_]+", liscio(str(nome)))}
-    sue_righe = [r for r in v.split("\n") if not _pezzi(r, sue)]
-    parole = {re.sub(r"[aeio]\Z", "", p)[:6] for r in sue_righe for p in re.findall(r"[^\W\d_]+", liscio(r)) if p not in salvo and (p not in _VUOTE or turni and p in ("prima", "dopo"))}
+    sue_righe, copiate = [], []
+    for r in v.split("\n"):
+        if r.strip():
+            (copiate if _pezzi(r, sue) else sue_righe).append(r)
+    dette = re.findall(r"[^\W\d_]+", liscio("\n".join(sue_righe)))   # una volta sola: con 400 persone e 20 righe l'una erano sette secondi (2/1/2027)
+    parole = {re.sub(r"[aeio]\Z", "", p)[:6] for p in {*dette} if p not in salvo and (p not in _VUOTE or turni and p in ("prima", "dopo"))}
     lettere = {m[0] for r in sue_righe for m in _UNA_LETTERA.finditer(r)}
-    return frozenset(parole | lettere), tuple(p for r in sue_righe for p in re.findall(r"[^\W\d_]+", liscio(r)) if p in gente), frozenset(liscio(r) for r in v.split("\n") if r.strip() and _pezzi(r, sue))
+    return frozenset(parole | lettere), tuple(p for p in dette if p in gente), frozenset(map(liscio, copiate))
 
 
 def _a_chi_lo_dice(testi: list[tuple], sue) -> bool:
     """«Menu normale senza glutine» solo ad Ada in un programma, e a nessuno nell'altro: le parole di ognuno possono essere diverse, ma due persone a cui uno dice la stessa cosa devono sentirsela dire uguale anche dall'altro (il revisore, 2/1/2027)."""
     if len(testi) < 2 or len(testi) > 400 or not isinstance(sue, _Righe):
         return False
-    gente = [p for n, _v, _w in testi for p in re.findall(r"[^\W_]+", liscio(str(n))) if len(p) > 2]
+    gia = sue.__dict__.setdefault("gia_visti", {})
+    if (k := tuple(map(tuple, testi))) not in gia:
+        gia.clear()
+        gia[k] = _detto_a_chi(testi, sue)
+    return gia[k]
+
+
+def _detto_a_chi(testi: list[tuple], sue) -> bool:
+    gente = {p for n, _v, _w in testi for p in re.findall(r"[^\W_]+", liscio(str(n))) if len(p) > 2}
     turni = all(re.search(rf"(?i)\b{p}\b", "\n".join(x[q] for x in testi)) for p in ("prima", "dopo") for q in (1, 2))
-    a, b = ([_per_chi(x[q], sue, x[0], gente, turni) for x in testi] for q in (1, 2))
+    a = [_per_chi(x[1], sue, x[0], gente, turni) for x in testi]
+    b = [ya if x[1] == x[2] else _per_chi(x[2], sue, x[0], gente, turni) for x, ya in zip(testi, a)]
     if any(x[0] == y[0] and x[1] != y[1] and sorted(x[1]) == sorted(y[1]) for x, y in zip(a, b)):   # «Ada chiama Ugo» e «Ugo chiama Ada»
         return True
+    if all(len({(x[0], x[2]) for x in z}) == 1 and not z[0][2] for z in (a, b)) and a[0][0] - b[0][0] and b[0][0] - a[0][0] and not any(re.search(r"\d", x[q]) for x in testi for q in (1, 2)) and any(x[0] not in {y[0] for y in testi[:1]} for x in testi):
+        return True   # «Ritrovo in palestra» a tutti, e «Ritrovo in piscina» a tutti: nessuno dei due l'ha letto da qualche parte
     comuni_a, comuni_b = (frozenset.intersection(*(x[0] for x in z)) for z in (a, b))
     pari = [(x[0] - comuni_a, y[0] - comuni_b) for x, y in zip(a, b) if x[2] == y[2]]
     di_a, di_b = {}, {}
@@ -975,6 +990,21 @@ def _mosso(x):
     return x + datetime.timedelta(days=1) if isinstance(x, datetime.date) else _smosso(x, False)
 
 
+def _regole_a_mano(nudo: str, testo) -> bool:
+    """«Dopo 15 giorni il primo sollecito, dopo 60 il secondo, 10 euro di spese»: le regole di un documento scritto a parole finiscono nel programma come numeri, e quel programma e' giusto (le lettere della scuola di musica, 2/1/2027)."""
+    if not isinstance(testo, str):
+        return False
+    suoi = {float(x.replace(",", ".")) for x in re.findall(r"(?<![\d.,/:-])\d{1,5}(?:,\d{1,2})?(?![\d/:]|[.,-]\d)", testo)} - {0.0, 1.0}
+    suoi = {x for x in suoi if not (x == int(x) and 1990 <= x <= 2100)}
+    if not 1 <= len(suoi) <= 12:
+        return False
+    try:
+        scritti = {float(n.value) for n in ast.walk(ast.parse(nudo)) if isinstance(n, ast.Constant) and type(n.value) in (int, float)}
+    except (SyntaxError, ValueError, RecursionError, MemoryError, OverflowError):
+        return False
+    return len(suoi & scritti) * 2 >= max(len(suoi), 2)
+
+
 def _non_letto(prog: str, dd: dict) -> str:
     """Due programmi d'accordo sul seggio 2 tutto a zero: «Conti Dario: voti 13» non l'aveva capito nessuno dei due (2/1/2027). "" = ogni documento che il programma apre conta davvero."""
     try:
@@ -995,7 +1025,7 @@ def _non_letto(prog: str, dd: dict) -> str:
         return ""
     for n, v in [*dd["documenti"].items(), *dd["fogli"].items()][:12]:
         quante = sum(bool(_DATI.search(r)) for r in v.split("\n")[:400]) if isinstance(v, str) else sum(map(len, v.values()))
-        if n not in prog or quante < 4 or time.monotonic() - da > 5:
+        if n not in prog or quante < 4 or time.monotonic() - da > 5 or _regole_a_mano(nudo, v):
             continue
         if risultati(n, False) == prima == risultati(n, True):
             piene = [r.strip() for r in v.split("\n") if _DATI.search(r)] if isinstance(v, str) else [str(r) for x in v.values() for r in x]
@@ -1388,17 +1418,51 @@ def _una_colonna_sua(tabella: list, sue: dict, righe: list, tutte: dict, doc: st
 _QUI_SI_SCRIVE = re.compile(r"\b(?:compil|riemp|complet|scriv|riscriv|mett|segn|inser|aggiung|aggiorn|corregg|sistem|cambi|modific|sostitu|calcol|riport)\w{0,9}\b")
 
 
+# un foglio nominato solo per dire «come quello», «non quello», «quello l'ho gia' fatto»: non e' il posto dove scrivere (2/1/2027: «con la tariffa di gennaio», e le paghe di febbraio finivano in gennaio)
+_PER_CONFRONTO = re.compile(r"\b(?:(?:come|quanto(?= (?:a|in|nel|nella|per)\b)|uguale|ugual[ei]|identic[oaie]|rispetto|a differenza|diversamente|invece|al posto|(?:oltre|dopo|prima)(?= (?:di|del|della|dell'|a|al|che)\b))\b|stess[oaie] (?:\w+ ){1,3}?(?:di|del|della|dell'|dello|che|in)\b|(?:tariff|prezz|regol|formul|metod|criter|percentual|sconto|paga oraria|cost[oi] orari)\w* (?:\w+ ){0,2}?(?:di|del|della|dell'|dello|in)\b|(?:non|senza|nemmeno|neanche) (?:\w{1,4} )?(?:tocc|cambi|modific|scriv|compil|riemp|guard|cont|consider|usa)\w*)(?:(?! (?:ma|e|ed|per|pero|invece|nel|nella) )[^,;:()]){0,80}")
+_GIA_FATTO = re.compile(r"\bl[oaie]? ?'?(?:ho|abbiamo) gia\b|\bgia (?:\w+ ){0,2}?(?:fatt|pagat|compilat|chius|scritt|a posto|sistemat|mess)\w*|\b(?:e'|sono) (?:gia |tutt[oaie] )?(?:fatt[oaie]|a posto|pagat[oaie]|chius[oaie]|compilat[oaie])\b|\bl'(?:ho|abbiamo) (?:fatt|pagat|compilat|chius|sistemat)\w*")
+_PRIMA_SECONDA = {"1": "prim[oa]", "2": "second[oa]", "3": "terz[oa]", "4": "quart[oa]", "5": "quint[oa]", "6": "sest[oa]"}
+
+
+def _e_nominato(sole: set[str], comuni: set[str], frase: str) -> bool:
+    """C'e' una parola che ha solo quel foglio? Un numero da solo no: «2 euro di buono pasto» non e' la «Settimana 2»."""
+    for p in sole:
+        if not p.isdigit():
+            if re.search(rf"(?<!\w){re.escape(p)}(?!\w)", frase):
+                return True
+            continue
+        vicino = "|".join(re.escape(x) for x in sorted(comuni | {"foglio", "numero"}) if not x.isdigit())
+        if re.search(rf"(?<!\w)(?:{vicino})\s(?:n\.? ?|numero )?0?{p.lstrip('0') or '0'}(?![\w.,]\d|\w)|(?<![\w.,])0?{p.lstrip('0') or '0'}[a°^]? (?:{vicino})(?!\w)", frase) or p in _PRIMA_SECONDA and re.search(rf"(?<!\w){_PRIMA_SECONDA[p]} (?:{vicino})(?!\w)", frase) \
+                or len(p) == 4 and re.search(rf"(?<![\w.,]){p}(?![\w.,]\d|\w| ?(?:€|euro|or[ae]\b|%))", frase):
+            return True
+    return False
+
+
 def _quello_detto(forse: list[dict], dd: dict, chiesto) -> dict | None:
     """Fra piu' fogli che vanno bene tutti (gennaio e febbraio, con le stesse colonne e le stesse persone) quello che ha nominato lui. None = non l'ha detto, e non si tira a indovinare: le paghe di febbraio finivano in gennaio (2/1/2027)."""
     parole = lambda x: set(re.findall(r"[^\W_]+", re.sub(r"\.xls[xm]\Z", "", liscio(str(x)))))  # noqa: E731
     di_ognuno = [parole(x["doc"]) | parole(x["foglio"]) for x in forse]
     solo_sue = [p - set().union(*(q for j, q in enumerate(di_ognuno) if j != i)) for i, p in enumerate(di_ognuno)]
-    frasi = [f for f in re.split(r"[.;!?\n](?!xls)|,\s", liscio(str(chiesto or "")[:6000]))]
-    for dove in ([f for f in frasi if _QUI_SI_SCRIVE.search(f)], frasi):
-        ci_sono = set(re.findall(r"[^\W_]+", " ".join(dove)))
-        if len(detti := [x for x, p in zip(forse, solo_sue) if p & ci_sono]) == 1:
+    comuni = set.intersection(*di_ognuno) - {"documenti", "desktop", "download"}
+    intera = liscio(str(chiesto or "")[:6000]).replace("’", "'")
+    nomi = [re.split(r"[\\/]", liscio(str(x["doc"])))[-1] for x in forse]
+    frasi = [f for f in re.split(r"[.;!?\n](?!xls)|,\s", intera)]
+    buone = [_PER_CONFRONTO.sub(" ", f) for f in frasi if not _GIA_FATTO.search(f)]
+    quanti = lambda f: sum(_e_nominato(p, comuni, f) for p in solo_sue)  # noqa: E731
+    for dove in ([f for f in buone if _QUI_SI_SCRIVE.search(f)], [f for f in buone if quanti(f) < 2]):   # «guarda gennaio.xlsx e febbraio.xlsx» non dice quale
+        testo = " ; ".join(dove)
+        col_nome = {n for n in nomi if re.search(rf"(?<![\w.-]){re.escape(n)}(?!\w)", testo)}   # «in ore.xlsx», e c'e' anche «ore 2026.xlsx»
+        col_nome = {n for n in col_nome if not any(n != altro and altro.endswith(n) for altro in col_nome)}
+        if len(col_nome) == 1 and len(detti := [x for x, n in zip(forse, nomi) if n in col_nome]) == 1:
             return detti[0]
-    return None
+        if len(detti := [x for x, p in zip(forse, solo_sue) if _e_nominato(p, comuni, testo)]) == 1:
+            return detti[0]
+        if len(detti) > 1:
+            return None
+    # «gennaio l'ho gia' pagato», e i fogli sono due: resta l'altro
+    fatti = " ; ".join(f for f in frasi if _GIA_FATTO.search(f))
+    resta = [x for x, p in zip(forse, solo_sue) if not _e_nominato(p, comuni, fatti)]
+    return resta[0] if fatti and len(forse) == 2 and len(resta) == 1 else None
 
 
 def _nel_suo_foglio(tabella, dd: dict, chiesto="") -> dict | None:
@@ -1813,7 +1877,7 @@ def nella_risposta(stato: dict, testo: str, gia: str = "") -> str:
     return _POSTO.sub(uno, testo)
 
 
-_GIA_DETTO = re.compile(r"\b(?:occhiat\w*+(?! (?:anche |pure )?(?:a|al|alla|alle|ai|agli|nel|nella|sul|sulla)\b(?! (?:quest|cont|risultat|numer|total|cifr|somm)))|(?<!ho )(?<!gia )ricontroll(?!at)|(?<!ho )controll(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|da (?:ri)?controllare|da verificare|(?<!ho )verific(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|non (?:sono|e'?) (?:del tutto |proprio |al cento per cento )?sicur\w*+(?= ?(?:[.,;:!]|\Z)| (?:di|del|dei|che) (?:quest|cont|risultat|numer|total|cifr|somm|torn|sia giust))|double[- ]check|check (?:it|them)|have a look|merita)")
+_GIA_DETTO = re.compile(r"\b(?:occhiat\w*+(?! (?:anche |pure )?(?:a|al|alla|alle|ai|agli|nel|nella|sul|sulla)\b(?! (?:quest|cont|risultat|numer|total|cifr|somm)))|(?<!ho )(?<!gia )ricontroll(?!at)|(?<!ho )controll(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|da (?:ri)?controllare|da verificare|(?<!ho )verific(?!at)\w* (?:prima|tu|che (?:torni|tornino|sia|siano))|non (?:sono|e'?) (?:del tutto |proprio |al cento per cento )?sicur\w*+(?= ?(?:[.,;:!]|\Z)| (?:di|del|dei|che) (?:quest|cont|risultat|numer|total|cifr|somm|torn|sia giust))|controll(?:a|ate|i|ino)\w{0,3} (?:bene |sempre |anche |comunque )?(?:il|i|le|la|quest\w|tutti i|tutte le) (?:cont|total|numer|cifr|somm|calcol|risultat)\w*|(?:conviene|meglio|consiglio di|prudente|sarebbe bene|e' bene) (?:ri)?(?:controllar|verificar)\w*(?! (?:se|chi|che (?!torn|sia)))|non ne (?:sono|e'?) (?:del tutto |proprio |al cento per cento )?sicur|double[- ]check|check (?:it|them)|have a look|merita(?! (?:un|una|il|la|di)\b(?! (?:occhiat|controll|verific|ricontroll))))")
 
 
 def verita(stato: dict, risposta: str) -> str:

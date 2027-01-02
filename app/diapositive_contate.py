@@ -46,8 +46,10 @@ _LE_VUOLE = re.compile(r"\b(?:ci (?:sono|vanno|devono essere)|mett\w+|con|scriv\
 
 # «Le fonti di energia», «le fonti del fiume»: l'argomento, non i libri
 _ALTRE_FONTI = re.compile(r"\bfonti (?:di (?!informazion|ricerc|quest)|d'|del (?!test|lavor)|dell'(?!artic|elabor)|della (?!tesin|ricerc)|rinnovabil|energetic|fossil|termal|idric)")
-_SENZA_FONTI = re.compile(r"\b(?:non|senza|niente|nessuna)\b(?: (?!solo\b)[\w']{1,14}){0,4}? (?:fonti|bibliografia)\b")
-_UN_CAPITOLO = re.compile(r"(?i)(?:capitolo|paragrafo|parte|introduzione|conclusion[ei]|indice|premessa|ringraziamenti|appendice|allegat[oi])\b")
+# «non dimenticare le fonti», «non puo' mancare la bibliografia», «senza foto e con le fonti»: le vuole eccome (2/1/2027)
+_SENZA_FONTI = re.compile(r"\b(?:non|senza|niente|nessuna)\b(?! (?:[\w']{1,12} ){0,3}?(?:di)?(?:dimentic|scord|manc|tralasci|salt|omett|perd|trascur)\w*)(?: (?!(?:solo|con|ma|pero)\b|e (?:mett|scriv|aggiung|cit|ci)\w*)[\w']{1,14}){0,4}? (?:fonti|bibliografia)\b|\b(?:fonti|bibliografia)\b(?: (?!(?:e|ma)\b)[\w']{1,10}){0,3}?,? (?:toglil[ea]|lasciale? (?:fuori|stare|perdere)|saltal[ea]|evital[ea]|non (?:serv\w+|l[ae] (?:voglio|vogliamo|metto|metta)|metterl[ea]|ci vanno|vanno mess\w))\b")
+_DI_UN_LIBRO = re.compile(r"(?i)\b(?:19|20)\d\d\b|www\.|https?:|\w\.(?:it|com|org|net|eu|info)\b|\b(?:intervist\w|libr[oi]|sit[oi]|articol[oi]|rivist\w|giornale|enciclopedia|museo|documentari\w|ed\.|edizion[ei]|a cura)\b|[«“]")
+_UN_CAPITOLO = re.compile(r"(?i)(?:capitolo|paragrafo|parte(?= (?:\d|[ivx]{1,4}\b|prima|seconda|terza|quarta|ultima|finale)|\s*\Z)|introduzione|conclusion[ei]|indice|premessa|ringraziamenti|appendice|allegat[oi])\b")
 
 
 def le_fonti(testi: dict) -> list[str]:
@@ -56,7 +58,8 @@ def le_fonti(testi: dict) -> list[str]:
     solo_libri = any(_ALTRE_FONTI.search(_piano(t)) for t in tutti) or any(re.match(r"(?i)[ \t#*_\d.)-]{0,8}(?:bibliografia|sitografia|bibliography)", m[0]) for t in tutti for m in _FONTI.finditer(t))
     for t in tutti:
         for m in _FONTI.finditer(t):
-            if solo_libri and re.match(r"(?i)[ \t#*_\d.)-]{0,8}(?:le )?fonti[ \t*_]{0,4}(?::|\n)", m[0]):
+            sotto = [r for r in m["sotto"].split("\n") if r.strip()]
+            if solo_libri and sum(bool(_DI_UN_LIBRO.search(r)) for r in sotto) * 2 < max(len(sotto), 1) and re.match(r"(?i)[ \t#*_\d.)-]{0,8}(?:le )?fonti[ \t*_]{0,4}(?::|\n)", m[0]):
                 continue
             for r in ([m["li"]] if (m["li"] or "").strip() else []) + m["sotto"].split("\n"):
                 r = r.strip(" \t-•*·")
@@ -69,7 +72,7 @@ def le_fonti(testi: dict) -> list[str]:
 
 def _manca_una_fonte(dd: list[dict], chiesto, testi: dict) -> str:
     """«Nell'ultima ci sono le fonti», e ci aveva messo il nome di chi ha scritto la tesina (AI vera, 2/1/2027)."""
-    detto = lambda d: " ".join([str(d.get("titolo") or ""), *(json.dumps(v, ensure_ascii=False) for k, v in d.items() if k not in ("titolo", "foto") and isinstance(v, (str, list, dict)))])  # noqa: E731
+    detto = lambda d: " ".join([str(d.get("titolo") or ""), *(json.dumps(v, ensure_ascii=False) for k, v in d.items() if k not in ("titolo", "foto", "note", "appunti", "note_relatore") and isinstance(v, (str, list, dict)))])  # noqa: E731
     sue = [d for d in dd if re.search(r"\b(?:fonti|bibliografia|sitografia)\b", _piano(d.get("titolo"))) and not _ALTRE_FONTI.search(_piano(d.get("titolo")))]
     if _SENZA_FONTI.search(_piano(chiesto)) or re.search(r"\bsolo (?:\w+ ){0,2}fonte\b", _piano(chiesto)) or _ALTRE_FONTI.search(_piano(chiesto)) and not sue:
         return ""

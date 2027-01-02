@@ -660,7 +660,7 @@ for frase, tabella, quante, fa in (("compila la colonna Deve in soci.xlsx", SOLO
 
 # ---- «numeri» su una riga alla volta: il segno lo dice il documento intero; e i nomi con un numero accanto (il revisore, 2/1/2027)
 RIGHE_ = lambda d: programmino.esegui("risultati = [numeri(r) for r in documenti['a'].splitlines()]", {"documenti": {"a": d}})["risultati"]  # noqa: E731
-for d, giusti in (("-20 luce\n-45 spesa\n-300 affitto\n+900 stipendio\n-60 benzina", [[-20], [-45], [-300], [900], [-60]]), ("Saldo di gennaio\n-20.00 luce\n-1.250 mutuo\n-12,5 benzina", [[], [-20], [-1250], [-12.5]]), ("Movimenti\n- 20 luce\n+ 30 paga", [[], [20], [30]]),
+for d, giusti in (("-20 luce\n-45 spesa\n-300 affitto\n+900 stipendio\n-60 benzina", [[-20], [-45], [-300], [900], [-60]]), ("Saldo di gennaio\n-20.00 luce\n-1.250 mutuo\n-12,5 benzina", [[], [-20], [-1250], [-12.5]]), ("Movimenti\n- 20 luce\n+ 30 paga", [[], [-20], [30]]),
                   ("-20.00 luce", [[-20]]), ("Da comprare\n-3 uova\n-1,50 l di latte\n-2 pani", [[], [3], [1.5], [2]]), ("- 3 uova\n- 20,00 luce", [[3], [20]]), ("Spesa\n-12 uova\n-1.50 kg di mele", [[], [12], [1.5]])):
     ver(RIGHE_(d) == giusti, f"i meno di «{d[:40]!r}»", RIGHE_(d))
 N12 = ["12 Ada Conti", "13 Ugo Neri", "14 Bea Pace"]
@@ -795,7 +795,7 @@ for nome_, suo_ in (("Maglia Rossa 42", "Maglia Rossa"), ("Ada Conti 1985", "Ada
 def somma_(testo):
     return P_.esegui("t = 0\nfor r in documenti['d'].split('\\n'):\n    n = numeri(r)\n    if n:\n        t += n[0]\nrisultati = round(t, 2)", {"documenti": {"d": testo}, "fogli": {}})["risultati"]
 for testo_, giusto_ in (("Spesa per la festa (poi chiedere il rimborso a Lia)\n-6 uova\n-2 pacchi di farina\n-4 birre", 12), ("Gita al lago, uscita dalla scuola\n-3 panini\n-2 bottiglie", 5), ("Compleanno: entrata gratis\n-25 bambini\n-3 torte", 28), ("Incassi della pesca\n-12 biglietti\n-30 premi", 42),
-                        ("Turni di Ada\n-3 ore\n-5 ore\nTelefono:\n+39 333 1112223", 47), ("In cassa 200 euro\n-6 uova\n-2 pacchi di farina", 208), ("Saldo 500\n-20 luce\n-30,50 gas", 449.5), ("+900 stipendio\n-20 luce\n-45 gas", 835), ("+900 stipendio\n     -20 luce\n\t-45 gas", 835), ("+1.200,50 stipendio\n- 20 luce\n-45 gas", 1175.5)):
+                        ("Turni di Ada\n-3 ore\n-5 ore\nTelefono:\n+39 333 1112223", 47), ("In cassa 200 euro\n-6 uova\n-2 pacchi di farina", 208), ("Saldo 500\n-20 luce\n-30,50 gas", 449.5), ("+900 stipendio\n-20 luce\n-45 gas", 835), ("+900 stipendio\n     -20 luce\n\t-45 gas", 835), ("+1.200,50 stipendio\n- 20 luce\n-45 gas", 1135.5)):
     ver(somma_(testo_) == giusto_, f"{testo_[:40]!r} fa {giusto_}", somma_(testo_))
 # ---- testi per ognuno: ognuno li scrive con parole sue, ma due persone a cui uno dice la stessa cosa devono sentirsela dire uguale anche dall'altro (il revisore, 2/1/2027)
 SUE_ = G._righe_dei({"documenti": {"d.txt": "Iscritti\nAda Conti, classe 3A\nUgo Neri, classe 2A\nBea Pace, classe 1A"}, "fogli": {}}, "un biglietto per ognuno")
@@ -840,4 +840,45 @@ ver(pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, b_), "le s
 ver(pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Ivo": "Ivo, devi ancora versare 30,5 €"}), "30,50 e 30,5")
 ver(not pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Ivo": "Ivo, devi ancora versare 35 €"}), "una quota diversa")
 ver(not pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Bea": "Bea, devi ancora versare 15 €", "Ugo": "Ugo, hai già pagato tutto"}), "a posto la persona sbagliata")
+# ---- il quinto revisore (2/1/2027)
+for titolo, testo, giusto in (("movimenti senza il piu'", "Movimenti di gennaio\n900 stipendio\n-300 affitto\n-20 luce\n-45 spesa\n-60 benzina", 475), ("una riga con una parola della spesa", "Conto di casa\nSaldo iniziale 900\n-300 affitto\n-120 tavolo nuovo\n-20 luce\n-45 spesa", 415),
+                              ("pizzeria", "In cassa 300\n-25 pizzeria\n-40 benzina", 235), ("pezzi di ricambio", "Saldo iniziale 500\n-20 luce\n-45 pezzi di ricambio", 435), ("partenza non e' un saldo", "Gita, partenza alle 8 dal piazzale\n-3 torte\n-2 coperte\n-6 palloni\n-4 giochi", 23),
+                              ("in cassa, e poi da comprare", "Festa, in cassa 200 euro\nComprare:\n-3 torte\n-2 palloni", 205), ("il simbolo dell'euro", "Conto\n+ € 900 stipendio\n- € 300 affitto", 600), ("temperature", "Temperature di gennaio\n-3 lunedì\n-5 martedì\n2 mercoledì", -6),
+                              ("il saldo di un ordine", "Ordine, saldo di 50 euro al ritiro\n-3 torte\n-2 crostate", 55), ("cose per la gita", "Comprare ai saldi, saldo dal 5 gennaio\n-3 magliette\n-2 gonne", 10)):
+    tot_ = P_.esegui("t=0\nfor r in documenti['d'].split('\\n'):\n    n=numeri(r)\n    if n:\n        t+=n[0]\nrisultati=round(t,2)", {"documenti": {"d": testo}, "fogli": {}})["risultati"]
+    ver(tot_ == giusto, f"i segni: {titolo}", (tot_, giusto))
+for nome_, elenco_, giusto in (("Farina 00 1 kg", ["Farina 00", "Zucchero"], "Farina 00"), ("Ada Conti 30 euro", ["Ada Conti", "Ugo Neri"], "Ada Conti"), ("Ada Conti 3B", ["Ada Conti 3 B", "Ugo Neri 2 A"], "Ada Conti 3 B"), ("N°7 Ada Conti", ["Ada Conti", "Ugo Neri"], "Ada Conti"),
+                               ("Maglia Rossa 42", ["Maglia Rossa 44", "Maglia Blu 42"], None), ("Olio 1 l", ["Olio 5 l", "Aceto 1 l"], None)):
+    ver(P_.esegui("risultati=trova(n,e)", {"n": nome_, "e": elenco_})["risultati"] == giusto, f"trova «{nome_}»", giusto)
+MESI_ = [{"doc": "Documenti/turni gennaio.xlsx", "foglio": "Ore"}, {"doc": "Documenti/turni febbraio.xlsx", "foglio": "Ore"}]
+SETT_ = [{"doc": "Documenti/ore.xlsx", "foglio": "Settimana 1"}, {"doc": "Documenti/ore.xlsx", "foglio": "Settimana 2"}]
+ANNI_ = [{"doc": "Documenti/ore.xlsx", "foglio": "Ore"}, {"doc": "Documenti/ore 2026.xlsx", "foglio": "Ore"}]
+GUARDA_ = "guarda turni gennaio.xlsx e turni febbraio.xlsx nei Documenti. "
+for fogli_, q, giusto in ((MESI_, GUARDA_ + "Mi serve la paga di febbraio. Compila la colonna Paga con la tariffa di gennaio: 10 euro all'ora", 1), (MESI_, GUARDA_ + "Gennaio l'ho già pagato. Calcola quanto prende ognuno e compila la colonna Paga come in gennaio", 1),
+                          (MESI_, GUARDA_ + "Compila la colonna Paga di chi manca con la stessa tariffa di gennaio", None), (MESI_, GUARDA_ + "Compila la colonna Paga di febbraio e non toccare gennaio", 1), (MESI_, GUARDA_ + "Compila la colonna Paga di gennaio", 0), (MESI_, GUARDA_ + "Compila la colonna Paga", None),
+                          (SETT_, "Mi serve quanto prende ognuno la prima settimana. Compila la colonna Paga: 10 euro all'ora, più 2 euro di buono pasto", 0), (SETT_, "Compila la colonna Paga della settimana 2: 10 euro all'ora", 1), (SETT_, "Compila la colonna Paga: 10 euro all'ora, più 2 euro di buono pasto", None),
+                          (ANNI_, "guarda ore.xlsx e ore 2026.xlsx nei Documenti. Compila la colonna Paga in ore.xlsx", 0), (ANNI_, "Compila la colonna Paga in ore 2026.xlsx", 1)):
+    ver(G._quello_detto(fogli_, {}, q) is (None if giusto is None else fogli_[giusto]), f"il foglio giusto: {q[-90:]}", G._quello_detto(fogli_, {}, q))
+for r_, nota_ in (("Mancano 60 euro. Controlla bene i conti prima di chiudere.", 0), ("Mancano 60 euro, ma non ne sono sicuro.", 0), ("Mancano 60 euro. Conviene verificare il totale.", 0), ("Mancano 60 euro. Meglio controllare.", 0), ("Mancano 60 euro. Ada merita un premio!", 1), ("Mancano 60 euro. Controlla che Ada abbia pagato.", 1)):
+    ver(bool(G.verita({"programma": {"da_solo": True, "risultati": {"resta": 60}}}, r_)) is bool(nota_), f"la nota «una volta sola»: {r_}")
+tanti_ = [f"Ada{chr(97 + i % 26)}{chr(97 + i // 26)} Conti" for i in range(400)]
+doc_ = "Turni\n" + "\n".join(f"{n}: turno {i % 7}, sala {i % 5}" for i, n in enumerate(tanti_))
+testo_ = lambda i, n: f"{n}: turno {i % 7}, sala {i % 5}\n" + "\n".join(f"ciao bosco luna sera mattina strada casa fiume vento parla {n} ascolta" for _ in range(20))  # noqa: E731
+a_, b_ = ({n: testo_(i, n) for i, n in enumerate(tanti_)} for _ in range(2))
+b_[tanti_[3]] += "\nuna in più"
+da_ = time.thread_time()
+G.in_comune({"risultati": {"x": a_}}, {"risultati": {"x": b_}}, {"documenti": {"d": doc_}, "fogli": {}}, {"x": "un testo per ognuno"}, "biglietti")
+ver(time.thread_time() - da_ < 2.5, "400 persone, venti righe a testa: non tiene fermo il server", round(time.thread_time() - da_, 2))
+# ---- le regole di un documento scritto a parole, messe nel programma come numeri: quel programma e' giusto (le lettere della scuola di musica, 2/1/2027)
+REGOLE_ = "Come si sollecita\nIl primo sollecito parte 15 giorni dopo la scadenza.\nDopo 60 giorni parte il secondo, con 10 euro di spese.\nSe ha pagato una parte si chiede solo il resto.\nChi e' sotto i 5 euro si lascia stare.\nLa lettera dice di pagare entro 7 giorni."
+RATE_ = "Nome;Dovuto;Giorni\n" + "\n".join(f"Persona {chr(65 + i)};{100 + i * 7};{i * 9}" for i in range(12))
+con_regole_ = """regole = documenti['regole.docx']
+righe = [r.split(';') for r in documenti['rate.csv'].split('\\n')[1:]]
+risultati = {'primo': [r[0] for r in righe if 15 <= int(r[2]) < 60], 'secondo': {r[0]: int(r[1]) + 10 for r in righe if int(r[2]) >= 60}}"""
+senza_regole_ = """regole = documenti['regole.docx']
+righe = [r.split(';') for r in documenti['rate.csv'].split('\\n')[1:]]
+risultati = {'primo': [r[0] for r in righe if int(r[2]) > 30]}"""
+DUE_ = {"documenti": {"regole.docx": REGOLE_, "rate.csv": RATE_}, "fogli": {}}
+ver(G._non_letto(con_regole_, DUE_) == "", "le regole scritte nel programma: va bene", G._non_letto(con_regole_, DUE_))
+ver("regole.docx" in G._non_letto(senza_regole_, DUE_), "le regole mai usate: si dice")
 fine()

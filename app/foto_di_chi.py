@@ -36,13 +36,12 @@ _COMINCIA_COL_VERBO = re.compile(rf"(?:e |ma |pero |anche |tutt[aeio] |sono |e' 
 
 
 _ADESSO = re.compile(r"\b(?:adesso|ora|poi|invece|dopo)\b")
-_ADESSO_DI_RETE = re.compile(rf"(?:{_PRESA})\b(?: \w{{1,12}}){{0,2}}? (?:da|dal|dalla|su|sul) (?:{_RETE})")
 
 
 def _come_e_scritta(riga: str) -> str:
     """Il segno davanti a una riga di un elenco: «-», «1» per tutti i numeri, "" se non c'e'."""
     m = re.match(r"\s*(?:([-–•*·])\s|(\d{1,2})[.)]\s)", riga)
-    return "" if not m else m[1] or "1"
+    return "" if not m else "-" if m[1] else "1"
 
 
 def _piano(t) -> str:
@@ -74,21 +73,28 @@ def _di_rete(nome: str, testi: dict) -> str:
         sopra, segno = "", None   # «Prese da internet:», e sotto l'elenco: finisce al primo titolo, o alla prima frase (il revisore, 2/1/2027)
         for riga in str(t)[:40_000].split("\n"):
             r = _piano(riga)[:600]
+            if not r.strip() and sopra and segno is None:   # «## Prese da internet», una riga vuota, e poi l'elenco
+                segno = "vuota"
+                continue
+            if segno == "vuota":
+                segno = None
+                if not _come_e_scritta(riga):
+                    sopra = ""
             if not r.strip() or r.rstrip(" *_").endswith(":") or re.match(r" {0,3}#{1,6} |\s{0,3}\*\*[^*]{3,80}\*\*\s*\Z", r):
                 sopra, segno = r if r.strip() else "", None
                 continue
             segno = _come_e_scritta(riga) if segno is None else segno
-            if sopra and (_come_e_scritta(riga) != segno or len(re.findall(r"[^\W_]+", r)) > 9):
+            if sopra and (_come_e_scritta(riga) != segno or not segno and len(re.findall(r"[^\W_]+", r)) > 9):
                 sopra = ""
             mio = next((m for m in io.finditer(r) if _DOPO_IL_NOME.match(r, m.end())), None)
             if not mio:
                 continue
-            prima, dopo = r[:mio.start()], re.sub(r"\A((?:\.\w{2,5})?)\. (?=(?:pres|trovat|scaricat|copiat|fatt|scattat)[aeio]\b(?![^.]{0,40} (?:e'?|sono|era|erano) ))", r"\1 ", r[mio.end():])   # «torre. Presa da internet.»
+            prima, dopo = r[:mio.start()], re.sub(r"\A((?:\.\w{2,5})?)\. (?=(?:pres|trovat|scaricat|copiat|fatt|scattat)[aeio]\b(?!(?:(?! perche\b)[^.,]){0,40} (?:e'?|sono|era|erano) ))", r"\1 ", r[mio.end():])   # «torre. Presa da internet.»
             if sopra and len(r) < 120 and not _VIENE_DA.search(r) and not _E_SUA.search(r) and _della_foto(sopra):
                 trovata = trovata or f"{sopra.strip()} {riga.strip()}"[:200]
                 continue
             if re.search(r"\b(?:prima|all'inizio|una volta) (?:era|erano|l'avevo|le avevo)\b", dopo) and re.search(_ADESSO, dopo):   # «prima era presa da internet, adesso e' di Ada», «prima era nostra, adesso e' presa da internet»
-                if not _ADESSO_DI_RETE.search(dopo[_ADESSO.search(dopo).end():]):
+                if not _della_foto(re.sub(r"\bne (?=(?:ho|abbiamo|hanno|ha)\b)", "", dopo[_ADESSO.search(dopo).end():])):
                     return ""
                 trovata = trovata or riga.strip()[:200]
                 continue

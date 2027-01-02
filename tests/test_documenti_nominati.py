@@ -219,4 +219,17 @@ for q, no in (
     ('non mi serve bozza.txt: le ore sono in ore.txt nei Documenti, quante sono?', 'bozza'),
 ):
     ver(no not in TUTTI_(q), f"resta chiuso {no}: {q}", TUTTI_(q))
+for q, no in (("le ore sono in ore.txt nei Documenti e non in vecchie.txt nei Documenti: quante ore in tutto?", "vecchie"), ("quante ore in ore.txt nei Documenti? vecchie.txt nei Documenti non contarlo, controlla solo l'altro", "vecchie"), ("i nomi sono in soci.xlsx nei Documenti e non in vecchio.xlsx nei Documenti: fai un elenco", "vecchio"),
+              ("somma le voci che sono in spese.xlsx nei Documenti, ma non in prova.xlsx nei Documenti", "prova"), ("i prezzi sono in listino.xlsx nei Documenti e non in listino 2019.xlsx nei Documenti: quanto costa la torta?", "2019"), ("quante ore in ore.txt nei Documenti? vecchie.txt nei Documenti è vecchio, non va aggiornato", "vecchie"),
+              ("quante ore in ore.txt nei Documenti? non mi va che apri diario.docx nei Documenti", "diario"), ("quante ore in ore.txt nei Documenti? Tieniti lontano da diario.docx nei Documenti", "diario"), ("quante ore in ore.txt nei Documenti? Non posso farti aprire diario.docx nei Documenti", "diario"),
+              ("quante ore in ore.txt nei Documenti? vecchie.txt nei Documenti fai finta che non ci sia", "vecchie"), ("quante ore in ore.txt nei Documenti? vecchie.txt nei Documenti non farci caso", "vecchie")):
+    ver(no not in TUTTI_(q), f"resta chiuso {no}: {q}", TUTTI_(q))
+for q, si in (("contratto.pdf nei Documenti non lo leggo da mesi: quando scade?", "contratto"), ("quanti sono in invitati.xlsx nei Documenti ma non in risposte.xlsx nei Documenti?", "risposte"), ("c'è qualcuno in invitati.xlsx nei Documenti che non è in risposte.xlsx nei Documenti?", "risposte"), ("trova chi è in invitati.xlsx nei Documenti e non in risposte.xlsx nei Documenti", "risposte"),
+              ("Ada è in invitati.xlsx nei Documenti ma non in risposte.xlsx nei Documenti?", "risposte"), ("dimmi che cosa manca: è in lista.xlsx nei Documenti ma non in carrello.xlsx nei Documenti", "carrello"), ("spese.xlsx nei Documenti non va bene così: sistemalo", "spese")):
+    ver(si in TUTTI_(q), f"si apre {si}: {q}", TUTTI_(q))
+# ---- una mail salvata, nominata a voce: si apre insieme agli altri documenti (le lettere della scuola di musica, 2/1/2027)
+for q, no_si in (("mi è arrivata una mail, è mail Verdolini nei Download, guarda anche quella", "Download/mail Verdolini"), ("c'è anche mail idraulico nei Download", "Download/mail idraulico"), ("leggi la mail di Ines nei Download", "Download/mail Ines"), ("ho salvato la mail Ines nei Documenti: cosa dice?", "Documenti/mail Ines"),
+                 ("guarda la mail del comune che sta nei Download", "Download/mail comune"), ("mandami una mail con il riepilogo nei Documenti", ""), ("salva la mail di Ines nei Documenti", ""), ("scrivi una mail a Ines coi dati nei Documenti", ""), ("ho tante mail nei Download: mettile in ordine", ""), ("le mail sono nei Download", ""),
+                 ("non guardare la mail Verdolini nei Download", ""), ("lascia stare la mail Verdolini nei Download", ""), ("prepara una mail per Ines con quello che trovi nei Documenti", ""), ("scarica la mail di Ines nei Download", "")):
+    ver(N.detti(q) == ([no_si] if no_si else []), f"la mail nominata: {q}", N.detti(q))
 fine()

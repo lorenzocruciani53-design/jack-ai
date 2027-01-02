@@ -83,4 +83,9 @@ prova_rev("punto 2",E("Mi piace torre. Presa da internet è invece stemma."),["t
 prova_rev("punto 3",E("In copertina torre. Scattata da Ada, stampata da Ugo."),["torre.jpg"],False)
 prova_rev("due nella riga",E("torre: presa da Ada col telefono, stemma: presa da internet"),["stemma.jpg"],True)
 prova_rev("due nella riga 1",E("torre: presa da Ada col telefono, stemma: presa da internet"),["torre.jpg"],False)
+for tit, righe, foto, si in (("elenco, una voce lunga", ("Prese da internet:", "- torre del castello al tramonto con la luna piena sopra il fiume", "- stemma"), "stemma.jpg", True), ("pallino e poi trattino", ("Prese da internet:", "• stemma", "- veduta"), "veduta.jpg", True), ("riga vuota dopo il titolo", ("Prese da internet:", "", "- stemma", "- veduta"), "veduta.jpg", True),
+                             ("titoli e righe vuote", ("# Foto", "## Prese da internet", "", "- stemma", "", "## Fatte da noi", "", "- torre"), "stemma.jpg", True), ("titoli e righe vuote, la nostra", ("# Foto", "## Prese da internet", "", "- stemma", "", "## Fatte da noi", "", "- torre"), "torre.jpg", False),
+                             ("adesso e' di internet", ("torre: prima era nostra, adesso è di internet",), "torre.jpg", True), ("adesso viene da internet", ("torre: prima era nostra, adesso viene da internet",), "torre.jpg", True), ("adesso e' nostra", ("torre: prima era presa da internet, adesso è nostra, non presa da internet",), "torre.jpg", False),
+                             ("il punto", ("torre. Presa da internet, è la più bella.",), "torre.jpg", True), ("il punto e il perche'", ("torre. Presa da internet perché la nostra era mossa.",), "torre.jpg", True), ("il punto, la nostra", ("torre. Scattata da Ada, è la più bella.",), "torre.jpg", False)):
+    prova_rev(tit, {"foto.txt": "\n".join(righe)}, [foto], si)
 fine()

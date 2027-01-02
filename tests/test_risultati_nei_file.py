@@ -361,4 +361,17 @@ for q, si in (("scrivi nel foglio quanto deve ognuno", 1), ("segna nel file chi 
               ("quanto è scritto nel foglio?", 0), ("c'è scritto nel foglio quanto deve ognuno?", 0), ("ho messo nel foglio le quote, quanto deve ognuno?", 0), ("scrivilo in un foglio nuovo", 0), ("mettilo nel foglio nuovo", 0), ("non scrivere niente nel foglio", 0), ("scrivi qui quanto deve ognuno", 0), ("le quote scritte nel foglio sono giuste?", 0),
               ("metti nel foglio presenze.xlsx le ore", 0), ("mettilo in presenze.xlsx", 0), (None, 0)):
     ver(N.scrivilo_li(q, "Documenti/soci.xlsx") is bool(si), f"{'si scrive li' if si else 'non lo ha chiesto'}: {q}")
+SOCI_ = (("Nome", "Quota", "Versato"), "Documenti/soci.xlsx")
+for q, si in (("In soci.xlsx somma le quote e dimmi il totale", 0), ("In soci.xlsx moltiplica la quota per 12 e dimmi quanto viene per ciascuno", 0), ("sistema le quote dalla più alta alla più bassa e dimmi le prime tre", 0), ("correggi la quota di Ada se è sbagliata, poi dimmi il totale", 0), ("correggi la quota di Ada se è sbagliata, altrimenti lasciala", 0),
+              ("modifica le quote togliendo i versamenti, per vedere quanto deve ancora ciascuno", 0), ("aggiorna le quote solo a mente", 0), ("alza la quota e vediamo quanto viene", 0), ("in soci.xlsx togli dalle quote quello che hanno versato", 1), ("in soci.xlsx aumenta le quote di 5 euro", 1), ("aggiorna la colonna Quota, poi dimmi il totale", 1), ("aggiorna soci.xlsx e dimmi quanto deve ancora ciascuno", 1)):
+    ver(N.sopra(q, *SOCI_) is bool(si), f"{'si riscrive' if si else 'il suo foglio resta com è'}: {q}")
+DATI_ = [{"Nome": "Ada", "Punti": 30}]
+for prima_, dentro in (("<html><body><h1>L'elenco</h1><script>const dati = ", ""), ("<script>const t = 'L\\'elenco'; const dati = ", ""), ("<script>const v = /* l'elenco */ ", ""), ("<script>// l'elenco\nconst v = ", ""), ('<script>const v = "', '"'), ("<script>el.innerHTML = 'Hanno vinto: ", "'"), ("<script>const v = `Ada: ", "`"), ("<script>const v = `Ada: ${", ""),
+                       ("<script>const re = /['\"]/g, v = ", ""), ("<script>const a = \"L'elenco\", dati = ", "")):
+    ver(N._virgolette(prima_) == dentro, f"fra virgolette? {prima_[-40:]!r}", N._virgolette(prima_))
+ver(N.pagina(DATI_, "<h1>L'elenco</h1><script>const dati = ", [["Nome", "Punti"], ["Ada", "30"]], True, "Ada 30") == '[{"Nome": "Ada", "Punti": 30}]', "l'apostrofo del titolo non rompe la pagina")
+for brutto_ in ("'" * 60_000, "/*" * 40_000, "'\\" * 40_000, "`${" * 30_000, "= /[" * 30_000, '"a' * 50_000, "//" * 50_000):
+    da_ = time.thread_time()
+    N._virgolette("<script>" + brutto_)
+    ver(time.thread_time() - da_ < 1, "uno script enorme", (brutto_[:6], round(time.thread_time() - da_, 2)))
 fine()

@@ -92,21 +92,40 @@ _COLLA_MISURA = re.compile(rf"(?i)(?P<a>[-−]?\d[\d.,]*+) ?{_QUALE_MISURA}\.?|(
 _COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
 
 
-_UN_MENO = re.compile(r"(?m)^[ \t]{0,60}+(?P<k>[-−–](?:€ ?)?\d[\d.,]*+ {0,2}[^\W\d_]{0,20}+)")
-# il meno e' un meno quando c'e' anche chi aumenta («+900 stipendio», non «+39 333…»), o quando si parte da un saldo scritto: «rimborso», «uscita» e «entrata» da soli stanno anche nella lista della spesa, e «-6 uova» faceva comprare -20 cose (2/1/2027)
-_UN_PIU = re.compile(r"(?m)^[ \t]{0,60}+\+ ?(?:€ ?)?\d{1,6}(?:\.\d{3})?(?:,\d{1,2})?(?![\d.,]| ?\d)")
-_UN_CONTO = re.compile(r"(?i)\b(?:sald[oi]|estratto conto|fondo cassa|in cassa|cassa iniziale|si parte da|partenza)\b(?:[^\n\d]{0,40}\d|[^\n]{0,80}\n)")
+_UN_MENO = re.compile(r"(?m)^[ \t]{0,60}+(?P<k>[-−–] ?(?:€ ?)?\d[\d.,]*+ {0,2}[^\W\d_]{0,20}+)")
+# il meno e' un meno quando c'e' anche chi aumenta («+900 stipendio», non «+39 333…»), quando si parte da un saldo, quando il foglio dice che sono movimenti (2/1/2027, rifatto dopo che «-120 tavolo nuovo» toglieva il meno a tutte le spese)
+_UN_PIU = re.compile(r"(?m)^[ \t]{0,60}+\+ ?(?:€ ?)?\d{1,6}(?:\.\d{3})?(?:[,.]\d{1,2})?(?![\d.,]| ?\d)")
+_IL_SALDO = re.compile(r"(?im)^[ \t]{0,60}+(?:saldo(?! punti)|estratto conto|fondo cassa|cassa iniziale|conto corrente|si parte da(?= (?:€ ?)?\d[\d.,]*+ ?(?:€|euro)))\b[^\n\d]{0,40}\d")
+_IN_CASSA = re.compile(r"(?i)\bin cassa\b[^\n\d]{0,20}\d")
+_MOVIMENTI = re.compile(r"(?i)\A(?:[^\n]{0,120}\n){0,2}?[^\n]{0,60}?\b(?:movimenti|saldo (?:di (?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\w+|del mese|dell['’]anno|del conto|della cassa)|entrate e (?:le )?uscite|uscite e (?:le )?entrate|entrate/uscite|estratto conto|bilancio|prima nota|conto corrente|temperatur\w|gradi|sotto ?zero|dislivell\w|variazion\w|scostament\w)\b")
+_ENTRA = re.compile(r"(?im)^[ \t]{0,60}+(?:€ ?)?\d[\d.,]*+ ?(?:€|euro)? {0,2}(?:di |dello |della )?(?:stipendi|pension|paghett|entrat|incass|rimbors|bonific|versament|accredit|mancia|vendit|regalo (?:di|della|del))")
+_SOLDI = re.compile(r"(?im)^[ \t]{0,60}+[-−–] ?(?:€ ?\d|\d[\d.]*+,\d\d\b|\d[\d.,]*+ ?(?:€|euro\b|(?:di |per |dell[ao] |l['’])?(?:affitt|luce\b|gas\b|acqua\b|bollett|spesa\b|spese\b|benzin|gasoli|diesel|mutu|rat[ae]\b|condomin|telefon|internet|assicurazion|bollo|dentist|medic|farmaci|parrucchier|ristorant|pizzeri|abbonament|palestr|commission|preliev|bancomat|tass|imu\b|tari\b|multa|prestit|bonific|idraulic|elettricist|meccanic|parchegg|autostrad|suppler)))")
+_COSE_IN_FILA = re.compile(r"(?im)^[ \t]{0,60}+[-−–] ?\d[\d.,]*+ {0,2}(?:uov|pacc|or[ae]\b|bigliett|bottigli|panin|pizz[ae]\b|birr|succh|pezz|person|sacch|scatol|confezion|litr|lt?\b|kg|hg|gr?\b|ett[io]\b|chil|vasett|lattin|mazz|fett|rotol|metr|fogli\b|copi[ae]\b|sedi[ae]\b|tavol)")
+_DA_PRENDERE = re.compile(r"(?im)^[^\n\d]{0,40}\b(?:comprare|acquistare|prendere|portare|serv(?:e|ono)|occorr\w+|mancano|lista (?:della|per la) spesa|ordinare)\b[^\n\d]{0,30}$")
 
 
-_DA_COMPRARE = re.compile(r"(?im)^[ \t]{0,60}+[-−–] ?\d[\d.,]*+ {0,2}(?:uov|pacc|or[ae]\b|bigliett|bottigli|panin|pizz|birr|succh|pezz|person|sacch|scatol|confezion|litr|lt?\b|kg|hg|gr?\b|ett[io]\b|chil|vasett|lattin|mazz|fett|rotol|metr|fogli\b|copi[ae]\b|sedi[ae]\b|tavol)")
+def _che_segni(t: str) -> bool:
+    """In questo documento «-20» vuol dire venti in meno, e non e' il trattino di un elenco."""
+    righe = _UN_MENO.findall(t)
+    if _UN_PIU.search(t) or _IL_SALDO.search(t) or _MOVIMENTI.search(t) or _ENTRA.search(t) and _SOLDI.search(t):
+        return True
+    if not _IN_CASSA.search(t):
+        return False
+    return bool(_SOLDI.search(t)) or len(_COSE_IN_FILA.findall(t)) * 2 < len(righe) and any(float(n) > 12 for n in re.findall(r"(?m)^[ \t]{0,60}+[-−–] ?(\d{1,6})(?![\d.,])", t))   # «In cassa 200 euro», e sotto «-6 uova»
 
 
 def coi_segni(testi) -> set[str]:
     """Le righe «-20 luce» dei documenti dove il meno e' un meno: lo dice il documento intero, e chi legge una riga alla volta non lo sa piu' («+900 stipendio» stava tre righe sotto, e il saldo usciva 1.325 al posto di 475: 2/1/2027)."""
     fuori: set[str] = set()
     for t in testi:
-        if isinstance(t, str) and (trovati := [m["k"].rstrip() for m in _UN_MENO.finditer(t[:200_000])]) and (_UN_PIU.search(t[:200_000]) or _UN_CONTO.search(t[:200_000]) and not _DA_COMPRARE.search(t[:200_000])):   # «In cassa 200 euro», e sotto «-6 uova»
-            fuori.update(trovati)
+        if not isinstance(t, str) or not _UN_MENO.search(t := t[:200_000]) or not _che_segni(t):
+            continue
+        in_elenco, elenco = [], False
+        for riga in t.split("\n"):   # «Comprare:», e sotto «-3 torte»: fino alla riga vuota sono cose, anche se sopra c'e' scritto quanto c'e' in cassa
+            elenco = bool(riga.strip()) and (elenco or bool(_DA_PRENDERE.match(riga)))
+            if not elenco:
+                in_elenco.append(riga)
+        fuori.update(m["k"].rstrip() for m in _UN_MENO.finditer("\n".join(in_elenco)))
     return fuori
 
 
@@ -118,7 +137,8 @@ def numeri(testo: str, punto: bool = False, meno: set[str] | frozenset = frozens
         if m["meno"]:
             in_cima = not testo[max(0, testo.rfind("\n", 0, m.start()) + 1, m.start() - 4):m.start()].strip()
             if in_cima and meno and (k := _UN_MENO.match(testo[m.start():m.end() + 24])) and k["k"].rstrip() in meno:
-                in_cima = staccato = False
+                fuori += [-v for v in [numero(t, punto)] if v is not None]
+                continue
             else:
                 staccato = testo[m.end("meno")] == " "
             dopo = testo[m.end():m.end() + 12]
@@ -329,7 +349,8 @@ _UNA_VIA = re.compile(r"(?i)\s{0,3}(?:via|viale|vicolo|piazza|piazzale|corso|lar
 def _netto(x: str) -> str:
     """Il nome senza il numero che ha accanto: «12 Ada Conti», «Ada Conti 1985», «Conti (interno 4)», «Ditta Conti». «Ada Conti 2» e «Farina 00» restano: sono un'altra persona, e un'altra farina."""
     y = re.sub(r"\([^()]{0,100}\)", " ", x[:300])
-    y = re.sub(r"\A\s*(?:(?:n|nr)\.? ?)?\d{1,4}\s?[).:°-]?\s+(?=[^\W\d_]{2})", "", y)
+    y = re.sub(r"(?i)\A\s*(?:(?:n|nr)[.°º]? ?)?\d{1,4}\s?[).:°-]?\s+(?=[^\W\d_]{2})", "", y)
+    y = re.sub(r"(?i)(?<=[\w)])\s+\d{1,5}(?:[.,]\d{1,3})?\s?(?:kg|hg|gr?|chil[oi]|gramm[oi]|lt?|cl|ml|litr[oi]|euro|€|pz|pezzi|or[ae]|h)\.?\s*\Z", "", y)   # «Farina 00 1 kg», «Ada Conti 30 euro»
     y = re.sub(r"\A\s*ditta\s+(?=\w)", "", re.sub(r"\s*\+\s*\d{1,2}\s*\Z", "", y), flags=re.I)
     y = re.sub(r"(?i)(?<=\w)\s+(?:s\.?r\.?l\.?s?|s\.?n\.?c\.?|s\.?p\.?a\.?|s\.?a\.?s\.?|fresc(?:o|a|hi|he)|semolat[oa]|biologic(?:o|a|i|he)|bio)\s*\Z", "", y)   # «Conti srl», «uova fresche»
     if not _UNA_VIA.match(re.sub(r"\d", "", y)) and len(re.findall(r"[^\W\d_]{2,}", y)) >= 2:
@@ -341,6 +362,7 @@ def _accanto(x: str) -> set[str]:
     """Quello che _netto() ha tolto e che puo' farne un'altra cosa: il 42 di «Maglia Rossa 42», il 1985 di «Ada Conti 1985», l'srl. Il numero dell'elenco («7) Ada») e «+ 1» no."""
     y = re.sub(r"\A\s*(?:(?:n|nr)\.? ?)?\d{1,4}\s?[).:°-]\s*(?=[^\W\d_]{2})", "", re.sub(r"\s*\+\s*\d{1,2}\s*\Z", "", x[:300]))
     y = re.sub(r"(?i)\A\s*ditta\s+|\([^()\d]{0,100}\)", " ", y)
+    y = re.sub(r"(?i)(?<=\b\d)\s+(?=[a-z]\b(?!\.))", "", y)   # «3 B» e «3B»
     resta = re.findall(r"[^\W_]+", _netto(x).lower())
     return {p for p in re.findall(r"[^\W_]+", re.sub(r"\b([a-z])\.(?=[a-z]\b)", r"\1", y.lower())) if p not in resta}
 

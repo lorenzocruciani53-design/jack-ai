@@ -27,7 +27,7 @@ _COME_SI_USA = re.compile(r"(?i)(?:usa|guarda|leggi|apri|prendi|confronta|contro
 _PRIMA_DEL_NOME = (rf"(?:(?:quell[oaie]|quanto|(?:i|le|gli|il|la) (?:\w+ )?(?:dati|righe|ore|spese|cose|numeri|voti|nomi|conti|roba)|niente|nulla|cosa) (?:che (?:sono|sta|stanno|c['’]?(?:è|e')|ci sono|trovi|ho) )?)?"
                    rf"(?:(?:il|lo|la|i|gli|le|quel|quello|quella|del|dello|della|nel|nello|nella|da|dal|dallo|dalla|al|a|ai|in|di|su|sul|anche|pure|proprio|più|piu'|mai|assolutamente|per nessun motivo|né|nè|ne'|the|from|in|vecchio|vecchia|mi[oae]|miei|tu[oae]|su[oae]|nostr[oaie]) |(?:l|dell|nell|dall|quell)['’] ?)*(?:{_TIPO} (?:(?:di nome|chiamato|vecchio) )?)?(?:(?:quell[oa]|[\w'’]{{2,20}}) d(?:i|el|ella) (?:mi[oa] |su[oa] |nostr[oa] )?[\w'’]{{2,20}}(?:, | ?\())?[«\"“']?")
 _NO_A_LUI = re.compile(rf"(?i)(?<!\w)(?:non (?:(?:mi|ci|ti|lo|la|si|me) )?(?:(?:devi|dovete|puoi|potete|voglio|vorrei|serve|occorre|bisogna|stare|sta|c['’]?(?:è|e') bisogno|importa|c['’]?entra|permetto|azzardar\w*|permetter\w*|provare|azzardarti) (?:(?:che|di|a|ad) )?(?:tu )?)?(?:apr|cont|guard|legg|us|consider|prend|includ|somm|calcol|mostr)\w*(?: (?:anche|pure|mai|né|nè|ne'))?"
-                       r"|(?:lasci(?:a|are|amo|ate|alo|ala)?) (?:stare|perdere|fuori|da parte)|ignora(?:re|lo|la|te)?|salta(?:re)?|(?:ignor|escludend|salt|evit|tralasci)(?:ando|o)|lasciando (?:stare|perdere|fuori|da parte)|(?:non|senza) (?:contando|considerando|guardando|usando)|gi(?:ù|u'?) le mani|(?:vietato|proibito|guai(?: a te)? (?:se|ad?)) (?:apr|legg|guard|us|cont)\w+|niente(?= [«\"“']?\Z)|tranne|eccetto|fuorch(?:é|è|e')|meno che|escludi|escludere|esclus[oaie]|a parte|evita(?:re)?(?: di (?:aprire|guardare|usare|leggere|contare))?|senza (?:contare|guardare|aprire|usare|considerare|leggere)"
+                       r"|(?:lasci(?:a|are|amo|ate|alo|ala)?) (?:stare|perdere|fuori|da parte)|ignora(?:re|lo|la|te)?|salta(?:re)?|(?:ignor|escludend|salt|evit|tralasci)(?:ando|o)|lasciando (?:stare|perdere|fuori|da parte)|(?:non|senza) (?:contando|considerando|guardando|usando)|gi(?:ù|u'?) le mani|(?:vietato|proibito|guai(?: a te)? (?:se|ad?)) (?:apr|legg|guard|us|cont)\w+|niente(?= [«\"“']?\Z)|tranne|eccetto|fuorch(?:é|è|e')|meno che|escludi|escludere|esclus[oaie]|a parte|non mi va che (?:tu )?(?:apr|legg|guard|us)\w+|(?:sta(?:i|tti|mmi)?|tieniti|tienti) (?:lontan[oa]|alla larga)|non posso (?:farti|fartel[oaie]|lasciarti) (?:apr|legg|guard|us|ved)\w*|evita(?:re)?(?: di (?:aprire|guardare|usare|leggere|contare))?|senza (?:contare|guardare|aprire|usare|considerare|leggere)"
                        r"|non (?:sono|è|e'|sta|stanno)(?: più| piu')?(?= in )|prima (?:\w+ ){0,3}(?:erano|era|stavano|stava)(?= in )|al posto d(?:i|el|ello|ella)|invece d(?:i|el|ello|ella)|non (?:(?:mi|ci|ti) )?(?:serv(?:e|ono)|interessa(?:no)?)|non|mai"
                        rf"|(?:do not|don['’]t|never) (?:open|use|read|count|look at|touch)|ignore|skip|except|not) {_PRIMA_DEL_NOME}\Z")
 _UN_NOME_E = re.compile(r"(?i)(?:[«\"“'][^«»\"“”\n]{2,60}[»\"”']|(?<![\w.])[\w'’-]+\.\w{2,5})(?: (?:nei|nel|nella|sul|sulla|in) \w+)? ?(?P<che>,|,? (?:e|ed|o|né|nè|ne'|oppure|nemmeno|neanche|neppure|and|or|nor)) ?(?:(?:il|lo|la|i|gli|le|di|del|nel|quello|in|the|anche) |l['’] ?)?(?:file |foglio |documento )?[«\"“']?\Z")
@@ -36,12 +36,16 @@ _DOPO_IL_NOME = r"[»\"”']?[,)]?(?:,? (?:un[ao']? ?(?:\w+ )?|sempre |anche )?(
 _ANZI_NO = re.compile(rf"(?i){_DOPO_IL_NOME}\s(?:che (?:ho (?:buttato|cancellato)|non (?:serve|servono|c'entra|conta|vale)|(?:è|e') (?:vecchi[oa]|privat[oa]|sbagliat[oa]))|(?:,? ?(?:e |ma )?(?:(?:ti prego|per favore|per piacere|mi raccomando|per carit(?:à|a')),? )?(?:(?:quell[oaie]|(?:è|e'|sono) [^.;:!?,\n]{{1,40}},) )?non (?:aprirl|contarl|guardarl|leggerl|usarl|considerarl|prenderl)|lascial|ignoral|saltal|escludil)[oaie]\b|(?:(?:ti|ci|mi) )?non (?:(?:ti|ci|mi) )?(?:serv[eo]\w*|c['’]entra\w*|conta\b|vale\b|interessa\w*|contano\b)|(?:non (?:l[oaie] )?(?:devi|dovete|puoi|potete|va|vanno|(?:è|e'|sono) da|si deve|si devono|dovresti) |non l[oaie] )(?:aper|apr|cont|guard|legg|lett|us[aoi]|consider|pres|prend|inclu|mess|mett|somm|toccat)\w*|(?:ci (?:sono|ho|stanno)|c['’](?:è|e'|ho)) [^.;:!?,\n]{{1,40}}, (?:quindi )?non (?:guardar|entrar|legger)ci\b|(?:è|e'|sono) da (?:ignorar|lasciar|saltar|escluder|buttar)\w*|(?:va|vanno) (?:ignorat|lasciat|saltat|esclus|buttat|tralasciat)\w*)"
                        r"|(?i:[»\"”']?,? no(?=\s?(?:[.,;:!\n]|\Z)))")
 # …ma «che è sbagliato, va corretto», «è vecchio ma vale ancora», «non vale più, rifalla» chiedono proprio di quello
-_MA_SERVE = re.compile(r"(?i)[^!?\n]{0,80}(?:\bva(?:nno)? (?:corrett|sistemat|aggiustat|aggiornat|rifatt|cambiat)\w*|\b(?:correggi|sistema|aggiusta|aggiorna|rif(?:a|à|ai|allo|alla|alle|alli)|controlla|riguarda|ricontrolla|riassumi|spiega)(?:l[oaie]|mel[oaie])?\b|\btrova(?:mi)? (?:l['’]errore|gli errori|dove)|\bma (?:vale|valgono|serve|servono|conta|contano|va bene|vanno bene|usal|contal|guardal|(?:è|e'|sono) (?:giust|buon|ancora|da (?:contare|usare|guardare))))")
+_MA_SERVE = re.compile(r"(?i)[^!?\n]{0,80}(?:(?<!\bnon )\bva(?:nno)? (?:corrett|sistemat|aggiustat|aggiornat|rifatt|cambiat)\w*|\b(?:correggi|sistema|aggiusta|aggiorna|rif(?:a|à|ai|allo|alla|alle|alli)|controlla|riguarda|ricontrolla|riassumi|spiega)(?:l[oaie]|mel[oaie])?\b(?! (?:solo |soltanto |solamente )?(?:l['’]altr|quell['’]altr|gli altri|le altre|il resto|solo|soltanto))|\btrova(?:mi)? (?:l['’]errore|gli errori|dove)|\bma (?:vale|valgono|serve|servono|conta|contano|va bene|vanno bene|usal|contal|guardal|(?:è|e'|sono) (?:giust|buon|ancora|da (?:contare|usare|guardare))))")
 # «non voglio leggere contratto.pdf, riassumilo tu»: chi non vuole e' lui, e lo chiede a Jack
 _NON_IO = re.compile(r"(?i)\Anon (?:mi )?(?:voglio|vorrei|posso) (?:apr|legg|guard|us|cont)\w*re(?!l)")
 _FALLO_TU = re.compile(r"(?i)[^\n]{0,120}\b(?:riassum\w+|dimm\w+|spieg\w+|leggi\w*|fammi|raccont\w+|traduc\w+|(?:cosa|che) (?:dice|c['’]è|c['’]e'|contiene)|me l[oa]|(?:fallo|fai|pensaci|guardal[oa]|april[oa]) tu|sistemal\w*|quando scade|quant\w+)")
 # «chi è in soci.xlsx e non in paganti.xlsx?»: il secondo e' proprio quello che serve
-_CHI_MANCA = re.compile(r"(?i)(?<!\w)(?:(?:chi|qual[ei]|quegli|quelli|quelle|nom[ei]|voc[ei]|articol[oi]|soci|person[ae]|prodott[oi]|client[ei]|manca(?:no)?)\b(?:[^.;:!?\n]|\.(?=\w)){0,60}?)?(?:è|e'|sono|sta|stanno|c['’](?:è|e')|compa\w+|figura\w*|risulta\w*|elenco|nomi|voci|quali \w+|articoli)\b (?:(?:già|solo|scritt[oaie]|segnat[oaie]) )?(?:in|nel|nella|nell['’]\s?\w+|di|del|dell['’]\s?\w+|\w+)\b(?:[^.;:!?\n]|\.(?=\w)){1,90}?(?:,? (?:ma|e|però|pero'))(?: (?:che|poi|invece))? non (?:(?:è|e'|sono|sta|stanno|c['’](?:è|e')|ci sono|compa\w+|figura\w*|risulta\w*) )?(?:anche )?(?:in|nel|nella|nello|nell['’]\s?\w+) (?:file |foglio |elenco )?[«\"“']?\Z")
+_CHI_MANCA = re.compile(r"(?i)(?<!\w)(?:(?:chi|qual[ei]|quegli|quelli|quelle|nom[ei]|voc[ei]|articol[oi]|soci|person[ae]|prodott[oi]|client[ei]|manca(?:no)?)\b(?:[^.;:!?\n]|\.(?=\w)){0,60}?)?(?:è|e'|sono|sta|stanno|c['’](?:è|e')|compa\w+|figura\w*|risulta\w*|elenco|nomi|voci|quali \w+|articoli)\b (?:(?:già|solo|scritt[oaie]|segnat[oaie]|qualcun\w|qualcosa|nessuno) )?(?:in|nel|nella|nell['’]\s?\w+|di|del|dell['’]\s?\w+|\w+)\b(?:[^.;:!?\n]|\.(?=\w)){1,90}?(?:,? (?:ma|e|però|pero'|che))(?: (?:che|poi|invece))? non (?:(?:è|e'|sono|sta|stanno|c['’](?:è|e')|ci sono|compa\w+|figura\w*|risulta\w*) )?(?:anche )?(?:in|nel|nella|nello|nell['’]\s?\w+) (?:file |foglio |elenco )?[«\"“']?\Z")
+# …ma «le ore sono in ore.txt e non in vecchie.txt» dice dove stanno: e' un divieto, e sommava anche quelle (2/1/2027). E' un confronto solo se chiede chi, o che cosa
+_CHIEDE_CHI = re.compile(r"(?i)\A(?:(?:dimmi|dammi|fammi|fammi vedere|voglio|vorrei|mi servono|scrivimi) )?(?:i|gli|le) (?:\w+ )?\w+ che (?:sono|stanno|compaiono|ci sono)\b|\b(?:chi|qual[ei]|qualcun\w|qualcosa|(?:che )?cosa|quelli|quelle|quegli|confront\w+|manca(?:no)?|trova(?:mi)?|elenca(?:mi)?|quant[ie] (?:\w+ )?(?:sono|stanno|ci sono|c['’]è|nomi|person\w|client\w|soci|invitat\w|voci|articol\w|prodott\w|iscritt\w|alunn\w))\b")
+_FINTA_DI_NIENTE = re.compile(rf"(?i){_DOPO_IL_NOME},? (?:(?:fai|facciamo|fate) (?:come se|finta che) non (?:ci (?:sia|fosse)|esist\w+)|non farci caso|non (?:lo|la|li|le) (?:voglio|vorrei) (?:apert|lett|contat|dentro)\w*)")
+_LO_DICE_DI_SE = re.compile(rf"(?i){_DOPO_IL_NOME},? non (?:l[oaie] |ci )?(?:leggo|apro|guardo|uso|tocco|apriamo|leggiamo|guardiamo|ritrovo|capisco)\b")   # «non lo leggo da mesi: quando scade?»
 # «contratto.pdf è privato», «non toccare bilancio.xlsx»: si lascia chiuso solo se per il lavoro ce n'e' un altro
 _MEGLIO_DI_NO = re.compile(rf"(?i){_DOPO_IL_NOME}\s(?:è|e') (?:privat|personal|riservat|segret|vecchi|superat)\w*")
 _UNA_CARTELLA = re.compile(r"(?i)\b(?:cartell\w+|sottocartell\w+|folder)\s(?:[\w'’]+\s){0,2}$")
@@ -69,10 +73,16 @@ def _nome(c: str, m) -> tuple[str, int]:
 def vietato(c: str, inizio: int, fine: int) -> bool:
     """«Non contare quelle in ore vecchie», «usa ore.txt e non vecchie.txt», «l'elenco vecchio, che ho buttato»: di quel documento non vuole che si guardi."""
     prima = re.sub(r"[ \t\xa0]+", " ", re.split(r"[!?;:\n]|\.(?=\s)", c[max(0, inizio - 160):inizio])[-1]).lstrip("«\"“' ") if inizio else ""
-    if (dopo := _ANZI_NO.match(c, fine)) and not _MA_SERVE.match(c, dopo.start() + 1 if re.search(r"(?i)\b(?:è|e'|sono|vale)\b", dopo[0]) else dopo.end()):
+    if _FINTA_DI_NIENTE.match(c, fine):
         return True
-    if _CHI_MANCA.search(prima) and not re.search(r"(?i)\bquant[oaie]\b", prima):
+    if (dopo := _ANZI_NO.match(c, fine)) and not _LO_DICE_DI_SE.match(c, fine) and not _MA_SERVE.match(c, dopo.start() + 1 if re.search(r"(?i)\b(?:è|e'|sono|vale)\b", dopo[0]) else dopo.end()):
+        return True
+    if re.search(r"(?i)\bqualcuno\b(?:[^.;:!?\n]|\.(?=\w)){0,80}\bche non (?:è|e'|sta|c['’]è|compare|figura)\b[^.;:!?\n]{0,12}\Z", prima):   # «c'è qualcuno in invitati.xlsx che non è in risposte.xlsx?»
         return False
+    if _CHI_MANCA.search(prima) and (_CHIEDE_CHI.search(prima) or re.search(r"(?i)\bmanca(?:no)?\b[^.;!?\n]{0,20}[:;] ?\Z", c[max(0, inizio - len(prima) - 60):max(0, inizio - len(prima))].rstrip() + " ") or re.match(r"[A-ZÀ-Ý][\w'’]+(?: [A-ZÀ-Ý][\w'’]+)? (?:è|e'|sta|c['’]è) ", prima) and re.match(r"[^.;:!?\n]{0,30}\?", c[fine:])):
+        return False
+    if re.match(r"\d", c[inizio:]) and not _NO_A_LUI.search(prima) and (meno := re.search(r"(?<= )[^\W\d_][\w'’-]* \Z", prima)):   # «non in listino 2019.xlsx»: il nome comincia prima
+        prima = prima[:meno.start()] if _NO_A_LUI.search(prima[:meno.start()]) else prima
     poi, il_primo = c[fine:fine + 40], ""
     for _quanti in range(4):   # «non aprire né diario.docx né contratto.pdf»
         if no := _NO_A_LUI.search(prima):
@@ -102,6 +112,21 @@ def _da_lasciare(c: str, inizio: int, fine: int) -> bool:
 def sara_nuovo(c: str, inizio: int) -> bool:
     """«Voglio un Excel che si chiama spese casa», «mi serve un foglio nuovo, chiamato turni gennaio»: non c'e' ancora."""
     return bool((m := re.search(r"(?i)(?:si chiama|chiamat[oa]|chiamarsi)\s[«\"“']?\Z", c[max(0, inizio - 20):inizio])) and _SI_CHIAMERA.search(re.split(r"[.!?;\n]", c[max(0, inizio - 130):inizio - len(m[0])])[-1]))
+
+
+# «mi è arrivata una mail, è mail Bassi nei Download, guarda anche quella» (AI vera, 2/1/2027: l'ha letta per ultima, e i conti erano gia' fatti senza)
+_LA_MAIL = re.compile(r"(?i)\b(?P<che>e-?mail|mail|messaggio)\s(?:di\s|del\s|della\s|dello\s|dell['’])?(?P<chi>(?!(?:che|con|per|di|del|a|al|alla|ad|in|nei|nel|nella|sul|e|ed|o|è|da|dal|dalla|non|ho|come|se|si|ci|mi|su|arrivat\w|salvat\w|nuov\w|ricevut\w|vecchi\w|quando|dove|sono|sta|stanno|all|agli|ai)\b)[^\W\d_][\w'’-]{1,30}(?:\s(?-i:[A-ZÀ-Ý])[\w'’-]{1,30})?)[»\"”']?(?:,?\s(?:che\s)?(?:è|e'|sta|(?:l'|lo |la )?ho (?:salvat|mess)[oa]|salvat[oa]|mess[oa]))?,?\s(?:sempre\s)?(?:nei|nella|nel|in|sul|sulla)\s(?:miei\s|mia\s|mio\s)?(?P<li>download|scaricati|documenti|desktop|scrivania)\b")
+
+
+def _le_mail(c: str) -> list[str]:
+    fuori = []
+    for m in list(_LA_MAIL.finditer(c))[:6]:
+        prima = re.split(r"[.!?;\n]", c[max(0, m.start() - 110):m.start()])[-1]
+        if re.search(r"(?i)\b(?:salv|mett|scaric|spost|copi|port|archivi|scriv|mand|invi|prepar|cre)(?:a|ami|i|imi|ala|ila|are|ere|arla|erla|armi)\b[^,;:]{0,40}\Z", prima) or vietato(c, m.start(), m.end()) or vietato(c, m.start("chi"), m.end()):
+            continue
+        posto = {"scaricati": "Download", "scrivania": "Desktop"}.get(m["li"].lower(), m["li"].capitalize())
+        fuori.append(f"{posto}/{m['che']} {m['chi']}")
+    return fuori
 
 
 def detti(chiesto) -> list[str]:
@@ -163,6 +188,7 @@ def detti(chiesto) -> list[str]:
         if posto and posto not in ("Immagini", "Musica", "Video") and liscio(parole[0])[:5] == liscio(m["cosa"])[:5] and not any(p == "che" or p in _FINISCE and p not in _IN_MEZZO for p in parole) and parole[-1] not in _IN_MEZZO and not vietato(c, m.start("n"), m.end("n")) \
                 and not _LO_METTE_LI.search(re.split(r"[.!?;\n]", c[max(0, m.start() - 110):m.start()])[-1]) and f"{posto}/{m['n']}" not in fuori:
             fuori.append(f"{posto}/{m['n']}")
+    fuori += [f for f in _le_mail(c) if f not in fuori]
     if len(fuori) > len(intoccabili):   # «non toccare niente in bilancio», e il conto si fa su un altro
         fuori = [f for f in fuori if f not in intoccabili]
     return fuori[:QUANTI]
