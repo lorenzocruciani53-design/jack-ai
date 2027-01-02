@@ -1576,5 +1576,10 @@
   "chiede": ["come si legge l'ora in inglese", "come si dice l'ora in inglese", "le ore in inglese", "what time is it risposta"],
   "anche": ["half past e quarter to", "am e pm differenza"],
   "sapere": "Ora esatta: 7:00 «it's seven o'clock». Fino alla mezza si usa past, prima i minuti e poi l'ora: 7:10 «ten past seven», 7:15 «quarter past seven», 7:30 «half past seven». Dopo la mezza si usa to con l'ora che viene: 7:40 «twenty to eight», 7:45 «quarter to eight». Modo semplice, sempre giusto: ora e minuti, 7:40 «seven forty», 7:05 «seven oh five». am va da mezzanotte a mezzogiorno, pm da mezzogiorno a mezzanotte: 15:00 è 3 pm; mezzogiorno è 12 pm. «Alle» si dice at: «at half past three». Per chiedere: «What time is it?».",
-  "fonte": "https://www.ego4u.com/en/cram-up/vocabulary/time"}
+  "fonte": "https://www.ego4u.com/en/cram-up/vocabulary/time"},
+ {"nome": "Lettera formale: come si scrive",
+  "chiede": ["come si scrive una lettera formale", "lettera formale esempio", "come si inizia una lettera formale", "come si finisce una lettera formale"],
+  "anche": ["schema di una lettera formale", "esempio di lettera formale"],
+  "sapere": "In ordine: chi scrive (nome, indirizzo, contatti), a chi, luogo e data, oggetto in una riga, saluto, testo, chiusura, firma, allegati. Saluto: «Gentile dottoressa» e il cognome, «Spettabile ditta,» o «Spett.le ufficio,»; dopo la virgola si va a capo. Si dà del Lei. Testo in tre pezzi: perché scrivo, i fatti con date e numeri, che cosa chiedo ed entro quando. Chiusura: «In attesa di un riscontro, porgo cordiali saluti» o «Distinti saluti», più freddo. Frasi corte. Rileggere nomi e allegati prima di mandare.",
+  "fonte": "https://www.randstad.it/come-trovare-lavoro/come-scrivere-lettera-formale/"}
 ]
