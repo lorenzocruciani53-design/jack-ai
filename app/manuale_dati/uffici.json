@@ -1218,7 +1218,7 @@
  {"nome": "Scrivere e spedire una raccomandata",
   "chiede": ["come si scrive una raccomandata", "come si compila una raccomandata", "come spedire una raccomandata con ricevuta di ritorno", "come si fa una raccomandata"],
   "anche": ["cosa scrivo in una raccomandata", "come compilare la busta di una raccomandata", "come mandare una raccomandata online"],
-  "sapere": "La lettera: in alto i propri dati, poi il destinatario, luogo e data, «Oggetto» in una riga, i fatti con date e numeri di contratto, che cosa si chiede ed entro quando, firma a mano. Sulla busta destinatario davanti e mittente dietro. Allo sportello si compila il modulo con i due indirizzi e si segna «avviso di ricevimento» per avere la prova della consegna. Tenere copia della lettera firmata, ricevuta e cartolina. Si può spedire anche dal sito di Poste. Se tutti e due hanno la PEC, vale come una raccomandata con ricevuta e non si paga a invio.",
+  "sapere": "La lettera: in alto i propri dati, poi il destinatario, luogo e data, «Oggetto» in una riga, i fatti con date e numeri di contratto, che cosa si chiede ed entro quando, firma a mano. Sulla busta destinatario davanti e mittente dietro, senza francobollo: si paga allo sportello. Lì si compila il modulo con i due indirizzi; la ricevuta prova la spedizione, l'«avviso di ricevimento» prova la consegna. Tenere copia della lettera firmata, ricevuta e cartolina. Si può spedire anche dal sito di Poste. Se tutti e due hanno la PEC, vale lo stesso e non si paga a invio.",
   "mai": "",
   "fonte": "https://www.poste.it/prodotti/raccomandata.html"}
 ]
