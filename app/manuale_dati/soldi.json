@@ -1203,5 +1203,11 @@
   "chiede": ["mi è arrivata una lettera dell'agenzia delle entrate", "mi ha scritto l'agenzia delle entrate", "lettera di compliance", "cosa vuole da me l'agenzia delle entrate"],
   "anche": ["raccomandata dell'agenzia delle entrate", "ho ricevuto una comunicazione dal fisco"],
   "sapere": "Guardare il titolo in alto. «Invito alla compliance»: non è una multa, segnala qualcosa che non torna; se hanno ragione si corregge con meno sanzioni, se no si risponde con le prove. «Comunicazione di irregolarità» (avviso bonario): controllo sulla dichiarazione, con sanzione ridotta se si paga nei giorni scritti. «Avviso di accertamento»: è il più serio, ha un termine per fare ricorso: subito da commercialista o CAF. «Cartella» arriva invece da Agenzia Entrate-Riscossione. Per sapere se è vera: entrare con SPID o CIE nell'area riservata, al cassetto fiscale, non dai link. Segnare le date.",
-  "fonte": "https://www.agenziaentrate.gov.it/portale/documents/20143/233439/Guida_Comunicazioni_sui_controlli_delle_dichiarazioni_16122019.pdf/d583b145-f1f7-eae3-f226-bfd5285cc177"}
+  "fonte": "https://www.agenziaentrate.gov.it/portale/documents/20143/233439/Guida_Comunicazioni_sui_controlli_delle_dichiarazioni_16122019.pdf/d583b145-f1f7-eae3-f226-bfd5285cc177"},
+ {"nome": "Codice della banca dato a uno sconosciuto: cosa fare subito",
+  "chiede": ["ho dato il codice a uno sconosciuto", "ho dato il codice della banca a un truffatore", "ho detto il codice arrivato per sms", "ho comunicato l'OTP al telefono"],
+  "anche": ["ho dato i codici della carta a un truffatore", "ho dato il pin a uno sconosciuto", "ho letto il codice al telefono a uno che diceva di essere la banca", "ho dato la password della banca a uno sconosciuto"],
+  "sapere": "Agire adesso. 1) Chiamare la banca col numero sul retro della carta o sul sito ufficiale, mai quello del messaggio: dire che si è dato un codice e far bloccare carta e accessi. Se non risponde, bloccare la carta dall'app. 2) Cambiare password e PIN da un apparecchio sicuro. 3) Guardare i movimenti e contestare per iscritto quelli non fatti, chiedendo il rimborso. 4) Denuncia a Polizia o Carabinieri, tenendo messaggi e numeri. Se ha fatto installare un'app: staccare internet e toglierla. Se era il codice di WhatsApp: rientrare subito col proprio numero.",
+  "mai": "Mai richiamare il numero che ha scritto, né spostare soldi su un «conto sicuro»: la banca non chiede mai codici.",
+  "fonte": "https://www.bancaditalia.it/focus/cybersicurezza/truffe-cyber/index.html"}
 ]
