@@ -98,29 +98,6 @@ def _dove_ci_stanno(c_e: dict, testa: list[str], quanti: int) -> list[str]:
     return [f"{str(n).upper() if len(n) < 3 else n} ({li})" for n, r in c_e.items() if r and not re.search(r"\b(?:liber|total|occupat|vendut)", n) and (li := _di_fila(r, quanti, testa[1:]))]
 
 
-_VICINI = re.compile(r"\b(?:attaccat[ie]|vicin[ie]|accanto|affiancat[ie]|insieme|(?:tutti |uno )?di fila|stessa fila|uniti|next to each other|together|adjacent)\b")
-_QUANTI = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "undici": 11, "dodici": 12}
-_SONO_IN = re.compile(r"\b(?:sono|siamo|erano|vengono|veniamo|vanno) in (\w{1,8})\b|\b(\w{1,8}) (?:posti|persone|biglietti|poltrone|sedie)\b")
-
-
-def _separati(stato: dict, c_e: dict, testa: list[str], sparsi: dict, piano: str) -> str:
-    """«Sono in cinque e vogliono stare attaccati»: quattro in fila C e uno in D, e cinque posti di fila c'erano (2/1/2027)."""
-    if sum(c.isdigit() for c in testa) < 4 or not _VICINI.search(piano):
-        return ""
-    for v, righe in sparsi.items():
-        quanti = max([sum(len(kk) for _n2, kk in righe), *(int(x) if x.isdigit() else _QUANTI.get(x, 0) for m in _SONO_IN.finditer(piano) if (x := m[1] or m[2]) and (x in _QUANTI or x.isdigit() and int(x) < 30))])
-        kk = [k for _n2, suoi in righe for k in suoi]
-        uniti = len(righe) == 1 and all(k.isdigit() for k in kk) and (pp := sorted(testa.index(k) for k in kk if k in testa)) and len(pp) == quanti and pp[-1] - pp[0] == quanti - 1
-        if quanti < 2 or uniti or not all(k.isdigit() for k in kk):
-            continue
-        posti = _dove_ci_stanno(c_e, testa, quanti)
-        if posti:
-            stato["posti_presi_detti"] = True
-            return (f"NON SCRITTO ANCORA: l'utente li vuole vicini, e cosi' «{v}» ha " + ", ".join(f"{len(suoi)} {'posto' if len(suoi) == 1 else 'posti'} nella riga «{n}»" for n, suoi in righe[:8]) + f". {quanti} posti vuoti uno accanto all'altro ci sono: {'; '.join(posti[:12])}. "
-                    "Se nella fila c'e' gia' un altro in un altro posto va bene lo stesso. Scegli fra questi, guardando che cosa ha chiesto (la fila piu' avanti, quelle che non si possono usare). Se li vuole proprio divisi, rifai la stessa chiamata.")
-    return ""
-
-
 def posti_presi(stato: dict, a: dict, chiesto) -> str:
     """Lo stesso nome in piu' caselle di una riga, qualcuna vuota e qualcuna no: cercava dei posti liberi, e sta per cancellare chi c'era. Una volta sola; la stessa chiamata ripetuta passa."""
     if a.get("che") != "compila" or not isinstance(a.get("righe"), list) or stato.get("posti_presi_detti") or _VUOLE_CAMBIARE.search(piano := _n(str(chiesto or "")[:6000])):
@@ -130,7 +107,7 @@ def posti_presi(stato: dict, a: dict, chiesto) -> str:
     testo = next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if file and re.split(r"[\\/]", d)[-1].lower() in (file, file + ".xlsx")), None)
     if not testo:
         return ""
-    c_e, male, quanti, sparsi = _chi_c_e(testo, a.get("foglio")), [], 0, {}
+    c_e, male, quanti = _chi_c_e(testo, a.get("foglio")), [], 0
     testa = next(([c.strip() for c in r.split(" | ")] for r in testo.split("\n") if r.count(" | ") > 2), [])
     for r in a["righe"][:60]:
         if not isinstance(r, dict) or len(r) < 2:
@@ -142,14 +119,13 @@ def posti_presi(stato: dict, a: dict, chiesto) -> str:
             if _n(k) in sua and re.search(r"[^\W\d_]{2}", str(v or "")):
                 gruppi.setdefault(_n(v), []).append(sua[_n(k)])
         for v, caselle in gruppi.items():
-            sparsi.setdefault(v, []).append((chiave[1], [k for k, _chi in caselle]))
             presi = [(k, chi) for k, chi in caselle if _n(chi) not in _VUOTO and _n(chi) != v]
             vuoti = [k for k, chi in caselle if _n(chi) in _VUOTO]
             if presi and vuoti and not all(not k.isdigit() and re.search(rf"(?<!\w){re.escape(_n(k))}(?!\w)", piano) for k, _c in presi):   # «martedi' e mercoledi'» li ha detti lui
                 male.append((chiave[1], presi))
                 quanti = max(quanti, len(caselle))
     if not male:
-        return _separati(stato, c_e, testa, sparsi, piano)
+        return ""
     stato["posti_presi_detti"] = True
     posti = _dove_ci_stanno(c_e, testa, quanti) if testa and sum(c.isdigit() for c in testa) > 3 else []
     return ("NON SCRITTO ANCORA: " + "; ".join(f"nella riga «{n}» ci sono gia' altri: " + ", ".join(f"{k} (c'e' «{chi}»)" for k, chi in presi[:12]) for n, presi in male[:6]) + ". Scrivendo li' si cancellano, e l'utente non l'ha chiesto. "

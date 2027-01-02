@@ -14,7 +14,7 @@ for t in ("Ho registrato le tre lettere che mancavano: la 208 c'era già.", "Dev
           "Ho sostituito il vecchio prezzo col nuovo in tutte le righe.", "Avevo sovrascritto per errore Pasini: l'ho visto e ho rimesso tutto com'era.", "Ho cancellato i tre doppioni: erano uguali agli originali, come hai chiesto.",
           "Per finire devi firmare tu il modulo.", "Resta da firmare il contratto: puoi farlo dal telefono.", "Ecco la lettera:\n\nGentile signora Poli,\n\ndevo ancora completare la pratica e le scrivo per questo.\n\nCordiali saluti",
           "Nel testo c'è scritto «devo finire i compiti» due volte.", "> Devo sistemare subito la caldaia", "Il promemoria dice: \"devo aggiungere il sale\".", "Ho cambiato la data. Se vuoi, posso anche aggiungere il totale.",
-          "Devo dirti una cosa: il file del 2024 è vuoto.", "Non ho sovrascritto niente.", "", None):
+          "Devo dirti una cosa: il file del 2024 è vuoto.", "Per errore ho prenotato cinque posti invece di quattro: scrivi al sito per farlo correggere.", "Non ho sovrascritto niente.", "", None):
     ver(D.nota({}, t) == "", f"non lo dice: {t}", D.nota({}, t))
 t0 = time.time()
 for z in ("devo ancora " * 20000, "ho " * 40000, "«" * 30000, "ho sovrascritto " * 10000, "```" * 9000, "ho cancellato a b c d e f " * 3000):

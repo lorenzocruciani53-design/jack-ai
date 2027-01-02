@@ -1,0 +1,49 @@
+"""«I posti vanno a chi ha scritto prima» (app/chi_prima_arriva.py): 2/1/2027. Nomi inventati."""
+import time
+
+from casa_finta import fine, ver
+
+from app import chi_prima_arriva as C
+
+
+def m(chi, data, testo, oggetto="corso"):
+    return f"«Download/{chi}.eml»\nMAIL SALVATA\nDa: {chi} <{chi.lower().replace(' ', '.')}@posta.test>\nA: Elvira Casadio <elvira@posta.test>\nData: {data}\nOggetto: {oggetto}\n\n{testo}\n\n{chi}\n\nNon ha allegati."
+
+
+LETTI = {"1.eml": m("Lidia Fonti", "27/12/2026, 08:12", "Vorrei venire il 23."), "2.eml": m("Marco Serafini", "27/12/2026, 19:40", "Veniamo in due."), "3.eml": m("Greta Olmi", "28/12/2026, 07:55", "Mi tieni un posto?"),
+         "4.eml": m("Ivo Ravelli", "28/12/2026, 12:30", "Mi iscrivo."), "5.eml": m("Bea Lanzi", "29/12/2026, 18:00", "Ci sono, se non posso venire avviso."), "6.eml": m("Greta Olmi", "30/12/2026, 09:00", "Purtroppo non posso più venire, scusami."),
+         "7.eml": m("Ada Neri", "30/12/2026, 10:00", "Siamo in due."), "8.eml": m("Ugo Bini", "30/12/2026, 08:00", "Un posto per me.")}
+CHIEDE = "Ho cinque posti per il corso. Le mail sono nei Download. I posti vanno a chi ha scritto prima, e chi porta qualcuno ne occupa due. Un foglio per chi viene e uno per chi resta in lista d'attesa."
+TESTA = ["Nome", "Telefono", "Posti occupati", "Data iscrizione"]
+Q = {"Lidia Fonti": ("27/12/2026", 1), "Marco Serafini": ("27/12/2026", 2), "Greta Olmi": ("28/12/2026", 1), "Ivo Ravelli": ("28/12/2026", 1), "Bea Lanzi": ("29/12/2026", 1), "Ada Neri": ("30/12/2026", 2), "Ugo Bini": ("30/12/2026", 1)}
+riga = lambda n, testo=False: [n, "333 5550000", f"{Q[n][1]} (io e un altro)" if testo else Q[n][1], Q[n][0]]  # noqa: E731
+foglio = lambda vengono, attesa, **k: {"formato": "excel", "titolo": "Corso", "fogli": [{"nome": "Chi viene", "righe": [TESTA, *[riga(n, **k) for n in vengono]]}, {"nome": "Lista d'attesa", "righe": [TESTA, *[riga(n, **k) for n in attesa]]}]}  # noqa: E731
+st = lambda l=LETTI: {"documenti_letti": dict(l)}  # noqa: E731
+GIUSTO = foglio(["Lidia Fonti", "Marco Serafini", "Ivo Ravelli", "Bea Lanzi"], ["Ugo Bini", "Ada Neri"])
+ver(C.fermo(st(), GIUSTO, CHIEDE) == "", "quello giusto passa", C.fermo(st(), GIUSTO, CHIEDE))
+s = st()
+no = C.fermo(s, foglio(["Lidia Fonti", "Marco Serafini", "Greta Olmi", "Ivo Ravelli", "Ada Neri"], ["Bea Lanzi", "Ugo Bini"], testo=True), CHIEDE)
+ver("Ha disdetto, e non va in nessuno dei due fogli: Greta Olmi" in no and "ci sono 6 posti, e sono 5" in no and "Bea Lanzi ha scritto prima di Ada Neri" in no, "chi ha disdetto, i posti, chi ha scritto prima", no)
+ver("vengono Lidia Fonti (27/12, 08:12, 1: fanno 1); Marco Serafini (27/12, 19:40, 2: fanno 3); Ivo Ravelli (28/12, 12:30, 1: fanno 4); Bea Lanzi (29/12, 18:00, 1: fanno 5). In lista d'attesa: Ugo Bini (30/12, 08:00, 1); Ada Neri" in no, "la fila contata", no)
+ver(C.fermo(s, foglio(["Greta Olmi"], ["Ugo Bini"]), CHIEDE) == "", "una volta sola")
+ver("Ugo Bini" not in C.fermo(st(), GIUSTO, CHIEDE) and "Greta Olmi" in C.fermo(st(), foglio(["Lidia Fonti", "Marco Serafini", "Ivo Ravelli", "Bea Lanzi"], ["Greta Olmi", "Ugo Bini"]), CHIEDE), "chi ha disdetto non aspetta nemmeno")
+ver("Ugo Bini" in C.fermo(st(), foglio(["Lidia Fonti", "Marco Serafini", "Ivo Ravelli"], ["Bea Lanzi", "Ugo Bini"]), CHIEDE), "un posto libero, e uno che aspetta")
+# ---- quando tace
+ver(C.fermo(st(), foglio(["Greta Olmi", "Ada Neri"], ["Lidia Fonti"]), CHIEDE.replace("I posti vanno a chi ha scritto prima", "Scegli tu")) == "", "se l'ordine non l'ha detto")
+ver(C.fermo(st(), foglio(["Ada Neri"], ["Lidia Fonti"]), CHIEDE.replace("Ho cinque posti per il corso", "Il corso è a gennaio")) == "", "se i posti non li ha detti")
+ver(C.fermo(st(), {"formato": "excel", "fogli": [foglio(["Ada Neri"], [])["fogli"][0]]}, CHIEDE) == "", "un foglio solo")
+ver(C.fermo(st({}), foglio(["Lidia Fonti", "Marco Serafini"], []), CHIEDE) == "", "senza mail, con le date del foglio giuste")
+x_ = C.fermo(st({}), foglio(["Lidia Fonti", "Marco Serafini", "Ada Neri"], ["Bea Lanzi"]), CHIEDE)
+ver("Bea Lanzi ha scritto prima di Ada Neri" in x_, "senza mail bastano le date scritte", x_)
+ver(C.fermo(st({}), foglio(["Lidia Fonti", "Marco Serafini", "Ada Neri"], ["Ugo Bini"]), CHIEDE) == "", "stesso giorno, senza l'ora: non si sa")
+UNO = foglio(["Lidia Fonti", "Marco Serafini", "Ivo Ravelli"], ["Ada Neri"])
+ver(C.fermo(st(), UNO, CHIEDE) == "", "resta un posto, e la prima che aspetta ne vuole due")
+for t, si in (("Devo rinunciare al corso.", True), ("Annullate pure la mia iscrizione", True), ("Non riesco a venire", True), ("Se non posso venire vi avviso", False), ("Non posso venire il 20, ma per il 23 mi iscrivo", False), ("Libero il mio posto", True),
+              ("Ci vediamo sabato", False), ("Non ci sono problemi col parcheggio?", False)):
+    ver(bool(C.disdette(C.mail({"a": m("Ada Neri", "30/12/2026, 10:00", t)}))) is si, f"{'disdice' if si else 'non disdice'}: {t}")
+ver(C.disdette(C.mail({"a": m("Ada Neri", "30/12/2026, 10:00", "Non posso più venire"), "b": m("Ada Neri", "31/12/2026, 10:00", "Ho risolto, ci sono!")})) == [], "ha cambiato idea")
+ver(C.disdette(C.mail({"a": m("Ada Neri", "30/12/2026, 10:00", "Va bene, a sabato!\n\nIl giorno 29/12/2026 Elvira ha scritto:\n> chi non può venire: non posso più venire")})) == [], "le parole di un'altra mail, sotto")
+t0 = time.time()
+C.fermo({"documenti_letti": {str(i): m(f"Nome{'abcdefghij'[i % 10]} Uno", "30/12/2026, 10:00", "non posso " * 5000) for i in range(100)}}, foglio(["Lidia Fonti"], ["Ada Neri"]), CHIEDE + "ho 5 posti " * 500)
+ver(time.time() - t0 < 6, "testi enormi", time.time() - t0)
+fine()

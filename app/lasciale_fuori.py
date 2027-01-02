@@ -50,16 +50,16 @@ def _num(v) -> float | None:
     return float(t.replace(".", "").replace(",", ".") if "," in t or re.fullmatch(r"-?\d{1,3}(?:\.\d{3}){2,3}", t) else t)
 
 
-def tabelle(a: dict) -> list[tuple[str, list[str], list[list]]]:
+def tabelle(a: dict, minimo: int = 2) -> list[tuple[str, list[str], list[list]]]:
     """I fogli di crea_file: (il nome, le colonne, le righe), scritti a liste o a voci."""
     fogli = [f for f in a.get("fogli") if isinstance(f, dict)] if isinstance(a.get("fogli"), list) else []
     fuori = []
     for nome, righe in [*((str(f.get("nome") or ""), f.get("righe")) for f in fogli[:20]), *([("", a.get("tabella"))] if isinstance(a.get("tabella"), list) else [])]:
         righe = [r for r in righe[:3000] if r] if isinstance(righe, list) else []
-        if len(righe) >= 2 and all(isinstance(r, dict) for r in righe):
+        if len(righe) >= minimo and all(isinstance(r, dict) for r in righe):
             testa = list(dict.fromkeys(str(k) for r in righe for k in r))
             fuori.append((nome, testa, [[r.get(k) for k in testa] for r in righe]))
-        elif len(righe) >= 3 and all(isinstance(r, list) for r in righe) and all(isinstance(c, str) and c.strip() for c in righe[0]):
+        elif len(righe) >= minimo + 1 and all(isinstance(r, list) for r in righe) and all(isinstance(c, str) and c.strip() for c in righe[0]):
             fuori.append((nome, [str(c) for c in righe[0]], [[*r, *[None] * (len(righe[0]) - len(r))] for r in righe[1:]]))
     return fuori
 

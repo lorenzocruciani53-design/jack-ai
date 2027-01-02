@@ -13,7 +13,7 @@ _FARE = (r"(?:sistem|rimett|riscriv|ripristin|corregg|annull|rifar|rif[ao]|tolg|
          r"fix|restore|undo|finish|complete|add|write|move|rename|remove|put back)\w*")
 _POI = r"(?:\s(?:quindi|solo|soltanto|ancora|subito|adesso|ora|poi|anche|prima|now|still|just)){0,3}"
 _DEVO = re.compile(rf"(?:^|[,;:]\s|\b(?:e|ma|quindi|poi|adesso|ora|percio'|pero')\s)(?:devo|mi resta da|mi manca da|resta da|restano da|rimane da|rimangono da|i (?:still )?(?:need|have) to){_POI}\s(?:{_FARE})")
-_ROVINATO = re.compile(r"\bho\s(?:\w{1,12}\s){0,3}?(?:sovrascritt|cancellat|sostituit|scritto sopra|eliminat|rovinat|pers)\w*\b.{0,160}?\b(?:era|erano|c'era|c'erano|gia'|per errore|sbagli\w+|non doveva\w*)\b|\bper (?:errore|sbaglio) ho\b")
+_ROVINATO = re.compile(r"\bho\s(?:\w{1,12}\s){0,3}?(?:sovrascritt|cancellat|sostituit|scritto sopra|eliminat|rovinat|pers)\w*\b.{0,160}?\b(?:era|erano|c'era|c'erano|gia'|per errore|sbagli\w+|non doveva\w*)\b|\bper (?:errore|sbaglio) ho (?:sovrascritt|cancellat|sostituit|scritto sopra|eliminat|rovinat|tolt|spostat)\w*")
 _RIMESSO = re.compile(r"\bho\s(?:\w{1,12}\s){0,3}?(?:rimess|ripristinat|corrett|annullat|sistemat|riparat|riscritt)\w*|\b(?:tutto|adesso|ora) (?:e' )?(?:a posto|com'era|sistemato)\b|\bl'hai chiesto\b|\bcome (?:mi )?(?:hai )?chiesto\b")
 _TOCCA_A_LUI = re.compile(r"\b(?:devi|dovresti|puoi|potresti|tocca a te|a mano|serve (?:un|il|la) tu[oa]|se vuoi|dimmi|fammi sapere)\b")
 

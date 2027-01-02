@@ -27,7 +27,7 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import bozze, caselle, conti_detti, paesi, quotidiano, numeri_di_registro, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numeri_di_registro, posti_vicini, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -6215,7 +6215,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or lasciale_fuori.fermo(stato, a, estranei.intera(stato)) or telefono_mai_letto.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or orari_scelti.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_prima_arriva.fermo(stato, a, estranei.intera(stato)) or lasciale_fuori.fermo(stato, a, estranei.intera(stato)) or telefono_mai_letto.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or orari_scelti.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -7017,7 +7017,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (no := casella_di_altri.fermo(stato, a)):   # «Dario» sopra a «Posturale - Irma» (1/1/2027)
         return no
-    if azione == "foglio" and not pronto and a.get("che") == "compila" and not a.get("come_prova") and (no := casella_di_altri.posti_presi(stato, a, estranei.intera(stato))):   # «Bonfanti» sopra a «Pasini» (2/1/2027)
+    if azione == "foglio" and not pronto and not a.get("come_prova") and (no := posti_vicini.fermo(stato, a, estranei.intera(stato)) or casella_di_altri.posti_presi(stato, a, estranei.intera(stato))):   # «Bonfanti» sopra a «Pasini», o in una fila piu' indietro (2/1/2027)
         return no
     if azione == "foglio" and not pronto and a.get("che") == "aggiungi" and not a.get("come_prova") and (no := numeri_di_registro.fermo(stato, a, estranei.intera(stato))):   # la lettera 208 registrata di nuovo, e i numeri a caso (2/1/2027)
         return no
@@ -7796,6 +7796,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     stessi_codici = await argini.in_corsia("documenti", codici_in_comune.nota, stato, estranei.intera(stato), testi)   # quali stanno in tutti e due gli elenchi (1/1/2027)
     stessi_codici += await argini.in_corsia("documenti", codici_giusti.nota_dei_testi, estranei.intera(stato), testi)   # «quali codici fiscali non tornano?» (2/1/2027)
     stessi_codici += letto_due_volte.nota(stato, testi)   # la stessa camminata salvata due volte (2/1/2027)
+    stessi_codici += await argini.in_corsia("documenti", posti_vicini.nota, testi, estranei.intera(stato))   # «sono in cinque, vicini, piu' avanti che si puo'» (2/1/2027)
     allergie = stessi_codici + allergia.nota(stato, estranei.intera(stato), testi)   # che cosa non puo' mangiare, cercato parola per parola (1/1/2027)
     if cartelle := await _le_cartelle(stato, testi):   # una cartella per ognuno, con dentro quello che serve (1/1/2027)
         return allergie + cartelle

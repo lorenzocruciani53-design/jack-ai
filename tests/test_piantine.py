@@ -4,7 +4,7 @@ import io
 import openpyxl
 from casa_finta import DOC, fine, jack, pulita, ver
 
-from app import casella_di_altri, foglio, ufficio
+from app import casella_di_altri, foglio, posti_vicini, ufficio
 
 FILE, PRESI = "ABCDEFGHIL", [("Ferrero", "B", 1, 3), ("Lodi", "B", 9, 12), ("Marangoni", "C", 1, 6), ("Pasini", "C", 7, 8), ("Tosi", "D", 1, 1), ("Ughetti", "D", 7, 10), ("Valli", "D", 11, 11)]
 
@@ -78,17 +78,29 @@ metti = lambda q: [("pc_foglio", {"file": "Documenti/posti teatro.xlsx", "che": 
 r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/posti teatro.xlsx"]})], metti(MALE), metti(GIUSTI), "Ho messo i Bonfanti in fila D, posti dal 2 al 6.")
 w = openpyxl.load_workbook(DOC / "posti teatro.xlsx")["Piantina"]
 ver([w.cell(6, c).value for c in (9, 10, 11)] == ["Pasini", "Pasini", None] and w.cell(7, 3).value == "Bonfanti", "Pasini resta al suo posto", [w.cell(6, c).value for c in range(1, 15)])
-ver("NON SCRITTO ANCORA" in str(volte) and "7 (c'e' «Pasini»)" in str(volte) and "D (dal 2 al 6)" in str(volte), "dice chi c'è, e dove ci stanno", str(volte)[-1500:])
+ver("POSTI VICINI, gia' contati" in str(volte) and "NON SCRITTO ANCORA" in str(volte) and "fila D, posti dal 2 al 6" in str(volte), "glielo dice prima, e lo ferma", str(volte)[-1500:])
 DIVISI = [{"Fila": "C", **{str(k): "Bonfanti" for k in range(9, 13)}}, {"Fila": "D", "2": "Bonfanti"}]
-letto = lambda: {"documenti_letti": {"Documenti/posti teatro.xlsx": t}}  # noqa: E731
-sparsi = lambda rr, testo=CHIEDE: casella_di_altri.posti_presi(letto(), {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": rr}, testo)  # noqa: E731
-no = sparsi(DIVISI)
-ver("4 posti nella riga «C», 1 posto nella riga «D»" in no and "D (dal 2 al 6)" in no and "C (" not in no, "quattro di qua e uno di là: cinque vicini ci sono", no)
-ver(sparsi(DIVISI[:1]) and "5 posti vuoti" in sparsi(DIVISI[:1]), "quattro soli, e sono in cinque")
-ver("E (dal 1 al 6, dal 7 al 12)" in sparsi([{"Fila": "E", **{str(k): "Bonfanti" for k in (5, 6, 7, 8, 9)}}]), "col corridoio in mezzo non sono vicini")
-ver(sparsi([GIUSTI]) == "" and sparsi([{"Fila": "E", **{str(k): "Bonfanti" for k in range(7, 12)}}]) == "", "cinque vicini: va bene")
-ver(sparsi(DIVISI, "metti Bonfanti in C dal 9 al 12 e in D al 2") == "", "se vicini non l'ha detto")
-ver(sparsi([{"Fila": "E", **{str(k): "Gita" for k in range(3, 13)}}, {"Fila": "F", "1": "Gita", "2": "Gita", "3": "Gita"}], "la gita sono in 13, tutti vicini") == "", "tredici vicini non ci sono: si divide")
+def ferma(rr, testo=CHIEDE, mappa=t, **k):
+    return posti_vicini.fermo({"documenti_letti": {"Documenti/posti teatro.xlsx": mappa}}, {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": rr, **k}, testo)
+no = ferma(DIVISI)
+ver("fila D, posti dal 2 al 6 (la A no, l'ha detto l'utente)" in no and "nella fila piu' avanti" in no, "quattro di qua e uno di là", no)
+ver("fila D" in ferma(DIVISI[:1]) and "fila D" in ferma([{"Fila": "E", **{str(k): "Bonfanti" for k in range(1, 6)}}]) and "fila D" in ferma([MALE]), "quattro soli, una fila più indietro, sopra a un altro")
+ver(ferma([GIUSTI]) == "", "quella giusta passa")
+scrive = lambda fila, posto: posti_vicini.fermo({"documenti_letti": {"Documenti/posti teatro.xlsx": t}}, {"file": "Documenti/posti teatro.xlsx", "che": "scrivi", "foglio": "Piantina", "quale": fila, "colonna": posto, "valore": "Bonfanti"}, CHIEDE)  # noqa: E731
+ver(scrive("Fila D", "3") == "" and scrive("D", "6") == "" and "fila D" in scrive("Fila G", "1") and "fila D" in scrive("D", "12"), "anche un posto per volta")
+ver(ferma(DIVISI, "metti Bonfanti in C dal 9 al 12 e in D al 2") == "", "se vicini non l'ha detto")
+SENZA = "i Bonfanti sono in cinque, tutti vicini: mettili dove c'è posto"
+ver(ferma([{"Fila": "E", **{str(k): "Bonfanti" for k in range(7, 12)}}], SENZA) == "" and "Ci starebbero anche in" in ferma([{"Fila": "E", **{str(k): "Bonfanti" for k in (5, 6, 7, 8, 9)}}], SENZA), "senza «più avanti» va bene ogni fila, ma non col corridoio in mezzo")
+ver(ferma([{"Fila": "E", **{str(k): "Gita" for k in range(3, 13)}}], "la gita sono in 13, tutti vicini") == "", "tredici vicini non ci sono")
+REGOLE = t + "\n[Foglio: Regole]\nRegole della sala\nLa fila A è del Comune e non si vende | (vuota)\nChi non ritira entro le 20 perde il posto"
+ver((f := posti_vicini.la_fila(REGOLE, "", CHIEDE.replace(", la A no", ""))) and f["fila"] == "d" and "del Comune e non si vende" in f["saltate"]["a"], "la fila che non si vende la dice il foglio", f)
+ver(posti_vicini.la_fila(t, "", CHIEDE.replace(", la A no", ""))["fila"] == "a", "se non c'è scritto, la A va bene")
+ver(posti_vicini.la_fila(t, "", "siamo in quattro, vicini, più indietro che si può")["fila"] == "l", "in fondo")
+ver(posti_vicini.la_fila(t.replace("Sabato 16 gennaio 2027, ore 21 - il palco è da questa parte", "Sabato").replace("[Foglio: Prenotazioni]", "PALCO\n[Foglio: Prenotazioni]"), "", "siamo in quattro, vicini, più avanti che si può")["fila"] == "l", "col palco sotto")
+n_ = posti_vicini.nota({"t.xlsx": REGOLE}, CHIEDE.replace(", la A no", ""))
+ver("fila D, posti dal 2 al 6 (la A no: «La fila A è del Comune e non si vende»)" in n_ and "Ci starebbero anche in: E, F" in n_, "il conto sotto alla piantina", n_)
+ver("non ci sono in nessuna fila" in posti_vicini.nota({"t.xlsx": t}, "siamo in otto e vogliamo stare vicini"), "non ci sono")
+ver(posti_vicini.nota({"t.xlsx": t}, "chi c'è in fila D?") == "" and posti_vicini.nota({"t.xlsx": "Nome | Quota\nAda | 2"}, CHIEDE) == "", "altre domande, altri fogli")
 L_ = {"documenti_letti": {"Documenti/posti teatro.xlsx": t}}
 chiama = lambda q, **k: {"file": ["Documenti/posti teatro.xlsx"], "che": "compila", "foglio": "Piantina", "righe": [q], **k}  # noqa: E731
 st = {"documenti_letti": dict(L_["documenti_letti"])}
