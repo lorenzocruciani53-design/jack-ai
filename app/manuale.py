@@ -269,6 +269,7 @@ class _Indice:
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
         self.tali_e_quali: dict[str, set[int]] = {}
+        self.alla_lettera: dict[str, set[int]] = {}   # ogni modo di chiederla, parola per parola
         come: dict[frozenset, list[tuple[int, str]]] = {}
         self.conosciute: dict[str, int] = Counter()   # le parole dei titoli e dei modi di chiedere, per raddrizzare «ho la febre» (scritto_di_fretta.py)
         self.detti: set[str] = set()   # i modi di dire scritti e basta
@@ -290,6 +291,9 @@ class _Indice:
                 anche = v.pop("anche", ())
                 self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *anche) if (k := frozenset(parole(t))))))
                 self.conosciute.update(x for t in (v["nome"], *v["chiede"], *anche) for x in re.findall(r"[a-z]{4,}", _senza_accenti(t)))
+                if not v.get("detto"):
+                    for t in (*v["chiede"], *anche):
+                        self.alla_lettera.setdefault(_piatta(t), set()).add(len(self.voci) - 1)
                 for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
                     if len(k := frozenset(parole(t))) > 1:
                         come.setdefault(k, []).append((len(self.voci) - 1, t))
@@ -539,6 +543,20 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
                      rf"{_NOME}(?: (?:di |del |della |e |& )?{_NOME}){{0,3}}|\b((?i:sono)) {_NOME}(?: {_NOME}){{1,2}}")
 
 
+def _alla_lettera(domanda: str, history) -> list[dict]:
+    """La domanda e' scritta parola per parola in una scheda sola: e' quella, prima di ogni altra regola. «Sento poco» finiva nella solitudine e
+    «mi sono scottato la lingua» nella pelle (2/1/2027). A discorso iniziato due parole corte possono parlare d'altro: li' non vale."""
+    if len(domanda) > 200:
+        return []
+    ind = _carica()
+    quali = ind.alla_lettera.get(_piatta(domanda), ())
+    if len(quali) != 1 or history and len(frozenset(parole(domanda))) < 2:
+        return []
+    n = next(iter(quali))
+    v = ind.voci[n][1]
+    return [v] if v.get("fino", "9999") >= date.today().isoformat() else []
+
+
 def _la_stessa(domanda: str) -> list[dict]:
     """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola, o in due gemelle: sono quelle. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
     ind, sue = _carica(), frozenset(parole(domanda))
@@ -719,6 +737,8 @@ def _scelte(domanda: str, history: list[dict] | None = None, vocale: bool = Fals
         return [], []
     if len(domanda) <= 200 and (ortografia := _come_si_scrive(domanda)):
         return ortografia, []
+    if scritta := _alla_lettera(domanda, history):
+        return scritta, []
     if sicura := _da_non_sbagliare(domanda, history):
         return sicura, []
     if len(domanda) <= 400 and _LA_SUA_RICETTA.search(domanda):

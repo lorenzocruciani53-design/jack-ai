@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import foto_top  # le foto coi modelli a pagamento: FLUX per tutti i giorni, GPT Image per il massimo e per le modifiche
 from . import testi_piccoli  # «estrai le email da…», «sostituisci X con Y», il girone di un torneo
 from . import elenchi_piccoli  # «somma 12,50 8,30 e 45», «quante vocali in…», «SOS in codice Morse»
 from . import date_piccole  # «se qui sono le 9 che ore sono a New York?», «l'ultimo venerdì di marzo», «quando cambia l'ora?»
@@ -756,8 +757,10 @@ def _foto_e_video_dei_piani() -> str:
                 + ", ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}" for p in piani.ORDINE)
                 + ". Da Plus in su (non in prova) le foto sono TOP, col modello migliore: non hanno un numero al giorno, "
                 "usano l'uso del piano (come il ragionamento profondo; Pro e Max ne hanno di piu' perche' hanno piu' "
-                "uso). Quando l'uso finisce, o con Gratis e in prova, le foto sono in qualita' standard, gratuite. "
-                "Foto modificate e opere per Paint sono sempre standard.")
+                "uso). Quelle con scritte da leggere (volantini, loghi) o chieste al massimo ne usano di piu'. Quando l'uso "
+                "finisce, o con Gratis e in prova, le foto sono in qualita' standard, gratuite. "
+                + ("Anche modificare una foto usa l'uso del piano, piu' che crearne una. " if foto_top.fila(modifica=True)
+                   else "Le foto modificate sono sempre standard. ") + "Le opere per Paint sono sempre standard.")
     else:
         foto = ("Foto al giorno (ripartono a mezzanotte): "
                 + ", ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}" for p in piani.ORDINE)
@@ -846,8 +849,8 @@ def _foto_e_crediti() -> str:
     from . import piani
 
     if piani.foto_qualita_attive():
-        return (f"Le foto standard hanno i loro limiti e non usano crediti; quelle di qualita' top (da Plus in su) ne "
-                f"usano {piani.crediti_foto_top()} l'una, e finiti i crediti escono standard.")
+        return (f"Le foto standard hanno i loro limiti e non usano crediti; quelle di qualita' top (da Plus in su) usano "
+                f"{piani.quanto_usano_le_foto_top()}, e finiti i crediti escono standard.")
     return "Le foto hanno i loro limiti e non usano crediti."
 
 
@@ -2970,7 +2973,8 @@ def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
         spenti.add("genera_video")  # niente video finche' non c'e' un modello video vero
     if not modifica_foto.disponibile():
         spenti.add("modifica_immagine")
-    return [t for t in tools if t["function"]["name"] not in spenti]
+    tools = [t for t in tools if t["function"]["name"] not in spenti]
+    return [foto_top.col_campo(t) for t in tools] if piani.foto_qualita_attive() else tools
 
 
 def _ha_allegati(history: list[dict], user_message) -> bool:
@@ -3314,6 +3318,11 @@ async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, conte
     if richiesta := dimenticato.richiesta(chiesto, detto):
         detto = dimenticato.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, dimenticato.GETTONI, campo=campi.TESTO))
     return correggi_identita(non_detto.col_prezzo(chiesto, detto))
+
+
+def _foto_riservata(stato: dict) -> bool:
+    """La descrizione della foto viene da una chat coi dati suoi (allegati, posta, Team, PIN, temporanea): non va a chi addestra."""
+    return bool(_solo_riservate(stato) or stato.get("conv_protetta") or temporanee.ADESSO.get() or _dati_riservati(stato.get("messages") or []))
 
 
 def _solo_riservate(stato: dict) -> bool:
@@ -4094,9 +4103,9 @@ async def chat_completion(
             _evento("stato", "Modifico la foto…")
             stato_foto = {"username": username, "media": []}
             dati_foto = base64.b64decode(urls_immagini[0].split(",", 1)[-1])
-            esito_foto = await _modifica_e_salva(stato_foto, dati_foto, user_message)
+            esito_foto = await _modifica_e_salva(stato_foto, dati_foto, user_message, foto_top.vuole_massima({}, user_message))
             if stato_foto["media"]:
-                return {**_chiudi(stato_foto, "Ecco la foto modificata."), "passi": ["Modifico la foto…"]}
+                return {**_chiudi(stato_foto, f"Ecco la foto modificata. {stato_foto.get('nota_foto') or ''}".strip()), "passi": ["Modifico la foto…"]}
             return {"reply": esito_foto, "passi": [], "fonti": []}
         # «Non ce la faccio piu'» con una foto accanto: gli si sta vicino lo stesso (24/12/2026).
         if sta_male:
@@ -11489,15 +11498,19 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Nessun codice creato: non si sa che cosa deve aprire. Chiedigli il link, il numero, il testo, o il nome e la password del Wi-Fi.")
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+        massima, riservata = foto_top.vuole_massima(argomenti, estranei.chiesto(stato)), _foto_riservata(stato)
         try:
-            scelta = await asyncio.to_thread(piani.prenota_foto, username)
+            scelta = await asyncio.to_thread(functools.partial(piani.prenota_foto, username, massima=massima, riservata=riservata))
         except piani.Limite as exc:
             risposta(f"Nessuna immagine creata: limite del piano. Dillo all'utente con queste parole: «{exc}»")
         else:
             try:
                 formato = argomenti.get("formato") or "quadrato"
                 try:
-                    ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, scelta["modello"])
+                    if not scelta["modello"]:
+                        raise generatore.TopNonRiuscita("foto standard")
+                    ct, dati, costo = await asyncio.to_thread(foto_top.crea, prompt_media, formato, scelta["modello"])
+                    scelta["crediti"] = costo if scelta.get("crediti") else 0   # si paga quello che e' costata davvero
                 except generatore.TopNonRiuscita:  # il modello top non e' venuto: standard, e non si paga
                     scelta.update(crediti=0, modello="")
                     ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, "")
@@ -11519,7 +11532,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Non trovo la foto da modificare in questa chat: chiedi all'utente di mandarla.")
         else:
             prima = len(stato["media"])
-            esito_foto = await _modifica_e_salva(stato, trovata[1], str(argomenti.get("istruzioni") or user_message or ""))
+            esito_foto = await _modifica_e_salva(stato, trovata[1], str(argomenti.get("istruzioni") or user_message or ""),
+                                                 foto_top.vuole_massima(argomenti, estranei.chiesto(stato)))
             if len(stato["media"]) > prima:
                 # Si conta solo la foto nuova vera: prima si contava anche il tentativo andato male, e al secondo Jack
                 # sentiva «la foto modificata e' gia' mostrata» e diceva «ecco la foto» senza foto (21/12/2026).
@@ -11873,20 +11887,30 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
     return {**_chiudi(stato, "Ecco fatto. " + detto.replace("NON è rispettato, dillo", "non è rispettato")), "passi": ["Preparo il file…"]}
 
 
-async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
+async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str, massima: bool = False) -> str:
     """Modifica la foto, la mostra e ritorna l'esito per il modello (o per l'utente). Conta come una foto del piano."""
     username = stato.get("username") or ""
-    try:  # le modifiche si fanno sempre col modello gratuito: contano come foto standard
-        scelta = await asyncio.to_thread(piani.prenota_foto, username, True)
+    try:
+        scelta = await asyncio.to_thread(functools.partial(piani.prenota_foto, username, massima=massima, modifica=True))
     except piani.Limite as exc:
         return f"Nessuna foto modificata: limite del piano. Dillo all'utente con queste parole: «{exc}»"
     try:
-        tipo, nuova = await asyncio.to_thread(modifica_foto.modifica, dati, istruzioni)
-    except modifica_foto.ErroreModifica as exc:
+        try:
+            if not scelta["modello"]:
+                raise generatore.TopNonRiuscita("modifica standard")
+            tipo, nuova, costo = await asyncio.to_thread(modifica_foto.modifica_top, dati, istruzioni, scelta["modello"])
+            scelta["crediti"] = costo if scelta.get("crediti") else 0
+        except generatore.TopNonRiuscita:   # niente modello migliore, o non ha risposto: quello gratuito, che non si paga
+            scelta.update(crediti=0, modello="")
+            tipo, nuova = await asyncio.to_thread(modifica_foto.modifica, dati, istruzioni)
+    except (modifica_foto.ErroreModifica, foto_top.Rifiutata) as exc:
         await asyncio.to_thread(piani.restituisci_foto, username, scelta)
         return f"Non sono riuscito a modificare la foto: {exc}"
+    if scelta.get("crediti"):
+        await asyncio.to_thread(crediti.paga_foto, username, scelta["crediti"])
     stato.setdefault("media", []).append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, nuova))
-    return "Foto modificata e gia' mostrata all'utente."
+    stato["nota_foto"] = scelta["nota"]
+    return "Foto modificata e gia' mostrata all'utente." + (f" Diglielo in una frase: «{scelta['nota']}»" if scelta["nota"] else "")
 
 
 _RE_MEDIA_COPIATO = re.compile(r"\n*!\[media\]\((/media/[^)\s]+)\)")

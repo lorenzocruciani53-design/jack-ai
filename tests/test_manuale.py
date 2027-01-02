@@ -153,6 +153,12 @@ for f in ("bloccare un numero su whatsapp", "mi chiama sempre un call center", "
     ok(not m.e_un_comando(f), f"«{f}»: invece e' una domanda")
 for f in ("whatsapp", "affitto", "sono stanco"):
     ok(m.scelte(f, None, True)[0] == [] and m.scelte(f)[0] == [], f"«{f}» da sola non basta")
+# --- Scritta parola per parola in una scheda sola: e' quella, anche se sono due parole di tutti i giorni (2/1/2027).
+for f, nome in (("sento poco", "Udito che cala"), ("Mangio troppo.", "Mangiare troppo"), ("voglio separarmi", "Separarsi e divorziare"), ("mi sono scottato la lingua con il caffè", "Lingua o palato"), ("raffreddore", "Raffreddore")):
+    ok([v["nome"][:len(nome)] for v in m.scelte(f)[0]] == [nome], f"«{f}»: {[v['nome'] for v in m.scelte(f)[0]]}")
+ok("Udito che cala: cosa fare" not in [v["nome"] for v in m.scelte("sento poco", [{"role": "user", "content": "come alzo il volume di WhatsApp?"}, {"role": "assistant", "content": "Ecco come si fa."}])[0]], "«sento poco» a discorso iniziato parla di quello di prima")
+_persa = [(q, v["nome"]) for _, v in m._carica().voci if not v.get("detto") and v.get("fino", "9999") >= "2027-01-02" for q in v["chiede"] if v["nome"] not in [x["nome"] for x in m.scelte(q)[0]]]
+ok(len(_persa) <= 6, f"quasi ogni domanda scritta in una scheda porta a quella scheda: {_persa}")
 # --- La guida di Jack su se' stesso solo quando si parla di Jack: «come disdico la palestra» se la portava dietro, con «usa SOLO questo» (24/12/2026).
 from app import ai_router as _r, istruzioni as _i  # noqa: E402
 for f in ("come disdico l'abbonamento?", "non mi arrivano i promemoria", "ho dimenticato la password", "voglio il rimborso", "ho pagato con la carta ma l'abbonamento non è attivo", "come disdico Jack?", "posso pagare l'abbonamento con postepay?"):

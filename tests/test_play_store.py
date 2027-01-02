@@ -114,7 +114,11 @@ os.environ["JACK_APERTO"] = "1"
 ver("/scarica<" in s.get("/sitemap.xml").text, "aperto Jack, «Scarica» torna nella mappa")
 ver("il gestore di Jack" in s.get("/privacy").text, "su un Jack qualunque nessun nome")
 prima, config.TITOLARE_PRIVACY = config.TITOLARE_PRIVACY, "Bea Verdolini"
-ver("<strong>Bea Verdolini</strong>" in s.get("/privacy").text and not [p for p in ("/termini", "/note-legali", "/condizioni-team", "/vendita", "/scopri") if "Bea Verdolini" in s.get(p).text], "il nome sta nella privacy, e solo li'")
+ver("<strong>Bea Verdolini</strong>" in s.get("/privacy").text and not [p for p in ("/condizioni-team", "/vendita", "/scopri") if "Bea Verdolini" in s.get(p).text], "il nome sta nella privacy, e non nelle pagine di vendita")
+ver("Bea Verdolini" in s.get("/note-legali").text and "Bea Verdolini" in s.get("/termini").text, "nelle note legali, e nei termini quando Jack e' aperto")
+os.environ["JACK_APERTO"] = ""
+ver("Bea Verdolini" in s.get("/note-legali").text and "il gestore di Jack" in s.get("/termini").text and "Bea Verdolini" not in s.get("/termini").text, "finche' e' chiuso i termini non lo dicono ancora")
+os.environ["JACK_APERTO"] = "1"
 config.TITOLARE_PRIVACY = prima
 for dove, atteso in (("https://jack-ai-eu.onrender.com", True), ("https://un-altro.esempio.it", False)):
     r = subprocess.run([sys.executable, "-c", "from app import config; print(bool(config.TITOLARE_PRIVACY))"], cwd=RADICE, capture_output=True, text=True,

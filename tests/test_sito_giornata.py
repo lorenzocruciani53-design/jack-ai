@@ -132,7 +132,7 @@ DOPO = r'''
     // Le misure della scena arrivano col primo fotogramma, che col tempo finto e una macchina lenta puo' tardare: lo si aspetta davvero, a orologio finto fermo
     let disegnato = false; new ResizeObserver(() => { disegnato = true; }).observe($(".g-arco"));
     for (let k = 0, x = 0; k < 20000 && !disegnato; k++) { for (let i = 0; i < 2e5; i++) x += i % 7; window.__x = x; await new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); }); }
-    await aspetta(60); const salita = $(".g-sole").getAnimations().find((x) => x.effect.getKeyframes()[0]?.transform);
+    await aspetta(60); const salita = window.__salita; // segnata quando parte: su una macchina lenta il sole era gia' arrivato prima che lo si guardasse
     // Lo slogan resta 2,9 secondi: si guarda piu' volte, perche' su una macchina lenta un solo sguardo arrivava a scena gia' avanti
     const slogan = () => radice.classList.contains("viva") && $(".g-orologio time").textContent === "10:30" && $("h1").classList.contains("g-ora") && siVede($("h1 .g-tu")) && siVede($("h1 .g-jack")) && S.dataset.fase === "0";
     let aperta = false; for (let k = 0; k < 20; k++) { await aspetta(107); aperta = aperta || slogan(); }
@@ -265,7 +265,8 @@ def prepara(cartella):
     pagina = casa.replace("/static/", statici)
     # Senza finestra e col tempo finto i fotogrammi non arrivano da soli: li scandisce un orologio, e le dissolvenze sono gia' finite.
     conta = ("<script>window.__fotogrammi = 0; window.__timer = 0; { const dopo = window.setTimeout.bind(window); window.setTimeout = (...a) => { window.__timer++; return dopo(...a); };"
-             "window.requestAnimationFrame = (f) => dopo(() => { window.__fotogrammi++; f(performance.now()); }, 16); } window.cancelAnimationFrame = clearTimeout;</script>")
+             "window.requestAnimationFrame = (f) => dopo(() => { window.__fotogrammi++; f(performance.now()); }, 16); } window.cancelAnimationFrame = clearTimeout;"
+             " { const muovi = Element.prototype.animate; Element.prototype.animate = function (...a) { const x = muovi.apply(this, a); if (this.matches('.g-sole') && !window.__salita && x.effect.getKeyframes()[0]?.transform) window.__salita = x; return x; }; }</script>")
     # Il carattere vero del sito, scritto dentro la pagina: da un file il browser non lo carica, e con un altro le righe vanno a capo altrove
     facce = re.findall(r"@font-face \{.*?\}", (STATIC / "font" / "inter.css").read_text(encoding="utf-8"), re.S)
     carattere = "".join(re.sub(r'url\("/static/([^"?]+)[^"]*"\)', lambda m: 'url("data:font/woff2;base64,' + base64.b64encode((STATIC / m[1]).read_bytes()).decode() + '")', f)

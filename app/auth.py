@@ -6,7 +6,7 @@ import time
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, dispositivi, tentativi, users
+from . import config, dispositivi, porta, tentativi, users
 
 COOKIE_NAME = "jack_session"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # un anno, rinnovato a ogni apertura
@@ -130,6 +130,8 @@ def read_session(token: str) -> dict | None:
         return None
     if users.bloccato_da_poco(sessione.get("u", ""), per_entrare=True):  # bloccato anche a mano nel database: fuori da ogni dispositivo
         return None
+    if not porta.puo_entrare(sessione.get("u", "")):  # Jack non e' ancora aperto: entra solo chi lo gestisce
+        return None
     return {"t": firmata.timestamp(), **sessione}  # i piu' vecchi non avevano l'ora scritta dentro: vale quella della firma
 
 
@@ -142,7 +144,7 @@ def controllo_in_memoria(token: str, margine: float = 2.0) -> bool:
         return True
     username = sessione.get("u", "")
     return (dispositivi.controlli_in_memoria(username, bool(sessione.get("s")), margine)
-            and users.bloccato_in_memoria(username, margine))
+            and users.bloccato_in_memoria(username, margine) and porta.in_memoria(username, margine))
 
 
 def get_session(request: Request) -> dict | None:

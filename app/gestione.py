@@ -39,6 +39,7 @@ def _c(nome: str) -> bool:
 
 def servizi() -> list[dict]:
     """Ogni servizio: acceso o no, a cosa serve e quali chiavi mettere su Render se manca."""
+    from . import foto_top
     voci = [
         ("Database (Supabase)", bool(config.SUPABASE_URL and config.SUPABASE_KEY),
          "Account, chat e impostazioni restano salvati.", "SUPABASE_URL, SUPABASE_KEY", True),
@@ -66,6 +67,10 @@ def servizi() -> list[dict]:
          "Promemoria e «Jack ti chiama» come una chiamata vera, anche ad app chiusa.", "FIREBASE_SERVICE_ACCOUNT", False),
         ("Accesso con Google", accesso_esterno.attivo("google"), "Il pulsante «Continua con Google».", "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET", True),
         ("Accesso con Apple", accesso_esterno.attivo("apple"), "Il pulsante «Continua con Apple».", "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY", False),
+        ("FLUX 3.1 (foto, a pagamento)", foto_top.acceso(foto_top.FLUX) and not foto_top.problema(foto_top.FLUX),
+         foto_top.problema(foto_top.FLUX) or "Le foto di tutti i giorni da Plus in su, 1,5 centesimi l'una.", "BFL_API_KEY", False),
+        ("ChatGPT Immagini (foto, a pagamento)", foto_top.acceso(foto_top.GPT) and not foto_top.problema(foto_top.GPT),
+         foto_top.problema(foto_top.GPT) or "Scritte, loghi, il massimo della qualità e le modifiche alle foto da Plus in su.", "OPENAI_API_KEY", False),
         ("Immagini senza logo", bool(config.POLLINATIONS_API_KEY), "Immagini più grandi e senza il logo di Pollinations.", "POLLINATIONS_API_KEY", False),
         ("Alexa", alexa.attivo(), "«Alexa, apri Jack».", "ALEXA_SKILL_ID, ALEXA_CLIENT_SECRET", False),
     ]

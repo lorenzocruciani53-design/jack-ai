@@ -33,10 +33,15 @@
       <img class="a-logo" src="/static/icons/jack-apple-180.png" alt="Jack" />
 
       <!-- Accedi / Registrati -->
-      <h1 data-per="accedi">Bentornato</h1>
+      <!--APERTO--><h1 data-per="accedi">Bentornato</h1>
       <p class="a-sotto" data-per="accedi">Accedi per continuare con Jack.</p>
       <h1 data-per="registrati" hidden>Crea il tuo account</h1>
       <p class="a-sotto" data-per="registrati" hidden>È gratis e ci vuole un attimo.<br />Senza carta.</p>
+      <!--/APERTO-->
+      <!-- Finche' Jack non e' aperto a tutti (app/porta.py) -->
+      <!--CHIUSO--><h1 class="a-centrato" data-per="accedi chiuso">Jack non è ancora disponibile.</h1>
+      <p class="a-link-centrato" data-per="accedi chiuso"><a href="/scopri#avvisami">Avvisami quando apre</a></p>
+      <p class="a-link-centrato" data-per="chiuso" hidden><a href="/">Torna all'accesso</a></p><!--/CHIUSO-->
       <!-- La richiesta scritta nella casella del sito: se c'e', la mette qui lo script in fondo. -->
       <div class="a-primo" id="primo-lavoro" data-per="" hidden>
         <span>Quando entri lo trovi già scritto:</span>
@@ -119,7 +124,7 @@
         <button type="submit" class="a-primario">Accedi</button>
       </form>
 
-      <form class="a-modulo" method="post" action="/registrati" data-per="registrati" hidden>
+      <!--APERTO--><form class="a-modulo" method="post" action="/registrati" data-per="registrati" hidden>
         <label class="a-campo"><span>Email</span>
           <input type="email" name="email" value="{{EMAIL}}" placeholder="nome@esempio.it" autocomplete="email" autocapitalize="off" spellcheck="false" required />
         </label>
@@ -137,7 +142,7 @@
         </label>
         <button type="submit" class="a-primario">Crea account</button>
         <p class="a-nota">Ti mandiamo un link per confermare l'email.</p>
-      </form>
+      </form><!--/APERTO-->
 
       <form class="a-modulo" method="post" action="/conferma/{{TOKEN}}/scelta" data-per="sei-tu sei-tu-cambio" hidden>
         <button type="submit" name="scelta" value="si" class="a-primario">Sì, sono io</button>
@@ -195,7 +200,7 @@
     </div>
     <a class="a-scopri" href="/scopri" data-per="accedi registrati">Non conosci Jack? Guarda cosa fa</a>
     <a class="a-scopri" href="/scopri/aiuto?assistenza=1" data-per="dimenticata inviata inviata-password confermare codice riserva" hidden>Non riesci a entrare? Assistenza</a>
-    <nav class="a-piede-legale" aria-label="Documenti e app"><a href="/scarica">Scarica l'app</a><a href="/privacy">Privacy</a><a href="/termini">Termini</a><a href="/vendita">Vendita</a></nav>
+    <nav class="a-piede-legale" aria-label="Documenti e app"><!--APERTO--><a href="/scarica">Scarica l'app</a><!--/APERTO--><a href="/privacy">Privacy</a><a href="/termini">Termini</a><a href="/vendita">Vendita</a></nav>
   </main>
 </div>
 
@@ -344,7 +349,7 @@
   togliScarica();
   addEventListener("pywebviewready", togliScarica);
   // Nell'app del Play Store le pagine del sito, coi prezzi, non si aprono: niente collegamenti che riportano qui.
-  if (window.dalNegozio()) document.querySelectorAll('a[href="/scopri"]').forEach((a) => a.remove());
+  if (window.dalNegozio()) document.querySelectorAll('a[href="/scopri"], a[href="/scopri#avvisami"]').forEach((a) => a.remove());
 
   // App Android: Google non permette l'accesso dentro le app, la pagina si apre in Chrome. L'app tiene un segreto
   // e manda solo la sua impronta; Chrome alla fine riapre l'app con un codice, che vale solo con il segreto.

@@ -28,7 +28,7 @@ A_PARTE = {
 # non c'e' e queste prove girano solo sul PC.
 SOLO_PC = {"test_dove_app", "test_jack_code_schermo", "test_mac_pc"}
 CHIAVI_VUOTE = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_API_KEY",
-                "ANTHROPIC_API_KEY", "NVIDIA_NIM_API_KEY", "POLLINATIONS_API_KEY", "RESEND_API_KEY", "STRIPE_SECRET_KEY",
+                "ANTHROPIC_API_KEY", "NVIDIA_NIM_API_KEY", "POLLINATIONS_API_KEY", "BFL_API_KEY", "OPENAI_API_KEY", "RESEND_API_KEY", "STRIPE_SECRET_KEY",
                 "STRIPE_WEBHOOK_SECRET", "SUPABASE_URL", "SUPABASE_KEY", "BREVO_API_KEY", "BRAVE_API_KEY", "R2_ACCESS_KEY_ID",
                 "R2_SECRET_ACCESS_KEY", "SMTP_HOST", "JACK_PERSONALE", "MISTRAL_API_KEY")
 # Un browser vero e un utente finto che clicca al momento giusto: in quattro insieme, sulla macchina di GitHub, arrivava tardi (27/12/2026). Queste girano da sole, dopo le altre.

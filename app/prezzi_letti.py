@@ -483,10 +483,31 @@ def _senza(testo: str, fuori: list[str]) -> str:
     return "\n".join(nuove)
 
 
+# «Mi fai un listino per il mio bar?», «una tabella d'esempio»: li' i prezzi li mette l'AI apposta.
+_LI_VUOLE_FINTI = re.compile(r"\b(?:listin\w|men[uù]|tabell\w|esempi\w?|modell[oi] di|excel|fogli[oa]?|fattur\w|invent\w{1,4}|scriv\w{1,5}|csv|problem[ai]|eserciz\w{1,2}|volantin\w|cartell\w{1,3})\b", _I)
+_TITOLO_COI_PREZZI = re.compile(r"(?m)^(#{1,4} [^\n(]{1,80}?) ?\([^()\n]{0,60}prezz[^()\n]{0,40}\)[ \t]*$", _I)
+
+
+def _colonna_a_memoria(stato: dict, risposta: str) -> str:
+    """«Secondo schermo», senza aver cercato niente: una tabella di monitor col prezzo di ognuno, messo a memoria (2/1/2027). Se ne va la colonna, il resto resta."""
+    if any(stato.get(k) for k in ("letto_web", "letti_pc", "a_mente", "documenti_letti", "con_allegati", "con_foto", "vocale")) or stato.get("modo") == "piano" or "|" not in risposta or "```" in risposta[:16_000]:
+        return risposta
+    chiesto = _liscio("\n".join(mai_cercato._richieste(stato)))
+    if _LI_CHIEDE.search(chiesto) or _LI_VUOLE_FINTI.search(chiesto):
+        return risposta
+    davanti = " ".join(_davanti(stato))[:400_000]
+    fuori = [x for m in _in_tabella(risposta[:16_000]) if (x := " ".join(m[0].split())) and not any(n in davanti for n in _UN_NUMERO.findall(x))]
+    nuova = _senza(risposta, list(dict.fromkeys([*fuori, *(" ".join(m[0].split()) for m, _v in _detti(risposta[:16_000]) if not any(n in davanti for n in _UN_NUMERO.findall(m[0])))]))[:80]) if "|" in risposta else risposta
+    return _TITOLO_COI_PREZZI.sub(r"\1", nuova) if nuova != risposta else risposta
+
+
 def non_chiesti(stato: dict, risposta):
     """«Ristoranti di pesce a Lecce»: i nomi erano giusti, e i prezzi li aveva messi a memoria, e nessuno li aveva chiesti. Rimandata indietro, la risposta tornava dopo altre sette ricerche con scritto «prezzo non trovato» in ogni riga
     (31/12/2026, con un'AI vera, 51 secondi). Si tolgono, e il resto e' quello. Se non vengono via tutti, decide il controllo di sotto."""
-    if not isinstance(risposta, str) or "€" not in risposta and "euro" not in risposta or not (fuori := inventati(stato, risposta)) or _LI_CHIEDE.search(_liscio("\n".join(mai_cercato._richieste(stato)))):
+    if not isinstance(risposta, str) or "€" not in risposta and "euro" not in risposta:
+        return risposta
+    risposta = _colonna_a_memoria(stato, risposta)
+    if not (fuori := inventati(stato, risposta)) or _LI_CHIEDE.search(_liscio("\n".join(mai_cercato._richieste(stato)))):
         return risposta
     nuova = _senza(risposta, fuori)
     return nuova if nuova != risposta and not inventati(stato, nuova) else risposta

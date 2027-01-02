@@ -265,6 +265,15 @@ r, volte = in_chat([], IN_DUE, TABELLA, trovato=PESCE)
 ver(len(volte) == 1 and "€" not in r["reply"] and "Trattoria Aurora" in r["reply"] and "Online" in r["reply"], "tutta la strada: una risposta sola, senza quei prezzi", (len(volte), r["reply"]))
 r, volte = in_chat([], IN_DUE, [("ricerca_web", {"query": "ristoranti di pesce Lecce romantici"})], TABELLA, trovato=PESCE)
 ver(len(volte) == 2 and "€" not in r["reply"] and "Osteria Salsedine" in r["reply"], "e anche dopo una ricerca dell'AI", (len(volte), r["reply"]))
+# ---- a memoria, senza aver cercato niente (2/1/2027): «secondo schermo» aveva una tabella di monitor coi prezzi, e nessuno li aveva letti
+MONITOR = ("Per un **secondo schermo** va bene un 24 pollici.\n\n## Esempi concreti (gennaio 2027, prezzi indicativi Italia)\n| Uso | Modello | Porta | Prezzo ~ |\n|---|---|---|---|\n| Ufficio | Dell P2425H | HDMI, 65 W | 150–180 € |\n| Nitido | LG 27UP850-W | USB-C 90 W | 350–500 € |\n\nChe porte ha il portatile?")
+def solo(chiesto, **k):
+    return {**st(chiesto, "", **k), "letto_web": False, "messages": [{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": chiesto}]}
+n = Z.non_chiesti(solo("secondo schermo"), MONITOR)
+ver("€" not in n and "Prezzo" not in n and "prezzi" not in n and all(x in n for x in ("## Esempi concreti\n", "| Uso | Modello | Porta |", "| Ufficio | Dell P2425H | HDMI, 65 W |", "| Nitido | LG 27UP850-W | USB-C 90 W |", "Che porte ha il portatile?")), "a memoria la colonna dei prezzi se ne va", n)
+for che, chiesto, testo in (("li ha chiesti", "quanto costa un secondo schermo", MONITOR), ("vuole comprare", "che monitor compro", MONITOR), ("vuole un listino", "fammi un listino per il mio bar", "| Cosa | Dove | Prezzo |\n|---|---|---|\n| Caffè | banco | 1,20 € |"),
+                            ("i prezzi li ha dati lui", "metti in ordine: monitor 150 €, mouse 20 €", "| Cosa | Tipo | Prezzo |\n|---|---|---|\n| Monitor | schermo | 150 € |\n| Mouse | accessorio | 20 € |"), ("niente tabella", "secondo schermo", "Un 24 pollici sta intorno ai 150 €.")):
+    ver(Z.non_chiesti(solo(chiesto), testo) == testo, f"a memoria resta com'e': {che}", Z.non_chiesti(solo(chiesto), testo))
 for che, enorme in (("righe di tabella", "| Aurora | 40 € |\n" * 20_000), ("parentesi aperte", "(40 € " * 40_000), ("euro", "€" * 200_000), ("numeri", "- Aurora, 40 " * 20_000 + "€")):
     prima = time.process_time()
     Z.non_chiesti(st(IN_DUE, PESCE), enorme)

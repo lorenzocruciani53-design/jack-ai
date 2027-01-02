@@ -65,7 +65,7 @@ SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
 SEGNALAZIONI_EMAIL = os.environ.get("SEGNALAZIONI_EMAIL", "") or SUPPORTO_EMAIL
 # Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
 TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
-# L'informativa privacy deve dire chi tratta i dati, con nome e cognome (art. 13 GDPR). Solo sul Jack vero, anche quando avra' un dominio suo.
+# L'informativa privacy deve dire chi tratta i dati, con nome e cognome (art. 13 GDPR), e le note legali chi offre il servizio (art. 7 D.Lgs. 70/2003). Solo sul Jack vero, anche quando avra' un dominio suo.
 _IL_JACK_VERO = "https://jack-ai-eu.onrender.com" in (SITE_URL, os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/"))
 TITOLARE_PRIVACY = TITOLARE_NOME or ("Lorenzo Cruciani" if _IL_JACK_VERO else "")
 # Chi vende gli abbonamenti (Codice del consumo art. 49 e D.Lgs. 70/2003 art. 7): indirizzo, partita IVA e,
@@ -185,6 +185,9 @@ POLLINATIONS_IMAGE_URL = os.environ.get("POLLINATIONS_IMAGE_URL", "https://image
 # Senza chiave Jack usa comunque il servizio anonimo (immagini 768px con piccolo logo).
 POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "")
 POLLINATIONS_GEN_URL = os.environ.get("POLLINATIONS_GEN_URL", "https://gen.pollinations.ai/image/")
+# Le foto top, A PAGAMENTO (foto_top.py): ognuna accende la sua parte, e senza nessuna delle due le foto restano gratuite.
+BFL_API_KEY = os.environ.get("BFL_API_KEY", "")        # dashboard.bfl.ai: FLUX 3.1, le foto di tutti i giorni
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")  # platform.openai.com: GPT Image, il massimo e le modifiche alle foto
 # Modello per le immagini con chiave; vuoto = predefinito del servizio.
 POLLINATIONS_MODEL = os.environ.get("POLLINATIONS_MODEL", "")
 # Video animato da immagini: quante inquadrature usare. 1 (predefinito) = una sola

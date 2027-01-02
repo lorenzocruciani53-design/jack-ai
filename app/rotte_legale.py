@@ -50,7 +50,7 @@ def _dati_titolare(nome: str = "") -> str:
 def _scheda_titolare() -> str:
     """Note legali: chi gestisce Jack, voce per voce. Quello che manca si dice apertamente (in registrazione)."""
     v = pagamenti.venditore()
-    righe = [("Gestore del servizio", v["nome"]), ("Sede", v["indirizzo"]), ("Partita IVA", v["piva"]),
+    righe = [("Gestore del servizio", v["nome"] or config.TITOLARE_PRIVACY), ("Sede", v["indirizzo"]), ("Partita IVA", v["piva"]),
              ("PEC", v["pec"]), ("Numero REA", v["rea"])]
     voci = "".join(f"<li><strong>{n}:</strong> {html.escape(x)}</li>" for n, x in righe if x)
     if v["email"]:
@@ -137,8 +137,8 @@ def _sostituzioni_crediti() -> dict[str, str]:
             + f" ({n(team_pagamenti.MONTE_PROVA)} durante la prova)")
     video = piani.video_attivi()  # i video si promettono solo quando ci sono davvero
     # Le foto top usano crediti (21/12/2026: prima i Termini dicevano che nessuna foto ne usa).
-    foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {n(piani.crediti_foto_top())} crediti "
-                "l'una e, finiti i crediti, escono in qualità standard." if piani.foto_qualita_attive() else "")
+    foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {piani.quanto_usano_le_foto_top()}. Ogni foto "
+                "usa i crediti che è costata davvero; finiti i crediti, le foto escono in qualità standard." if piani.foto_qualita_attive() else "")
     return {"{{CREDITI_PIANI}}": piani_html,
             "{{CREDITI_TEAM}}": team,
             "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
@@ -168,9 +168,10 @@ _SENZA_EMAIL = [(re.compile(frase.replace("LINK", r'<a href="mailto:\{\{EMAIL\}\
 
 def _pagina_legale(nome: str) -> HTMLResponse:
     corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
-    if "<!--SE:" in corpo:  # le frasi che valgono solo col Gratis a gradini acceso (rotte_scarica.interruttori)
-        from . import gratis, rotte_scarica
-        corpo = rotte_scarica._solo_cose_vere(corpo, {"gradini": gratis.acceso()})
+    if "<!--SE:" in corpo:  # le frasi che valgono solo col Gratis a gradini, o con un modello delle foto top, accesi
+        from . import foto_top, gratis, rotte_scarica
+        corpo = rotte_scarica._solo_cose_vere(corpo, {"gradini": gratis.acceso(), "foto_flux": foto_top.acceso(foto_top.FLUX),
+                                                      "foto_openai": foto_top.acceso(foto_top.GPT)})
     titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
     email = html.escape(config.SUPPORTO_EMAIL or "")
     if email:
@@ -178,7 +179,10 @@ def _pagina_legale(nome: str) -> HTMLResponse:
     else:
         for frase, nuova in _SENZA_EMAIL:
             corpo = frase.sub(nuova, corpo)
-    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare(config.TITOLARE_PRIVACY if nome == "privacy" else "")).replace("{{TITOLARE}}", titolare)
+    # Il nome di chi gestisce Jack sta solo dove la legge lo chiede (Lorenzo, 2/1/2027): nella privacy, nelle note legali (_scheda_titolare) e, quando
+    # Jack apre e qualcuno puo' accettarli, nei termini. Dove si vende arriva con indirizzo e partita IVA.
+    con_nome = nome == "privacy" or (nome == "termini" and sito_chiuso.aperto())
+    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare(config.TITOLARE_PRIVACY if con_nome else "")).replace("{{TITOLARE}}", titolare)
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
     con_mistral = bool(config.MISTRAL_API_KEY)  # si nomina solo se c'e' davvero
     corpo = (corpo.replace("{{MISTRAL}}", " Mistral AI (Francia)," if con_mistral else "")
