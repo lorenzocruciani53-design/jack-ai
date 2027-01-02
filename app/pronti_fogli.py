@@ -424,6 +424,8 @@ def che_cosa(a: dict) -> str:
     for che, come in _DETTE:
         if detta and detta != "foglio" and re.search(come, detta):
             return che
+    if not detta and a.get("valori") and not a.get("nome_colonna") and (a.get("nomi") or a.get("tipo") or a.get("grafico")):   # {"grafico":"colonne","valori":["Consumo (kWh)"],"nomi":"Giorno"}, senza «che»: due AI su due (2/1/2027)
+        return "grafico"
     if a.get("nome_colonna"):
         return "colonna"
     if isinstance(a.get("righe"), list) and a["righe"]:
@@ -482,6 +484,8 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     if "foglio" not in a and (suo := next((str(argomenti[k]) for k in ("nome_foglio", "nuovo_foglio", "foglio_nuovo") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
         a["foglio"] = suo
     a["che"] = che_cosa({**argomenti, **a})
+    if a["che"] == "grafico" and not a.get("tipo") and re.search(r"colonn|barr|line|tort|column|bar|pie|istogramm", suo := str(argomenti.get("grafico") or "")[:40].lower()):   # {"grafico": "colonne"}
+        a["tipo"] = suo
     if a["che"] == "scritta" and not str(a.get("valore") or "").strip() and (suo := next((argomenti[k] for k in ("testo", "frase", "titolo", "scritta", "nota") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
         a["valore"] = suo
     if a["che"] == "colora" and not str(a.get("colore") or a.get("valore") or "").strip():   # «evidenzia la riga 7»

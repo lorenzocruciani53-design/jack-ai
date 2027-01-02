@@ -4329,6 +4329,7 @@ def _compila(L: _Lavoro) -> None:
     if not t:
         raise Errore(f"nel foglio «{f.nome}» non trovo una tabella da compilare: scrivi le caselle una per una, con che=\"scrivi\" e «casella»")
     colonne = {n: _quale_colonna(t, n) for n in dict.fromkeys(n for voce in voci for n in voce if n != "quale")}   # una che non c'e' ferma tutto
+    voci = _con_la_chiave_davanti(t, voci, colonne)
     trovate, chi = _righe_delle_voci(t, voci, colonne)
     volute, nominate, non_trovate, ambigue = {}, {}, [], []
     for voce, (righe, altrove) in zip(voci, trovate):
@@ -4401,6 +4402,33 @@ def _voci(righe) -> list[dict]:
     if len(fuori) > 20_000 or any(isinstance(voce[next(iter(voce))], str) and len(voce[next(iter(voce))]) > 1000 for voce in fuori):
         raise Errore("«righe» e' troppo lungo: dividilo in piu' volte")
     return fuori
+
+
+def _con_la_chiave_davanti(t: _Tabella, voci: list[dict], colonne: dict[str, int]) -> list[dict]:
+    """La riga si cerca con la prima colonna nominata, e un'AI le scrive in ordine sparso: {"Di chi è": "Greta Villa", "Telefono": "…", "Numero": "3"}. Tre oggetti su dieci restavano senza nome (2/1/2027).
+    - In ogni voce una prima diversa: vale la colonna che ne trova di piu', se ne trova piu' di meta', ognuna la sua.
+    - Sempre la stessa, ma non trova: vale un'altra solo se le trova tutte, e se in quelle righe il posto della prima e' ancora vuoto. Se c'e' un altro nome, chi si cercava non c'e' e basta."""
+    if len(voci) > 2000 or any("quale" in voce for voce in voci):
+        return voci
+    prime = collections.Counter(next(iter(voce)) for voce in voci)
+
+    def sue(vv: list[dict]) -> list[int | None]:
+        return [righe[0] if len(righe) == 1 else None for righe, _altrove in _righe_delle_voci(t, vv, colonne)[0]]
+
+    quante = lambda rr: len({r for r in rr if r is not None})  # noqa: E731
+    ora, sparse = quante(sue(voci)), len(prime) > 1
+    if ora == len(voci) and not sparse:
+        return voci
+    meglio, scelte = ora - sparse, voci   # in ordine sparso, a pari merito vale una colonna sola per tutte
+    for n in sorted({n for voce in voci for n in voce}, key=lambda n: (-prime[n], colonne[n]))[:20]:
+        altre = [{n: voce[n], **voce} if str(voce.get(n) if voce.get(n) is not None else "").strip() else voce for voce in voci]
+        rr = sue(altre)
+        if (q := quante(rr)) <= meglio or sparse and q * 2 <= len(voci):
+            continue
+        if not sparse and (q < len(voci) or any(t.foglio.piena(t.foglio.celle.get(r, {}).get(colonne[next(iter(voce))], _VUOTA)) for r, voce in zip(rr, voci))):
+            continue
+        meglio, scelte = q, altre
+    return scelte
 
 
 def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) -> tuple[list[tuple[list[int], str]], tuple[int, ...]]:

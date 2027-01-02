@@ -27,6 +27,9 @@ ver(fuori(APPUNTI, CORPO) == ["assemblea condominio via dei Glicini 22", "firma:
 ver(fuori(APPUNTI, INTERO) == [], "c'e' tutto", I.righe_fuori(APPUNTI, INTERO))
 ver(not any("Serra" in r or "tre rate" in r for r in fuori(APPUNTI, CORPO)), "quello che era solo per lui non si reclama")
 
+ver(I._E_LA_REGOLA.match("accordo il melograno.docx") and I._E_LA_REGOLA.match("il regolamento.pdf") and not I._E_LA_REGOLA.match("appunti accordo.txt") and not I._E_LA_REGOLA.match("verbale.txt"), "l'accordo dice come si conta: non sono appunti da copiare")
+ver("bozz" not in I._BOZZE_NO.sub(" ", "conta le traduzioni, ma le bozze non contarle") and "bozz" in I._BOZZE_NO.sub(" ", "metti in bella la bozza del verbale"), "«le bozze non contarle» non è una bozza da mettere in bella")
+
 # ---- 2. scritto in un altro modo e' lo stesso
 for documento, perche in ((INTERO.replace("21 gennaio 2027 alle ore 7.00", "21/01/2027 alle 7").replace("ore 18.30", "ore 18:30"), "le ore e le date in cifre"),
                           (INTERO.replace("Ugo Danieli", "Danieli U."), "solo il cognome"), (INTERO.replace("via dei Glicini 22", "Via Glicini, n. 22"), "la via scritta meglio"),

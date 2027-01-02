@@ -123,7 +123,7 @@ def _manca(riga: str, scritto: _Scritto, tedesco: bool) -> tuple[bool, list[str]
     return visti > 0, list(dict.fromkeys(fuori))
 
 
-_E_LA_REGOLA = re.compile(r"(?:\w+ )?(?:accord|contratt|regol|listin|tariff|convenzion|istruzion|condizion|capitolat|statut|norm[ae])\w*")
+_E_LA_REGOLA = re.compile(r"(?!appunt|bozz|scalett|note?\b|brutta|scarabocch)(?:\w+ )?(?:accord|contratt|regol|listin|tariff|convenzion|istruzion|condizion|capitolat|statut|norm[ae])\w*")
 _BOZZE_NO = re.compile(r"\b(?:ma |tranne |senza |escluse? |non )?(?:le |la )?bozz[ae],? (?:no\b|non\b|lasciale|lasciala|saltal|escludil|escluse?\b)|\b(?:tranne|senza|escluse?|non (?:contare|guardare|considerare)) (?:le |la )?bozz[ae]\b", re.IGNORECASE)
 
 

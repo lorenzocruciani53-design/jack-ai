@@ -415,6 +415,15 @@ def _dette(misura: str, righe: list) -> str:
     return "\n".join(f"{i}) {r[:90]}: " + (f"{' + '.join(map(_tondo, nn))} = {_tondo(sum(nn))} {misura}" if len(nn) > 1 else f"{_tondo(nn[0])} {misura}") for i, (r, nn) in enumerate(righe[:40], 1))
 
 
+def _in_tutto(misura: str, righe: list) -> str:
+    """«Tutte insieme fanno 74 km». Prezzo 6.400, acconto 1.920, saldo 4.480: la prima e' gia' le altre due, e sommarle tutte dava 12.800 euro che non esistono (2/1/2027)."""
+    somme_ = [sum(nn) for _r, nn in righe]
+    if (di_piu := max(somme_)) * 2 == sum(somme_):
+        i = somme_.index(di_piu)
+        return f"La riga {i + 1}) e' gia' la somma delle altre: in tutto fanno {_tondo(di_piu)} {misura}"
+    return f"Tutte insieme fanno {_tondo(sum(somme_))} {misura}"
+
+
 def riga_per_riga(testo) -> str:
     """I numeri di un elenco, gia' letti riga per riga: «37 km all'andata e 37 al ritorno» sono 74, e un'AI ne contava uno, o inventava il totale (25/12/2026)."""
     if not (trovate := _righe_con_misura(testo)) or len(trovate[1]) > 40:
@@ -422,7 +431,7 @@ def riga_per_riga(testo) -> str:
     misura, righe = trovate
     if misura in ("€", "$", "£") and venduti_a_prezzo.solo_prezzi(r for r, _nn in righe):   # «a 38,00 euro l'uno»: la somma dei prezzi di un pezzo solo non dice niente
         return ""
-    return (f"\n\nI NUMERI DI OGNI RIGA, gia' letti da Jack:\n{_dette(misura, righe)}\nTutte insieme fanno {_tondo(sum(sum(nn) for _r, nn in righe))} {misura}. Se all'utente ne servono solo alcune, scegli quali e somma "
+    return (f"\n\nI NUMERI DI OGNI RIGA, gia' letti da Jack:\n{_dette(misura, righe)}\n{_in_tutto(misura, righe)}. Se all'utente ne servono solo alcune, scegli quali e somma "
             "quelle con calcola, scrivendole una per una; se c'e' un prezzo, moltiplica li'. Non farlo a mente.")
 
 
@@ -448,7 +457,7 @@ def _non_viene_da_li(stato: dict, chiesto: str, risposta: str) -> str:
                     continue
             except (ValueError, ArithmeticError):
                 continue
-            return (f"«{detto} {misura}» non viene da nessuna somma delle righe che hai letto. I numeri veri, riga per riga:\n{_dette(misura, righe)}\nTutte insieme fanno {_tondo(sum(somme_))} {misura}. Scegli le righe che servono a "
+            return (f"«{detto} {misura}» non viene da nessuna somma delle righe che hai letto. I numeri veri, riga per riga:\n{_dette(misura, righe)}\n{_in_tutto(misura, righe)}. Scegli le righe che servono a "
                     "quello che ha chiesto l'utente, sommale con calcola scrivendole una per una (e moltiplica li', se c'e' un prezzo), poi rispondi solo col risultato giusto.")
     return ""
 

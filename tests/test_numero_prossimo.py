@@ -53,6 +53,8 @@ ver(tocca(UNA, DIC, stato("fattura 1-2026.docx", "fattura 3-2026.docx", "fattura
 ver(tocca(UNA, DIC, stato()) == "", "la cartella non l'ha guardata: zitto")
 ver(tocca(UNA, DIC, stato("fattura 3-2026.docx", "fattura Verdolini.docx")) == "", "un nome senza numero: zitto")
 ver(tocca(UNA, DIC, stato(letta=True)) == "4/2026", "ha letto la cartella intera")
+FRA_I_FILE = {"letti_pc": [], "messages": [{"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "pc_file_leggi", "arguments": json.dumps({"azione": "leggi", "file": ["Documenti/accordo.docx", "Documenti/fatture"]})}}]}]}
+ver(tocca(UNA, DIC, FRA_I_FILE) == "4/2026", "la cartella detta fra i file si è letta intera")
 ver(tocca(UNA, DIC, stato("fattura 3-2026.docx", "bozza fattura 8-2026.docx", "elenco clienti.xlsx")) == "4/2026", "le bozze e gli altri file non contano")
 
 # ---- quando deve tacere
