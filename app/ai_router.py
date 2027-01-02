@@ -83,6 +83,8 @@ from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in
 from . import da_rifare  # il documento rifatto prende il posto del suo
 from . import stesse_cartelle  # due cartelle a confronto, e i file ognuno nella sua sottocartella
 from . import da_dove_la_differenza  # «mi dà 4601,20, dal quaderno ne vengono 6827,70»: le righe che fanno proprio quella cifra
+from . import mai_provato  # il testo di un file com'è scritto quando Jack Code lo legge: i numeri di riga, e se è a metà
+from . import nomi_nel_sito  # «online mancano le foto»: ogni nome scritto nelle pagine, contro i file che ci sono davvero
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
 from . import dappertutto  # «cambialo dappertutto»: dove c'e' ancora quello di prima lo conta l'app
@@ -7976,6 +7978,15 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
             scritta_chiesta.promessa(stato, estranei.intera(stato), doc, testi.get(doc, ""))   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
         if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
             return allergie + uguale
+    for doc in testi if "nomi_nel_sito" not in stato else ():
+        async def elenca(x: str) -> str:
+            e = await collegamento_pc.chiedi(stato["username"], _pc_scelto(stato, None)["id"], "file_pc", {"azione": "elenca", "cartella": x}, attesa=20)
+            return str(e.get("testo") or "") if e.get("ok") else ""
+
+        async def leggi(x: str) -> str:
+            return (await _il_file_intero(stato, _pc_scelto(stato, None), x))[0].decode("utf-8-sig", "replace")
+        if isinstance(_pc_scelto(stato, None), dict) and (nomi := await _i_nomi_del_sito(stato, doc, elenca, leggi, "pc_file_cambia")):   # le foto che online non si vedono (2/1/2027)
+            return nomi
     davanti, basta = await _dal_modello(stato, testi)
     davanti += allergie
     if basta:
@@ -8788,6 +8799,14 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         testo += prova_sui_dati.dopo(stato, esito, str(argomenti.get("comando") or ""))   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
+    if nome == "leggi_file" and "nomi_nel_sito" not in stato:
+        senza_chat = {k: v for k, v in base.items() if k not in ("chat", "titolo")}
+
+        async def del_sito(azione: str, quale: str) -> str:
+            e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**senza_chat, "percorso": quale, **({"da": 0, "a": 0} if azione == "leggi" else {})})
+            scritto = str(e.get("testo") or "") if e.get("ok") else ""
+            return scritto if azione == "elenca" else "" if mai_provato._A_META.search(scritto) else mai_provato._NUMERI.sub("", scritto.partition("\n")[2])
+        testo += await _i_nomi_del_sito(stato, percorso, lambda x: del_sito("elenca", x), lambda x: del_sito("leggi", x), "modifica_file")
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) + due_volte.nota(stato, percorso, testo)
                     + await argini.in_corsia("documenti", da_dove_la_differenza.nota, stato, estranei.intera(stato), {percorso: testo}) if nome == "leggi_file" else "")
 
@@ -8802,6 +8821,28 @@ async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
     except Exception as exc:  # noqa: BLE001 - il file e' gia' cambiato: un controllo che non riesce non lo rovina
         print(f"[dappertutto] non ricontrollato: {type(exc).__name__}: {exc}")
         return ""
+
+
+async def _i_nomi_del_sito(stato: dict, percorso: str, elenca, leggi, cambia: str) -> str:
+    """«Da internet mancano le foto»: i nomi di file sbagliati in tutto il sito, trovati da un programma (nomi_nel_sito.py, 2/1/2027). elenca e leggi: percorsi interi, come li vuole chi li legge."""
+    percorso = str(percorso or "").replace("\\", "/")
+    if "nomi_nel_sito" in stato or not nomi_nel_sito.PAGINE.search(percorso) or not nomi_nel_sito.vuole(estranei.intera(stato)):
+        return ""
+    stato["nomi_nel_sito"] = {}
+    unito = lambda base, x: "/".join(p for p in (base, x) if p)  # noqa: E731
+    try:
+        base = percorso.rpartition("/")[0]
+        while base and not any(f.lower().endswith((".html", ".htm")) for f in (nomi_nel_sito.voci(await elenca(base)) or ([], []))[0]):   # «css/stile.css»: il sito comincia una cartella più su
+            if "/" not in base and cambia == "pc_file_cambia":
+                return ""
+            base = base.rpartition("/")[0]
+        if base and cambia != "pc_file_cambia" and any(f.lower() == "index.html" for f in (nomi_nel_sito.voci(await elenca("")) or ([], []))[0]):
+            base = ""
+        guasti, quante = await nomi_nel_sito.guarda(lambda x: elenca(unito(base, x)), lambda x: leggi(unito(base, x)))
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[nomi nel sito] saltato: {type(exc).__name__}")
+        return ""
+    return nomi_nel_sito.nota(stato, [{**g, "file": unito(base, g["file"])} for g in guasti], cambia, quante)
 
 
 async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple | None = None):

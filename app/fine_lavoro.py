@@ -990,7 +990,9 @@ def _scadenze_contate(stato: dict, risposta: str) -> str:
     from . import appello, che_si_ripete, da_ogni_data, entro_giorni, giudicati, piano_a_settimane, scadenze_contate
     from . import classifica, pagina_stampata, questionari
     from . import totale_che_non_torna
-    from . import allegato_che_manca, dal_listino, orari_scelti, preventivo_e_conto
+    from . import allegato_che_manca, dal_listino, file_di_code, nomi_nel_sito, orari_scelti, preventivo_e_conto
+    if stato.get("nomi_nel_sito") and (nomi := nomi_nel_sito.manca(stato, file_di_code._passi(stato))):   # «online mancano le foto», e due nomi su otto ancora sbagliati (2/1/2027)
+        return nomi
     return preventivo_e_conto.manca(stato, risposta) or dal_listino.manca(stato, risposta) or orari_scelti.manca(stato, risposta) or allegato_che_manca.manca(stato, risposta) or totale_che_non_torna.manca(stato, risposta) or questionari.manca(stato, risposta) or pagina_stampata.manca(stato, risposta) or classifica.manca(stato, risposta) or che_si_ripete.manca(stato, risposta) or appello.manca(stato, risposta) or giudicati.manca(stato, risposta) or entro_giorni.manca(stato, risposta) or da_ogni_data.manca(stato, risposta) or piano_a_settimane.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
 
 
