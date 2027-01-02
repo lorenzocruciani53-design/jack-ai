@@ -1419,7 +1419,7 @@
         "Collega le tue app: Jack le usa quando glielo chiedi, anche con più account. Prima di mandare una mail o cambiare qualcosa ti chiede sempre.");
       // Con Gratis l'elenco si guarda e basta: al posto di «Collega» c'è la strada per i piani.
       const compresi = dati.compresi !== false;
-      const aiPiani = (prima) => h("div", { class: "imp-azioni conn-scheda-azioni" },
+      const aiPiani = (prima) => !window.dalNegozio?.() && h("div", { class: "imp-azioni conn-scheda-azioni" },
         ui.bottone("Vedi i piani", () => { prima?.(); mostra("abbonamento"); }, "primario"));
       const dalPlus = compresi ? "" : h("div", { class: "conn-dal-plus" }, h("p", { class: "imp-nota" }, "Le app collegate sono comprese dal piano Plus in su."), aiPiani());
 
@@ -2674,7 +2674,7 @@
     if (!a.prova || a.amministratore || a.da_configurare || !a.username) return;
     // Chi e' abbonato (o sta tornando adesso dal pagamento) ha gia' scelto: niente «Vuoi restare su Plus?», e «da domani
     // sei su Gratis» non sarebbe vero.
-    if (a.pagamenti?.abbonamento || appenaAbbonato) return;
+    if (a.pagamenti?.abbonamento || appenaAbbonato || window.dalNegozio?.()) return;
     const resta = new Date(a.prova.fino) - Date.now();
     if (resta <= 0 || resta >= 86400000) return;
     const chiave = `jack-prova-ultimo:${a.username}:${a.prova.fino}`;
@@ -2710,7 +2710,7 @@
     if (!radice.hidden) mostra("abbonamento", false, true);
     return true;
   }
-  const avvisoPlus = (a) => (a.vendita_aperta ? null
+  const avvisoPlus = (a) => (a.vendita_aperta || window.dalNegozio?.() ? null
     : a.avvisami_plus ? h("p", { class: "piani-carta-salvata" }, "Ti scriviamo quando apre Plus.")
     : ui.bottone("Avvisami quando apre Plus", chiediAvviso, "primario"));
 
@@ -2749,7 +2749,9 @@
       const pag = a.pagamenti || {};
       const ab = pag.abbonamento;
       // Puo' comprare davvero? Con le chiavi di prova no: niente «Abbonati» a chi poi non potrebbe pagare.
-      const compra = ab || pag.sospeso ? pag.attivi : pag.si_compra ?? pag.attivi;
+      // Dall'app del Play Store non si compra (app/play_store.py): si vede il proprio piano e quanto se ne usa, si disdice e si recede.
+      const negozio = !!window.dalNegozio?.();
+      const compra = !negozio && (ab || pag.sospeso ? pag.attivi : pag.si_compra ?? pag.attivi);
 
       // In alto: dove sei adesso. La prova ce l'ha solo chi l'aveva gia' il 30/12/2026: non ne partono di nuove.
       let testa;
@@ -2765,24 +2767,24 @@
           : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}.`
           : ab.poi_mese ? `L'anno che hai pagato resta fino al ${ab.rinnovo}. Da quel giorno paghi ${euro(pag.prezzi[ab.piano])} al mese.`
           : `Si rinnova da solo il ${ab.rinnovo}. Lo disdici quando vuoi, con un clic.`;
-        const puoPeriodo = pag.attivi && pag.prezzi_anno && !ab.insoluto && !ab.disdetto && !ab.cambio_il && !a.paga_team;
+        const puoPeriodo = !negozio && pag.attivi && pag.prezzi_anno && !ab.insoluto && !ab.disdetto && !ab.cambio_il && !a.paga_team;
         testa = h("div", { class: "piani-testa" + (ab.insoluto ? " piani-attenzione" : "") },
           h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : ab.in_prova ? "Il tuo abbonamento · in prova" : "Il tuo abbonamento"),
           h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}`),
-          h("p", {}, frase),
+          !(negozio && ab.insoluto) && h("p", {}, frase),
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
             puoPeriodo && (!ab.annuale || ab.poi_mese) ? ui.bottone(ab.poi_mese ? "Resta all'anno" : `Passa all'anno · risparmi ${euro(12 * pag.prezzi[ab.piano] - pag.prezzi_anno[ab.piano])}`, () => chiediPeriodo(ab, pag), "primario") : null,
-            ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
+            !negozio && ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
             puoPeriodo && ab.annuale && !ab.poi_mese ? ui.bottone("Torna al mese", () => chiediPeriodo(ab, pag), "testo") : null,
-            ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo", { id: "btn-disdici" })));
+            ab.disdetto && (a.paga_team || negozio) ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo", { id: "btn-disdici" })));
       } else if (pag.sospeso) {
         testa = h("div", { class: "piani-testa piani-attenzione" },
           h("span", { class: "piani-etichetta" }, "Pagamento non riuscito"),
           h("strong", {}, `${nomePiano(pag.sospeso.piano)} è fermo`),
-          h("p", {}, `L'ultimo rinnovo non è stato pagato. Per riavere ${nomePiano(pag.sospeso.piano)} aggiorna la carta in «Carta e fatture» e paga la fattura rimasta; se non ti serve più, disdici.`),
+          !negozio && h("p", {}, `L'ultimo rinnovo non è stato pagato. Per riavere ${nomePiano(pag.sospeso.piano)} aggiorna la carta in «Carta e fatture» e paga la fattura rimasta; se non ti serve più, disdici.`),
           h("div", { class: "piani-testa-azioni" },
-            ui.bottone("Carta e fatture", apriPortale, "primario"),
+            !negozio && ui.bottone("Carta e fatture", apriPortale, "primario"),
             ui.bottone("Disdici", () => chiediChiusura(pag.sospeso), "testo", { id: "btn-disdici" })));
       } else if (a.piano_dal_team) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
@@ -2800,7 +2802,7 @@
           avvisoPlus(a));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
-          h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
+          h("strong", {}, nome), (piano !== "gratis" || !negozio) && h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
             : compra ? "Quando vuoi di più, scegli un piano qui sotto."
             : "Per ora Jack è gratis per tutti. I piani a pagamento arriveranno più avanti."),
           piano === "gratis" && avvisoPlus(a));
@@ -2885,7 +2887,7 @@
       // Jack Team: un abbonamento a parte, per tutto il Team (non compreso in Plus, Pro o Max). Si trova solo qui, tra i
       // piani: nel menu delle Impostazioni non c'e' (Lorenzo, 24/12). Chi e' invitato qui trova anche il suo invito.
       const fasceTeam = a.team_prezzi || [];
-      const cartaTeam = fasceTeam.length && h("article", { class: "piani-carta piani-team" + (mio === "team" ? " attuale" : ""), style: "--i:4" },
+      const cartaTeam = !negozio && fasceTeam.length && h("article", { class: "piani-carta piani-team" + (mio === "team" ? " attuale" : ""), style: "--i:4" },
         h("header", {}, h("strong", {}, "Jack Team"), h("span", { class: "piani-per" }, "Per aziende, studi e soci")),
         h("ul", { class: "piani-team-cosa" }, ["Preventivi e fatture col vostro logo, anche per la fattura elettronica", "Clienti, scadenze e moduli del vostro mestiere già pronti",
           "Jack legge i vostri numeri e vi consiglia: chi sollecitare, cosa scade, cosa conviene", "Chat del Team con Jack, e Tavoli per decidere insieme"]
@@ -2918,9 +2920,9 @@
         h("section", { class: "imp-gruppo" }, mancaVenditore, daQuando, testa),
         recesso || "",
         uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
-        h("section", { class: "imp-gruppo" }, carte),
+        negozio ? "" : h("section", { class: "imp-gruppo" }, carte),
         cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
-        h("section", { class: "imp-gruppo" }, tabella,
+        negozio ? "" : h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (compra ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
             : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + (gradini(a.crediti)
             ? " Il limite delle ore riparte dopo 6 ore con Gratis e Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte"
@@ -2952,7 +2954,8 @@
             ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
             ["Posso ripensarci dopo aver pagato?", "Sì, entro 14 giorni dall'acquisto, senza dare spiegazioni: in questa pagina compare «Recedi dal contratto qui». Per l'abbonamento paghi solo i giorni già avuti, per il credito ti rimborsiamo la parte non usata. Tutto nelle Condizioni di vendita."],
           ] : [["Quando arrivano i piani a pagamento?", "Più avanti. Se tocchi «Avvisami quando apre Plus» ti scriviamo quel giorno, e niente si attiva senza che tu lo scelga."]]),
-        ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
+        ].filter(([d]) => !negozio || ["Come funzionano i limiti d'uso?", "Quanto posso allegare?"].includes(d)) // le altre parlano di prezzi
+          .map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
   }
 
@@ -2982,7 +2985,7 @@
     const esciQui = () => { window.svuotaCacheJack?.(); location.href = "/logout"; };
     const recedere = recessi.length ? [["Recedi dal contratto qui", () => recedi(pag, email), "pericolo"]] : [];
     const nomePianoOra = ab ? nomePiano(ab.piano_ora) : "";
-    return [
+    return senzaAcquisti([
       { id: "password-dimenticata", domanda: "Ho dimenticato la password", parole: ["dimentic", "non ricordo", "non mi ricordo", "recuper", "recuperare l account", "persa", "perso", "reimpost", "reset", "password", "non riesco a entrare", "non riesco ad entrare"],
         risposta: email ? `Nessun problema: ti mando un link a ${email} per sceglierne una nuova. Quando la cambi, per sicurezza escono gli altri dispositivi.`
           : "Al tuo account non è collegata un'email, quindi non posso mandarti il link. Aggiungila in Account › Email.",
@@ -3036,7 +3039,7 @@
           : "Non risultano acquisti con questo account. Se hai pagato con un'altra email, entra con quella.",
         azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["addebito", "disdici", "documenti"] },
       { id: "addebito", domanda: "Non riconosco un addebito", parole: ["addebit", "non riconosco", "mi avete preso", "preso i soldi", "pagato due volte", "doppio pagamento", "soldi in piu", "prelev", "non ho comprato", "a mia insaputa"],
-        risposta: (pag.cliente ? "Controlla data e cifra in «Carta e fatture»: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. "
+        risposta: (pag.cliente ? window.dalNegozio?.() ? "" : "Controlla data e cifra in «Carta e fatture»: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. "
           : "Con questo account non risultano pagamenti: guarda se hai un altro account Jack, o se la carta la usa qualcun altro in casa. ")
           + "Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.",
         azioni: [...(pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : []), ["Scrivici", () => segnalaProblema("Non riconosco un addebito. Data, cifra e ultime 4 cifre della carta: ")]], poi: ["rimborso", "fatture"] },
@@ -3110,8 +3113,12 @@
           ["Manda un messaggio", () => segnalaProblema()]], poi: ["segnala"] },
       { id: "novita", domanda: "Le ultime novità", parole: ["novita", "nuovo", "aggiornament", "cosa c e di nuovo"],
         risposta: "Ti rifaccio vedere il giro delle cose nuove.", azioni: [["Rivedi le novità", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); }]] },
-    ];
+    ]);
   }
+  // Dall'app del Play Store non si compra niente (app/play_store.py): via le domande sui prezzi e i pulsanti per pagare.
+  const senzaAcquisti = (voci) => (!window.dalNegozio?.() ? voci
+    : voci.filter((v) => !["piano", "credito", "fatture", "pagamento-fallito", "prova"].includes(v.id))
+      .map((v) => ({ ...v, azioni: v.azioni.filter(([nome]) => !["Vedi i piani", "Carta e fatture", "Riattiva"].includes(nome)) })));
 
   // Le domande raccolte per argomento: sono le scelte dell'assistente e le Domande frequenti.
   const CATEGORIE_ASSISTENZA = [
@@ -3754,6 +3761,7 @@
       abbonamento: a.piano_dal_team ? "Team" : PIANI.find((p) => p.id === a.piano)?.nome,
       credito: window.JackCredito?.saldo(),
     };
+    voceNav("credito").hidden = !!window.dalNegozio?.() && !valori.credito;
     for (const [id, valore] of Object.entries(valori)) voceNav(id).querySelector(".imp-voce-valore").textContent = valore || "";
   }
   // «Gestione» si vede solo a chi gestisce Jack (il server comunque risponde solo a loro).

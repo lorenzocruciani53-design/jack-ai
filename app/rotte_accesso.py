@@ -15,7 +15,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, posti, preferenze, protezione, sono_io, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, play_store, piani, posti, preferenze, protezione, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -597,9 +597,9 @@ def _impronta(segreto: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(segreto.encode()).digest()).decode().rstrip("=")
 
 
-def _pagina_torna_app(codice: str) -> HTMLResponse:
+def _pagina_torna_app(codice: str, dal_negozio: bool = False) -> HTMLResponse:
     from urllib.parse import quote
-    apri = (f"intent://entra?entra={codice}#Intent;scheme=com.lorenzocruciani.jack;"
+    apri = (f"intent://entra?entra={codice}#Intent;scheme={play_store.schema(dal_negozio)};"
             f"S.browser_fallback_url={quote(config.SITE_URL + '/', safe='')};end")
     return pagina_piccola("Ci sei quasi", '<p class="a-sotto">Torna nell\'app di Jack per entrare.</p>'
                           f'<a class="a-primario" id="torna" href="{html.escape(apri, quote=True)}">Apri Jack</a>'
@@ -662,7 +662,7 @@ async def api_collega_accesso(request: Request):
 
 
 @router.get("/auth/{fornitore}")
-def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = "", app: str = ""):
+def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = "", app: str = "", dal: str = ""):
     if fornitore not in ("google", "apple"):
         return JSONResponse({"error": "Non trovato"}, status_code=404)
     sessione = (auth.get_session(request) or {}) if collega else {}
@@ -672,7 +672,7 @@ def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = "", 
     if collega and not accesso_esterno.puo_collegare(collega, utente or "", str(sessione.get("s") or ""), fornitore):
         return RedirectResponse("/chat?account=non-riuscito" if utente else "/?errore=scaduto", status_code=303)
     app = app if (not utente and _IMPRONTA.match(app or "")) else ""
-    stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "", app)
+    stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "", app, negozio=dal == "negozio")
     resp = RedirectResponse(accesso_esterno.indirizzo_autorizzazione(request, fornitore, stato), status_code=303)
     # SameSite=None: Apple rimanda indietro con un POST da un altro sito, e il cookie deve arrivare.
     # Nell'app Android serve ancora alla fine, quando ci si torna col codice (accesso_dall_app).
@@ -723,7 +723,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             codice_app = secrets.token_urlsafe(24)
             _ENTRA_APP[codice_app] = {"utente": username, "impronta": impronta_app, "nuovo": nuovo, "sid": sid_nuovo,
                                       "numero": accesso_esterno.app_dello_stato(stato, "n"), "scade": time.time() + VALIDITA_ENTRA_APP}
-            return _pagina_torna_app(codice_app)
+            return _pagina_torna_app(codice_app, bool(accesso_esterno.app_dello_stato(stato, "s")))
     except Exception as exc:  # noqa: BLE001 - anche il database che non risponde: «non riuscito, riprova», non la pagina bianca
         if not isinstance(exc, accesso_esterno.AccessoErrore):
             print(f"[accesso] accesso con {fornitore} non riuscito per un errore del server: {exc!r}", flush=True)

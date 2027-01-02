@@ -24,7 +24,7 @@ from urllib.parse import unquote_plus, urlparse
 import httpx
 
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
-from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
+from . import lavori, memoria_semantica, play_store, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
@@ -809,6 +809,8 @@ def _riempi_novita(testo: str) -> str:
         testo = testo.replace("{{PROVA_ADESSO}}", "" if pagamenti.vendita_aperta() else
                               f" ADESSO gli abbonamenti non sono ancora aperti: Plus, Pro e Max non si possono prendere, e chi ha ancora la prova ha {crediti.CREDITI['plus_prova']['giorno']} messaggi al giorno, come Gratis."
                               " In Impostazioni > Piano c'e' «Avvisami quando apre Plus»: un'email sola, quel giorno.")
+        if play_store.qui():
+            testo += play_store.ALL_AI
     if "{{TEAM_ADESSO}}" in testo:
         testo = testo.replace("{{TEAM_ADESSO}}", "" if pagamenti.vendita_aperta() else " ADESSO non se ne possono creare di nuovi: apre insieme agli abbonamenti.")
     if "{{CREDITO_ADESSO}}" in testo:

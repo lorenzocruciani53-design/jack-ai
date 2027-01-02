@@ -6,7 +6,7 @@ import html
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, config, connettori, mcp_client, sono_io
+from . import accesso_esterno, alexa, config, connettori, mcp_client, play_store, sono_io
 from .web_comune import _corpo_json, _require_user, pagina_piccola
 
 router = APIRouter()
@@ -81,7 +81,7 @@ def _pagina_codice_connettore(esito: dict, android: bool) -> HTMLResponse:
     codice = esito["codice"]
     nome = html.escape(esito.get("nome") or "L'app")
     account = html.escape(esito.get("account") or "")
-    apri = (f'<a class="a-primario" href="intent://connettori?codice={codice}#Intent;scheme=com.lorenzocruciani.jack;'
+    apri = (f'<a class="a-primario" href="intent://connettori?codice={codice}#Intent;scheme={play_store.schema(bool(esito.get("negozio")))};'
             f'S.browser_fallback_url={quote(config.SITE_URL + "/chat", safe="")};end">Torna su Jack</a>' if android else "")
     return pagina_piccola("Ultimo passo", f'<p class="a-sotto">{nome}{" (" + account + ")" if account else ""} è pronto. Per sicurezza '
                           f'scrivi questo codice in Jack, in <b>Impostazioni › Connettori</b>:</p>'

@@ -118,22 +118,23 @@ window.JackLimite = (() => {
     if (fermo && fermo.ts <= Date.now()) fermo = null;
     if (fermo) {
       const uso = window.JackUso, tra = traQuanto(fermo.ts); // uso.js non c'e' nei riquadri accanto (finestre.js): li' basta il disegno fermo
-      const paga = !!window.JackCredito, l = paga && lavoroFermo();
+      const paga = !!window.JackCredito, l = paga && lavoroFermo(), negozio = !!window.dalNegozio?.(); // dall'app del Play Store si usa il credito che c'e', non si compra
+      const basta = (prezzo) => window.JackCredito.basta(prezzo);
       mia = scheda(uso ? uso.piccola() : orbitaFerma(), FINITO[fermo.quale] || FINITO.giorno, "");
       mia.querySelector("small").append(crea("i", "", riparte(fermo.ts)), tra && crea("i", "limite-tra", ` · ${tra}`));
       const dice = (testo) => mia.querySelector(".scheda-testo").append(crea("small", "limite-dice", testo));
       const compro = (testo, azione) => { mia.classList.add("compra"); mia.append(tasto(testo, azione, "pieno")); };
-      if (chiesto && paga) {
+      if (chiesto && paga && !negozio) {
         dice("Questo lavoro lo puoi avere subito, col credito. Lo paghi solo se ti piace.");
         compro(`Fallo adesso · ${euro(chiesto.prezzo)}`, () => ricarica(chiesto.manca, "scrivi", inviaTesto));
-      } else if (l) {
+      } else if (l && basta(l.prezzo)) {
         dice(spiegaLavoro(l));
         compro(`Finiscilo adesso · ${euro(l.prezzo)}`, (b) => finisciAdesso(l.id, b));
-      } else if (paga && continua) compro(`Continua subito · ${euro(continua.prezzo)}`, continuaSubito);
+      } else if (paga && continua && basta(continua.prezzo)) compro(`Continua subito · ${euro(continua.prezzo)}`, continuaSubito);
       const vende = mia.classList.contains("compra");
       if (vende && continua?.dal_team) dice("Lo paghi tu, col tuo credito: non tocca quello del Team.");
       if (!APP_CODE) mia.append(tasto("Rispondimi appena riparte", () => { comunque = !!chiesto; chiesto = null; formEl.requestSubmit(); comunque = false; }, `${vende ? "" : "pieno "}limite-aspetta`));
-      if (piano !== "max" && !vende) mia.append(tasto("Vedi i piani", () => window.apriImpostazioni?.("abbonamento"), "limite-piani"));
+      if (piano !== "max" && !vende && !negozio) mia.append(tasto("Vedi i piani", () => window.apriImpostazioni?.("abbonamento"), "limite-piani"));
       mia.classList.add("limite");
       mia.setAttribute("role", "status");
       uso?.segna(mia, 1);

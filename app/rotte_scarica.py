@@ -8,7 +8,7 @@ import re
 import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from . import argini, sito_chiuso
+from . import argini, play_store, sito_chiuso
 from .web_comune import STATIC
 
 router = APIRouter()
@@ -117,6 +117,8 @@ def pagina_scarica():
 @router.get("/scopri", response_class=HTMLResponse)
 def pagina_sito():
     """Pagina pubblica che presenta Jack (in prova qui; poi andra' su «/» al posto del solo login)."""
+    if play_store.qui():  # dall'app del Play Store niente prezzi (play_store.py)
+        return RedirectResponse("/", status_code=302, headers={"Cache-Control": "no-store"})
     return _pagina_sito("sito.html")
 
 
@@ -129,6 +131,8 @@ def pagina_sito_interna(pagina: str):
     """Le pagine del sito con i dettagli: funzioni, Jack Team, piani, sicurezza, aiuto, novita' e le pagine per mestiere."""
     if pagina not in PAGINE_SITO:
         raise HTTPException(404)
+    if play_store.qui() and pagina != "aiuto":  # l'assistenza serve anche a chi non riesce a entrare
+        return RedirectResponse("/", status_code=302, headers={"Cache-Control": "no-store"})
     return _pagina_sito(f"sito-{pagina}.html")
 
 

@@ -75,14 +75,16 @@ def _firma() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-oauth")
 
 
-def nuovo_stato(fornitore: str, collega: str = "", app: str = "") -> tuple[str, str]:
+def nuovo_stato(fornitore: str, collega: str = "", app: str = "", negozio: bool = False) -> tuple[str, str]:
     """(stato da mandare a Google/Apple, valore del cookie). collega = nome utente gia'
     entrato che vuole collegare Google al suo account. app = impronta del segreto dell'app Android (vedi
-    rotte_accesso, «accesso dall'app»): l'accesso finisce in Chrome e torna nell'app con un codice."""
+    rotte_accesso, «accesso dall'app»): l'accesso finisce in Chrome e torna nell'app con un codice. negozio = e' quella del Play Store."""
     numero = secrets.token_urlsafe(16)
     dati = {"f": fornitore, "n": numero, "c": collega}
     if app:
         dati["a"] = app
+        if negozio:
+            dati["s"] = 1
     return _firma().dumps(dati), numero
 
 

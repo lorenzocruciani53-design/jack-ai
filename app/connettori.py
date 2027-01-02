@@ -42,7 +42,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import argini, catalogo_app, config, mcp_client, preferenze
+from . import argini, catalogo_app, config, mcp_client, play_store, preferenze
 
 MAX_COLLEGAMENTI = 40
 DURATA_FLUSSO = 15 * 60       # secondi per finire l'accesso sulla pagina del servizio
@@ -650,7 +650,7 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     stato = secrets.token_urlsafe(24)
     verifier, sfida = _pkce()
     flusso = {"u": username, "servizio": servizio, "verifier": verifier, "ritorno": ritorno,
-              "scade": time.time() + DURATA_FLUSSO, "sostituisci": sostituisci[:40]}
+              "scade": time.time() + DURATA_FLUSSO, "sostituisci": sostituisci[:40], "negozio": play_store.qui()}
     voce = CATALOGO.get(servizio, {"tipo": "mcp"})
     tipo = voce["tipo"]
     if tipo == "google":
@@ -864,7 +864,8 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
         if numero not in _DA_CONFERMARE:
             break
     _DA_CONFERMARE[numero] = {"u": flusso["u"], "voce": nuova, "scade": time.time() + DURATA_CODICE, "tentativi": 0}
-    return {"esito": "codice", "codice": numero, "servizio": flusso["servizio"], "nome": nome, "account": account}
+    return {"esito": "codice", "codice": numero, "servizio": flusso["servizio"], "nome": nome, "account": account,
+            "negozio": flusso.get("negozio", False)}
 
 
 _ESITI: dict[str, dict] = {}  # com'e' andato l'ultimo collegamento, da dire alla prossima apertura

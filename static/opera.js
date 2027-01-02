@@ -224,7 +224,7 @@ window.JackOpera = (() => {
     if (o.come === "paga" && manca > 0) {
       const p = window.JackCredito?.pacco(manca);
       info = tr(`Hai ${E(o.saldo)}: parto solo se basta per finire.`);
-      si = tocca(p ? tr(`Aggiungi ${E(p.paga)} e finiscilo`) : tr("Aggiungi credito"), p && tr(`Dopo te ne restano ${E(o.saldo + p.da - o.prezzo)}`),
+      si = window.dalNegozio?.() ? null : tocca(p ? tr(`Aggiungi ${E(p.paga)} e finiscilo`) : tr("Aggiungi credito"), p && tr(`Dopo te ne restano ${E(o.saldo + p.da - o.prezzo)}`),
         () => window.JackCredito?.aggiungi({ manca, lavoro: v.id, stile: s.scena.scelto().stile, poi: () => comincia(s) }), "si");
     } else if (o.come === "paga") si = tocca(tr(`Finiscilo così per ${E(o.prezzo)}`), o.no > 0 ? tr("Paghi solo se ti piace") : tr("Questo mese hai già detto di no tre volte"), () => comincia(s), "si");
     else si = tocca(tr("Finiscilo così"), o.come === "gratis" ? tr("Per ora è gratis") : o.percento ? tr(`Compreso: circa il ${o.percento}% della settimana`) : tr("Compreso nel tuo piano"), () => comincia(s), "si");
