@@ -24,6 +24,11 @@ _REGOLA = re.compile(
     r"\b(?:tutt[iel] (?:gli |le |i |quelli |quelle )?(?:altr[ie]|suo[ie]|sue|cors[io]|turn[oi]|lezion[ie]|righe|caselle|client[ie]|quelli|quelle)|gli altri|le altre|al (?:posto|suo posto)(?: di| della| del)?|scambi\w*|(?:fa[i']?|fare) (?:il )?cambio|invert\w+|dove (?:c'e'|ci sono|trovi|sta|compare)|ogni volta che|"
     r"in tutt[ie] (?:le |i )?(?:pagin\w|fogli\w?|schede|mesi|settimane)|(?:l[aoe']|li|gli) (?:prende|prendono|fa|fanno|tiene|tengono|copre|segue|seguono|sostituisce|passa|passano)|passa(?:no)? (?:al?|allo|alla|all'|ai|agli|alle|dal?|dallo|dalla|dall'|dai|dalle)|diventa(?:no)?|sostitu\w+ (?:\w+ ){1,4}con|(?:in|a|per) quell[ie] (?:di|del|della|che|dove|il)|(?:sistem\w+|aggiorn\w+|corregg\w+|cambi\w+) tutt[ie] (?:le |i )?(?:pagin\w|fogli\w?|schede)|(?:da adesso|d'ora in poi|da ora in poi|da oggi)(?: in poi| in avanti)?|from now on|all the other|everywhere|instead of|wherever)\b")
 _OVUNQUE = re.compile(r"\bin tutt[ie] (?:le |i )?(?:pagin\w|fogli\w?|schede)\b")
+# «I suoi corsi passano a Ugo, e gli yoga del lunedi' vanno alle 18»: lo dice come sara', e non dice «cambia» (2/1/2027)
+_GIORNO = r"(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)"
+_SARA = re.compile(rf"\b(?:tutt[iel] (?:\w+ ){{1,6}}?(?:va|vanno|passa|passano|diventa|diventano|comincia|cominciano|inizia|iniziano) |(?:il|la|lo|gli|le|i|l'\w+) (?:\w+ ){{1,5}}?(?:va|vanno|comincia|cominciano|inizia|iniziano|finisce|finiscono|diventa|diventano) (?:al|allo|alla|alle|all'|ai|dalle|nella|mezz'ora|un'ora|un quarto|\d)|"
+                   rf"invece (?:di|del|dello|della|dell'|dei)|dal {_GIORNO} al {_GIORNO}|(?:mezz'ora|un'ora|un quarto d'ora|\d+ (?:minuti|ore)) (?:prima|dopo|piu tardi)|in tutto (?:il |l')(?:foglio|file|excel|documento|orario|calendario|libro))")
+_PER_ALTRI = re.compile(r"\b(?:scriv\w*|prepar\w*|mand\w*|fa(?:i|mmi)) (?:\w+ ){0,3}(?:e?-?mail|messaggi\w*|lettera|avviso|volantino|cartello|post)\b")
 _ALTRO = re.compile(r"\b(?:aggiung\w+ (?:una |la |il |un |le |i )?(?:colonn\w|rig\w|total\w)|nuova colonna|in un (?:altro|nuovo) (?:file|foglio|excel)|ordin\w+ (?:per|in ordine)|in ordine (?:di|del|alfabetic\w|cronologic\w|crescente|decrescente)|calcol\w+|somm(?:a|are|ami|ali|ale|ando)|cancell\w+ (?:le |la |tutte )?righ\w)\b")
 
 
@@ -46,9 +51,11 @@ def serve(stato: dict, chiesto, doc) -> bool:
     if (stato.get("cambi_a_regole") or {}).get("fatti") or str(doc).lower() in stato.get("cambi_a_regole_visti", ()) or stato.get("cambi") or not isinstance(chiesto, str) or not 40 <= len(chiesto) <= 5000 or not str(doc).lower().endswith((".xlsx", ".xlsm")):
         return False
     piano = _IL_RESTO.sub(" ", _piano(chiesto))
-    if conti_a_programma._NON_CAMBIARE.search(piano) or _ALTRO.search(piano) or not (_VERBO.search(piano) or _OVUNQUE.search(piano) or _SOLO_SAPERLO.search(piano)):
+    sara = [] if _PER_ALTRI.search(piano) else [m for m in _SARA.finditer(piano)]
+    if conti_a_programma._NON_CAMBIARE.search(piano) or _ALTRO.search(piano) or not (_VERBO.search(piano) or _OVUNQUE.search(piano) or _SOLO_SAPERLO.search(piano) or sara):
         return False
-    return len({m[0] for m in _REGOLA.finditer(piano)}) >= 2
+    regole = [m for m in _REGOLA.finditer(piano)]
+    return len({m[0] for m in regole}) + len({m[0] for m in sara if not any(m.start() < r.end() and r.start() < m.end() for r in regole)}) >= 2
 
 
 def celle(dati: bytes, tetto: int = CASELLE) -> dict[str, dict]:

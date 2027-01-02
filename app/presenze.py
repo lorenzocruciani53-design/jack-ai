@@ -16,7 +16,7 @@ from .quale_riga import liscio
 _NUMERI = {n: i for i, n in enumerate("zero uno due tre quattro cinque sei sette otto nove dieci".split())} | {"un": 1, "una": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 _N = r"(\d{1,2}|" + "|".join(_NUMERI) + r")\b"
 _VUOLE = re.compile(r"\b(?:(?:ne |ci |vi )?(?:rest|riman)(?:a|ano|gono|e|i|iamo|eremo|erebbe\w*|erann\w)\b|resta\w*\b|in meno di\b|almeno\b|minimo\b|meno di\b|(?:chi|quanti|quante|quando) (?:non )?(?:manc\w+|c'e|ci sono|ci siamo|siamo|sono|e)\b"
-                    r"|scopert\w+|copert\w+|copertura|sotto ?organico|assent[ei]\b|da sol[oaie]\b|nessuno\b|stess[oi] giorn[oi]\b|insieme\b|sovrappo\w+|accavall\w+|quanti (?:siamo|saremo|ne)\b|in servizio\b"
+                    r"|scopert\w+|copert\w+|copertura|manca(?:no)? (?:la )?(?:gente|personale|persone|qualcuno)\b|sotto ?organico|assent[ei]\b|da sol[oaie]\b|nessuno\b|stess[oi] giorn[oi]\b|insieme\b|sovrappo\w+|accavall\w+|quanti (?:siamo|saremo|ne)\b|in servizio\b"
                     r"|how many|understaff\w+|fewer than|less than|at least|who(?:'s| is) (?:off|missing|away|out)|uncovered|wie viele|mindestens|weniger als|combien|au moins|moins de|cuant[oa]s|al menos|menos de|quant[oa]s|pelo menos)")
 # «Almeno tre giorni di ferie», «meno di due turni»: quel numero non sono persone (1/1/2027). «Almeno due assenti»: sono quelli che mancano, non quelli che restano
 _COSE = (r"(?: o \w{1,8})?(?: inter[ie]| altr[ie]| sol[ie])? (?:giorn(?:o(?! per)|i|at[ae])|gg|ferie|turn[oi]|or[ae]|mezz[ae]|minut[oi]|volt[ae]|settiman[ae]|mes[ei]|permess[oi]|ripos[oi]|assenz[ae]|festiv(?:[io]|ita)|domeniche|sabati|weekend|mattine|pomeriggi|sere|notti|"

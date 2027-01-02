@@ -15,7 +15,7 @@ from . import giudicati
 from .quale_riga import liscio
 
 MASSIMO = 30
-_IN_UNO = re.compile(r"\b(?:unisc\w+|unire|unir\w{2,3}|accorp\w+|fond\w+ insieme|merge|combine)\b|\b(?:in|un|uno) (?:un )?(?:solo |unico |singolo )(?:pdf|file|documento)\b|\bpdf (?:solo|unico)\b|\bmett\w+ insieme\b[^.?!]{0,80}\bpdf\b|\bpdf (?:con|che) (?:dentro|abbia|contenga|metta insieme)\b|\btutt[ieo] (?:\w+ ){0,3}in un (?:unico |solo )?pdf\b|\b(?:one|single) pdf\b")
+_IN_UNO = re.compile(r"\b(?:unisc\w+|unire|unir\w{2,3}|accorp\w+|fond\w+ insieme|fond(?:i|imi|ere|ete|iamo) (?=(?:i|gli|le|tutt[ie]|quest[ie]|quei|quelle|quegli) )|merge|combine)\b|\b(?:in|un|uno) (?:un )?(?:solo |unico |singolo )(?:pdf|file|documento)\b|\bpdf (?:solo|unico)\b|\bmett\w+ insieme\b[^.?!]{0,80}\bpdf\b|\bpdf (?:con|che) (?:dentro|abbia|contenga|metta insieme)\b|\btutt[ieo] (?:\w+ ){0,3}in un (?:unico |solo )?pdf\b|\b(?:one|single) pdf\b")
 _IN_ORDINE = re.compile(r"\bordine\b(?! alfabetico)|\bin fila\b|\bprima (?:\w+ ){1,6}(?:e )?poi\b|\bsequenza\b|\bcome (?:dice|sta|da|nel|nella|vuole|e' scritto)\b|\bprogramma\b|\bscaletta\b|\border\b")
 _SCELTI = re.compile(r"\b(?:i miei|le mie|il mio|la mia|i suoi|le sue|i nostri|solo|soltanto|quell[ie]|che (?:servono|vuole|vogliono|chied\w+|riguard\w+|parlan?o)|tranne|senza (?:quell\w|il|la|i|le)|my|only)\b")
 

@@ -21,7 +21,7 @@ import json
 import re
 import time
 
-from . import conti_a_programma, conti_dai_testi, programmino, risultati_nei_file
+from . import conti_a_programma, conti_dai_testi, ieri_di_quando, programmino, risultati_nei_file
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA = 90, 4000, 3000
@@ -159,7 +159,7 @@ LA RICHIESTA DELL'UTENTE: «{str(chiesto or '')[:3000]}»
 
 I DOCUMENTI, gia' letti e gia' caricati nelle variabili «documenti» e «fogli» (None = casella vuota):
 
-{_mostra(dd)}
+{_mostra(dd)}{ieri_di_quando.nota(dd["documenti"], datetime.date.today())}
 
 Scrivi il programmino che ricava tutto quello che serve per accontentarlo: contare, sommare, confrontare due elenchi, trovare che cosa manca, scegliere con delle regole, abbinare, mettere in fila, dividere fra piu' persone. Il file e la risposta li scrive un altro, coi tuoi risultati.
 Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, reversed, enumerate, zip, range, any, all, abs, divmod, int, float, str, set, le funzioni, i cicli, i metodi normali dei testi, delle liste, degli insiemi e dei dizionari, Counter, defaultdict, e queste gia' pronte:
