@@ -449,5 +449,14 @@ _tutti = [{"type": "function", "function": {"name": n, "description": "", "param
 _dati = {x["function"]["name"] for x in _LP.scegli("Mi servono le diapositive per lunedì, me le prepari tu? La ricerca è un Word nei Documenti", _tutti, set())}
 ver("crea_presentazione" in _dati, f"lo strumento per le diapositive c'è dalla prima domanda {sorted(_dati)}")
 
+# «…nella cartella fatture: mettila lì anche lei» (2/1/2027)
+from app import nella_cartella as _NC
+_letti = {"documenti_letti": {"Documenti/fatture/fattura 1-2026.docx": "x", "Documenti/traduzioni dicembre/capitolo 4.docx": "x", "Documenti/accordo.pdf": "x"}}
+for _chiede, _dove in (("Mi prepari la fattura? Uguale a quelle di prima, che sono nei Documenti nella cartella fatture: mettila lì anche lei. I testi sono in traduzioni dicembre", "Documenti/fatture"),
+                       ("Fammi la fattura di Ines e mettila insieme alle altre, nella cartella fatture", "Documenti/fatture"), ("Fammi la fattura di Ines. Le altre sono nella cartella fatture: salvala con le altre", "Documenti/fatture"),
+                       ("Fammi la fattura di Ines. Le vecchie sono nella cartella fatture. Mettila sul desktop", "Desktop"), ("Fammi la fattura di Ines, e mettila lì con le altre", "Documenti")):
+    ver(_NC.dove(_letti, _chiede, "")[0] == _dove, f"dove va: «{_chiede[-50:]}»", str(_NC.dove(_letti, _chiede, "")))
+ver(_NC.dall_ai({"in": "Documenti/fatture/fattura 17-2026.docx"}) == "Documenti/fatture" and _NC.dall_ai({"in": "Documenti/Casa"}) == "Documenti/Casa" and _NC.dall_ai({"cartella": "Desktop", "in": "x.docx"}) == "Desktop" and _NC.dall_ai({"in": "x.docx"}) == "", "la cartella scritta dall'AI in «in»")
+
 print("TUTTO OK" if all(esiti) else f"CI SONO ERRORI: {esiti.count(False)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

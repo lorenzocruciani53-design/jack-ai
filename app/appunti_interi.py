@@ -123,10 +123,15 @@ def _manca(riga: str, scritto: _Scritto, tedesco: bool) -> tuple[bool, list[str]
     return visti > 0, list(dict.fromkeys(fuori))
 
 
+_E_LA_REGOLA = re.compile(r"(?:\w+ )?(?:accord|contratt|regol|listin|tariff|convenzion|istruzion|condizion|capitolat|statut|norm[ae])\w*")
+_BOZZE_NO = re.compile(r"\b(?:ma |tranne |senza |escluse? |non )?(?:le |la )?bozz[ae],? (?:no\b|non\b|lasciale|lasciala|saltal|escludil|escluse?\b)|\b(?:tranne|senza|escluse?|non (?:contare|guardare|considerare)) (?:le |la )?bozz[ae]\b", re.IGNORECASE)
+
+
 def _fonti(stato: dict, chiesto: str) -> list[tuple[str, str]]:
     """I documenti letti in questa richiesta che l'utente ha nominato; se ha detto «gli appunti» e basta, l'unico letto."""
     letti = [(re.split(r"[\\/]", str(d))[-1], str(t)) for d, t in (stato.get("documenti_letti") or {}).items() if t]
     detto = f" {' '.join(re.findall(r'[a-z0-9]+', liscio(chiesto)))} "
+    letti = [(n, t) for n, t in letti if not _E_LA_REGOLA.match(liscio(n)) or re.search(r"\b(?:appunt|bozz[ae] (?:dell[ao']|del|di)\b|scalett)", detto)]   # «come si contano e' scritto nell'accordo»: e' la regola, non gli appunti (2/1/2027: la fattura doveva avere dentro anche il prezzo dal francese)
     suoi = [(n, t) for n, t in letti if len(solo := " ".join(re.findall(r"[a-z0-9]+", liscio(re.sub(r"\.\w{1,5}$", "", n))))) >= 4 and f" {solo} " in detto]
     return suoi or (letti if len({n for n, _ in letti}) == 1 else [])
 
@@ -179,6 +184,7 @@ def interi(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Sta per scrivere il documento: (gli argomenti, la nota per Jack, il rifiuto). Il rifiuto e' uno solo: se lo rifa' uguale passa, e alla fine l'utente sa che cosa non c'e'."""
     from . import estranei   # solo qui: si appoggia a tante altre
     chiesto = estranei.intera(stato)
+    chiesto = _BOZZE_NO.sub(" ", chiesto) if isinstance(chiesto, str) else chiesto   # «ma le bozze non contarle»: non sono gli appunti da mettere in bella
     if str(a.get("formato") or "") in ("calendario", "contatti") or a.get("azione") == "cambia_testo" or any(nessuno_fuori._si(a.get(k)) for k in ("in_fondo", "in_cima")) or not isinstance(chiesto, str) or not _APPUNTI.search(chiesto) or _SOLO_PARTE.search(chiesto):
         return a, "", ""
     documento = nessuno_fuori._tutto(a)

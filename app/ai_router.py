@@ -27,7 +27,7 @@ from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, d
 from . import lavori, memoria_semantica, play_store, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, chi_e_dove, ieri_di_quando, ordine_doppio, preventivo_e_conto, righe_gia_li, una_casella_alla_volta, dal_listino, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
-from . import bozze, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
+from . import bozze, mail_da_pesare, fatti_in_tabella, caselle, conti_detti, paesi, quotidiano, chi_prima_arriva, numero_prossimo, numeri_di_registro, posti_vicini, tonalita, battute_dei_testi, file_e_risposta, corretto_davvero, riga_del_foglio, date_degli_atti, lasciala_vuota, foto_sul_posto, spese_mediche, buchi_liberi, revisioni_pronte, fantacalcio, tabella_allergeni, spesa_minima, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -6245,7 +6245,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, parti_in_ordine.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, note_interne.pulito, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa, spese_mediche.totale_in_fondo):
+    for passa in (scritto_grande.pulito, parti_in_ordine.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, note_interne.pulito, fatti_in_tabella.pulito, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa, spese_mediche.totale_in_fondo):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -7059,6 +7059,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
+    if azione == "foglio" and not pronto and not a.get("come_prova"):   # le righe che ci sono gia', con le caselle vuote riempite (2/1/2027)
+        a = numeri_di_registro.sono_le_sue(stato, a, estranei.intera(stato))
     if azione == "foglio" and not pronto and a.get("che") in ("aggiungi", "compila") and (no := tabella_allergeni.fermo(stato, a) or spesa_minima.fermo(stato, a)):   # una X che manca nella tabella degli allergeni (2/1/2027)
         return no
     if azione == "foglio" and not pronto and a.get("che") in ("scrivi", "compila") and not a.get("come_prova") and (stato.get("cambi_a_regole") or {}).get("fatti") and (cambi_a_regole.e_lei(a) or cambi_a_regole.di_quelli(stato["cambi_a_regole"], a)):
@@ -7311,7 +7313,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
     else:
-        posti = nella_cartella.dove(stato, chiesto, argomenti.get("cartella") or nella_cartella.nel_titolo(argomenti.get("titolo"))[0])
+        posti = nella_cartella.dove(stato, chiesto, nella_cartella.dall_ai(argomenti) or nella_cartella.nel_titolo(argomenti.get("titolo"))[0])
     libera, perche, esito = modo == "ignora" or await _file_sottinteso(stato, modo, "scrivi"), "", {}
     for posto in posti:
         if posto:
@@ -7975,6 +7977,7 @@ async def _i_conti_dei_moduli(stato: dict, testi: dict[str, str]) -> str:
     stessi_codici += await argini.in_corsia("documenti", spese_mediche.nota, stato, estranei.intera(stato), testi)   # quali si scalano, quali no e perche' (2/1/2027)
     if foto_sul_posto.vuole(estranei.intera(stato)) and foto_sul_posto.tabelle(stato, testi):
         stessi_codici += _foto_e_posti(stato)   # le coordinate del foglio, contro il punto scritto nelle foto (2/1/2027)
+    stessi_codici += await argini.in_corsia("documenti", mail_da_pesare.nota, stato, estranei.intera(stato), testi)   # le offerte di Natale fra i fatti del reclamo, e chi ha riscritto «le ho ritrovate io» (2/1/2027)
     stessi_codici += await argini.in_corsia("documenti", date_degli_atti.nota, stato, testi)   # «nata ieri l'altro», e l'atto e' del 1871 (2/1/2027)
     stessi_codici += await argini.in_corsia("documenti", numero_prossimo.nota, stato, estranei.intera(stato), testi, datetime.now(promemoria.FUSO).date())   # dopo la 18/2025 c'e' la 1/2026: nel 2027 tocca alla 1 (2/1/2027)
     stessi_codici += await argini.in_corsia("documenti", battute_dei_testi.nota, stato, estranei.intera(stato), testi)   # «mi pagano a cartelle», «quante parole ha il mio tema?» (2/1/2027)

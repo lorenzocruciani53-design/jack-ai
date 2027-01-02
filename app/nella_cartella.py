@@ -11,7 +11,7 @@ import base64
 import json
 import re
 
-from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file, tabelle_scritte
+from . import documenti, lavoro_pc, nomi_da_esempio, permessi_code, presentazioni, pronti_file, tabelle_scritte
 from .quale_riga import liscio
 
 MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
@@ -316,6 +316,39 @@ def _mettilo_li(chiesto: str, intera: str) -> str:
     return posti.pop() if len(posti) == 1 else ""
 
 
+_METTI = r"(?:mett(?:il[oaei]|imel[oaei]|etel[oaei]|erl[oaei])|salv(?:al[oaei]|amel[oaei]|atel[oaei]|arl[oaei])|lasci(?:al[oaei]|amel[oaei]))"
+_LI_ANCHE_LEI = re.compile(rf"\b(?:{_METTI}|v(?:a|anno|ada)\smess[oaei])\s{{1,3}}(?:(?:sempre|pure|anche|poi)\s){{0,2}}(?:l[iìí]\b(?![’'])|l[aà]\b(?=\s?(?:[.,;:!?\n]|\Z|anche|con|insieme|dentro|pure))|(?:insieme|accanto|vicino|assieme)\s(?:a(?:lle|gli|i)?|con\s(?:le|gli|i))\s(?:altr[ie]|quell[ie])|con\s(?:le|gli|i)\saltr[ie]|(?:dove|con)\s(?:sono|stanno|ci sono)\s(?:le|gli|i)\saltr[ie])", _I)
+
+
+def _li_con_le_altre(stato: dict, chiesto: str) -> str:
+    """«Uguale a quelle di prima, che sono nella cartella fatture: mettila lì anche lei», e la fattura finiva nei Documenti (2/1/2027, AI vera). Solo una cartella che il PC ha gia' fatto vedere, e che lui ha nominato; "" = non si sa."""
+    detto = str(chiesto or "")[:6000]
+    if not (m := _LI_ANCHE_LEI.search(detto)):
+        return ""
+    viste = {re.sub(r"/?[^/]*$", "", str(d).replace("\\", "/")) for d in stato.get("documenti_letti") or ()}
+    for testo in stato.get("letti_pc") or ():
+        viste.add(nomi_da_esempio.nell_elenco(str(testo))[0].replace("\\", "/").rstrip("/"))
+    piano, dove_dice = liscio(detto), {}
+    if len(piano) != len(detto):
+        return ""
+    for v in viste:
+        if not v or len(nome := liscio(v.split("/")[-1]).strip()) < 2:
+            continue
+        for x in re.finditer(rf"\b(?:cartell(?:a|ina)|folder)\s(?:di nome\s|chiamata\s|dei\s|delle\s|degli\s)?[«\"“']?{re.escape(nome)}(?![\w'’-])", piano):
+            dove_dice.setdefault(x.start(), set()).add(v)
+    prima, dopo = [p for p in dove_dice if p < m.start()], [p for p in dove_dice if p > m.start() and not re.search(r"[.!?\n]", detto[m.end():p])]
+    posti = dove_dice[max(prima)] if prima else dove_dice[min(dopo)] if dopo else set()
+    return next(iter(posti)) if len(posti) == 1 else ""
+
+
+def dall_ai(a: dict) -> str:
+    """La cartella che ha scritto l'AI: in «cartella», o in «in» col nome del file in fondo («Documenti/fatture/fattura 17-2026.docx»)."""
+    if str(a.get("cartella") or "").strip() or not isinstance(a.get("in"), str):
+        return str(a.get("cartella") or "")
+    detta = a["in"].strip().strip("\"'«»").replace("\\", "/").rstrip("/")
+    return re.sub(r"/?[^/]*$", "", detta) if re.search(r"\.\w{2,5}$", detta) else detta
+
+
 def _per_intero(stato: dict, nome: str, chiesto: str) -> list[str]:
     """«Nella cartella Conto vendita»: si leggeva «Conto», e il foglio finiva nei Documenti (AI vera, 27/12/2026). Il nome intero e' quello della cartella dove ha letto; se no, le parole dell'utente fino alla virgola, da provare."""
     if not nome or "/" in nome or "\\" in nome or not re.fullmatch(r"[\w'’-]{2,40}", nome):
@@ -340,7 +373,7 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     # In un lavoro a tappe la cartella puo' averla detta in un'altra tappa: «dentro Attestati…» valeva per le cartelle, e il foglio finiva nei Documenti (26/12/2026)
     intera = str(stato.get("richiesta_intera") or "")
     tutto = f"{chiesto}\n{intera}"
-    return list(dict.fromkeys(x for x in (*_per_intero(stato, detta, tutto), scelta, _dei_letti(stato),
+    return list(dict.fromkeys(x for x in (_li_con_le_altre(stato, intera or chiesto), *_per_intero(stato, detta, tutto), scelta, _dei_letti(stato),
                                              *_per_intero(stato, "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), tutto), "Documenti") if x))
 
 

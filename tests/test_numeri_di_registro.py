@@ -35,6 +35,16 @@ LETTO = "«Documenti/registro.xlsx»\n[Foglio: Posta arrivata]\n" + "\n".join(" 
 st = lambda t=LETTO: {"documenti_letti": {"Documenti/registro.xlsx": t}}  # noqa: E731
 aggiungi = lambda rr, **k: {"file": ["Documenti/registro.xlsx"], "che": "aggiungi", "righe": rr, **k}  # noqa: E731
 CHIEDE = "Registra nel protocollo quelle che mancano, andando avanti coi numeri, in ordine di arrivo."
+# «Scrivici di chi sono»: le righe del foglio rimandate come nuove, con le caselle vuote riempite (2/1/2027, AI vera)
+TROVATI = "«Documenti/trovati.xlsx»\n[Foglio: Trovati]\nNumero | Che cosa | Com'è | Trovato il | Di chi è | Telefono\n1 | Ombrello | nero, lungo | 2026-12-03 00:00:00 | (vuota) | (vuota)\n2 | Occhialini | blu | 2026-12-05 00:00:00 | (vuota) | (vuota)\n3 | Cuffia | rossa | 2026-12-09 00:00:00 | Irma | (vuota)"
+tr = {"documenti_letti": {"Documenti/trovati.xlsx": TROVATI.split("\n", 1)[1]}}
+mia = lambda n, che, come, g, chi, tel="": {"Numero": str(n), "Che cosa": che, "Com'è": come, "Trovato il": g, "Di chi è": chi, "Telefono": tel}  # noqa: E731
+qui = lambda rr, chiesto="Scrivi nel foglio di chi sono": N.sono_le_sue(tr, {"file": ["Documenti/trovati.xlsx"], "che": "aggiungi", "righe": rr}, chiesto)  # noqa: E731
+tre = [mia(1, "Ombrello", "nero, lungo", "2026-12-03 00:00:00", "Rita", "333 1"), mia(2, "Occhialini", "blu", "05/12/2026", ""), mia(3, "Cuffia", "rossa", "2026-12-09", "Irma", "333 3")]
+ver(qui(tre)["che"] == "compila" and qui(tre)["righe"] == [{"Numero": "1", "Di chi è": "Rita", "Telefono": "333 1"}, {"Numero": "3", "Telefono": "333 3"}] and qui(tre)["solo_vuote"], "le righe che ci sono già si completano", qui(tre))
+for come_, rr in (("una riga nuova in mezzo", [*tre, mia(4, "Borsa", "blu", "2026-12-20", "Ada")]), ("una casella diversa da quella che c'è", [mia(1, "Ombrello", "rosso", "2026-12-03", "Rita")]), ("il nome di un altro al posto di Irma", [mia(3, "Cuffia", "rossa", "2026-12-09", "Ada")]), ("niente da scrivere", [mia(2, "Occhialini", "blu", "2026-12-05", "")]), ("troppo poco per sapere che è lei", [{"Numero": "1", "Di chi è": "Rita"}])):
+    ver(qui(rr)["che"] == "aggiungi", f"resta com'era: {come_}", qui(rr))
+ver(qui(tre, "Aggiungile di nuovo, sono arrivate un'altra volta")["che"] == "aggiungi", "di nuovo: sono righe nuove")
 s = st()
 no = N.fermo(s, aggiungi(SUE), CHIEDE)
 ver(no.startswith("NON SCRITTO ANCORA: «14/12/2026 | Acquedotto della Valle") and "e' la n. 208" in no, "quella già segnata ha già il suo numero", no)

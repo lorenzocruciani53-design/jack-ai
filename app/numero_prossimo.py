@@ -177,6 +177,8 @@ def _le_altre(stato: dict, letti: dict[str, dict], tipo: str, prima: bool) -> di
                 continue
             if isinstance(a, dict) and a.get("azione") == "leggi" and isinstance(a.get("cartella"), str) and a.get("file") in (None, "", "*", [], ["*"]):
                 viste |= {d for d in dove if stesso(d, a["cartella"].replace("\\", "/").rstrip("/").lower())}
+            if isinstance(a, dict) and a.get("azione") == "leggi":   # «file: [accordo, Documenti/fatture]»: la cartella detta fra i file si legge tutta (2/1/2027)
+                viste |= {d for d in dove for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") if isinstance(a.get("file"), list) else []) if isinstance(f, str) and f.strip() and stesso(d, f.replace("\\", "/").strip().rstrip("/*").rstrip("/").lower())}
     return fuori if dove and dove <= viste else None
 
 

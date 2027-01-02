@@ -142,6 +142,28 @@ fo("energia: capitolo Fonti",[{"titolo":"Energia pulita","punti":["Il sole scald
 fo("fonti nelle note / altra diapositiva in piu'",[{"titolo":"Fonti","punti":["Ada Conti, Il libro delle api","apicoltori-esempio.it","Ugo Neri"]},{"titolo":"Grazie","punti":["ciao"]}],TT,"metti le fonti",False)
 fo("senza titolo: testo",[{"titolo":"Le api","punti":["a"]},{"titolo":"Da dove vengono le notizie","testo":"Ada Conti, apicoltori-esempio.it, Ugo Neri"}],TT,"metti le fonti in fondo",False)
 fo("campo tabella",[{"titolo":"Fonti","tabella":[["Chi","Che"],["Ada Conti","Il libro delle api"],["Ugo Neri","intervista"],["apicoltori-esempio.it","sito"]]}],TT,"metti le fonti in fondo",False)
+# 2/1/2027, AI vera: fermata tre volte per le troppe parole, alla quarta le parole erano ancora 35 e le foto non c'erano piu'
+def giri(*liste):
+    s, fuori, vero = {"cartelle_di_foto": ["Immagini/rocca"]}, [], DI_.interi
+    DI_.interi = lambda _s: {"t.docx": "La rocca sta in alto."}
+    regola_ = "Fai le diapositive: ogni diapositiva al massimo 10 parole, almeno due foto"
+    try:
+        for dd in liste:
+            a, _ = DC_.a_posto(s, {"titolo": "La rocca", "diapositive": dd}, regola_)
+            fuori.append((DC_.fermo(s, a, regola_), a))
+    finally:
+        DI_.interi = vero
+    return fuori
+
+
+dia = lambda n, foto=True: [{"titolo": t, "punti": ["parola " * n], **({"foto": f"Immagini/rocca/{t}.jpg"} if foto else {})} for t in ("Dove", "Chi", "Oggi")]  # noqa: E731
+g_ = giri(dia(40), dia(25), dia(15), dia(9, False))
+ver([bool(no) for no, _ in g_] == [True, True, True, False], "si insiste finché le parole calano", [no[:80] for no, _ in g_])
+ver(all("[foto: Immagini/rocca/" in str(d["punti"]) for d in g_[3][1]["diapositive"]), "le foto perse accorciando tornano al loro posto", g_[3][1])
+g_ = giri(dia(40), dia(39), dia(38), dia(38))
+ver([bool(no) for no, _ in g_] == [True, True, False, False], "se non calano, dopo due volte basta", [no[:80] for no, _ in g_])
+g_ = giri(dia(40), [{"titolo": "Dove", "punti": ["a"], "foto": "Immagini/rocca/altra.jpg"}, {"titolo": "Chi", "punti": ["b"]}, {"titolo": "Nuova", "punti": ["c"]}])
+ver("altra.jpg" in str(g_[1][1]) and "rocca/Dove.jpg" not in str(g_[1][1]) and "rocca/Chi.jpg" in str(g_[1][1]), "la foto scelta adesso resta quella", g_[1][1])
 fo("non le vuole",[{"titolo":"Le api","punti":["a"]}],TT,"fai la presentazione, non mettere le fonti alla fine",False)
 fo("non le vuole 2",[{"titolo":"Le api","punti":["a"]}],TT,"fai la presentazione senza citare le fonti",False)
 fo("solo tre fonti",D("Ada Conti, Il libro delle api"),TT,"metti nell'ultima solo la fonte principale fra le fonti",False)

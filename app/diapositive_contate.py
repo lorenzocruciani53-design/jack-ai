@@ -97,11 +97,32 @@ def _detto(d: dict) -> tuple[list[str], list[str]]:
     return [x for p in punti if (x := _SEGNO.sub(" ", p).strip())], foto
 
 
+def _sue_foto(d: dict) -> list[str]:
+    f = d.get("foto")
+    return [x for x in (f if isinstance(f, list) else [f]) if isinstance(x, str) and x.strip()] + [m[0] for p in ([d["punti"]] if isinstance(d.get("punti"), str) else d.get("punti") if isinstance(d.get("punti"), list) else []) for m in _SEGNO.finditer(str(p))]
+
+
+def _foto_perse(stato: dict, dd: list[dict]) -> tuple[list[dict], int]:
+    """Fermata per le troppe parole, l'AI le accorciava e lasciava indietro le foto (2/1/2027): tornano nella diapositiva con lo stesso titolo."""
+    erano, adesso, quante, fuori = stato.get("diapositive_foto") or {}, {f for d in dd for f in _sue_foto(d)}, 0, []
+    for d in dd:
+        sue = [f for f in erano.get(_piano(d.get("titolo")), ()) if f not in adesso] if not _sue_foto(d) else []
+        if sue:
+            punti = d.get("punti") or []
+            d, quante = {**d, "punti": [*([punti] if isinstance(punti, str) else punti), *(f if _SEGNO.fullmatch(f.strip()) else f"[foto: {f}]" for f in sue)]}, quante + len(sue)
+            adesso |= set(sue)
+        fuori.append(d)
+    return fuori, quante
+
+
 def a_posto(stato: dict, a, chiesto) -> tuple[dict, str]:
     """(la chiamata sistemata, che cosa si e' fatto). Due copertine una dietro l'altra, e «Grazie per l'attenzione» quando le diapositive sono contate o nell'ultima ci vogliono le fonti: nove invece di otto (AI vera, 2/1/2027)."""
     if not isinstance(a, dict) or not isinstance(a.get("diapositive"), list) or len(a["diapositive"]) < 3 or not all(isinstance(d, dict) for d in a["diapositive"]):
         return a, ""
     testi, dd, fatto, sotto = dentro_i_documenti.interi(stato), list(a["diapositive"]), [], str(a.get("sottotitolo") or "").strip()
+    dd, rimesse = _foto_perse(stato, dd)
+    if rimesse:
+        fatto.append(f"rimesse {rimesse} foto che avevi gia' scelto" if rimesse > 1 else "rimessa la foto che avevi gia' scelto")
     r, suo = regole(chiesto, testi), _piano(chiesto)
     troppe = lambda: bool(r.get("diapositive")) and len(dd) + 1 > r["diapositive"]  # noqa: E731
     in_fondo = any(_FONTI_IN_FONDO.search(_piano(t)[:200_000]) for t in (chiesto, *testi.values()))
@@ -130,14 +151,14 @@ def a_posto(stato: dict, a, chiesto) -> tuple[dict, str]:
 def fermo(stato: dict, a: dict, chiesto) -> str:
     dd = [d for d in a.get("diapositive") or [] if isinstance(d, dict)] if isinstance(a, dict) and isinstance(a.get("diapositive"), list) else []
     firma = json.dumps(a, ensure_ascii=False, sort_keys=True, default=str)[:60_000] if dd else ""
-    if not dd or len(stato.get("diapositive_contate") or ()) >= 2 or firma in (stato.get("diapositive_contate") or ()):
+    if not dd or len(stato.get("diapositive_contate") or ()) >= 4 or firma in (stato.get("diapositive_contate") or ()):
         return ""
     testi = dentro_i_documenti.interi(stato)
     r, fonti = regole(chiesto, testi), _manca_una_fonte(dd, chiesto, testi)
     if not r and not fonti:
         return ""
     guai, foto = [], 0
-    lunghe = []
+    lunghe, troppe = [], 0
     for i, d in enumerate(dd, 2):   # la prima e' la copertina
         punti = d.get("punti") or []
         testo = "\n".join(str(p) for p in ([punti] if isinstance(punti, str) else punti if isinstance(punti, list) else []))
@@ -145,6 +166,7 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
         quante = len(re.findall(r"\w+(?:['’.,]\w+)*", _SEGNO.sub(" ", testo)))
         if r.get("parole") and quante > r["parole"]:
             lunghe.append(f"«{str(d.get('titolo') or i)[:50]}» {quante}")
+            troppe += quante - r["parole"]
     if lunghe:
         guai.append(f"il massimo e' {r['parole']} parole per diapositiva (il titolo non si conta), e hanno piu' parole: {', '.join(lunghe[:30])}. Accorcia quelle: poche parole per punto, non le frasi del testo; i nomi, le date e i numeri importanti restano")
     if r.get("diapositive") and len(dd) + 1 > r["diapositive"]:
@@ -153,7 +175,10 @@ def fermo(stato: dict, a: dict, chiesto) -> str:
         guai.append(f"ci vogliono almeno {r['foto']} foto e ce ne sono {foto}: fra i «punti» delle diapositive giuste metti [foto: cartella/nome.jpg], ognuna dove si parla di quella cosa")
     if fonti:
         guai.append(fonti)
-    if not guai:
+    prima = stato.get("diapositive_troppe")
+    if not guai or len(stato.get("diapositive_contate") or ()) >= 2 and not (len(guai) == 1 and lunghe and prima and troppe <= prima * .7):   # dopo due volte si insiste solo se sta venendo: 103 parole di troppo, poi 63, poi 22
         return ""
+    stato["diapositive_troppe"] = troppe
+    stato["diapositive_foto"] = {**(stato.get("diapositive_foto") or {}), **{_piano(d.get("titolo")): ff for d in dd if (ff := _sue_foto(d))}}
     stato.setdefault("diapositive_contate", []).append(firma)
     return "NON CREATO ANCORA: " + "; ".join(guai) + ". Poi ripeti la chiamata intera. Se l'utente ha chiesto proprio cosi', ripetila com'era."

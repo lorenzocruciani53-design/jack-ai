@@ -126,8 +126,31 @@ _NON_DA_RIEMPIRE = re.compile(r"\b(?:firm\w*|not[ae]|osservazion\w*|commenti?|ti
 _RIEMPIRE = re.compile(r"\A\Z|\b(?:riemp\w+|compil\w+|complet\w+|metti\w*|mettere|scriv\w+|segna\w*|inser\w+|(?:nel|sul|il) (?:foglio|file|prospetto|modulo|registro|verbale)|(?:caselle|colonne|righe) vuot[ae])\b")
 
 
+_DI_OGNUNO = r"(?:(?:di|per|a|in) (?:ogni|ciascun\w*|ognun\w*|tutt[ie] (?:i|gli|le))|(?:di|in) quell?\w*'? ?(?:giorno|mese|settimana|anno|persona|riga|voce|famiglia|client\w|soci\w|squadra|prodotto|articolo))"
+_LA_CHIAVE = re.compile(rf"(?:data|testo): (?:(?:la|il|le|i|l') ?)?(?:dat[ae]|nom[ei]|giorn[oi]|mes[ei]|settiman[ae]|descrizion[ei])\b[^.]{{0,40}}?\b{_DI_OGNUNO}\b")
+_LA_SUA = re.compile(rf"(?:numero|testo|data): [^.]{{0,90}}?\b(?:{_DI_OGNUNO}|quel (?:giorno|mese)|quella (?:settimana|persona|riga|voce)|vuot[oa] se)\b")
+
+
+def _sciolte(forma: dict[str, str]) -> dict[str, str]:
+    """«giorno: la data di ogni giorno», «uova: quante uova quel giorno»: dette come due risultati, sono le colonne di una tabella. Due programmi giusti consegnavano due elenchi, e si buttavano (2/1/2027)."""
+    nomi = list(forma)
+    for i, k in enumerate(nomi):
+        if not _LA_CHIAVE.match(forma[k]):
+            continue
+        sue = [k]
+        for altro in nomi[i + 1:]:
+            if not _LA_SUA.match(forma[altro]):
+                break
+            sue.append(altro)
+        if len(sue) >= 2 and "tabella" not in forma:
+            tutta = "tabella con le colonne " + ", ".join(f'"{x}"' for x in sue) + ": una riga per ognuno; " + "; ".join(f"{x}: {forma[x].partition(': ')[2]}" for x in sue)
+            return {("tabella" if x == k else x): (tutta if x == k else v) for x, v in forma.items() if x == k or x not in sue}
+    return forma
+
+
 def _unite(forma: dict[str, str], dd: dict, chiesto="") -> dict[str, str]:
     """Tre tabelle con un pezzo per una dello stesso foglio da riempire (il seggio 1, il seggio 2, il totale) diventano quel foglio, tutto intero: cosi' si riempie in una volta. Due classifiche fatte dallo stesso foglio restano due (2/1/2027)."""
+    forma = _sciolte(forma)
     colonne, detto = {k: _colonne_dette(v) for k, v in forma.items() if re.match(r"(?:una )?tabella", v)}, " ".join(liscio(str(chiesto or "")[:6000]).split())
     for ff in dd["fogli"].values():
         for foglio, righe in ff.items():
@@ -1187,7 +1210,7 @@ async def _uno(chiesto, dd: dict, oggi: str, forma: dict, chiedi, calore: float,
             if persi := [k for k in forma if k not in fatti["risultati"] and not spiegazione(forma[k])]:
                 raise programmino.Fermo("in «risultati» mancano: " + ", ".join(persi))
             if not storta and (male := _forma_sbagliata(forma, fatti["risultati"])):   # la seconda volta ha ragione il programma: «il totale dei voti» era uno per candidato
-                storta = True
+                storta, buoni = True, fatti   # se per rifarlo non c'e' tempo, i valori ci sono
                 raise programmino.Fermo(male)
             if not detto and (male := _a_nessuno(forma, fatti["risultati"], dd) or await asyncio.to_thread(_a_due, forma, fatti["risultati"], dd)):
                 detto, buoni = True, fatti

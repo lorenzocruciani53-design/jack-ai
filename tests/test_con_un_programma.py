@@ -905,4 +905,11 @@ for nome_, chiede_, si_ in (("index.html", LUNGA_, False), ("stile.css", LUNGA_,
 for d_, a_, si_ in (("Documenti/ore.txt", ["ore"], True), ("Gennaio/ore.txt", ["Febbraio/ore.txt"], False), ("Documenti/Gennaio/ore.txt", ["Gennaio/ore.txt"], True), (r"C:\Users\ines\Documents\ore.txt", ["Documenti/ore.txt"], True),
                     ("ore.txt", ["Gennaio/ore.txt"], True), ("Documenti/ore.txt", ["Documenti/spese.txt"], False)):
     ver(G._stesso_file(d_, a_) is si_, f"{'lo stesso' if si_ else 'un altro'} file: {d_} e {a_[0]}")
+UOVA = {"uova dicembre.docx": "lun | mar | mer\n1: 6 | 2: 7 | 3: 5\n4: 7 | 5: via | 6: 6"}
+FU = {"giorno": "data: la data di ogni giorno di dicembre 2026", "uova": "numero: quante uova quel giorno, vuoto se via", "totale_mese": "numero: somma delle uova di dicembre", "media_giorno": "numero: media al giorno escludendo i due giorni via"}
+u_ = G._unite(FU, G.dati(UOVA), "")
+ver(list(u_) == ["tabella", "totale_mese", "media_giorno"] and '"giorno", "uova"' in u_["tabella"], "due colonne dette come due risultati sono una tabella", u_)
+for altre_ in ({"totale": "numero: il totale di tutti i soci", "media": "numero: la media per ogni socio"}, {"chi_vince": "testo: il nome di chi ha vinto", "punti": "numero: quanti punti ha fatto"}, {"data": "data: la data di scadenza", "importo": "numero: quanto si paga quel giorno"}):
+    ver(G._unite(altre_, G.dati(UOVA), "") == altre_, f"restano com'erano: {list(altre_)}", G._unite(altre_, G.dati(UOVA), ""))
+
 fine()

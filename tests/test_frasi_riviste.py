@@ -146,6 +146,9 @@ for testo, un, atteso in [   # testo, e' un testo chiesto, atteso (None = resta 
     except TypeError:
         r = formato.scelta_nuda(testo)
     ver(r == (atteso or testo), f"pulsanti: «{testo[:60]!r}»", r)
+doppia = "Fatto.\n\n```scelta\nVa bene così?\n- Sì, aggiungi un grafico\n- No, va bene così\n- No, va bene così.\n```"
+ver(formato.scelta_nuda(doppia) == doppia.replace("\n- No, va bene così.", ""), "lo stesso pulsante una volta sola", formato.scelta_nuda(doppia))
+ver(formato.scelta_nuda(doppia.replace("così.\n```", "così, grazie\n```")) == doppia.replace("così.\n```", "così, grazie\n```"), "due diversi restano due")
 
 # ------------------------------------------------------------------ righe uguali
 R = "E la luna lo sa che non torni da me"

@@ -229,6 +229,17 @@ for scritto, resta in {
     chk(f"non parla di una risposta mai vista: «{scritto[:50]}…»", I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto) == resta, I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto))
     chk("  …ma se l'aveva vista davvero resta", I.da_mostrare([CHIESTO, *STRUMENTO], scritto) == scritto == I.da_mostrare([SI_LAMENTA, CONTROLLO, *STRUMENTO], scritto))
 
+# La seconda lettura dei lavori sul PC scrive un'altra nota, e a lei rispondeva «Hai ragione… non 60» (2/1/2027)
+RILETTO = {"role": "user", "content": "[Nota automatica, non dell'utente.] Prima di rispondere, un controllo ha riletto la richiesta e quello che ha risposto il computer, e dice: «Il totale dei dischi non è 60»"}
+for scritto, resta in {
+    "Hai ragione: i dischi in tutto sono 24, non 60. Quello che hai già scritto è già in ordine di cantante.\n\nIl cantante di cui tuo padre ne aveva di più è Serafin Nives, con 6 dischi.": "I dischi in tutto sono 24.\n\nIl cantante di cui tuo padre ne aveva di più è Serafin Nives, con 6 dischi.",
+    "Devo ricalcolare tutto da capo con i numeri veri.\n\nLa fattura è più alta di 198,25 euro: la manodopera è di un'ora in più.": "La fattura è più alta di 198,25 euro: la manodopera è di un'ora in più.",
+    "La fattura è più alta di 198,25 euro del preventivo.\n\nOra controllo ogni voce della fattura contro il preventivo e i messaggi.\n\nI tergicristalli non li avevi voluti.": "La fattura è più alta di 198,25 euro del preventivo.\n\nI tergicristalli non li avevi voluti.",
+    "Devo dirti che la batteria l'avevi accettata: resta nel conto, e non si toglie.\n\nIl resto sì.": "Devo dirti che la batteria l'avevi accettata: resta nel conto, e non si toglie.\n\nIl resto sì.",
+}.items():
+    chk(f"dopo la seconda lettura: «{scritto[:45]}…»", I.da_mostrare([CHIESTO, *STRUMENTO, RILETTO], scritto) == resta, I.da_mostrare([CHIESTO, *STRUMENTO, RILETTO], scritto))
+chk("la lista delle cose da fare resta", I.da_mostrare([{"role": "user", "content": "Scrivi un racconto breve su un idraulico"}, *STRUMENTO], x_ := "Ora controllo la caldaia di Ada.\n\nPoi vado a casa e mi riposo, pensò Fulvio guardando il cielo.") == x_)
+
 # ---------------------------------------------------------------- dentro la risposta di Jack
 async def nessun_parere(stato, testo): return testo
 fatte, viste_ai = [], []

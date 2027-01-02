@@ -106,6 +106,7 @@ def senza_ragionamento(testo: str, chiesto: str = "") -> str:
 
 # ---- le scuse a chi non ha detto niente
 CONTROLLO = "(Controllo automatico di Jack"
+_RILETTO = "un controllo ha riletto la richiesta"   # lavoro_pc: dopo la seconda lettura di un lavoro sul PC
 _SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato|inserito|aggiunto|indicato)\s+(?:(?:una|un|delle|dei|degli|due|alcun\w+)\s+)?(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?|range|intervall\w|fasc\w{1,3}|valor\w|stim\w|import\w|tariff\w|indirizz\w)(?:\s+[\w€–-]+){0,6}?\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?:\s+(?:l['’]\s?|il\s+|la\s+|lo\s+)(?:error[ei]|sbaglio|svista|confusione|disguido|equivoco|imprecisione))?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
                     r"ho\s+(?:ri)?controllato\s+(?:di\s+nuovo|ancora(?:\s+una\s+volta)?|meglio|un['’]altra\s+volta)(?=\s*[.!:])|"
                     r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
@@ -160,11 +161,17 @@ def senza_scuse(testo: str) -> str:
     frasi = [f for f in re.split(r"(?<=[.!?:…])\s+", prima) if f.strip()]
     while frasi and _SI_CORREGGE.search(frasi[0]):
         frasi.pop(0)
+    if frasi:   # «Hai ragione: i dischi in tutto sono 24, non 60. Quello che hai già scritto è già in ordine»: il 60 l'aveva visto solo il controllo, e parla con lui (AI vera, 2/1/2027)
+        frasi = [_NON_QUELLO.sub("", frasi[0], count=1), *(f for f in frasi[1:] if not _AL_RILETTORE.match(f))]
     prima = " ".join(frasi).strip()
     resto = _DAVVERO.sub(lambda m: m["segni"] + "Ho ", "\n\n".join(x for x in (prima[:1].upper() + prima[1:], dopo.strip() if a_capo else "") if x))
     return resto if len(re.sub(r"\W", "", resto)) > 5 else testo
 
 
+_AL_RILETTORE = re.compile(r"(?i)\W{0,4}(?:quello|ciò|tutto quello|il resto) che hai (?:già )?(?:scritto|fatto|messo|detto|segnalato)\b")
+# «Devo ricalcolare tutto da capo con i numeri veri.», «Ora controllo ogni voce della fattura contro il preventivo.»: pensava a voce alta, e sotto c'era la risposta (AI vera, 2/1/2027)
+_PENSA_A_VOCE = re.compile(r"(?i)(?:\A|(?<=\n\n))[ \t*_]{0,6}(?:(?:ok|bene|allora|quindi),?\s)?(?:(?:ora|adesso|prima)\s)?(?:devo\s(?:ri)?(?:calcol|controll|verific|guard|legg|cont|somm|confront|far)\w{1,5}|(?<=ora\s)(?:ri)?(?:controllo|calcolo|verifico|confronto|guardo|leggo|conto|sommo)|(?<=adesso\s)(?:ri)?(?:controllo|calcolo|verifico|confronto|guardo|leggo|conto|sommo))"
+                           r"\s(?:tutt[oaie]|ogni|il|lo|la|i|gli|le|un[ao]?|di nuovo|da capo|con|meglio|bene|se|quant\w|qual\w|che)\b[^.!?\n]{0,110}[.:!…]{1,3}[ \t*_]{0,6}\n\n+(?=\S)")
 _HA_RAGIONE = re.compile(r"(?i)(?:(?<=[.!?…]\s)|(?<=\n)|\A)(?P<via>\s{0,3}(?:il|questo|quel)\s+controllo\s+(?:automatico\s+)?(?:di\s+jack\s+)?(?:aveva|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+[^.:,!?\n]{1,40})?\s?[:.,!]\s{0,3})(?P<poi>\w?)")
 _DEL_CONTROLLO = re.compile(r"(?i)\bcontroll[oi]\b")   # del controllo parla lui
 _SI_RIPRENDE = re.compile(r"(?i)\A[^\n]{0,260}?[.!?…]\s{0,3}(?:(?:no|anzi|aspetta|ops|oops)\s?[,.:!]\s{0,3})?(?:(?:scusa(?:mi|te|temi)?|perdonami|pardon)\s?[,.:!]\s{0,3}(?:ho\s+(?:letto|scritto|detto|capito)\s+male|ho\s+sbagliato(?:\s+\w+){0,2}|"
@@ -198,15 +205,18 @@ def _senza_ripensamenti(messages, testo: str, chiesto: str) -> str:
         testo = m["poi"].upper() + testo[m.end():]
     if not re.search(r"(?i)sbagliat", chiesto) and not _UN_TESTO_SUO.search(chiesto[:1000]) and _dopo_un_controllo(messages):   # «Caro Ugo, ho sbagliato: dovevo avvisarti» e' la lettera che voleva
         testo = _senza_lo_sbaglio(testo)
+    if not _UN_TESTO_SUO.search(chiesto[:1000]) and _lettere(nudo := _PENSA_A_VOCE.sub("", testo)) > 40:
+        testo = nudo
     return testo if _DEL_CONTROLLO.search(chiesto) else _HA_RAGIONE.sub(lambda m: re.match(r"\s*", m["via"])[0] + m["poi"].upper(), testo)
 
 
 def _dopo_un_controllo(messages) -> bool:
     """L'ultima parola prima di questa risposta l'ha detta un controllo di Jack, e l'utente non si era lamentato di niente («non l'hai chiuso!»: li' «hai ragione» ci sta)."""
     sue = [m["content"] for m in messages or () if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
-           and (m["content"].startswith(CONTROLLO) or not _NOTA.match(m["content"]))]   # dopo uno strumento in fondo c'e' il quaderno: con lui «Il controllo ha ragione: …» restava (29/12/2026)
-    lui = next((t for t in reversed(sue) if not t.startswith(CONTROLLO)), "")
-    return bool(sue) and sue[-1].startswith(CONTROLLO) and not _SI_LAMENTA.search(re.split(r"\n\n[\[(]", lui, maxsplit=1)[0][:1000])   # senza le schede che gli mette in fondo l'app: «sbagliato» era scritto li' (30/12/2026)
+           and (m["content"].startswith(CONTROLLO) or _RILETTO in m["content"][:200] or not _NOTA.match(m["content"]))]   # dopo uno strumento in fondo c'e' il quaderno: con lui «Il controllo ha ragione: …» restava (29/12/2026)
+    dal_controllo = lambda t: t.startswith(CONTROLLO) or _RILETTO in t[:200]  # noqa: E731
+    lui = next((t for t in reversed(sue) if not dal_controllo(t)), "")
+    return bool(sue) and dal_controllo(sue[-1]) and not _SI_LAMENTA.search(re.split(r"\n\n[\[(]", lui, maxsplit=1)[0][:1000])   # senza le schede che gli mette in fondo l'app: «sbagliato» era scritto li' (30/12/2026)
 
 
 # Il suo, e non quello di scuola: «- Italiano (quaderno a righe)» e «Stato del notebook: acceso» perdevano un pezzo (30/12/2026).

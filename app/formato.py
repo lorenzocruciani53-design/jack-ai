@@ -1107,8 +1107,26 @@ def _ultima_frase(riga: str) -> int:
     return fine
 
 
+_RE_BLOCCO_SCELTA = re.compile(r"(?m)^([ \t]{0,4}```(?:scelta|suggerimenti)\b[^\n]*\n)((?:(?![ \t]{0,4}```)[^\n]*\n){2,12}?)(?=[ \t]{0,4}```)")
+
+
+def _senza_doppioni(m) -> str:
+    """«- No, va bene così» due volte di fila: un pulsante basta (2/1/2027, AI vera)."""
+    viste, tenute = set(), []
+    for r in m[2].split("\n")[:-1]:
+        v = re.match(r"\s*(?:[-*•]|\d[.)])\s+(.+)", r)
+        if v and (k := re.sub(r"\W+", " ", v[1].lower()).strip()) in viste:
+            continue
+        if v:
+            viste.add(k)
+        tenute.append(r)
+    return m[1] + "\n".join(tenute) + "\n"
+
+
 def scelta_nuda(testo, un_testo: bool = False):
     """La domanda in fondo con le sue risposte, scritte come un elenco qualsiasi: tornano pulsanti. «un_testo»: ha chiesto un questionario, una scheda, una mail; li' conta solo la domanda che fa Jack («Vuoi che la mandi?»)."""
+    if isinstance(testo, str) and ("```scelta" in testo or "```suggerimenti" in testo):
+        testo = _RE_BLOCCO_SCELTA.sub(_senza_doppioni, testo)
     if not isinstance(testo, str) or "```scelta" in testo or not (m := _RE_SCELTA_NUDA.search(testo, max(0, len(testo) - 900))):
         return testo
     risposte = [re.sub(r"^\s*(?:[-*•]|\d[.)])\s+", "", r).replace("**", "").strip().strip("*_").strip() for r in m["r"].strip("\n").split("\n") if r.strip()]

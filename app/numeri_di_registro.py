@@ -95,6 +95,29 @@ def _in_fila(righe: list[dict]) -> str:
     return ""
 
 
+def _vuota(v) -> bool:
+    return not _n(v) or _n(v) == "(vuota)"
+
+
+def sono_le_sue(stato: dict, a: dict, chiesto) -> dict:
+    """«Scrivici di chi sono», e l'AI rimandava tutte le righe del foglio come nuove, con le caselle vuote riempite: e' «compila», non «aggiungi». Fermata, le scriveva una per volta fino al limite dei passaggi (2/1/2027). Solo se ogni riga c'e' gia', uguale in tutto, e di nuovo ha solo caselle vuote."""
+    if a.get("che") != "aggiungi" or not isinstance(a.get("righe"), list) or not 0 < len(a["righe"]) <= 100 or not all(isinstance(r, dict) and r for r in a["righe"]) or pronti_fogli.di_nuovo(chiesto) or not (righe := _tabella(stato, a)) or len(righe) < 3 or not (numero := _in_fila(righe)):
+        return a
+    vere, per_numero, pronte = {_n(c): c for c in righe[0]}, {_intero(v[numero]): v for v in righe}, []
+    for r in a["righe"]:
+        r = {vere.get(_n(k), k): v for k, v in r.items()}
+        sua = per_numero.get(_intero(r.get(numero)))
+        if not sua or any(k not in sua for k in r):
+            return a
+        nuove = {c: v for c, v in r.items() if c != numero and not _vuota(v) and _vuota(sua[c])}
+        scritte = [c for c, v in r.items() if c != numero and not _vuota(v) and not _vuota(sua[c])]
+        if len(scritte) < 2 or any(_giorno(r[c]) != _giorno(sua[c]) if _giorno(sua[c]) else _n(r[c]) != _n(sua[c]) for c in scritte):
+            return a
+        if nuove:
+            pronte.append({numero: str(sua[numero]), **nuove})
+    return {**a, "che": "compila", "righe": pronte, "solo_vuote": True} if pronte else a
+
+
 def fermo(stato: dict, a: dict, chiesto) -> str:
     if a.get("che") != "aggiungi" or not isinstance(a.get("righe"), list) or not 0 < len(a["righe"]) <= 100 or not all(isinstance(r, dict) and r for r in a["righe"]) or not (righe := _tabella(stato, a)):
         return ""
@@ -157,9 +180,9 @@ def _di_lui(testo: str, righe: list[tuple[int, dict]]) -> int | None:
 
 
 def nomi(stato: dict, a: dict) -> str:
-    """Prima di cambiare i nomi. Una volta sola, coi nomi giusti pronti."""
+    """Prima di cambiare i nomi, coi nomi giusti pronti. Una volta; un'altra solo se intanto sono cambiate le righe del registro: i nomi giusti detti prima avevano i numeri di prima (2/1/2027)."""
     file, nuovi = a.get("file"), a.get("nomi")
-    if a.get("azione") != "rinomina" or stato.get("nomi_registro_detti") or not isinstance(file, list) or not isinstance(nuovi, list) or len(file) != len(nuovi) or not 0 < len(file) <= 100 or not all(isinstance(x, str) for x in (*file, *nuovi)):
+    if a.get("azione") != "rinomina" or len(detti := stato.get("nomi_registro_detti") or []) >= 3 or not isinstance(file, list) or not isinstance(nuovi, list) or len(file) != len(nuovi) or not 0 < len(file) <= 100 or not all(isinstance(x, str) for x in (*file, *nuovi)):
         return ""
     letti = {re.split(r"[\\/]", d)[-1].lower(): str(t) for d, t in (stato.get("documenti_letti") or {}).items()}
     righe = list(stato.get("registro_righe") or [])
@@ -182,8 +205,8 @@ def nomi(stato: dict, a: dict) -> str:
         inizio = len(nuovo) - len(re.split(r"[\\/]", nuovo)[-1])
         giusti.append(nuovo[:inizio + m.start(2)] + str(suo) + nuovo[inizio + m.end(2):])
         sbagliati.append((re.split(r"[\\/]", f)[-1], int(m[2]), suo))
-    if not sbagliati:
+    if not sbagliati or giusti in detti:
         return ""
-    stato["nomi_registro_detti"] = True
+    stato["nomi_registro_detti"] = [*detti, giusti]
     return ("NON CAMBIATO ANCORA: nel registro " + "; ".join(f"«{f}» e' la n. {suo}, non la {n}" for f, n, suo in sbagliati[:40]) + " (chi scrive e di che cosa parla lo dicono il documento e la riga)."
             + f" I nomi giusti, nello stesso ordine dei file: {json.dumps(giusti, ensure_ascii=False)}. Rifai la chiamata con questi «nomi», e nella risposta di' gli stessi numeri. Se i numeri li ha decisi l'utente, rifai la stessa chiamata.")
