@@ -189,4 +189,34 @@ for q, no in (
     ('quante ore sono in ore lavoro, un Excel nei Documenti? non aprire ore vecchie, un Excel nei Documenti', 'ore vecchie'),
 ):
     ver(no not in TUTTI_(q), f"resta chiuso {no}: {q}", TUTTI_(q))
+for q, suo in (
+    ('quanti soci hanno pagato? sono in soci.xlsx nei Documenti', 'soci'),
+    ('guarda preventivo.pdf nei Documenti e dimmi se conviene, non ho tempo di leggerlo', 'preventivo'),
+    ("non trovo l'errore in conti.xlsx nei Documenti, guardaci tu", 'conti'),
+    ("chi c'era a marzo in presenze.xlsx nei Documenti e non c'è più in aprile.xlsx?", 'aprile'),
+    ('quali prodotti di ordine.xlsx nei Documenti non ci sono in magazzino.xlsx?', 'magazzino'),
+    ('i clienti che stanno in vecchi.xlsx ma non in nuovi.xlsx, nei Documenti', 'nuovi'),
+    ("confronta listino.pdf e offerta.pdf nei Documenti e dimmi cosa non c'è nel secondo", 'offerta'),
+    ('non serve che mi spieghi tutto: in regole.docx nei Documenti cosa dice dei cani?', 'regole'),
+    ('mi leggi lettera.pdf nei Documenti? io non vedo bene', 'lettera'),
+    ('la tabella in voti.xlsx nei Documenti non è ordinata, me la ordini?', 'voti'),
+    ('non contare due volte le righe uguali di ore.txt nei Documenti', 'ore'),
+    ('non sono sicuro di aver segnato tutto in spese.xlsx nei Documenti: quanto fa?', 'spese'),
+    ("non c'è il totale in spese.xlsx nei Documenti, aggiungilo", 'spese'),
+    ('se non trovi il dato in scheda.docx nei Documenti dimmelo', 'scheda'),
+    ('perché in bilancio.xlsx nei Documenti non torna il conto?', 'bilancio'),
+):
+    ver(suo in TUTTI_(q), f"si apre {suo}: {q}", TUTTI_(q))
+for q, no in (
+    ('quante ore in ore.txt nei Documenti? lascia perdere bozza.txt', 'bozza'),
+    ('fai il totale di spese.xlsx nei Documenti, bozza.xlsx non serve', 'bozza'),
+    ('fai il totale di spese.xlsx nei Documenti ma non di bozza.xlsx', 'bozza'),
+    ('usa ore.txt nei Documenti e basta, bozza.txt lasciala stare', 'bozza'),
+    ("somma ore.txt nei Documenti, bozza.txt non c'entra niente", 'bozza'),
+    ('somma ore.txt nei Documenti. In bozza.txt ci sono cose mie, non guardarci', 'bozza'),
+    ('somma le ore di ore.txt nei Documenti; bozza.txt è roba vecchia, non considerarla', 'bozza'),
+    ('fai il totale di spese.xlsx nei Documenti evitando bozza.xlsx', 'bozza'),
+    ('non mi serve bozza.txt: le ore sono in ore.txt nei Documenti, quante sono?', 'bozza'),
+):
+    ver(no not in TUTTI_(q), f"resta chiuso {no}: {q}", TUTTI_(q))
 fine()
