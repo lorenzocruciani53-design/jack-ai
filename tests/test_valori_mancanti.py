@@ -312,4 +312,7 @@ for valore, male in (("=", True), (" = ", True), ("=B2", False), ("16", False)):
     no = asyncio.run(V.guarda({}, {"file": "a.xlsx", "che": "scrivi", "colonna": "X", "quale": "Ugo", "valore": valore}, "scrivi i consumi", _niente))[2]
     ver(no.startswith("NON SCRITTO: «=»") is male, f"valore {valore!r}", no)
 ver(V._senza_uguali({"righe": [{"Chi": "Ugo", "X": "="}, ["a", " = ", "=B2"], "x"]})["righe"] == [{"Chi": "Ugo", "X": ""}, ["a", "", "=B2"], "x"], "nelle righe un «=» da solo e' una casella vuota")
+for quale, tutte, resta in (("tutte", True, False), ("Tutte le righe", True, False), ("tutte", False, True), ("Ugo", True, True), ("tutte le sere", True, True)):
+    a_ = asyncio.run(V.guarda({}, {"file": "a.xlsx", "che": "scrivi", "colonna": "X", "quale": quale, "tutte": tutte, "valore": "0"}, "metti zero a tutti", _niente))[0]
+    ver(("quale" in a_) is resta, f"quale {quale!r}, tutte {tutte}", a_)
 fine()

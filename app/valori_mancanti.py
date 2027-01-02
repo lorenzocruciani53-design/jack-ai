@@ -280,6 +280,7 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
     return a, in_piu, no
 
 
+_PROPRIO_TUTTE = re.compile(r"\s{0,3}(?:tutt[ei](?:\s(?:le righe|i dati|quante|quanti))?|all(?:\srows)?|\*)\s{0,3}", _I)
 _SOLO_UGUALE = re.compile(r"\s{0,5}=\s{0,5}")
 
 
@@ -313,6 +314,8 @@ async def _senza_vuoti(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str
         if isinstance(a.get("valore"), str) and _SOLO_UGUALE.fullmatch(a["valore"]):
             return a, "", "NON SCRITTO: «=» da solo non e' una formula. Se quella casella deve restare vuota non c'e' niente da scriverci: passa alle altre. Se ci va un conto, scrivi la formula intera."
         a = _numero_di_riga(a)
+        if a.get("tutte") and isinstance(a.get("quale"), str) and _PROPRIO_TUTTE.fullmatch(a["quale"]):   # «quale»: "tutte", «tutte»: true. «nessuna riga dice «tutte»» (AI vera, 2/1/2027)
+            a = {k: v for k, v in a.items() if k != "quale"}
         if tolti:
             return a, "", "NON SCRITTO: al posto dei puntini ci va il valore vero. Rifai la stessa chiamata con «valore» giusto; se non lo sai, chiedilo all'utente."
         if a.get("tutte") and a.get("colonna") and not any(a.get(k) for k in ("quale", "casella", "tranne")):
