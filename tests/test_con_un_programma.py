@@ -813,4 +813,31 @@ for perche_, a_, b_ in (("la squadra", dict(Ada="Ciao Ada! Giochi con i Rossi, b
 for frase_, detto_ in (("Mancano 60 euro. Se vuoi, dai un'occhiata anche alle spese del mese.", False), ("Mancano 60 euro. Ho controllato bene, è giusto.", False), ("Mancano 60 euro. Non sono sicuro che Ada abbia già pagato la mensa.", False), ("Mancano 60 euro. L'ho ricontrollato due volte.", False),
                        ("Mancano 60 euro: dacci un'occhiata prima di usarlo.", True), ("Mancano 60 euro, ma non sono sicuro.", True), ("Mancano 60 euro. Ricontrollalo tu, l'ho fatto una volta sola.", True), ("Mancano 60 euro. Dai un'occhiata al conto prima di mandarlo.", True), ("Mancano 60 euro; non sono del tutto sicuro di questo totale.", True), ("Questo conto merita un'occhiata.", True)):
     ver(bool(G._GIA_DETTO.search(G.liscio(frase_))) is detto_, f"{'gia detto' if detto_ else 'da dire'}: {frase_}")
+# ---- due programmi che scrivono lo stesso messaggio con parole diverse vanno d'accordo; quello che cambia da una persona all'altra deve essere uguale (2/1/2027)
+def pari_(docs, chiesto, a, b):
+    return G._stesso(a, b, G._righe_dei({"documenti": docs, "fogli": {}}, chiesto))
+TURNI_ = {"Ada": ("lunedì", "mercoledì"), "Ugo": ("lunedì", "giovedì"), "Bea": ("martedì", "mercoledì"), "Ivo": ("martedì", "venerdì"), "Zoe": ()}
+DOC_T = {"turni.txt": "Lunedì: Ada, Ugo\nMartedì: Bea, Ivo\nMercoledì: Ada, Bea\nGiovedì: Ugo\nVenerdì: Ivo"}
+uno_ = {k: f"Ciao {k}, i tuoi turni: {', '.join(v)}." if v else f"Ciao {k}, questa settimana non hai turni." for k, v in TURNI_.items()}
+altro_ = {k: f"Cara {k}\nQuesta settimana lavori:\n" + "\n".join("- " + x for x in v) if v else f"Cara {k}\nQuesta settimana sei libera" for k, v in TURNI_.items()}
+storto_ = {**altro_, "Ada": altro_["Ugo"].replace("Ugo", "Ada"), "Ugo": altro_["Ada"].replace("Ada", "Ugo")}
+in_piu_ = {k: v + (" (apri tu)" if k in ("Ada", "Bea") else "") for k, v in altro_.items()}
+ver(pari_(DOC_T, "un messaggio per ognuno con i suoi turni", uno_, altro_), "gli stessi turni, scritti in due modi")
+ver(not pari_(DOC_T, "un messaggio per ognuno con i suoi turni", uno_, storto_), "i turni scambiati fra due persone")
+ver(not pari_(DOC_T, "un messaggio per ognuno con i suoi turni", uno_, in_piu_), "«apri tu» detto solo ad alcuni da uno solo")
+MENU_ = {"menu.txt": "Ada: pesce\nUgo: carne\nBea: pesce, senza glutine\nIvo: carne", "ora.txt": "Cena alle 20:30"}
+CHE_ = dict(Ada="pesce", Ugo="carne", Bea="pesce, senza glutine", Ivo="carne")
+a_ = {k: f"Ciao {k}, il tuo menu è: {v}. Ci vediamo alle 20:30!" for k, v in CHE_.items()}
+b_ = {k: f"Cara {k}\nMenu: {v}\nOre 20:30" for k, v in CHE_.items()}
+ver(pari_(MENU_, "un biglietto per ognuno col suo menu", a_, b_), "lo stesso menu, scritto in due modi")
+ver(not pari_(MENU_, "un biglietto per ognuno col suo menu", a_, {**b_, "Bea": "Cara Bea\nMenu: pesce\nOre 20:30"}), "a Bea manca «senza glutine»")
+ver(not pari_(MENU_, "un biglietto per ognuno col suo menu", a_, {k: v.replace("20:30", "21:30") for k, v in b_.items()}), "un'altra ora per tutti")
+QUOTE_ = {"quote.txt": "Ada deve 20 euro\nUgo deve 15 euro\nBea ha pagato tutto\nIvo deve 30,50 euro"}
+S_ = dict(Ada="20", Ugo="15", Ivo="30,50")
+a_ = {k: f"Ciao {k}, ti ricordo che mancano {S_[k]} euro per la gita." if k in S_ else f"Ciao {k}, sei a posto, grazie!" for k in CHE_}
+b_ = {k: f"{k}, devi ancora versare {S_[k]} €" if k in S_ else f"{k}, hai già pagato tutto" for k in CHE_}
+ver(pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, b_), "le stesse quote, e chi è a posto")
+ver(pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Ivo": "Ivo, devi ancora versare 30,5 €"}), "30,50 e 30,5")
+ver(not pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Ivo": "Ivo, devi ancora versare 35 €"}), "una quota diversa")
+ver(not pari_(QUOTE_, "un messaggio a ognuno con quanto deve ancora", a_, {**b_, "Bea": "Bea, devi ancora versare 15 €", "Ugo": "Ugo, hai già pagato tutto"}), "a posto la persona sbagliata")
 fine()

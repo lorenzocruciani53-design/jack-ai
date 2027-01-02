@@ -536,6 +536,53 @@ def _a_chi_lo_dice(testi: list[tuple], sue) -> bool:
     return any(x != y and x in di_b and y in di_a for x, y in corte)
 
 
+_UN_FATTO = re.compile(r"\d+(?:[.,:/]\d+)*|[^\W\d_]+")
+_COSI_PER_DIRE = frozenset("non no senza solo anche ogni tutti tutte tutto volta volte cosa cose settimana giorno giorni mese oggi domani nessuno nessuna niente".split())
+
+
+def _un_numero(p: str) -> str:
+    """«30,50» e «30,5», «20,00» e «20»: lo stesso numero."""
+    return re.sub(r"(?<=\d)\.0+\Z|(?<=\.\d)0\Z", "", p.replace(",", "."))
+
+
+def _stessi_fatti(testi: list[tuple], sue) -> bool:
+    """«Ciao Ada, i tuoi turni: lunedì, mercoledì» e «Cara Ada, questa settimana lavori: - lunedì - mercoledì»: ognuno li scrive a modo suo, e quello che conta sono le parole prese dai documenti, nello stesso ordine, a tutti (2/1/2027).
+    Quello che uno dei due aggiunge di suo solo ad alcuni («apri tu») non passa."""
+    if len(testi) < 2 or len(testi) > 400 or not isinstance(sue, _Righe) or not all(isinstance(t, str) and len(t) < 6000 for _n, *tt in testi for t in tt):
+        return False
+    if _a_chi_lo_dice(testi, sue) or any(da[k] - db[k] and db[k] - da[k] for n, v, w in testi for da, db in [(_a_suo_modo(v, sue)[1], _a_suo_modo(w, sue)[1])] for k in da if k in db):   # «Gruppo A», «Mattina: Lia»: le etichette scambiate
+        return False
+    di, comuni = [], []
+    insieme = set.intersection(*({p for x in testi for p in _UN_FATTO.findall(liscio(x[q]))} for q in (1, 2)))   # «euro» da una parte e «€» dall'altra, «ancora» detto da uno solo: e' il modo di dirlo
+    for q in (1, 2):
+        tutti = []
+        for nome, *tt in testi:
+            salvo, fatti, altre = {*re.findall(r"[^\W_]+", liscio(str(nome)))}, [], set()
+            for p in _UN_FATTO.findall(liscio(tt[q - 1])):
+                if p[0].isdigit():
+                    fatti.append(_un_numero(p))
+                elif p not in salvo and p not in _VUOTE:
+                    (fatti.append(p) if p[:6] in sue.parole and p in insieme and p not in _COSI_PER_DIRE else altre.add(re.sub(r"[aeio]\Z", "", p)[:6]))
+            tutti.append((fatti, altre))
+        a_tutti = set.intersection(*({*f} for f, _a in tutti))
+        comuni.append({re.sub(r"[aeio]\Z", "", p)[:6] for p in a_tutti | {x for x in set.intersection(*({_un_numero(p) for p in _UN_FATTO.findall(liscio(x[q]))} for x in testi)) if x[:6] in sue.parole or x[0].isdigit()}} - {re.sub(r"[aeio]\Z", "", p)[:6] for p in _VUOTE | _COSI_PER_DIRE})
+        di.append([([p for p in f if p not in a_tutti], a | {p for p in f if p in a_tutti}) for f, a in tutti])
+    if comuni[0] - comuni[1] and comuni[1] - comuni[0]:   # «alle 20:30» e «alle 21:30», detto a tutti
+        return False
+    # «sei a posto» e «hai già pagato tutto»: chi non ha niente, l'altro glielo dice con parole dei documenti. Deve dirlo a tutti quelli, e solo a loro
+    pieni = [bool(x[0]) and bool(y[0]) for x, y in zip(*di)]
+    if any(p and x[0] != y[0] for p, x, y in zip(pieni, *di)) or sum(pieni) < 2 or sum(pieni) * 2 < len(testi):
+        return False
+    for lato, altro in (di, di[::-1]):
+        vuoti = [x for p, x in zip(pieni, lato) if not p]
+        if len({tuple(x[0]) for x in vuoti}) > 1 or vuoti and vuoti[0][0] and any(x[0] == vuoti[0][0] for p, x in zip(pieni, lato) if p) or any(re.search(r"\d", f) for x in vuoti for f in x[0]):
+            return False
+        for quali in (True, False):   # quello che aggiunge solo lui deve dirlo a tutti
+            if len({frozenset(x[1] - y[1]) for p, x, y in zip(pieni, lato, altro) if p is quali}) > 1:
+                return False
+    return True
+
+
 def _altro_a_qualcuno(ka: dict, kb: dict, sue) -> bool:
     testi = [(nome, v, kb[k][1]) for k, (nome, v) in ka.items() if k in kb and isinstance(v, str) and isinstance(kb[k][1], str) and v != kb[k][1] and "\n" in v + kb[k][1]]
     if not testi:
@@ -555,6 +602,8 @@ def _stesso(a, b, sue: set[str], fondo: int = 0, soldi: bool = False) -> bool:
         ka, kb = ({_vale(k) if isinstance(k, str) else k: (k, v) for k, v in x.items()} for x in (a, b))
         if len(ka) != len(a) or len(kb) != len(b):   # «Ada» e «ada» sono due cose diverse: si confrontano come sono scritte
             ka, kb = ({k: (k, v) for k, v in x.items()} for x in (a, b))
+        if {*ka} == {*kb} and all(isinstance(z[k][1], str) for z in (ka, kb) for k in ka) and any(len(v.split()) > 3 for _n, v in ka.values()) and _stessi_fatti([(nome, v, kb[k][1]) for k, (nome, v) in ka.items()], sue):
+            return True
         return (not ({*ka} - {*kb} and {*kb} - {*ka})   # «Ugo: 0» in uno e «Bea: 0» nell'altro: chi non e' mai venuto sono in due
                 and all(x[k][1] in (None, "", [], {}, 0, False) for x, y in ((ka, kb), (kb, ka)) for k in x if k not in y)   # «Bea: 0» e Bea che non c'e'
                 and any(k in kb for k in ka) and all(_stesso(v, kb[k][1], sue, fondo + 1, soldi or bool(_SOLDI.search(liscio(str(nome))))) for k, (nome, v) in ka.items() if k in kb)
