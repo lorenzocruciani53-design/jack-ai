@@ -267,7 +267,20 @@ def _a_parte(test) -> list:
     return fuori
 
 
-def _attesa_a_mente(prog: str, errore: str, suoi: set[str]) -> str:
+_UNA_DATA_SCRITTA = re.compile(r"datetime\.\w{1,20}\([^()]{0,60}\)|\b\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d)?)?|\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b(?!\s?(?:€|euro|kg|km|litri))")
+
+
+def _conta(n) -> bool:
+    """«len(righe) == 10»: quante sono."""
+    return any(isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == "len" for x in ast.walk(n))
+
+
+def _riga_a_mente(n) -> bool:
+    """«righe[6]['Pieno'] == 'sì'»: che riga sia la sesta l'ha contato a mente chi ha scritto il programma (AI vera, 2/1/2027)."""
+    return any(isinstance(x, ast.Subscript) and isinstance(x.slice, ast.Constant) and isinstance(x.slice.value, str) and isinstance(y := x.value, ast.Subscript) and isinstance(y.slice, ast.Constant) and type(y.slice.value) is int and y.slice.value >= 2 for x in ast.walk(n))
+
+
+def _attesa_a_mente(prog: str, errore: str, suoi: set[str], quanti: set[str] | None = None) -> str:
     """Il programma senza il confronto che si e' fermato, se era con un numero che non sta ne' nei documenti ne' nella richiesta: l'aveva calcolato a mente chi l'ha scritto, ed era quello sbagliato. "" = il controllo e' buono."""
     if not (m := _RIGA_DI.match(errore)):
         return ""
@@ -275,7 +288,8 @@ def _attesa_a_mente(prog: str, errore: str, suoi: set[str]) -> str:
         nodo = next((n for n in ast.walk(ast.parse(prog)) if isinstance(n, ast.Assert) and n.lineno == int(m[1])), None)
     except (SyntaxError, ValueError, RecursionError):
         return ""
-    via = {id(n) for n, numeri in _a_parte(nodo.test) if any(abs(x) > 1 and re.sub(r"\.0\Z|\D", "", str(x)) not in suoi for x in numeri)} if nodo else set()
+    via = {id(n) for n, numeri in _a_parte(nodo.test) if any(abs(x) > 1 and re.sub(r"\.0\Z|\D", "", str(x)) not in (suoi if quanti is None or not _conta(n) else quanti) for x in numeri)} if nodo else set()
+    via |= {id(n) for n in ast.walk(nodo.test) if isinstance(n, ast.Compare) and _riga_a_mente(n)} if nodo else set()
     if not via:
         return ""
 
@@ -300,12 +314,13 @@ def fai(prog: str, dd: dict, chiesto="") -> dict:
     """{"risultati": {nome: valore}, "note": […]}. programmino.Fermo = non va, col perche'."""
     tutto = " ".join([str(chiesto)[:6000], *(t[:200_000] for t in dd["documenti"].values()), str(dd["fogli"])[:200_000]])
     suoi = {re.sub(r"\D", "", x) for x in re.findall(r"\d[\d.,]*", tutto)} | {re.sub(r"\D", "", repr(v).removesuffix(".0")) for x in re.findall(r"\d[\d.,]*", tutto) if (v := programmino.numero(x)) is not None} | {str(_IN_LETTERE[p]) for p in re.findall(r"[a-z]+", liscio(tutto)) if p in _IN_LETTERE}
+    quanti = suoi & ({re.sub(r"\D", "", x) for x in re.findall(r"\d[\d.,]*", _UNA_DATA_SCRITTA.sub(" ", tutto))} | {str(_IN_LETTERE[p]) for p in re.findall(r"[a-z]+", liscio(tutto)) if p in _IN_LETTERE})   # il 10 di «2026-10-04» non dice quante righe ci sono
     for _volta in range(12):
         try:
             fuori = programmino.esegui(prog, {"documenti": dict(dd["documenti"]), "fogli": {k: {f: [dict(r) for r in righe] for f, righe in v.items()} for k, v in dd["fogli"].items()}})
             break
         except programmino.Fermo as exc:
-            if not (senza := _attesa_a_mente(prog, str(exc), suoi)):
+            if not (senza := _attesa_a_mente(prog, str(exc), suoi, quanti)):
                 raise
             prog = senza
     else:

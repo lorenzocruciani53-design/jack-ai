@@ -87,6 +87,8 @@ def numero(x, punto: bool = False) -> float | None:
 
 _MUCCHIO = re.compile(r"(?<!\d)(?<!\d[.,])(?:(?<![^\s(|;:=€])(?P<meno>[-−–]) {0,1}(?:€ {0,2})?(?=\d))?(?P<n>\d++(?:[.,]\d++)*+)")
 _MISURA = re.compile(r" {0,2}(?:kg|g|gr|hg|mg|l|lt|ml|cl|dl|m|km|cm|mm|mq|mc|litr[io]|chil[io]|metr[io]|etti|etto|grammi)\b", re.I)
+_QUALE_MISURA = r"(?:kg|hg|g|gr|mg|l|lt|ml|cl|dl|m|km|cm|mm|mq|mc|litr[io]|chil[io]|kilometri|chilometr[io]|metr[io]|ett[io]|grammi|pezz[io]|pz|person[ae]|post[io]|punt[io]|vot[io]|or[ae]|h|minut[io]|min|giorn[io]|settiman[ae]|mes[ei]|ann[io]|volt[ae]|copi[ae]|pagin[ae]|rat[ae])"
+_COLLA_MISURA = re.compile(rf"(?i)(?P<a>[-−]?\d[\d.,]*+) ?{_QUALE_MISURA}\.?|(?:{_QUALE_MISURA}\.?|litri:|km:|n[.°]|nr\.?|tot\.?) ?(?P<b>\d[\d.,]*+)")
 _COSE = re.compile(r" {0,2}(?!€|euro\b|eur\b|%|°|gradi\b)[^\W\d_]", re.I)
 
 
@@ -711,7 +713,10 @@ class _Giro:
         return v
 
     def f_numero(self, x):
-        return self._letto(numero(x, self.punto), x)
+        n = numero(x, self.punto)
+        if n is None and isinstance(x, str) and (m := _COLLA_MISURA.fullmatch(x[:60].strip())):   # «25 litri», «km 49.470»: la misura non e' un'altra cosa (AI vera, 2/1/2027)
+            n = numero(m["a"] or m["b"], self.punto)
+        return self._letto(n, x)
 
     def f_numeri(self, x):
         """Tutti i numeri di un testo, scritti all'italiana: «km 49.214, 12 litri, 21,48 euro» → [49214, 12, 21.48]. Un'AI spezzava 49.214 in 49 e 214 (2/1/2027)."""
@@ -1541,6 +1546,7 @@ class _Giro:
         return self._metodo(f, n.func.attr, a, k) if metodo else self._chiama(f, a, k)
 
 
+_OGGI = ("oggi", "data_ora", "data_oggi", "data_odierna", "adesso", "ora_attuale", "today", "oggi_data", "data_di_oggi")
 _IN_ITALIANO = {"tutti": "all", "tutte": "all", "ogni": "all", "qualcuno": "any", "qualcuna": "any", "almeno_uno": "any", "almeno_una": "any", "somma": "sum", "lunghezza": "len", "quanti": "len", "ordina": "sorted", "ordinati": "sorted", "massimo": "max", "minimo": "min", "arrotonda": "round"}
 _NOMI = ("id", "arg", "name", "attr", "asname", "module", "rest", "kwd_attrs", "names")
 
@@ -1632,6 +1638,19 @@ def _albero(codice: str) -> ast.Module:
                     scritti[n.id] = scritti.get(n.id, 0) + 1
                 else:
                     usati.setdefault(n.id, i)
+    suoi = {*scritti, *(x.arg for x in ast.walk(albero) if isinstance(x, ast.arg)), *(x.name for x in ast.walk(albero) if isinstance(x, ast.FunctionDef))}
+    if {*_OGGI} & {*usati} - suoi:   # «data_ora.year», «giorno < oggi»: la data di oggi scritta come una cosa e non come una funzione (AI vera, 2/1/2027)
+        chiamati = {id(n.func) for n in ast.walk(albero) if isinstance(n, ast.Call)}
+        for n in ast.walk(albero):
+            for campo, v in ast.iter_fields(n):
+                for k, x in enumerate(v) if isinstance(v, list) else [(None, v)]:
+                    if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load) and x.id in _OGGI and x.id not in suoi:
+                        nuovo = ast.copy_location(ast.Name("oggi", ast.Load()), x)
+                        nuovo = nuovo if id(x) in chiamati else ast.copy_location(ast.Call(nuovo, [], []), x)
+                        if k is None:
+                            setattr(n, campo, nuovo)
+                        else:
+                            v[k] = nuovo
     posto = {}
     for i, s in enumerate(albero.body):
         nome = s.targets[0].id if isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name) else ""

@@ -742,4 +742,31 @@ t0_ = _t.thread_time()
 for z_ in ("A" * 300_000, "a: " * 100_000, "Ada: ciao\n" * 30_000, "1/1/26, 1" * 40_000, "**" * 150_000, "Ada " * 80_000 + ":", "(" * 200_000, "a b c d " * 40_000):
     P_.battute(z_)
 ver(_t.thread_time() - t0_ < 6, "i testi enormi non la fermano", _t.thread_time() - t0_)
+# la data di oggi scritta come una cosa, non come una funzione (AI vera, 2/1/2027)
+OGGI_ = P_.oggi()
+for prog_, giusto_ in (("risultati = {'a': data_ora.year}", OGGI_.year), ("risultati = {'a': [d for d in [data(2001, 1, 1), data(2090, 1, 1)] if d < oggi][0].year}", 2001), ("risultati = {'a': oggi().month}", OGGI_.month), ("risultati = {'a': data_odierna().day}", OGGI_.day), ("oggi = data(2020, 5, 4)\nrisultati = {'a': oggi.year}", 2020), ("def f(adesso):\n    return adesso + 1\nrisultati = {'a': f(3)}", 4), ("risultati = {'a': piu_tempo(today, anni=1).year}", OGGI_.year + 1)):
+    try:
+        esce_ = P_.esegui(prog_, {"documenti": {}, "fogli": {}})["risultati"]["a"]
+    except P_.Fermo as exc:
+        esce_ = repr(exc)
+    ver(esce_ == giusto_, f"oggi: {prog_[:60]!r}", esce_)
+# «25 litri», «km 49.470»: numero() li legge (AI vera, 2/1/2027); «via Roma 12», «3 B» e «12 litri e 3» no
+for x_, giusto_ in (("25 litri", 25), ("12,5 kg", 12.5), ("km 49.470", 49470), ("49.214 km", 49214), ("3 ore", 3), ("n. 5", 5), ("1.250 punti", 1250), ("21,48 euro", 21.48), ("via Roma 12", None), ("3 B", None), ("12 litri e 3", None), ("3 mele", None), ("12/03", None), ("ore 9:30", None), ("litri", None)):
+    esce_ = P_.esegui(f"risultati = {{'a': numero({x_!r})}}", {"documenti": {}, "fogli": {}})["risultati"]["a"]
+    ver(esce_ == giusto_, f"numero({x_!r})", esce_)
+# un controllo su una riga contata a mente («righe[3]») o sul dieci di una data non butta un programma giusto (AI vera, 2/1/2027)
+DATE_ = G.dati({"spese.xlsx": "[Foglio: A]\nData | Euro\n2026-10-04 00:00:00 | 5\n2026-10-05 00:00:00 | 7\n2026-11-02 00:00:00 | 9\n2026-11-03 00:00:00 | 8"})
+BASE_ = "righe = fogli['spese.xlsx']['A']\n{}\nrisultati = {{'t': sum(r['Euro'] for r in righe)}}"
+for assert_, passa_ in (("assert righe[3]['Euro'] == 9", True), ("assert righe[2]['Euro'] is None and len(righe) > 0", True), ("assert len(righe) == 10", True), ("assert len(righe) == 0", False), ("assert sum(r['Euro'] for r in righe) < 5", False), ("assert all(r['Euro'] > 5 for r in righe)", False), ("assert righe[0]['Euro'] == 7", False)):
+    try:
+        esce_ = G.fai(BASE_.format(assert_), DATE_, "quanto ho speso?")["risultati"]["t"]
+    except P_.Fermo as exc:
+        esce_ = str(exc)
+    ver((esce_ == 29) is passa_, f"{'non conta' if passa_ else 'vale'}: {assert_}", esce_)
+try:
+    G.fai(BASE_.format("assert len(righe) == 10"), DATE_, "sono 10 righe: quanto ho speso?")
+    esce_ = ""
+except P_.Fermo as exc:
+    esce_ = str(exc)
+ver("AssertionError" in esce_, "ma se il dieci l'ha detto lui, il controllo vale", esce_)
 fine()
